@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 
@@ -25,11 +26,8 @@ import (
 // rule 12). It reads the bytes that will be written and the previous trust set. It calls the readers of internal/pki
 // and internal/openpgp and no builder, and holds each vouch to a second library too.
 
-// The lives of what the key that vouches makes (docs/reference/transitions.md, docs/reference/crl.md), in months.
-const (
-	vouchMonths = 13
-	crlMonths   = 25
-)
+// vouchMonths is the life of the two vouches (docs/reference/transitions.md).
+const vouchMonths = 13
 
 // judgeCompanyAdd judges the files of made against in: every old key is as it was, byte for byte, in the list, the CA
 // bundle and the keyring; one key is added, with its papers; one old key vouches for it; and a host that holds only the
@@ -45,20 +43,55 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 	for _, f := range made.Outside {
 		outside[f.Path] = f.Data
 	}
-	wantFiles := 7
+	old, err := in.previous(in.Voucher)
+	if err != nil {
+		return err
+	}
+	previous, _ := extrasOf(in.Previous)
+	carried, err := previous.carried(old, in.Time)
+	if err != nil {
+		return err
+	}
+	set := map[string][]byte{}
+	for p, data := range files {
+		if name, ok := strings.CutPrefix(p, made.SetDir+"/"); ok {
+			set[name] = data
+		}
+	}
+	vouch, cross, _ := companyVouchNames(in.Label, in.Voucher)
+	signs, crls := companyVouches(in.Label, in.Voucher, in.CertificateOnly), in.crlLabels(old)
+	for _, l := range crls {
+		signs = append(signs, crlFileName(l))
+	}
+	if err := judgeCarried("added root key", carried, set, signs...); err != nil {
+		return err
+	}
+	for i, r := range old.list.Roots {
+		if !slices.Contains(crls, r.Label) {
+			continue
+		}
+		if _, err := judgeSignedCRL(set[crlFileName(r.Label)], old.certs[i], r.Label, in.Sequence, in.Time, in.Entries[r.Label]); err != nil {
+			return err
+		}
+	}
+	extras, _ := extrasOf(set)
+	wantFiles, wantOutside, apart := 4+len(extras.names()), 3, "three files"
+	if in.CertificateOnly {
+		wantFiles, wantOutside, apart = 3+len(extras.names()), 1, "one file"
+	}
 	if len(in.Recovery) != 0 {
 		wantFiles++
 	}
-	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != 3 {
-		return bad("files", "are not those of one added key: the trust set, the recovery file and three files apart")
+	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != wantOutside {
+		return bad("files", "are not those of one added key: the trust set, the recovery file and %s apart", apart)
+	}
+	keyring, hasKeyring := files[made.SetDir+"/"+trustset.KeyringFile]
+	if hasKeyring && in.CertificateOnly {
+		return bad(trustset.KeyringFile, "is there, and a certificate root has no GPG release key")
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
 	if made.SetDir != fmt.Sprintf("%s/%d-%s", trustDir, in.Sequence, digestHex(listJSON)[:8]) {
 		return bad("set", "is not named by its number and the digest of root-list.json")
-	}
-	old, err := in.previous(in.Voucher)
-	if err != nil {
-		return err
 	}
 	k, at, err := newKeyOf(in, old)
 	if err != nil {
@@ -102,18 +135,9 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 	if err := CheckCABundle(caBundle, list, want); err != nil {
 		return err
 	}
-	newCert, err := judgeAddedKeyring(in, old, k, at, files[made.SetDir+"/"+trustset.KeyringFile], list)
-	if err != nil {
-		return err
-	}
 	name := k.pin + ".removal.jws"
 	if err := CheckRemovalAuthorisation(k.label, k.pin, k.cert, string(outside[name]), outside[name]); err != nil {
 		return err
-	}
-	for _, word := range companyReasons {
-		if err := judgeCompanyRevocation(in.makeIn(), k, word, outside[k.print+"."+word+".asc"]); err != nil {
-			return err
-		}
 	}
 	if len(in.Recovery) != 0 {
 		spki, err := rootcard.ReadRecoveryPublicKey(files[recoveryPath(k.label)])
@@ -121,14 +145,21 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 			return bad(recoveryPath(k.label), "is not the public file of the attested recovery key")
 		}
 	}
-	vouch, cross, crl := companyVouchNames(in.Label, in.Voucher)
-	if err := judgeVouch(in, old, k, newCert, files[made.SetDir+"/"+vouch]); err != nil {
-		return err
+	if !in.CertificateOnly {
+		newCert, err := judgeAddedKeyring(in, old, k, at, keyring, list)
+		if err != nil {
+			return err
+		}
+		for _, word := range companyReasons {
+			if err := judgeCompanyRevocation(in.makeIn(), k, word, outside[k.print+"."+word+".asc"]); err != nil {
+				return err
+			}
+		}
+		if err := judgeVouch(in, old, k, newCert, files[made.SetDir+"/"+vouch]); err != nil {
+			return err
+		}
 	}
-	if err := judgeCross(in, old, k, files[made.SetDir+"/"+cross]); err != nil {
-		return err
-	}
-	return judgeFirstCRL(in, old, files[made.SetDir+"/"+crl])
+	return judgeCross(in, old, k, files[made.SetDir+"/"+cross])
 }
 
 // newKeyOf is what the attested keys say of the new key, and its place in the list in label order.
@@ -136,18 +167,20 @@ func newKeyOf(in CompanyAddIn, old *companyOld) (k *judgedKey, at int, err error
 	bad := func(format string, args ...any) error {
 		return artifactErr("added root key", "attested", format, args...)
 	}
-	k = &judgedKey{label: in.Label, pin: digestHex(in.Attested[CompanyKey{in.Label, port.PurposeX509Root}]),
-		userID: in.Name + " Release Root " + in.Label + mark(in.Test) + " <" + in.Address + ">"}
-	parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}])
-	pub, ok := parsed.(*ecdsa.PublicKey)
-	if err != nil || !ok {
-		return nil, 0, bad("the OpenPGP key of %s does not parse", in.Label)
-	}
-	if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
-		return nil, 0, bad("the OpenPGP key of %s has no fingerprint", in.Label)
+	k = &judgedKey{label: in.Label, pin: digestHex(in.Attested[CompanyKey{in.Label, port.PurposeX509Root}])}
+	if !in.CertificateOnly {
+		k.userID = in.Name + " Release Root " + in.Label + mark(in.Test) + " <" + in.Address + ">"
+		parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}])
+		pub, ok := parsed.(*ecdsa.PublicKey)
+		if err != nil || !ok {
+			return nil, 0, bad("the OpenPGP key of %s does not parse", in.Label)
+		}
+		if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
+			return nil, 0, bad("the OpenPGP key of %s has no fingerprint", in.Label)
+		}
 	}
 	for _, r := range old.list.Roots {
-		if r.Label == in.Label || r.X509SPKISHA256 == k.pin || r.OpenPGPFingerprint == k.print {
+		if r.Label == in.Label || r.X509SPKISHA256 == k.pin || !in.CertificateOnly && r.OpenPGPFingerprint == k.print {
 			return nil, 0, bad("the previous list has the label or a key of %s already", in.Label)
 		}
 		if r.Label < in.Label {
@@ -298,29 +331,6 @@ func judgeCross(in CompanyAddIn, old *companyOld, k *judgedKey, file []byte) err
 	case !cross.BasicConstraintsValid || !cross.IsCA || cross.MaxPathLen != -1 || cross.KeyUsage != x509.KeyUsageCertSign|x509.KeyUsageCRLSign ||
 		len(cross.Extensions) != 4 || cross.SignatureAlgorithm != x509.ECDSAWithSHA384:
 		return bad("has not the profile of a cross-certificate")
-	}
-	return nil
-}
-
-// judgeFirstCRL judges the first CRL of the key that vouches, with its reader and with crypto/x509 alone.
-func judgeFirstCRL(in CompanyAddIn, old *companyOld, file []byte) error {
-	_, _, name := companyVouchNames(in.Label, in.Voucher)
-	bad := func(format string, args ...any) error { return artifactErr("added root key", name, format, args...) }
-	c, err := pki.ReadCRL(file, old.certs[old.at])
-	if err != nil {
-		return artifactCause("added root key", name, err, "is refused by its reader")
-	}
-	crl, err := x509.ParseRevocationList(c.DER)
-	if err != nil {
-		return bad("does not parse")
-	}
-	by, err := x509.ParseCertificate(old.certs[old.at])
-	if err != nil || crl.CheckSignatureFrom(by) != nil {
-		return bad("is not signed by the key %s", in.Voucher)
-	}
-	if crl.Number == nil || !crl.Number.IsInt64() || crl.Number.Int64() != in.Sequence || !crl.ThisUpdate.Equal(in.Time) ||
-		!crl.NextUpdate.Equal(addMonthsClamped(in.Time, crlMonths)) || len(crl.RevokedCertificateEntries) != 0 {
-		return bad("is not an empty list with the number of the trust set, from the ceremony time for %d months", crlMonths)
 	}
 	return nil
 }

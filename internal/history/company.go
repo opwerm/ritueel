@@ -76,6 +76,7 @@ func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
 	bad := ck.badRecord(folder)
 	switch {
 	case rec.Command == files.CommandClose:
+		ck.noteClosedCrosses(rec)
 		cp, err := ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
 		if err == nil && cp.company != nil && cp.why != "" {
 			bad("it closes %s, and %s", cp.company.name, cp.why)
@@ -654,7 +655,7 @@ func (ck *checker) closedCompanySets() error {
 			ck.col.add(RecordInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed ceremony names")
 		}
 		for _, p := range ck.closedPaths[name] {
-			if !slices.Contains(cp.companySet, strings.TrimPrefix(p, set+"/")) && !cp.writesCRL(p) {
+			if !slices.Contains(cp.companySet, strings.TrimPrefix(p, set+"/")) {
 				ck.col.add(RecordInvalid, p, "a closing record lists it, and the closed ceremony writes no file of this name")
 			}
 		}

@@ -73,6 +73,8 @@ type cpW struct {
 	fsys    fsx.FS
 	// row is the row of the cards for this bundle; 0 is row 3.
 	row int
+	// rows are the cards that this bundle uses in another row than the others, by serial.
+	rows map[string]int
 }
 
 // boardRow is the row that the run must ask for.
@@ -81,6 +83,14 @@ func (w *cpW) boardRow() int {
 		return 3
 	}
 	return w.row
+}
+
+// rowOf is the row that the run must ask for on one card.
+func (w *cpW) rowOf(serial uint32) int {
+	if row := w.rows[strconv.FormatUint(uint64(serial), 10)]; row != 0 {
+		return row
+	}
+	return w.boardRow()
 }
 
 type cpOptions struct {
@@ -219,7 +229,7 @@ func (w *cpW) input() ceremony.CompanyPrepIn {
 		Open: func(_ context.Context, serial uint32, row int) (ceremony.RootCard, error) {
 			w.hook("open", strconv.FormatUint(uint64(serial), 10))
 			c, err := w.open(rootcard.JobAdopt, serial)
-			if err != nil || row != w.boardRow() {
+			if err != nil || row != w.rowOf(serial) {
 				return nil, errors.Join(err, errors.New("test"))
 			}
 			return c, nil
@@ -227,7 +237,7 @@ func (w *cpW) input() ceremony.CompanyPrepIn {
 		Sign: func(_ context.Context, serial uint32, row int) (ceremony.MainKeySignCard, error) {
 			w.hook("sign", strconv.FormatUint(uint64(serial), 10))
 			c, err := w.open(rootcard.JobSign, serial)
-			if err != nil || row != w.boardRow() {
+			if err != nil || row != w.rowOf(serial) {
 				return nil, errors.Join(err, errors.New("test"))
 			}
 			return c, nil

@@ -84,10 +84,11 @@ func companyCeremonies() []companyCeremony {
 		{
 			// the renewal of the key that signs, with an intermediate: both are judged in companyrenewal.go, and held judges
 			// the ceremonies of both kinds, so it stands at the renewal alone
-			name:   "a ceremony that signs an intermediate",
-			record: signsIntermediate,
-			judge:  (*checker).noteCompanyRenewal,
-			plan:   func(p *files.Plan) bool { return p.Intermediate != nil },
+			name:     "a ceremony that signs an intermediate",
+			record:   signsIntermediate,
+			judge:    (*checker).noteCompanyRenewal,
+			plan:     func(p *files.Plan) bool { return p.Intermediate != nil },
+			setFiles: func(p *files.Plan) []string { return p.Renewal.SetFiles() },
 		},
 		{
 			name:   "a renewal of a company's root",
@@ -97,7 +98,9 @@ func companyCeremonies() []companyCeremony {
 			plan: func(p *files.Plan) bool {
 				return p.Renewal != nil && p.Intermediate == nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 			},
+			setFiles: func(p *files.Plan) []string { return p.Renewal.SetFiles() },
 		},
+		// The end of a root key gets its entry here, with setFiles when its set can hold a CRL or a vouch.
 	}
 }
 
@@ -138,8 +141,7 @@ func (k *companyCeremony) companyKeysOf(p *files.Plan) []files.CompanyKeyPlan {
 // setFilesOf are the names of the files that the run of the plan writes in its trust set.
 func (k *companyCeremony) setFilesOf(p *files.Plan) []string {
 	if k.setFiles == nil {
-		return companySetFiles(p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly ||
-			p.CloudBirth != nil && p.CloudBirth.CertificateOnly)
+		return companySetFiles(p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.CloudBirth != nil && p.CloudBirth.CertificateOnly)
 	}
 	return k.setFiles(p)
 }

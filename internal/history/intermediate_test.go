@@ -106,7 +106,7 @@ func TestIhWhatALaterCeremonyMayNotDo(t *testing.T) {
 		delete(b.Files, b.SetDir(c)+"/crl-A.pem")
 		c.Record.Artifacts = slices.DeleteFunc(c.Record.Artifacts, func(a files.FileRef) bool { return strings.HasSuffix(a.Path, "/crl-A.pem") })
 		b.Write()
-		crFinding(t, b, c, "changes or loses the CRL of another key")
+		crFinding(t, b, c, "a CRL of a key on the list is never lost")
 	})
 	t.Run("change the request", func(t *testing.T) {
 		b, _, r := ihSigned(t)

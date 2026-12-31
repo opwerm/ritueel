@@ -23,9 +23,9 @@ func (s *companyRun) stopCompany(step string, err error) error {
 	}
 	s.probeCompany()
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", jsonset.EscapeExact(s.plan.Name), step, causeText(err)),
-		s.cardWords(), s.diskWords(), s.outsideWords(), s.softwareWords(), "nothing is published", "nothing was retried: delete nothing by hand", s.nextWords()}
+		s.cardWords(), s.diskWords(), s.outsideWords(), s.softwareWords(), "nothing is published", "nothing was retried: delete nothing by hand", s.nextWords(), s.stoppedAddWords()}
 	if s.shown && s.record != written {
-		parts = append(parts, sheetsWords)
+		parts = append(parts, s.sheetsWords())
 	}
 	msg := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "; ")
 	return &StoppedError{Ceremony: s.plan.Name, Step: step, Attempt: s.attempt != notWritten && s.record != written, Msg: jsonset.Escape(msg), err: err}
@@ -161,6 +161,9 @@ func (s *companyRun) outsideWords() string {
 		return "no revocation file and no removal authorisation was written: those that were signed are lost with this run"
 	}
 	words := s.outside.words(s.outsideFiles(), s.record == written)
+	if s.add != nil {
+		words = strings.NewReplacer("a birth", "a run", "this birth", "this run").Replace(words)
+	}
 	if s.birth.CertificateOnly {
 		// the folder of a certificate root takes removal authorisations alone
 		words = strings.ReplaceAll(words, "revocation file", "removal authorisation")

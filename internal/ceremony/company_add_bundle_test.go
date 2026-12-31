@@ -4,19 +4,17 @@ package ceremony_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/companytest"
-	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 )
 
-// No command adds a root key yet. These tests hold the present commands to a bundle that has one: they refuse it, and
-// they write nothing. The close of a stopped one is in close_company_add_test.go.
+// These tests hold what reads a bundle to one that has an added root key. The close of a stopped adding is in
+// close_company_add_test.go.
 
 // caHistory is the state of the history, which must be clean apart from an open attempt.
 func caHistory(t *testing.T, b *companytest.Bundle) (fsx.FS, *history.State) {
@@ -35,14 +33,18 @@ func caHistory(t *testing.T, b *companytest.Bundle) (fsx.FS, *history.State) {
 	return fsys, insp.State
 }
 
-func TestABundleWithAnAddedRootKeyIsRefusedByNow(t *testing.T) {
+func TestTheStateOfABundleWithAnAddedRootKey(t *testing.T) {
 	at := companytest.Born.AddDate(1, 0, 0) // a renewal would be due
 	b := companytest.New(t)
 	b.Birth("A", "B")
 	c := b.Add("C", "A", companytest.Addition{})
 	fsys, st := caHistory(t, b)
-	if _, err := ceremony.ReadCompanyState(fsys, st, at); !errors.Is(err, ceremony.ErrNotFirst) || !strings.Contains(err.Error(), "a root key that was added beside the first ones") {
-		t.Errorf("an added key: %v", err)
+	s, err := ceremony.ReadCompanyState(fsys, st, at)
+	if err != nil {
+		t.Fatalf("an added key: %v", err)
+	}
+	if s.Sequence != 2 || len(s.Keys) != 3 || s.Keys[2].Label != "C" || s.Keys[2].Card != "added-c" || s.Keys[2].SignedIn != c.Folder || s.Year != "A" {
+		t.Errorf("an added key: %+v", s)
 	}
 
 	// While its attempt is open the state is that of the set before, and once it is closed too: with the keys that the
@@ -58,15 +60,5 @@ func TestABundleWithAnAddedRootKeyIsRefusedByNow(t *testing.T) {
 	fsys, st = caHistory(t, b)
 	if s, err := ceremony.ReadCompanyState(fsys, st, at); err != nil || s.Sequence != 1 || len(s.Closed) != 1 || !strings.HasPrefix(s.Closed[0].Set, "2-") || s.HalfBorn != 3 {
 		t.Errorf("a closed one: %+v %v", s, err)
-	}
-}
-
-// Apply reads a plan file again before it runs it. The plan of an added key is one that this version does not run.
-func TestReadPlanOutRefusesThePlanOfAnAddedRootKey(t *testing.T) {
-	b := companytest.New(t)
-	b.Birth("A", "B")
-	c := b.Add("C", "A", companytest.Addition{})
-	if _, err := ceremony.ReadPlanOut(b.Files[c.Path(files.PlanFile)]); err == nil {
-		t.Error("the plan was taken")
 	}
 }

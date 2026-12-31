@@ -77,8 +77,11 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		b.WriteString("the bundle says where the keys are; status asks AWS KMS nothing\n")
 	} else {
 		other := "the other card may sign with ritueel apply --with CARD --reason TEXT"
-		if len(c.Keys) < 2 {
+		switch n := len(c.Keys); {
+		case n < 2:
 			other = "it is the only root card that can sign"
+		case n > 2:
+			other = "another root card may sign with ritueel apply --with CARD --reason TEXT"
 		}
 		fmt.Fprintf(b, "card of the year: %s (key %s); %s\n", jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year), other)
 	}
@@ -129,7 +132,18 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 		return "the clock of this machine is before the root list was signed, so no date can be judged; set the clock"
 	case status.NameRootSet:
 		return "the root key " + f.Key + " is revoked and no key is in its place, so this company has one root key: losing the card " +
-			jsonset.EscapeExact(c.YearCard) + " ends this root; a second root key cannot be added yet"
+			jsonset.EscapeExact(c.YearCard) + " ends this root; write a key with a new label in its place in root_keys of ritueel.yaml, and ritueel apply adds it"
+	case status.NameRootOverlap:
+		o := company.Overlap
+		if o == nil {
+			return ""
+		}
+		both := "the root key " + f.Key + " still signs beside " + jsonset.EscapeExact(o.New) + ", which replaces it"
+		if f.Level == status.Notice {
+			return both + ", until " + on
+		}
+		return both + ", and their overlap ended on " + on + ": this version cannot end a root key of a company in good order yet; " +
+			"write a later day at overlap_until in ritueel.yaml if both are to sign longer"
 	case status.NameRootListEnds:
 		return "the root list ends on " + on + ", and a host refuses it from then on; " + next
 	case status.NameRootListEnded:
@@ -193,6 +207,8 @@ func companyInfoWords(i status.Info) string {
 		return "no root of this company is made yet, and status does not judge why apply plans no birth now: ritueel apply --plan-only says it"
 	case status.InfoCompanyHalfBorn:
 		return fmt.Sprintf("stopped births may have left a key in %d slots of the root cards; ritueel apply says what it does with them", i.Count)
+	case status.InfoRootKeyNotMade:
+		return "the root key " + strings.TrimPrefix(i.Object, "roots/") + " that ritueel.yaml asks for is not made yet; ritueel apply --plan-only shows what comes first"
 	}
 	return ""
 }

@@ -110,6 +110,9 @@ type companyPrep struct {
 	*run
 	input CompanyPrepIn
 	birth *files.CompanyBirthPlan
+	// others are the root cards of the ceremony that get no key: those of the root keys that a company has, when it adds
+	// one. Only the label, the card, the serial number and the row are set.
+	others []files.CompanyKeyPlan
 
 	// answers hold the secrets of each card from its answer until [companyPrep.sealCards] sealed both, and handOver the
 	// passphrases of the answers.
@@ -151,11 +154,16 @@ func (s *companyPrep) stands() error {
 
 // newCompanyPrep holds the plan of a company's birth, which r carries, to what the start of a run needs.
 func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
-	if r == nil || r.ctx == nil || r.console == nil || r.plan == nil || !r.plan.BearsCompanyBirth() || len(r.plan.CompanyBirth.Keys) != 2 ||
+	if r == nil || r.ctx == nil || r.console == nil || r.plan == nil || r.plan.CompanyBorn() == nil ||
 		r.in.Writer == nil || r.in.Writer.FS == nil || isNilValue(in.Prompts) || in.Management == nil {
 		return nil, ownf("the input of the start of a company's birth is not whole; %s and nothing was written", companyPrepNothing)
 	}
-	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth, touchesInAll: r.plan.Touches}
+	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBorn(), touchesInAll: r.plan.Touches}
+	if a := r.plan.companyAdd(); a != nil {
+		for _, k := range a.Signers {
+			s.others = append(s.others, files.CompanyKeyPlan{Label: k.Label, Card: k.Card, Serial: k.CardSerial, Row: k.Row})
+		}
+	}
 	for _, k := range s.birth.Keys {
 		if err := checkCompanyNeeds(k); err != nil {
 			return nil, err
@@ -163,6 +171,10 @@ func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
 	}
 	return s, nil
 }
+
+// adds reports whether the run adds a root key to a root that is there. Such a run makes no pair in software: a company
+// has one from its birth.
+func (s *companyPrep) adds() bool { return s.plan.companyAdd() != nil }
 
 var versionForm = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -223,7 +235,7 @@ func (s *companyPrep) openAnswers() error {
 		}
 		s.passphrases[i] = pass
 	}
-	if companyRecovery(s.birth) && s.input.Taken == nil {
+	if companyRecovery(s.birth) && s.input.Taken == nil && !s.adds() {
 		if err := s.softwarePassphrase(); err != nil {
 			return err
 		}
@@ -340,7 +352,11 @@ func serialOfCompanyCard(k files.CompanyKeyPlan, nothing string) (openpgpapp.Ser
 // found, maxPassphraseTries times at most, and opens no other card. nothing ends the words of a refusal before the attempt. It is empty after the
 // attempt, when the words of such a refusal are not true any more.
 func (s *companyPrep) bringCard(ctx context.Context, i int, nothing string) (mgmtapp.Info, error) {
-	k := s.birth.Keys[i]
+	return s.bring(ctx, s.birth.Keys[i], nothing)
+}
+
+// bring is [companyPrep.bringCard] for the card of any key of the ceremony.
+func (s *companyPrep) bring(ctx context.Context, k files.CompanyKeyPlan, nothing string) (mgmtapp.Info, error) {
 	serial, _, err := serialOfCompanyCard(k, nothing)
 	if err != nil {
 		return mgmtapp.Info{}, err
@@ -361,9 +377,15 @@ func (s *companyPrep) bringCard(ctx context.Context, i int, nothing string) (mgm
 		}
 		ask := CompanySwap{Card: k.Card, Serial: k.Serial}
 		there := "no root card of this birth was found"
-		if other := s.birth.Keys[1-i]; cardThere(ctx, s.input.Management, other.Serial) {
-			ask.HeldCard, ask.HeldSerial = other.Card, other.Serial
-			there = "the root card " + jsonset.EscapeExact(other.Card) + ", serial " + jsonset.EscapeExact(other.Serial) + ", is there"
+		if s.adds() {
+			there = "no root card of this ceremony was found"
+		}
+		for _, other := range slices.Concat(s.birth.Keys, s.others) {
+			if other.Serial != k.Serial && cardThere(ctx, s.input.Management, other.Serial) {
+				ask.HeldCard, ask.HeldSerial = other.Card, other.Serial
+				there = "the root card " + jsonset.EscapeExact(other.Card) + ", serial " + jsonset.EscapeExact(other.Serial) + ", is there"
+				break
+			}
 		}
 		if unread != nil {
 			there += "; not every port could be read. " + unread.Ports
@@ -626,8 +648,8 @@ func (s *companyPrep) provePINOf(k files.CompanyKeyPlan, serial uint32, proof *c
 // returns the references of the files. It seals nothing before both cards are proven. After an error s.sealed says which files stand or may
 // stand, and step says where it failed.
 func (s *companyPrep) sealCards() (refs []files.FileRef, step string, err error) {
-	if s.proofs[0] == nil || s.proofs[1] == nil {
-		return nil, StepSeal, ownf("both root cards are proven before a sealed file is written; %s", companyPrepNothing)
+	if slices.Contains(s.proofs[:len(s.birth.Keys)], nil) {
+		return nil, StepSeal, ownf("every root card that gets keys is proven before a sealed file is written; %s", companyPrepNothing)
 	}
 	// the passphrases are wiped after their use, so a second sealing would be under empty bytes
 	if len(s.sealed) != 0 {

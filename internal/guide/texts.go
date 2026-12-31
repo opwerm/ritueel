@@ -17,6 +17,7 @@ const (
 	KindAskCardSecrets      Kind = "ask-card-secrets"
 	KindAnswerCardSecrets   Kind = "answer-card-secrets"
 	KindMakeCompanyKeys     Kind = "make-company-keys"
+	KindMakeRootKey         Kind = "make-root-key"
 	KindRenew               Kind = "renew"
 	KindRevokeDailyCard     Kind = "revoke-daily-card"
 	KindRevokeMainKey       Kind = "revoke-main-key"
@@ -212,6 +213,13 @@ func engineTexts() []StepText {
 			Does:    "Each of the two cards makes a root key of the certificate root. If you asked for recovery keys, you write each one on paper, twice. Both keys sign the root list.",
 			After:   "You have two root keys that never leave their cards, a root list, and a folder with the files that can end the keys.",
 			Stopped: "Publish nothing from the stopped run, and destroy the papers that you wrote in it. Unplug the cards, run ritueel status and then ritueel close. Then run the step again with an empty folder. The answers for the cards still serve.",
+			Learn:   "guides/company-root-on-two-cards",
+		},
+		{
+			Kind: KindMakeRootKey, Title: "Make a new root key",
+			Does:    "The new root card makes a root key of its own, with a label that no root key had before. The other root key signs for it. Both sign the new root list.",
+			After:   "Two root keys stand again, and you have a folder with the file that can end the new one.",
+			Stopped: "Publish nothing from the stopped run, and destroy the papers that you wrote in it. Unplug the cards, run ritueel status and then ritueel close. Write another label for the new key. Then run the step again with an empty folder. It deletes the key that was left on the new card when you confirm.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{

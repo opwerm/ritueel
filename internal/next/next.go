@@ -19,8 +19,8 @@ type Kind int
 const (
 	// Nothing is a bundle in which everything that is wanted was applied, or waits for something else.
 	Nothing Kind = iota + 1
-	// CardRequests is no ceremony yet: a company's birth waits for the secrets of its root cards, and the requests for
-	// them are written with [Ceremony.WriteCardRequests].
+	// CardRequests is no ceremony yet: a company's birth waits for the secrets of its root cards, or a new root key for
+	// those of its card, and the requests for them are written with [Ceremony.WriteCardRequests].
 	CardRequests
 	// TestRoot is the first apply of a software test root.
 	TestRoot
@@ -53,6 +53,8 @@ const (
 	CompanyRenewal
 	// CompanyIntermediate signs the intermediate of a service with a company's root, from the request of the service.
 	CompanyIntermediate
+	// CompanyAdd makes one root key more, beside those that a company's root has.
+	CompanyAdd
 )
 
 // Bundle is a bundle folder that this program holds alone. One is for one ceremony and for one goroutine.

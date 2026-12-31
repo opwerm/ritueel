@@ -530,7 +530,7 @@ func (s *cloudRun) bundleFiles() (cloudArtifacts, error) {
 	}
 	b := s.birth
 	pins := map[string]string{b.Label: s.key(port.PurposeX509Root).pin}
-	if err := checkMadeDigests(s.made, bundle, []string{b.Label}, b.CertificateOnly, pins, s.signed); err != nil {
+	if err := checkMadeDigests(s.made, bundle, []string{b.Label}, []string{b.Label}, b.CertificateOnly, pins, s.signed); err != nil {
 		return out, err
 	}
 	s.bundle = bundle

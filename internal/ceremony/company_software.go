@@ -210,7 +210,7 @@ func (s *companyRun) writeSoftwarePair() error {
 
 // softwareWords say what a stop leaves of the file of the pair.
 func (s *companyRun) softwareWords() string {
-	if s.birth.TakesSoftwarePair() {
+	if s.plan.TakesSoftwarePair() {
 		switch s.record {
 		case written:
 			return "your file of the backup recovery pair in software is the pair of this ceremony: keep it and its passphrase"

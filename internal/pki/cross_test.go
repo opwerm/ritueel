@@ -279,6 +279,28 @@ func TestCrossRefusals(t *testing.T) {
 	}
 }
 
+// A renewal issues the certificate of the signing root again, also after the old one ended, and vouches in the same ceremony. The
+// end of the added root still counts.
+func TestCrossOfASignerThatIsIssuedAgain(t *testing.T) {
+	a, _ := twoRoots(t)
+	late := ceremony.AddDate(4, 0, 0)
+	b := buildRoot(t, func(p *pki.RootParams) {
+		p.Label, p.CeremonyTime = "B", late
+		p.Serial = new(big.Int).Add(aSerial, big.NewInt(1))
+	})
+	p := crossParams(a, b)
+	p.CeremonyTime = late
+	_, err := pki.CrossTBS(p)
+	refusedSaying(t, err, pki.ErrParams, "the certificate of the signing root has expired")
+	p.SignerIssuedAgain = true
+	if c := mustCert(t, buildCross(t, a.key, p)); !c.NotBefore.Equal(late) {
+		t.Errorf("it starts %s", c.NotBefore)
+	}
+	p.CeremonyTime = late.AddDate(4, 0, 0)
+	_, err = pki.CrossTBS(p)
+	refused(t, err, pki.ErrParams)
+}
+
 func TestCrossSigner(t *testing.T) {
 	a, b := twoRoots(t)
 	p := crossParams(a, b)

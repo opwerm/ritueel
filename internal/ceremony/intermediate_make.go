@@ -1,13 +1,10 @@
 package ceremony
 
 import (
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/pem"
-	"fmt"
-	"maps"
 	"math/big"
 	"slices"
 	"time"
@@ -16,22 +13,18 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/handoff/answer"
-	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootlist"
 )
 
-// This file makes what a certificate root signs beside its own renewal: the certificate of an intermediate, the CRL of the
-// root (docs/reference/crl.md) and the files of the answer. [RenewCompany] calls it. A key that signs extends itself in the
-// same ceremony (record 0007, rule 15), so a ceremony that signs an intermediate is a renewal with two signatures more.
+// This file makes what a root signs beside its own renewal for a request: the certificate of an intermediate and the files of
+// the answer. [RenewCompany] calls it. A key that signs extends itself in the same ceremony (record 0007, rule 15), so a
+// ceremony that signs an intermediate is a renewal with two signatures more, that certificate and the CRL of the root
+// (company_renew_vouch.go).
 
 // kindIntermediate and kindCRL (company_add.go) are the kinds of the two signatures (docs/reference/ceremony-record.md, "The
 // plan").
 const kindIntermediate = "intermediate-certificate"
-
-// crlFileName is the name of the CRL of a root key in a trust set.
-func crlFileName(label string) string { return files.CRLFile(label) }
 
 // CompanyIntermediateIn is the intermediate that the key of a renewal signs in the same ceremony.
 type CompanyIntermediateIn struct {
@@ -45,81 +38,12 @@ type CompanyIntermediateIn struct {
 	Plain *PlainIntermediateIn
 }
 
-// companyRenewalSignatures are the signatures of a renewal by the card of the label, in the order that they are made: with
-// the certificate of an intermediate when stem is not empty, and with the CRL of the key when crl is true. They stand before the
-// signature of the root list, which is the last. A certificate root has no signature of an OpenPGP primary.
-func companyRenewalSignatures(label string, sequence int64, certificateOnly bool, stem string, crl bool) []CompanySignature {
-	all := planCompanyRenewalSignatures(label, sequence, certificateOnly)
-	last := len(all) - 1
-	out := all[:last:last]
-	if stem != "" {
-		out = append(out, CompanySignature{Label: label, Purpose: port.PurposeX509Root, Kind: kindIntermediate, File: files.AnswerPaths(stem)[0]})
+// stem is the name of the request of the intermediate, or "" for a renewal alone.
+func (in CompanyRenewIn) stem() string {
+	if in.Intermediate == nil {
+		return ""
 	}
-	if crl {
-		out = append(out, CompanySignature{Label: label, Purpose: port.PurposeX509Root, Kind: kindCRL, File: fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, crlFileName(label))})
-	}
-	out = append(out, all[last])
-	for i := range out {
-		out[i].N = i + 1
-	}
-	return out
-}
-
-// signatures are the signatures of this renewal. The key signs its CRL when it signs an intermediate, and from its first CRL
-// on at each ceremony (docs/reference/crl.md): a trust set never loses a CRL.
-func (in CompanyRenewIn) signatures() []CompanySignature {
-	stem := ""
-	if in.Intermediate != nil {
-		stem = in.Intermediate.Stem
-	}
-	return companyRenewalSignatures(in.Label, in.Sequence, in.CertificateOnly, stem, stem != "" || in.PreviousCRLs[in.Label] != nil)
-}
-
-// crlLabels are the labels of the keys whose CRL stands in the next trust set, in order.
-func (in CompanyRenewIn) crlLabels() []string {
-	labels := slices.Collect(maps.Keys(in.PreviousCRLs))
-	if in.Intermediate != nil && !slices.Contains(labels, in.Label) {
-		labels = append(labels, in.Label)
-	}
-	slices.Sort(labels)
-	return labels
-}
-
-// setFiles are the names of the files of the next trust set: the four of every set, three for a certificate root, then the CRLs.
-func (in CompanyRenewIn) setFiles() []string {
-	names := companySetNames(in.CertificateOnly)
-	for _, l := range in.crlLabels() {
-		names = append(names, crlFileName(l))
-	}
-	return names
-}
-
-// checkCRLs reads the CRLs of the previous trust set.
-func (in CompanyRenewIn) checkCRLs(old *companyOld) error {
-	for _, l := range slices.Sorted(maps.Keys(in.PreviousCRLs)) {
-		i := slices.IndexFunc(old.list.Roots, func(r rootlist.Root) bool { return r.Label == l })
-		if i < 0 {
-			return ownf("the previous trust set has a CRL of the label %s, and its root list has no such key", jsonset.EscapeExact(l))
-		}
-		if _, err := pki.ReadCRL(in.PreviousCRLs[l], old.certs[i]); err != nil {
-			return ownErr(err, "the CRL of %s in the previous trust set cannot be read", l)
-		}
-	}
-	return nil
-}
-
-// crlParams are the parameters of the next CRL of the key that signs. An entry of the CRL before that in.Entries lacks is
-// refused when the CRL is planned.
-func (in CompanyRenewIn) crlParams(old *companyOld) (pki.CRLParams, error) {
-	p := pki.CRLParams{Root: old.certs[old.at], RootIssuedAgain: true, Sequence: in.Sequence, CeremonyTime: in.Time, Entries: in.Entries}
-	if file := in.PreviousCRLs[in.Label]; file != nil {
-		list, err := pki.ReadCRL(file, p.Root)
-		if err != nil {
-			return p, ownErr(err, "the CRL of %s in the previous trust set cannot be read", in.Label)
-		}
-		p.Previous = list.DER
-	}
-	return p, nil
+	return in.Intermediate.Stem
 }
 
 // companyRootRefs are the names and the keys of the roots of the previous trust set, in the order of its list.
@@ -151,21 +75,9 @@ func (in CompanyRenewIn) intermediateParams(old *companyOld) (pki.IntermediatePa
 	return pki.IntermediateParams{CSR: csr, IssuerSubject: issuer.Subject, IssuerKey: issuer.Key, Roots: refs, CeremonyTime: in.Time, Serial: in.Intermediate.Serial}, nil
 }
 
-// checkExtras refuses, before a key is asked, a CRL or an intermediate that cannot be made.
-func (m *companyRenewer) checkExtras() error {
+// checkIntermediate refuses, before a key is asked, an intermediate that cannot be made.
+func (m *companyRenewer) checkIntermediate() error {
 	in := m.renew
-	if err := in.checkCRLs(m.old); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(m.plan, func(s CompanySignature) bool { return s.Kind == kindCRL }) {
-		p, err := in.crlParams(m.old)
-		if err != nil {
-			return err
-		}
-		if _, err := pki.CRLTBS(p); err != nil {
-			return ownErr(err, "the CRL of %s cannot be made", in.Label)
-		}
-	}
 	if in.Intermediate == nil {
 		return nil
 	}
@@ -179,67 +91,37 @@ func (m *companyRenewer) checkExtras() error {
 	if _, err := making.tbs(); err != nil {
 		return ownErr(err, "the certificate of the intermediate cannot be made")
 	}
-	if in.Serial.Cmp(in.Intermediate.Serial) == 0 {
-		return ownf("the two certificates of the ceremony have one serial")
+	if in.Serial.Cmp(in.Intermediate.Serial) == 0 || in.VouchFor != "" && in.CrossSerial.Cmp(in.Intermediate.Serial) == 0 {
+		return ownf("two certificates of the ceremony have one serial")
 	}
 	return nil
 }
 
-// signExtras makes the certificate of the intermediate and the CRL of the key, when the plan has them.
-func (m *companyRenewer) signExtras(ctx context.Context) error {
+// signIntermediate makes the certificate of the intermediate, when the plan has it.
+func (m *companyRenewer) signIntermediate(ctx context.Context) error {
 	in := m.renew
-	if in.Intermediate != nil {
-		s, g, err := m.next(ctx, kindIntermediate, in.Label)
-		if err != nil {
-			return err
-		}
-		making, err := in.issuing(m.old)
-		if err != nil {
-			return err
-		}
-		tbs, err := making.tbs()
-		if err != nil {
-			return ownErr(err, "the certificate of the intermediate was not planned")
-		}
-		sig, err := making.sign(g, tbs)
-		if err != nil {
-			return ownErr(err, "the certificate of the intermediate was not signed")
-		}
-		if m.intermediate, err = making.assemble(tbs, sig); err != nil {
-			return ownErr(err, "the certificate of the intermediate was not made")
-		}
-		if err := m.count(s, digestHex(sig)); err != nil {
-			return err
-		}
-	}
-	m.crls = maps.Clone(in.PreviousCRLs)
-	if m.made >= len(m.plan) || m.plan[m.made].Kind != kindCRL {
+	if in.Intermediate == nil {
 		return nil
 	}
-	s, g, err := m.next(ctx, kindCRL, in.Label)
+	s, g, err := m.next(ctx, kindIntermediate, in.Label)
 	if err != nil {
 		return err
 	}
-	p, err := in.crlParams(m.old)
+	making, err := in.issuing(m.old)
 	if err != nil {
 		return err
 	}
-	tbs, err := pki.CRLTBS(p)
+	tbs, err := making.tbs()
 	if err != nil {
-		return ownErr(err, "the CRL of %s was not planned", in.Label)
+		return ownErr(err, "the certificate of the intermediate was not planned")
 	}
-	sig, err := pki.SignCRL(nil, g, p, tbs)
+	sig, err := making.sign(g, tbs)
 	if err != nil {
-		return ownErr(err, "the CRL of %s was not signed", in.Label)
+		return ownErr(err, "the certificate of the intermediate was not signed")
 	}
-	der, err := pki.AssembleCRL(tbs, sig, p.Root)
-	if err != nil {
-		return ownErr(err, "the CRL of %s was not made", in.Label)
+	if m.intermediate, err = making.assemble(tbs, sig); err != nil {
+		return ownErr(err, "the certificate of the intermediate was not made")
 	}
-	if m.crls == nil {
-		m.crls = map[string][]byte{}
-	}
-	m.crls[in.Label] = pki.EncodeCRL(der)
 	return m.count(s, digestHex(sig))
 }
 
@@ -289,31 +171,6 @@ func (m *companyRenewer) answerFiles() ([]CompanyFile, error) {
 		return nil, ownErr(err, "the result of the answer cannot be written")
 	}
 	return []CompanyFile{{Path: paths[0], Data: file}, {Path: paths[1], Data: result}}, nil
-}
-
-// judgeCompanyCRLs judges the CRLs of the next trust set with the standard library: that of a key that signs none is as it was,
-// byte for byte, and the new one is signed by the root, is current from the ceremony on, and has the next number and the
-// entries that the history asks for.
-func judgeCompanyCRLs(in CompanyRenewIn, old *companyOld, set map[string][]byte, certs [][]byte) error {
-	signs := slices.ContainsFunc(in.signatures(), func(s CompanySignature) bool { return s.Kind == kindCRL })
-	for _, l := range in.crlLabels() {
-		name := crlFileName(l)
-		bad := func(format string, args ...any) error { return artifactErr("company root", name, format, args...) }
-		file, ok := set[name]
-		switch {
-		case !ok:
-			return bad("is not in the trust set")
-		case l != in.Label || !signs:
-			if !bytes.Equal(file, in.PreviousCRLs[l]) {
-				return bad("is not the CRL of the previous trust set, and its key does not sign in this ceremony")
-			}
-			continue
-		}
-		if _, err := judgeSignedCRL(file, certs[old.at], l, in.Sequence, in.Time, in.Entries); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // judgeIntermediate judges the answer as the service that asked judges it before it installs anything, with the trust set of this

@@ -30,6 +30,10 @@ type CrossParams struct {
 	// Signer is the root certificate (DER) of the key that vouches. That this key is active is the
 	// caller's to know.
 	Signer []byte
+	// SignerIssuedAgain says that this ceremony issues the certificate of the signing root again over the
+	// same key and subject, so the end of Signer is not compared with the ceremony time, as for a list
+	// ([CRLParams.RootIssuedAgain]).
+	SignerIssuedAgain bool
 	// Root is the root certificate (DER) of the added key. Its subject and its public key go into the
 	// cross-certificate.
 	Root []byte
@@ -184,7 +188,8 @@ func copyCross(p CrossParams) (CrossParams, error) {
 //
 // It refuses, with an error that wraps [ErrParams]: a certificate that is not a root of ritueel
 // signed by its own key; one key or one name for both roots; a test root with a root that is none; a
-// time that is not in whole seconds, or after the end of one of the two certificates; a serial that is
+// time that is not in whole seconds, or after the end of one of the two certificates (for that of the
+// signing root see [CrossParams.SignerIssuedAgain]); a serial that is
 // not one of the profile, or is the signing root's own. The start of a root certificate is not
 // compared, as for a list ([CRLTBS]): a ceremony issues it again.
 func CrossTBS(p CrossParams) ([]byte, error) {
@@ -200,7 +205,7 @@ func CrossTBS(p CrossParams) ([]byte, error) {
 		return nil, err
 	}
 	notBefore := p.CeremonyTime.UTC()
-	if notBefore.After(signer.notAfter) {
+	if notBefore.After(signer.notAfter) && !p.SignerIssuedAgain {
 		return nil, fail(ErrParams, "the certificate of the signing root has expired at the ceremony time")
 	}
 	if notBefore.After(root.notAfter) {

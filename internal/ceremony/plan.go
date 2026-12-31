@@ -120,10 +120,10 @@ type PlanOut struct {
 	// pairLabel is the label of the pair in software that the birth of a company's root takes over, for the words of the
 	// plan. It is of ritueel.yaml and stands in no member of plan.json, so a plan that was only read has none.
 	pairLabel string
-	// onlyRoot is a company with one root key left, and inCRL the number of certificates that the CRL of a renewal revokes.
-	// Both are of the trust set and the history, for the words of the plan, so a plan that was only read has neither.
-	onlyRoot bool
-	inCRL    int
+	// roots is the number of root keys in the newest root list of a company, and inCRL the number of certificates that the CRL
+	// of a renewal revokes. Both are of the trust set and the history, for the words of the plan, so a plan that was only read
+	// has neither.
+	roots, inCRL int
 	// Signatures are the signatures of the ceremony, in the order of n.
 	Signatures []PlanSignature
 	// Adoption is the member adoption of the plan of an adoption, and AdoptSignatures its signatures, in the
@@ -331,6 +331,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	case fp.Renewal != nil:
 		// The member renewal is the plan of a renewal, which apply --plan-only makes and no run takes yet.
 		out, again, err = readRenewalDoc(own)
+	case fp.CompanyAdd != nil:
+		// The member company_add is the plan of an added root key, the same way.
+		out, again, err = readCompanyAddDoc(own)
 	case fp.CompanyBirth != nil:
 		// The member company_birth is the plan of the birth of a company's root, the same way.
 		out, again, err = readCompanyDoc(own)

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
-	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jws"
@@ -31,16 +30,13 @@ type companyRevoke struct {
 	certificateOnly bool
 	// signed are the digests that the record names, for each key that stays: of its root list, and of its CRL when it signed one.
 	signed []files.ListSignature
-	// vouches is true when the record lists vouches of the keys that stay for one another.
-	vouches bool
 }
 
 // noteCompanyRevoke keeps the record until the chain of records and every trust set are known. Each key that signed
 // counts for the card of the year.
 func (ck *checker) noteCompanyRevoke(folder string, rec *files.Record) {
 	n := &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
-		key: *rec.Revokes, certificateOnly: rec.CertificateOnly, signed: rec.RootListSignatures(),
-		vouches: slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, rec.Revokes.TrustSet+"/vouches/") })}
+		key: *rec.Revokes, certificateOnly: rec.CertificateOnly, signed: rec.RootListSignatures()}
 	if rec.Root != nil {
 		n.root = *rec.Root
 	}

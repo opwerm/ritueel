@@ -113,8 +113,8 @@ func runIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 
 // judgeRunFlags holds the flags that only some ceremonies take against the one that is next.
 func judgeRunFlags(c *Call, k *next.Ceremony) error {
-	company := k.Kind() == next.CompanyBirth
-	// a birth judges its flags itself: [birthRunIn], [companyRunIn], [cloudRunIn]
+	company := k.Kind() == next.CompanyBirth || k.Kind() == next.CompanyAdd
+	// a birth, and the adding of a root key, judge their flags themselves: [birthRunIn], [companyRunIn], [cloudRunIn]
 	birth := company || k.Kind() == next.MainKeys || k.Kind() == next.CloudRoot
 	if err := judgeCloudFlags(c, k, false); err != nil {
 		return err
@@ -231,7 +231,7 @@ func (r *applyRun) prepare(ctx context.Context) error {
 	case next.CompanyIntermediate:
 		r.in.Change = changeInputs(r.c)
 		return r.flagsThenPlan(ctx, companyRenewRunIn)
-	case next.CompanyBirth:
+	case next.CompanyBirth, next.CompanyAdd:
 		return r.planThenFlags(ctx, companyRunIn)
 	case next.MainKeys:
 		return r.planThenFlags(ctx, birthRunIn)
@@ -440,6 +440,10 @@ func judgePlanFlags(c *Call, k *next.Ceremony) error {
 		return UsageError{Msg: renewKeyDir}
 	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && imports:
 		return UsageError{Msg: companyImport}
+	case kind == next.CompanyAdd && keyDir:
+		return UsageError{Msg: companyAddWords.keyDir}
+	case kind == next.CompanyAdd && imports:
+		return UsageError{Msg: companyAddWords.imported}
 	case kind == next.KeyAdoption && !imports:
 		return UsageError{Msg: "this bundle adopts a key: apply --plan-only needs --import FILE, the secret key that your own OpenPGP program exported (the plan reads its public facts only and asks for no passphrase)"}
 	case (k.HoldsKey() || k.NoEarlierKey()) && imports:

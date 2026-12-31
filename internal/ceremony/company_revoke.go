@@ -3,6 +3,7 @@ package ceremony
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootlist"
@@ -37,13 +39,16 @@ import (
 // that the card signed, holds it to the same rules, and writes the record only: no card is asked again.
 //
 // company_revoke_make.go makes and judges the set, and company_revoke_words.go says what a person reads.
+//
+// During the overlap after a root key was added three keys are active. Then each of the two keys that stay signs, one card
+// after the other (company_revoke_several.go), and everything else is the same.
 
 // The reason codes of a refusal of revoke for a company's root key, beside those of a person's key
 // (docs/reference/transitions.md, "Revoking a root key").
 const (
 	// ReasonLastRoot is a key that no other active root key stands beside, so no key can sign a list without it.
 	ReasonLastRoot = "last-root"
-	// ReasonRootAbsent is the other root card, which must sign and was not found.
+	// ReasonRootAbsent is a root card of a key that stays, which must sign and was not found.
 	ReasonRootAbsent = "root-absent"
 	// ReasonRevocationMismatch is stored material that is of another key or reason, or whose digest is not the one in the root.json of the key.
 	ReasonRevocationMismatch = "revocation-mismatch"
@@ -68,10 +73,49 @@ type CompanyRevokeIn struct {
 	// Revocation is the content of the revocation file for the reason, and Removal that of the removal authorisation, as the birth of the key wrote
 	// them. Revocation is empty for a certificate root.
 	Revocation, Removal []byte
-	// Prompts asks for the PIN of the other root card, once.
+	// Prompts asks for the PIN of each root card that signs, once.
 	Prompts RootSignerPrompts
-	// Open opens that card for the key of one purpose; nil is package rootcard on the USB devices of the machine.
+	// Open opens such a card for the key of one purpose; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int, purpose string) (RootSignCard, error)
+	// Swap asks the person to put in a card that was not found, and returns when the person says that it is done. It is asked only when two or
+	// more cards sign, since a machine may have one port. With nil a card that is not there is refused at once.
+	Swap func(ctx context.Context, ask CompanySwap) error
+}
+
+// revocationDraft is a revocation that was checked and has no signature yet: [CompanyRevocationBySeveral], or
+// [CompanyRevocation] as [byOne].
+type revocationDraft interface {
+	SetDir() string
+	// Signers are the labels of the keys that sign, in the order in which they do.
+	Signers() []string
+	SignerSPKI(label string) []byte
+	Touches(label string) []string
+	revoked(label string) int
+	Sign(ctx context.Context, ask func(ctx context.Context, label string) (crypto.Signer, error)) ([]CompanyFile, []files.ListSignature, error)
+	Judge(made []CompanyFile) ([]files.ListSignature, error)
+}
+
+// byOne is a revocation with one key that stays.
+type byOne struct{ d *CompanyRevocation }
+
+func (o byOne) SetDir() string           { return o.d.SetDir() }
+func (o byOne) Signers() []string        { return []string{o.d.in.Signer} }
+func (o byOne) SignerSPKI(string) []byte { return o.d.SignerSPKI() }
+func (o byOne) Touches(string) []string  { return o.d.Touches() }
+func (o byOne) revoked(string) int       { return o.d.revoked() }
+
+func (o byOne) Sign(ctx context.Context, ask func(context.Context, string) (crypto.Signer, error)) ([]CompanyFile, []files.ListSignature, error) {
+	key, err := ask(ctx, o.d.in.Signer)
+	if err != nil {
+		return nil, nil, err
+	}
+	made, signed, err := o.d.Sign(ctx, key)
+	return made, []files.ListSignature{signed}, err
+}
+
+func (o byOne) Judge(made []CompanyFile) ([]files.ListSignature, error) {
+	signed, err := o.d.Judge(made)
+	return []files.ListSignature{signed}, err
 }
 
 // companyRevocation is what the look at the bundle and the two files came to.
@@ -81,16 +125,24 @@ type companyRevocation struct {
 	last, baseSet string
 	sequence      int64
 	test          bool
-	// key is the key that is revoked, and signer the one that stays, with their places on their cards.
-	key, signer      files.CompanyKeyPlan
+	// key is the key that is revoked, and stay those that stay and sign, in label order, with their places on their cards.
+	key  files.CompanyKeyPlan
+	stay []files.CompanyKeyPlan
+	// keyRoot and stayRoots are the entries of the same keys on the newest root list.
 	keyRoot          rootlist.Root
-	signerRoot       rootlist.Root
+	stayRoots        []rootlist.Root
 	revocationSHA256 string
-	draft            *CompanyRevocation
-	// stands are the files of the set when it stands on the disk already, as a run that stopped before its record left it, and signature the digests
+	removalSHA256    string
+	draft            revocationDraft
+	// stands are the files of the set when it stands on the disk already, as a run that stopped before its record left it, and signatures the digests
 	// of the signatures that they hold.
-	stands    []CompanyFile
-	signature files.ListSignature
+	stands     []CompanyFile
+	signatures []files.ListSignature
+}
+
+// staying is the key of the label among those that stay.
+func (p *companyRevocation) staying(label string) files.CompanyKeyPlan {
+	return p.stay[slices.IndexFunc(p.stay, func(k files.CompanyKeyPlan) bool { return k.Label == label })]
 }
 
 // IsCompanyRoot reports whether the bundle holds the root.json of a company's key, on a root card or in the cloud key service, whatever its history
@@ -154,11 +206,11 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 		out.Err("not confirmed: standard input is not a terminal, and revoke asks a person")
 		return nil, ErrNotConfirmed
 	}
-	card := newRevokeSigner(in, p)
-	defer card.release()
+	cards := newRevokeSigners(in, p)
+	defer cards.release()
 	if p.stands == nil {
 		// a card that is not there, or would refuse, says so before the person is asked
-		if err := card.look(ctx); err != nil {
+		if err := cards.look(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -167,7 +219,11 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 		var signs int
 		var cards []WindowCard
 		if p.stands == nil {
-			signs, cards = 1, []WindowCard{{Name: p.signer.Card, Serial: p.signer.Serial}}
+			for _, label := range p.draft.Signers() {
+				k := p.staying(label)
+				signs += len(p.draft.Touches(label))
+				cards = append(cards, WindowCard{Name: k.Card, Serial: k.Serial})
+			}
 		}
 		if by, err = askRevoke(ctx, in.Writer.FS, out, in.Window, in.Removal, signs, cards); err != nil {
 			return nil, err
@@ -185,7 +241,7 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 		return nil, err
 	}
 	if p.stands == nil {
-		if err := card.prove(ctx); err != nil {
+		if err := cards.prove(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -194,21 +250,21 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 	if err != nil {
 		return nil, err
 	}
-	if again.last != p.last || again.draft.SetDir() != p.draft.SetDir() || (again.stands == nil) != (p.stands == nil) || again.signature != p.signature {
+	if again.last != p.last || again.draft.SetDir() != p.draft.SetDir() || (again.stands == nil) != (p.stands == nil) || !slices.Equal(again.signatures, p.signatures) {
 		return nil, refused(ReasonBundleChanged, "the bundle changed while revoke waited; run it again and read what it shows")
 	}
 	p = again
-	set, signature := p.stands, p.signature
+	set, signatures := p.stands, p.signatures
 	if set == nil {
-		if set, signature, err = card.sign(ctx, p.draft); err != nil {
+		if set, signatures, err = cards.sign(ctx, p.draft); err != nil {
 			return nil, err
 		}
 	}
-	return p.write(ctx, in, by, now, confirmed, set, signature)
+	return p.write(ctx, in, by, now, confirmed, set, signatures)
 }
 
 // write writes the trust set, reads it back, and writes the record last.
-func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by string, now, confirmed time.Time, set []CompanyFile, signature files.ListSignature) (*RevokeDone, error) {
+func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by string, now, confirmed time.Time, set []CompanyFile, signatures []files.ListSignature) (*RevokeDone, error) {
 	out, dir := in.Env.Out, p.draft.SetDir()
 	out.Err("writes: the trust set %s, and then the record", dir)
 	transcript, err := out.Transcript()
@@ -223,7 +279,7 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by st
 		return nil, err
 	}
 	name := now.Format(ceremonyTimeLayout) + "-" + files.CommandRevoke
-	rec, data, err := p.record(name, in.Reason, transcript, by, [3]string{timeText(now), timeText(confirmed), timeText(finished)}, set, signature)
+	rec, data, err := p.record(name, in.Reason, transcript, by, [3]string{timeText(now), timeText(confirmed), timeText(finished)}, set, signatures)
 	if err != nil {
 		return nil, fmt.Errorf("the record cannot be made, and nothing was written: %w", err)
 	}
@@ -232,11 +288,7 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by st
 	}
 	const way = "run the same command again, with the same files and the same reason"
 	if p.stands == nil {
-		var made []fsx.NewFile
-		for _, f := range set {
-			made = append(made, fsx.NewFile{Name: strings.TrimPrefix(f.Path, dir+"/"), Data: f.Data, Perm: trustset.FileMode})
-		}
-		if err := in.Writer.WriteSet(dir, made); err != nil {
+		if err := writeCompanySet(in.Writer, dir, set); err != nil {
 			return nil, fmt.Errorf("revoke stopped while it wrote %s, and no record is written; %s: %w", dir, way, err)
 		}
 	}
@@ -266,8 +318,8 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by st
 }
 
 // record is the record of the command, held to the reader of records before anything is written. times are when the command started, was confirmed and
-// had its signatures.
-func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, by string, times [3]string, set []CompanyFile, signature files.ListSignature) (*files.Record, []byte, error) {
+// had its signatures. With two or more keys that stay it has no one root, and each signature names its key.
+func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, by string, times [3]string, set []CompanyFile, signatures []files.ListSignature) (*files.Record, []byte, error) {
 	rec := &files.Record{
 		Version: files.ExtendedVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		PrevRecordSHA256: p.last, StartedAt: times[0], FinishedAt: times[2], RanOn: RanOnWorkstation,
@@ -275,13 +327,15 @@ func (p *companyRevocation) record(name string, reason openpgp.Reason, transcrip
 		TranscriptSHA256: files.Digest(transcript),
 		TrustSequence:    p.sequence,
 		Applied:          []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": rootsDir + "/" + p.key.Label}},
-		Signatures:       files.CompanyRevokeSignatures(signature),
-		Root: &files.PlanRoot{Label: p.signer.Label, Store: files.StorePIV, X509: p.signerRoot.X509SPKISHA256,
-			OpenPGP: p.signerRoot.OpenPGPFingerprint, Test: p.test},
+		Signatures:       files.CompanyRevokeSignatures(signatures...),
 		Revokes: &files.RevokedKey{Label: p.key.Label, Fingerprint: p.keyRoot.OpenPGPFingerprint, X509SPKISHA256: p.keyRoot.X509SPKISHA256,
-			Reason: reason.Text, RevocationSHA256: p.revocationSHA256, RemovalSHA256: files.Digest(p.draft.in.Removal),
+			Reason: reason.Text, RevocationSHA256: p.revocationSHA256, RemovalSHA256: p.removalSHA256,
 			BaseSet: p.baseSet, TrustSet: p.draft.SetDir()},
 		CertificateOnly: p.past.made.CertificateOnly,
+	}
+	if len(p.stay) == 1 {
+		rec.Root = &files.PlanRoot{Label: p.stay[0].Label, Store: files.StorePIV, X509: p.stayRoots[0].X509SPKISHA256,
+			OpenPGP: p.stayRoots[0].OpenPGPFingerprint, Test: p.test}
 	}
 	for _, f := range set {
 		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: f.Path, SHA256: files.Digest(f.Data)})
@@ -310,7 +364,7 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	if made == nil {
 		return nil, refused(ReasonNoBornKey, "the root of this company is not made: the bundle holds no root key to revoke")
 	}
-	p := &companyRevocation{past: past, last: insp.State.End, test: made.Test}
+	p := &companyRevocation{past: past, last: insp.State.End, test: made.Test, removalSHA256: files.Digest(in.Removal)}
 	newest, err := newestCompanySet(view, made, insp.State)
 	if err != nil {
 		return nil, err
@@ -326,15 +380,18 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	if at.Before(list.SignedAt) {
 		return nil, refused(ReasonClockBehind, "the clock shows %s, which is before the newest root list was signed, %s: set the clock", timeText(at), timeText(list.SignedAt))
 	}
-	for _, k := range []struct {
-		label string
-		to    *rootlist.Root
-	}{{p.key.Label, &p.keyRoot}, {p.signer.Label, &p.signerRoot}} {
-		i := slices.IndexFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == k.label })
+	p.stayRoots = make([]rootlist.Root, len(p.stay))
+	entries := map[string]*rootlist.Root{p.key.Label: &p.keyRoot}
+	labels := []string{p.key.Label}
+	for i, k := range p.stay {
+		entries[k.Label], labels = &p.stayRoots[i], append(labels, k.Label)
+	}
+	for _, label := range labels {
+		i := slices.IndexFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == label })
 		if i < 0 {
-			return nil, ownf("the newest root list does not hold the key %s, which the history has; nothing was written", k.label)
+			return nil, ownf("the newest root list does not hold the key %s, which the history has; nothing was written", label)
 		}
-		*k.to = list.Roots[i]
+		*entries[label] = list.Roots[i]
 	}
 	if err := p.judgeMaterial(in, view, newest); err != nil {
 		return nil, err
@@ -342,20 +399,33 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	if p.sequence, err = nextCompanySequence(view, past); err != nil {
 		return nil, err
 	}
-	draft := func(at time.Time) (*CompanyRevocation, error) {
-		entries, err := NextCRLEntries(view, insp.State, p.signer.Label, &KeyRevocation{Label: p.key.Label, At: at, Reason: in.Reason.Text})
-		if err != nil {
-			return nil, err
+	draft := func(at time.Time) (revocationDraft, error) {
+		next := map[string][]pki.CRLEntry{}
+		for _, k := range p.stay {
+			var err error
+			if next[k.Label], err = NextCRLEntries(view, insp.State, k.Label, &KeyRevocation{Label: p.key.Label, At: at, Reason: in.Reason.Text}); err != nil {
+				return nil, err
+			}
 		}
-		d, err := DraftCompanyRevocation(CompanyRevocationIn{
+		of := CompanyRevocationIn{
 			Name: newest.name, Address: newest.address, Test: newest.test, CertificateOnly: newest.certificateOnly, Time: at, Sequence: p.sequence, LastRecordSHA256: p.last,
-			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.crls,
-			Entries: map[string][]pki.CRLEntry{p.signer.Label: entries},
-			Earlier: newest.earlier, DeadNumbers: newest.dead, Label: p.key.Label, Signer: p.signer.Label, Removal: in.Removal})
+			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.extras.crls,
+			Entries: next,
+			Earlier: newest.earlier, DeadNumbers: newest.dead, Label: p.key.Label, Removal: in.Removal}
+		if len(p.stay) > 1 {
+			of.PreviousVouches = newest.extras.vouches
+			d, err := DraftCompanyRevocationBySeveral(of)
+			if err != nil {
+				return nil, fmt.Errorf("the new trust set cannot be made, and nothing was written: %w", err)
+			}
+			return d, nil
+		}
+		of.Signer = p.stay[0].Label
+		d, err := DraftCompanyRevocation(of)
 		if err != nil {
 			return nil, fmt.Errorf("the new trust set cannot be made, and nothing was written: %w", err)
 		}
-		return d, nil
+		return byOne{d}, nil
 	}
 	if left == "" {
 		p.draft, err = draft(at)
@@ -388,7 +458,7 @@ func inspectForRevoke(ctx context.Context, fsys fsx.FS) (view fsx.FS, left strin
 	return view, left, insp, nil
 }
 
-// pickKeys finds the key to revoke and the one that signs. The last active key is never revoked: no key could sign the list without it.
+// pickKeys finds the key to revoke and those that sign. The last active key is never revoked: no key could sign the list without it.
 func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 	active := p.past.active()
 	i := slices.IndexFunc(active, func(k files.CompanyKeyPlan) bool { return k.Label == in.Label })
@@ -405,17 +475,13 @@ func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 		return refused(ReasonNoBornKey, "the bundle holds no active root key of that label; its keys are %s", strings.Join(labels, ", "))
 	}
 	p.key = active[i]
-	others := slices.Delete(slices.Clone(active), i, i+1)
-	switch len(others) {
-	case 0: // always so for a root in the cloud key service: it has one key
+	// none stays: always so for a root in the cloud key service, which has one key
+	if p.stay = slices.Delete(slices.Clone(active), i, i+1); len(p.stay) == 0 {
 		noRootLeft(in.Env.Out, p.past.root().CertificateOnly, p.past.cloud != nil)
 		return refused(ReasonLastRoot, "key %s is the last active root key of this company, so no key can sign a root list without it, and revoke does nothing; "+
 			"what is left to do by hand is said above", p.key.Label)
-	case 1:
-		p.signer = others[0]
-		return nil
 	}
-	return ownf("the bundle holds %d active root keys, and a revocation is made for two; nothing was written", len(active))
+	return nil
 }
 
 // judgeMaterial holds the stored files to the key and to the digests that its birth wrote into its root.json: the revocation file and the removal
@@ -438,10 +504,17 @@ func (p *companyRevocation) judgeMaterial(in CompanyRevokeIn, view fsx.FS, newes
 	}
 
 	entry := rootlist.Removal{Label: p.key.Label, X509SPKISHA256: p.keyRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
-	other := rootlist.Removal{Label: p.signer.Label, X509SPKISHA256: p.signerRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
-	switch pins := []string{entry.X509SPKISHA256, other.X509SPKISHA256}; {
-	case rootlist.CheckRemoval(other, nil, pins) == nil:
-		return refused(ReasonRevocationMismatch, "the file of --removal is the removal authorisation of key %s, which stays, and not of key %s", p.signer.Label, p.key.Label)
+	pins := []string{entry.X509SPKISHA256}
+	for _, r := range p.stayRoots {
+		pins = append(pins, r.X509SPKISHA256)
+	}
+	for i, r := range p.stayRoots {
+		other := rootlist.Removal{Label: p.stay[i].Label, X509SPKISHA256: r.X509SPKISHA256, Authorisation: string(in.Removal)}
+		if rootlist.CheckRemoval(other, nil, pins) == nil {
+			return refused(ReasonRevocationMismatch, "the file of --removal is the removal authorisation of key %s, which stays, and not of key %s", p.stay[i].Label, p.key.Label)
+		}
+	}
+	switch {
 	case rootlist.CheckRemoval(entry, nil, pins) != nil:
 		return refused(ReasonRevocationInvalid, "the file of --removal is not a removal authorisation that verifies with key %s", p.key.Label)
 	case files.Digest(in.Removal) != root.RemovalSHA256:
@@ -485,9 +558,9 @@ func (r *dueCompanyRenewal) keyringOf(label string) ([]byte, error) {
 }
 
 // takeStanding holds the folder dir, which no record lists, to this revocation: the set that it makes at the time that the standing list says, with the
-// signatures of the other card, and a list that a host accepts. Any other folder is refused, and is never asked to be removed: it may be the only copy of a newer
+// signatures of the keys that stay, and a list that a host accepts. Any other folder is refused, and is never asked to be removed: it may be the only copy of a newer
 // state.
-func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, draft func(time.Time) (*CompanyRevocation, error)) error {
+func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, draft func(time.Time) (revocationDraft, error)) error {
 	name := jsonset.EscapeExact(dir)
 	other := refused(ReasonSetStands, "the folder %s is listed by no record, and it is not the trust set that this revocation makes. "+
 		"It may be of a revoke of the other key that stopped, or of a newer state of the bundle whose record is missing. "+
@@ -497,13 +570,27 @@ func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, 
 	if err != nil {
 		return fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", name, err)
 	}
-	var stands []CompanyFile
+	var names []string
 	for _, e := range ents {
-		data, err := fsx.ReadFile(fsys, dir+"/"+e.Name())
-		if err != nil || !e.Type().IsRegular() {
+		if e.Name() != personalset.VouchesDir || !e.IsDir() {
+			names = append(names, e.Name())
+			continue
+		}
+		vouches, err := fsx.ReadDir(fsys, dir+"/"+e.Name())
+		if err != nil || len(vouches) == 0 {
 			return other
 		}
-		stands = append(stands, CompanyFile{Path: dir + "/" + e.Name(), Data: data})
+		for _, v := range vouches {
+			names = append(names, e.Name()+"/"+v.Name())
+		}
+	}
+	var stands []CompanyFile
+	for _, n := range names {
+		data, err := fsx.ReadFile(fsys, dir+"/"+n) // it refuses what is not a regular file
+		if err != nil {
+			return other
+		}
+		stands = append(stands, CompanyFile{Path: dir + "/" + n, Data: data})
 	}
 	slices.SortFunc(stands, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
 	i := slices.IndexFunc(stands, func(f CompanyFile) bool { return f.Path == dir+"/"+trustset.RootListFile })
@@ -517,7 +604,7 @@ func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, 
 	if p.draft, err = draft(list.SignedAt); err != nil || p.draft.SetDir() != dir {
 		return other
 	}
-	if p.signature, err = p.draft.Judge(stands); err != nil {
+	if p.signatures, err = p.draft.Judge(stands); err != nil {
 		return other
 	}
 	if at.Before(list.SignedAt) {
@@ -527,15 +614,16 @@ func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, 
 	return nil
 }
 
-// revokeSigner is the root card that stays: it is looked at, given its PIN and asked for the signatures of [CompanyRevocation.Touches].
-type revokeSigner struct {
+// revokeSigners are the root cards that stay. Each is looked at, given its PIN and asked for the signatures that Touches of the draft names. One card
+// is open at a time.
+type revokeSigners struct {
 	in   CompanyRevokeIn
 	p    *companyRevocation
-	pin  []byte
-	card RootSignCard // the open card, or nil
+	pins map[string][]byte // by the label of the key
+	card RootSignCard      // the open card, or nil
 }
 
-func newRevokeSigner(in CompanyRevokeIn, p *companyRevocation) *revokeSigner {
+func newRevokeSigners(in CompanyRevokeIn, p *companyRevocation) *revokeSigners {
 	if in.Open == nil {
 		in.Open = func(ctx context.Context, serial uint32, row int, purpose string) (RootSignCard, error) {
 			c, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Purpose: purpose, Job: rootcard.JobSign})
@@ -545,35 +633,39 @@ func newRevokeSigner(in CompanyRevokeIn, p *companyRevocation) *revokeSigner {
 			return c, nil
 		}
 	}
-	return &revokeSigner{in: in, p: p}
+	return &revokeSigners{in: in, p: p, pins: map[string][]byte{}}
 }
 
-func (s *revokeSigner) closeCard() {
+func (s *revokeSigners) closeCard() {
 	if s.card != nil {
 		_ = guardCard(s.card.Close)
 		s.card = nil
 	}
 }
 
-func (s *revokeSigner) release() {
+func (s *revokeSigners) release() {
 	s.closeCard()
-	clear(s.pin)
-	s.pin = nil
+	for _, pin := range s.pins {
+		clear(pin)
+	}
+	clear(s.pins)
 }
 
 // open opens the card for its X.509 root key and holds it to its serial number, the tries of its PIN and the key of the newest trust set. It sends
 // nothing secret. The firmware is not held to policy.min_firmware: revoke reads no wanted file, and the key was born on this card.
-func (s *revokeSigner) open(ctx context.Context) error {
-	k := s.p.signer
+func (s *revokeSigners) open(ctx context.Context, k files.CompanyKeyPlan) error {
 	name := jsonset.EscapeExact(k.Card)
 	n, err := strconv.ParseUint(k.Serial, 10, 32)
 	if err != nil || n == 0 {
 		return ownErr(err, "the serial number of the root card %s is not one of a card; nothing was written", name)
 	}
 	s.closeCard()
-	var card RootSignCard
-	if err := guardCard(func() (e error) { card, e = s.in.Open(ctx, uint32(n), int(k.Row), port.PurposeX509Root); return e }); err != nil {
-		return s.cardRefusal(err)
+	card, err := s.bring(ctx, k, func() (card RootSignCard, err error) {
+		err = guardCard(func() (e error) { card, e = s.in.Open(ctx, uint32(n), int(k.Row), port.PurposeX509Root); return e })
+		return card, err
+	})
+	if err != nil {
+		return err
 	}
 	if isNilValue(card) {
 		return ownf("the root card %s was not opened; %s", name, companyRevokeNothing)
@@ -581,27 +673,51 @@ func (s *revokeSigner) open(ctx context.Context) error {
 	s.card = card
 	var st rootcard.State
 	if err := guardCard(func() (e error) { st, e = card.Look(ctx); return e }); err != nil {
-		return s.cardRefusal(err)
+		return s.cardRefusal(k, err)
 	}
 	at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Row == int(k.Row) && x.Column == port.PurposeX509Root })
 	switch {
 	case uint64(st.Serial) != n:
 		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card", name, jsonset.EscapeExact(k.Serial))
-	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.p.draft.SignerSPKI()):
+	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.p.draft.SignerSPKI(k.Label)):
 		return refused(ReasonCardUnknown, "the slot of the X.509 root key in row %d of the root card %s does not hold the key of the newest trust set", k.Row, name)
 	case st.PIN.TriesLeft == 0:
 		return pinLocked(name, companyRevokeNothing)
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
-		return s.cardRefusal(rootcard.ErrTriesLow)
+		return s.cardRefusal(k, rootcard.ErrTriesLow)
 	}
 	return nil
 }
 
-// cardRefusal is the refusal of the card that must sign. One that is not there may be lost too, so its words say what is left then.
-func (s *revokeSigner) cardRefusal(err error) error {
-	k := s.p.signer
+// bring opens the card of the key. When two or more cards sign, a card that is not there is asked for, maxPassphraseTries times at most.
+func (s *revokeSigners) bring(ctx context.Context, k files.CompanyKeyPlan, open func() (RootSignCard, error)) (RootSignCard, error) {
 	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
-	if errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard) {
+	for n := 0; ; n++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		card, err := open()
+		if err == nil {
+			return card, nil
+		}
+		away := errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard)
+		if !away || len(s.p.stay) < 2 || s.in.Swap == nil || n >= maxPassphraseTries {
+			return nil, s.cardRefusal(k, err)
+		}
+		s.in.Env.Out.Err("the root card %s, serial %s, is wanted: it was not found", name, serial)
+		if err := guardPrompt(func() error { return s.in.Swap(ctx, CompanySwap{Card: k.Card, Serial: k.Serial}) }); err != nil {
+			return nil, (&run{ctx: ctx}).answered("the swap of the root cards", err)
+		}
+	}
+}
+
+// cardRefusal is the refusal of the card that must sign. One that is not there may be lost too, so its words say what is left then.
+func (s *revokeSigners) cardRefusal(k files.CompanyKeyPlan, err error) error {
+	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
+	if away := errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard); away && len(s.p.stay) > 1 {
+		return refused(ReasonRootAbsent, "the root card %s, serial %s, of the key %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
+			"every key that stays signs the list, and nothing was written; if this card is lost too, this version has no way to take two keys off the list", name, serial, k.Label)
+	} else if away {
 		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
 		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly, false)
 		return refused(ReasonRootAbsent, "the root card %s, serial %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
@@ -624,35 +740,50 @@ func revokeWords(err error) error {
 	return err
 }
 
-func (s *revokeSigner) look(ctx context.Context) error {
+func (s *revokeSigners) look(ctx context.Context) error {
 	defer s.closeCard()
-	return s.open(ctx)
+	for _, k := range s.p.stay {
+		if err := s.open(ctx, k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// prove asks for the PIN once, gives it to the card and asks for the signer without signing. A wrong PIN is never asked for again.
-func (s *revokeSigner) prove(ctx context.Context) error {
-	k := s.p.signer
+// prove proves each card. It starts with the one that was looked at last, and ends with the one that signs first: with one port each card is then put
+// in the fewest times.
+func (s *revokeSigners) prove(ctx context.Context) error {
+	for _, k := range slices.Backward(s.p.stay) {
+		if err := s.proveCard(ctx, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// proveCard asks for the PIN once, gives it to the card and asks for the signer without signing. A wrong PIN is never asked for again.
+func (s *revokeSigners) proveCard(ctx context.Context, k files.CompanyKeyPlan) error {
 	name := jsonset.EscapeExact(k.Card)
 	pin, err := (&run{ctx: ctx}).askRootPIN(ctx, name, func() ([]byte, error) { return s.in.Prompts.PIN(ctx, k.Card, k.Serial) },
 		func(format string, args ...any) { s.in.Env.Out.Err(format, args...) }, companyRevokeNothing)
 	if err != nil {
 		return err
 	}
-	s.pin = pin
+	s.pins[k.Label] = pin
 	// the person took time, and the card may have been used since
 	defer s.closeCard()
-	return s.unlock(ctx, func() error {
-		return guardCard(func() error { _, e := s.card.Signer(ctx, s.p.draft.SignerSPKI(), func() {}); return e })
+	return s.unlock(ctx, k, func() error {
+		return guardCard(func() error { _, e := s.card.Signer(ctx, s.p.draft.SignerSPKI(k.Label), func() {}); return e })
 	})
 }
 
 // unlock opens the card, gives it the PIN and then does what follows.
-func (s *revokeSigner) unlock(ctx context.Context, then func() error) error {
-	name := jsonset.EscapeExact(s.p.signer.Card)
-	if err := s.open(ctx); err != nil {
+func (s *revokeSigners) unlock(ctx context.Context, k files.CompanyKeyPlan, then func() error) error {
+	name := jsonset.EscapeExact(k.Card)
+	if err := s.open(ctx, k); err != nil {
 		return err
 	}
-	if err := guardCard(func() error { return s.card.Unlock(ctx, s.pin) }); err != nil {
+	if err := guardCard(func() error { return s.card.Unlock(ctx, s.pins[k.Label]) }); err != nil {
 		return revokeWords(rootPINRefusal(name, err, companyRevokeNothing))
 	}
 	if err := then(); err != nil {
@@ -661,35 +792,38 @@ func (s *revokeSigner) unlock(ctx context.Context, then func() error) error {
 	return nil
 }
 
-// sign has the card sign what the draft needs, with one touch for each signature.
-func (s *revokeSigner) sign(ctx context.Context, d *CompanyRevocation) ([]CompanyFile, files.ListSignature, error) {
-	k := s.p.signer
-	name := jsonset.EscapeExact(k.Card)
+// sign has each card sign what the draft needs, with one touch for each signature.
+func (s *revokeSigners) sign(ctx context.Context, d revocationDraft) ([]CompanyFile, []files.ListSignature, error) {
 	defer s.release()
-	var made []CompanyFile
-	var signature files.ListSignature
-	var stopped error
-	touches, n := d.Touches(), 0
-	err := s.unlock(ctx, func() error {
-		return guardCard(func() error {
-			signer, err := s.card.Signer(ctx, d.SignerSPKI(), func() {
-				if n < len(touches) { // the draft asks for no signature more
-					s.in.Env.Out.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for %s", n+1, len(touches), name, jsonset.EscapeExact(k.Serial), touches[n])
-				}
-				n++
+	all, n := 0, 0
+	for _, label := range d.Signers() {
+		all += len(d.Touches(label))
+	}
+	var name string // the card that was asked last
+	var refusal error
+	made, signatures, err := d.Sign(ctx, func(ctx context.Context, label string) (signer crypto.Signer, err error) {
+		k := s.p.staying(label)
+		name = jsonset.EscapeExact(k.Card)
+		touches, m := d.Touches(label), 0
+		refusal = s.unlock(ctx, k, func() error {
+			return guardCard(func() (e error) {
+				signer, e = s.card.Signer(ctx, d.SignerSPKI(label), func() {
+					if m < len(touches) { // the draft asks for no signature more
+						n++
+						s.in.Env.Out.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for %s", n, all, name, jsonset.EscapeExact(k.Serial), touches[m])
+					}
+					m++
+				})
+				return e
 			})
-			if err != nil {
-				return err
-			}
-			made, signature, stopped = d.Sign(ctx, signer)
-			return nil
 		})
+		return signer, refusal
 	})
+	if refusal != nil {
+		return nil, nil, refusal
+	}
 	if err != nil {
-		return nil, files.ListSignature{}, err
+		return nil, nil, ownErr(err, "the root card %s did not sign the new root list: %s; %s: run revoke again", name, causeText(err), companyRevokeNothing)
 	}
-	if stopped != nil {
-		return nil, files.ListSignature{}, ownErr(stopped, "the root card %s did not sign the new root list: %s; %s: run revoke again", name, causeText(stopped), companyRevokeNothing)
-	}
-	return made, signature, nil
+	return made, signatures, nil
 }

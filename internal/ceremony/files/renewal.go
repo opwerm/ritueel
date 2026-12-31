@@ -46,6 +46,10 @@ type RenewalPlan struct {
 	// Cloud is in the plan of a renewal of a root in the cloud key service, with certificate_serial and in the place of the
 	// card, its serial number and the row. It is a member of version 2 of the plan.
 	Cloud *CloudRenewal `json:"cloud,omitempty"`
+	// VouchesFor and CrossSerial stand together, in the plan of a renewal that vouches again for an added key
+	// (renewal_vouch.go). They are members of version 2 of the plan.
+	VouchesFor  string `json:"vouches_for,omitempty"`
+	CrossSerial string `json:"cross_serial,omitempty"`
 }
 
 // RenewalItem is one signed thing: what it belongs to, the key that it is about, and its end before and after.
@@ -161,6 +165,9 @@ func (c checker) renewalPlan(data []byte, p *Plan, applies []any) error {
 		case r.CertificateOnly && (p.Root.OpenPGP != "" || slices.ContainsFunc(r.Items, func(i RenewalItem) bool { return !IsDigest(i.Key) })):
 			return bad("renewal."+certificateOnlyMember, "is true, and the plan names an OpenPGP primary")
 		}
+	}
+	if err := c.renewalVouch(data, p); err != nil {
+		return err
 	}
 	if len(r.Writes) == 0 {
 		return c.missing("renewal.writes")

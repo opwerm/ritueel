@@ -107,6 +107,9 @@ func TestCloudRootSignsAnIntermediateAndItsCRL(t *testing.T) {
 			if rec := w.record(next.Ceremony); len(rec.WithoutRequests) != 1 || rec.CloudRoot == nil {
 				t.Errorf("the record of a renewal without the request: %+v", rec)
 			}
+			if n := listSubjects(t, w.dir); n != 3 {
+				t.Errorf("%d root lists in the records of a birth, an intermediate and a renewal", n)
+			}
 			if r, _, findings := csRun(t, w.dir, now.AddDate(0, 10, 1)); r.Company == nil || !r.Company.State.Cloud || len(findings) != 0 {
 				t.Errorf("status: %+v %q", r.Company, findings)
 			}

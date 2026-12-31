@@ -107,7 +107,7 @@ func TestAChangedAddedRootKeyIsFound(t *testing.T) {
 			b.Files[set+"/vouches/x509-C-by-A.pem"] = []byte(all[strings.LastIndex(all, "-----BEGIN"):])
 			again(b, set)
 		}},
-		{"another CRL", "crl-A.pem is not the first CRL of A", func(b *companytest.Bundle, _ *companytest.Ceremony, set string) {
+		{"another CRL", "the CRL of A is not one that A signed", func(b *companytest.Bundle, _ *companytest.Ceremony, set string) {
 			flip(b, set+"/crl-A.pem", 200)
 		}},
 		{"another key vouches in root.json", "does not name the two vouch files of its trust set and the key that made them", func(b *companytest.Bundle, _ *companytest.Ceremony, _ string) {
@@ -151,7 +151,7 @@ func TestAChangedAddedRootKeyIsFound(t *testing.T) {
 		}},
 		{"another end of the vouches", "openpgp-C-by-A.pgp is not one certification", plan(`"vouch_ends":"2028-`, `"vouch_ends":"2029-`)},
 		{"another serial of the vouch", "x509-C-by-A.pem is not the cross-certificate", plan(`"cross_serial":"5`, `"cross_serial":"6`)},
-		{"another end of the CRL", "crl-A.pem is not the first CRL", plan(`"crl_ends":"2029-`, `"crl_ends":"2030-`)},
+		{"another end of the CRL", "the end of the CRL that its plan says is not 25 months after the ceremony time", plan(`"crl_ends":"2029-`, `"crl_ends":"2030-`)},
 		{"another end of the key", "does not start at the ceremony time and end when its plan says", plan(`"ends":"2030-`, `"ends":"2031-`)},
 		{"another name", "has not the serial and the name that its plan names", plan(`"certificate_name":"Example`, `"certificate_name":"Xxample`)},
 		{"another user ID", "the new primary is not one key with one self-signature", plan(`"user_id":"Example`, `"user_id":"Xxample`)},
@@ -163,6 +163,9 @@ func TestAChangedAddedRootKeyIsFound(t *testing.T) {
 		}},
 		{"a signature about another key", "its signature 6 is not the openpgp-vouch by the key A", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
 			c.Record.Signatures[5].(map[string]any)["subject"] = "B"
+		}},
+		{"a root list with a label as its subject", "its signature 9 is not the root-list by the key A", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
+			c.Record.Signatures[8].(map[string]any)["subject"] = "A"
 		}},
 		{"a signature less", "it holds 10 signatures, and adding a root key beside 2 takes 11", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
 			c.Record.Signatures = c.Record.Signatures[:10]
@@ -233,12 +236,4 @@ func TestWhatAClosedAddedRootKeyMayNotList(t *testing.T) {
 	coEdit(b, added.Path(files.AttemptFile), `,"version":1`, `,"root":"A","version":1`)
 	b.Close(added, coPrefix())
 	coWant(t, b, "it closes the adding of a root key, and its attempt names a root, and several keys sign when a root key is added")
-}
-
-// A renewal after an added key would write a set without its vouches, and this version does not carry them on.
-func TestARenewalAfterAnAddedRootKeyIsFound(t *testing.T) {
-	b, _ := crBorn(t)
-	b.Add("C", "A", companytest.Addition{})
-	c := b.Renew("A", companytest.Renewal{})
-	crFinding(t, b, c, "the trust set before its own has the vouches of an added key, and this version of ritueel does not carry them on")
 }

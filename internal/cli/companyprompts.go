@@ -32,6 +32,31 @@ const (
 	companyNoTerminal     = "this apply makes a company's root on two root cards, which asks for passphrases and PINs at a terminal only, and standard input is not a terminal: run it at a terminal"
 )
 
+// companyRunWords are the usage errors of apply of a plan that makes root keys of a company, and most is how many cards may
+// be connected.
+type companyRunWords struct {
+	keyDir, cardPort, noDescriptor, imported, revocationDir, noTerminal, tooMany, none string
+
+	most int
+}
+
+var (
+	companyBirthWords = companyRunWords{keyDir: companyKeyDir, cardPort: companyCardPort, noDescriptor: companyNoDescriptor, imported: companyImport,
+		revocationDir: companyRevocationDir, noTerminal: companyNoTerminal, most: 2,
+		tooMany: "leave only the two root cards connected, or one of them, and run this command again (none was opened)",
+		none:    "no card is connected: connect both root cards, or one of them, and run this command again"}
+	companyAddWords = companyRunWords{most: 3,
+		keyDir:       "this apply adds a root key to a company's root, and it reads and writes no key file: leave --key-dir out",
+		cardPort:     "--card-port names one USB port, and this apply uses every root card of the company: ritueel finds each card by its serial number, so leave the flag out",
+		noDescriptor: "this apply adds a root key to a company's root, and each passphrase and PIN is typed at a terminal: leave --passphrase-fd out",
+		imported:     "a new root key of a company is made on its root card, and no key is imported: leave --import out",
+		revocationDir: "apply of a new root key needs --revocation-dir DIR, the folder for its revocation files and its removal authorisation; " +
+			"make it first, outside the bundle and its work tree",
+		noTerminal: "this apply adds a root key to a company's root, which asks for passphrases and PINs at a terminal only, and standard input is not a terminal: run it at a terminal",
+		tooMany:    "leave only the root cards of the company and the new one connected, or one of them, and run this command again (none was opened)",
+		none:       "no card is connected: connect the root cards of the company and the new one, or one of them, and run this command again"}
+)
+
 // CompanyBirthOpener is the form of [ceremony.CompanyRunIn.Birth].
 type CompanyBirthOpener func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.CompanyBirthCard, error)
 
@@ -61,35 +86,38 @@ func companyRenewRunIn(r *applyRun) error {
 	return r.askAt(terminal)
 }
 
-// companyRunIn gives the run of a company's birth the way to reach both root cards and to ask the person. It judges, before anything is opened,
-// asked or written, the command line, that this program can reach a card, that there is a terminal and how many cards are connected. The ports are
-// only listed. The library judges the terminal of the papers and the folder of --revocation-dir before its first question.
+// companyRunIn gives the run of a company's birth, or of the adding of a root key, the way to reach the root cards and to ask the person. It judges,
+// before anything is opened, asked or written, the command line, that this program can reach a card, that there is a terminal and how many cards are
+// connected. The ports are only listed. The library judges the terminal of the papers and the folder of --revocation-dir before its first question.
 func companyRunIn(r *applyRun) error {
 	c := r.c
-	takes := r.k.Plan().CompanyBirth.TakesSoftwarePair()
+	words, takes := companyBirthWords, r.k.Plan().TakesSoftwarePair()
+	if r.k.Plan().Plan.CompanyAdd != nil {
+		words = companyAddWords
+	}
 	switch {
 	case takes && c.FlagString(flagRecoverySoftware) == "":
 		return UsageError{Msg: companyNoRecoveryFile}
 	case !takes && c.FlagSet(flagRecoverySoftware):
 		return UsageError{Msg: noRecoveryFileHere}
 	case c.FlagSet(flagKeyDir):
-		return UsageError{Msg: companyKeyDir}
+		return UsageError{Msg: words.keyDir}
 	case c.FlagSet(flagCardPort):
-		return UsageError{Msg: companyCardPort}
+		return UsageError{Msg: words.cardPort}
 	case c.FlagSet(flagPassphraseFD):
-		return UsageError{Msg: companyNoDescriptor}
+		return UsageError{Msg: words.noDescriptor}
 	case c.FlagSet(flagImport):
-		return UsageError{Msg: companyImport}
+		return UsageError{Msg: words.imported}
 	case c.FlagString(flagRevocationDir) == "":
-		return UsageError{Msg: companyRevocationDir}
+		return UsageError{Msg: words.revocationDir}
 	case c.Env.CardPorts == nil || c.Env.ManagementOpener == nil:
 		return errors.New("this program cannot reach a smart card, and this apply makes keys on two; nothing was written")
 	}
 	terminal := terminalOf(c)
 	if !terminal.IsTerminal() {
-		return UsageError{Msg: companyNoTerminal}
+		return UsageError{Msg: words.noTerminal}
 	}
-	if err := oneOrTwoCards(c.Env.CardPorts); err != nil {
+	if err := someRootCards(c.Env.CardPorts, words); err != nil {
 		return err
 	}
 	if takes {
@@ -105,6 +133,7 @@ func companyRunIn(r *applyRun) error {
 		MainKeySign:  c.Env.MainKeySignOpener,
 		CompanyBirth: c.Env.CompanyBirthOpener,
 		CompanySign:  c.Env.CompanyKeyOpener,
+		CompanyRenew: c.Env.CompanyRenewOpener,
 	}
 	r.in.EndNotices = c.FlagString(flagRevocationDir)
 	return r.askAt(terminal)
@@ -144,17 +173,17 @@ func readRecoveryFile(path, revocationDir, bundleDir string) ([]byte, error) {
 	return data, nil
 }
 
-// oneOrTwoCards refuses a company's birth unless one or two USB ports hold a card: both root cards, or one of them, and the run then asks for the
-// swaps.
-func oneOrTwoCards(list CardPorts) error {
+// someRootCards refuses a run that makes root keys of a company unless a USB port holds a card, and at most as many as it uses. With fewer the run
+// asks for the swaps.
+func someRootCards(list CardPorts, words companyRunWords) error {
 	ports, err := list()
 	switch {
 	case err != nil:
 		return fmt.Errorf("the connected cards could not be listed, and nothing was written: %w", err)
-	case len(ports) > 2:
-		return UsageError{Msg: connectedAt(ports) + ": leave only the two root cards connected, or one of them, and run this command again (none was opened)"}
+	case len(ports) > words.most:
+		return UsageError{Msg: connectedAt(ports) + ": " + words.tooMany}
 	case len(ports) == 0:
-		return UsageError{Msg: "no card is connected: connect both root cards, or one of them, and run this command again"}
+		return UsageError{Msg: words.none}
 	}
 	return nil
 }

@@ -25,7 +25,8 @@ import (
 // a root key was added. It is what company_revoke_make.go is for one key that stays, with two differences. Each key that
 // stays signs its next CRL, when it has one or certified the revoked key, and the next root list (record 0007, rule 12),
 // one card after the other. And the vouches of the keys that stay for one another are carried on as they are until they
-// end, as at a renewal: a host that knows only one of the keys still comes to the other by them. No command calls it yet.
+// end, as at a renewal: a host that knows only one of the keys still comes to the other by them. A certificate root has
+// no keyring, and its keys vouch for one another with the cross-certificate only.
 
 // CompanyRevocationBySeveral is a revocation that was checked and has no signature yet.
 type CompanyRevocationBySeveral struct {
@@ -44,7 +45,7 @@ func DraftCompanyRevocationBySeveral(in CompanyRevocationIn) (*CompanyRevocation
 	if in.Time.IsZero() || in.Time.Nanosecond() != 0 || len(in.Removal) == 0 || in.Signer != "" {
 		return nil, ownf("the input of the revocation is not whole, or its time is not in whole seconds")
 	}
-	old, err := readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, Label: in.Label,
+	old, err := readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, CertificateOnly: in.CertificateOnly, Label: in.Label,
 		PreviousList: in.PreviousList, PreviousCABundle: in.PreviousCABundle, PreviousKeyring: in.PreviousKeyring})
 	if err != nil {
 		return nil, err
@@ -62,13 +63,19 @@ func DraftCompanyRevocationBySeveral(in CompanyRevocationIn) (*CompanyRevocation
 		return nil, ownf("the trust sequence is not above that of the previous list")
 	}
 	input := trustset.Input{Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256, SignedAt: in.Time,
-		Certificates: map[string][]byte{}, OpenPGPCertificates: map[string][]byte{},
-		Previous: in.PreviousList, Earlier: in.Earlier, DeadNumbers: in.DeadNumbers,
+		Certificates: map[string][]byte{},
+		Previous:     in.PreviousList, Earlier: in.Earlier, DeadNumbers: in.DeadNumbers,
 		Departures: []trustset.Departure{{X509SPKISHA256: old.list.Roots[old.at].X509SPKISHA256, Leave: trustset.LeaveRevoked, Authorisation: string(in.Removal)}}}
+	if !in.CertificateOnly {
+		input.OpenPGPCertificates = map[string][]byte{}
+	}
 	for _, i := range d.stay {
 		r := old.list.Roots[i]
 		input.Roots = append(input.Roots, trustset.Root{Label: r.Label, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint})
-		input.Certificates[r.Label], input.OpenPGPCertificates[r.Label] = old.certs[i], bytes.Join(old.keys[i], nil)
+		input.Certificates[r.Label] = old.certs[i]
+		if !in.CertificateOnly {
+			input.OpenPGPCertificates[r.Label] = bytes.Join(old.keys[i], nil)
+		}
 		crl, err := in.planRevocationCRL(r.Label, old.certs[i])
 		if err != nil {
 			return nil, err
@@ -110,8 +117,14 @@ func (d *CompanyRevocationBySeveral) SignerSPKI(label string) []byte {
 	return nil
 }
 
+// revoked is the number of cross-certificates of the revoked key that the CRL of the label revokes from this ceremony on.
+func (d *CompanyRevocationBySeveral) revoked(label string) int {
+	return d.crls[label].since(d.in.Time)
+}
+
 // vouchesThatStay are the vouches of the set before that the new one keeps, by name: the two of each pair of keys that
-// stay, byte for byte, when they have not ended. Those by or for the revoked key are not among them.
+// stay, or the one of a certificate root, byte for byte, when they have not ended. Those by or for the revoked key are
+// not among them.
 func (d *CompanyRevocationBySeveral) vouchesThatStay() (map[string][]byte, error) {
 	out, known := map[string][]byte{}, map[string]bool{}
 	for by, r := range d.old.list.Roots {
@@ -120,18 +133,21 @@ func (d *CompanyRevocationBySeveral) vouchesThatStay() (map[string][]byte, error
 				continue
 			}
 			vouch, cross, _ := files.CompanyVouchFiles(o.Label, r.Label)
-			known[vouch], known[cross] = true, true
+			known[vouch], known[cross] = !d.in.CertificateOnly, true
 			held := d.in.PreviousVouches
 			if of == d.old.at || by == d.old.at || held[vouch] == nil && held[cross] == nil {
 				continue
 			}
 			made, err := pki.ReadCross(held[cross], d.old.certs[by], d.old.certs[of])
-			if err != nil || held[vouch] == nil {
+			if err != nil || (held[vouch] == nil) != d.in.CertificateOnly {
 				return nil, ownErr(err, "the two vouches of %s for %s in the newest trust set cannot be read", r.Label, o.Label)
 			}
 			// Both vouches of a pair are made at one time and end at one time.
 			if made.NotAfter.After(d.in.Time) {
-				out[vouch], out[cross] = held[vouch], held[cross]
+				out[cross] = held[cross]
+				if !d.in.CertificateOnly {
+					out[vouch] = held[vouch]
+				}
 			}
 		}
 	}
@@ -250,8 +266,12 @@ func (d *CompanyRevocationBySeveral) Judge(made []CompanyFile) ([]files.ListSign
 	}
 	list, sig, ca, ring := data[trustset.RootListFile], data[trustset.RootListJWSFile], data[trustset.CABundleFile], data[trustset.KeyringFile]
 	crls := map[string]string{} // the digests of the signatures of the CRLs, by label
-	if len(made) != 4+len(d.crls)+len(d.vouches) || list == nil || sig == nil || ca == nil || ring == nil {
-		return bad("files", "are not the four files of the new trust set, the CRL of each key that signs one and the vouches of the keys that stay")
+	if len(made) != len(companySetNames(d.in.CertificateOnly))+len(d.crls)+len(d.vouches) || list == nil || sig == nil || ca == nil || (ring == nil) != d.in.CertificateOnly {
+		count := "four"
+		if d.in.CertificateOnly {
+			count = "three"
+		}
+		return bad("files", "are not the %s files of the new trust set, the CRL of each key that signs one and the vouches of the keys that stay", count)
 	}
 	for _, label := range d.Signers() {
 		if c := d.crls[label]; c != nil {
@@ -274,7 +294,9 @@ func (d *CompanyRevocationBySeveral) Judge(made []CompanyFile) ([]files.ListSign
 	var primaries []byte
 	for _, i := range d.stay {
 		stay = append(stay, d.old.list.Roots[i])
-		primaries = append(primaries, bytes.Join(d.old.keys[i], nil)...)
+		if !d.in.CertificateOnly {
+			primaries = append(primaries, bytes.Join(d.old.keys[i], nil)...)
+		}
 	}
 
 	// a host that holds the list before takes the new one as the next one

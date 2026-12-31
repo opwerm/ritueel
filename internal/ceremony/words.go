@@ -52,6 +52,9 @@ func (p *PlanOut) Words() []string {
 	if p.CompanyBirth != nil {
 		return p.companyWords()
 	}
+	if p.companyAdd() != nil {
+		return p.companyAddWords()
+	}
 	if p.MainKeyBirth != nil {
 		return p.mainKeyWords()
 	}

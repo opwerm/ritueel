@@ -168,6 +168,9 @@ func (s *companyRenewRun) prepare() error {
 		return err
 	}
 	s.limitShown = false // the words of this plan hold no accepted limit
+	for _, line := range s.vouchedWords() {
+		s.console.Err("%s", line)
+	}
 	if err := s.confirm(); err != nil {
 		return err
 	}
@@ -413,9 +416,8 @@ func (s *companyRenewRun) attemptAndSign() (*Done, error) {
 	if err := s.lookAgainSetup(); err != nil {
 		return nil, s.stop(StepLookAgain, err)
 	}
-	in := s.due.input()
-	in.Time, in.Sequence, in.LastRecordSHA256 = s.plan.Time, *s.plan.Plan.TrustSequence, s.plan.Plan.LastRecordSHA256
-	in.Earlier, in.DeadNumbers, in.Serial, in.Intermediate = s.due.earlier, s.due.dead, s.certificateSerial(), s.sign.input()
+	r := s.plan.Plan.Renewal
+	in := s.due.renewIn(s.plan.Time, *s.plan.Plan.TrustSequence, s.plan.Plan.LastRecordSHA256, plannedSerial(r.CertificateSerial), plannedSerial(r.CrossSerial), s.sign)
 	in.Signer = s.signer
 	in.Before = func(x CompanySignature) error { s.current = &x; return nil }
 	in.After = func(x CompanySignature, sha string) error { return s.signatureLine(trace, x, sha) }
@@ -481,16 +483,12 @@ func (s *companyRenewRun) closeJournal() error {
 
 // writeSet writes the files of the next trust set into a folder that does not exist yet, and reads each back.
 func (s *companyRenewRun) writeSet() error {
-	var set []fsx.NewFile
-	for _, f := range s.made.Files {
-		set = append(set, fsx.NewFile{Name: strings.TrimPrefix(f.Path, s.made.SetDir+"/"), Data: f.Data, Perm: trustset.FileMode})
-	}
 	if err := s.ensureDir(trustDir); err != nil {
 		return err
 	}
 	s.console.Err("writes: the trust set %s", s.made.SetDir)
 	s.setTried = true
-	if err := s.in.Writer.WriteSet(s.made.SetDir, set); err != nil {
+	if err := writeCompanySet(s.in.Writer, s.made.SetDir, s.made.Files); err != nil {
 		return err
 	}
 	for _, f := range s.made.Files {
@@ -599,14 +597,36 @@ func (s *companyRenewRun) checkRecord(rb []byte) (*Done, error) {
 	return done, nil
 }
 
-// certificateSerial is the serial of the new certificate as the plan names it.
-func (s *companyRenewRun) certificateSerial() *big.Int {
-	n, _ := new(big.Int).SetString(s.plan.Plan.Renewal.CertificateSerial, 16)
+// plannedSerial is the serial of a certificate as a plan names it, or nil for an empty one.
+func plannedSerial(hex string) *big.Int {
+	n, _ := new(big.Int).SetString(hex, 16)
 	return n
+}
+
+// vouchedWords are the fingerprints of the added key that the renewal vouches for again, which the person compares before the
+// question. There are none when it vouches for no key.
+func (s *companyRenewRun) vouchedWords() []string {
+	r, now := s.plan.Plan.Renewal, s.due.vouchNow
+	if r.VouchesFor == "" {
+		return nil
+	}
+	return []string{
+		fmt.Sprintf("the added key %s, which this renewal vouches for again: compare both with the paper of its ceremony", jsonset.EscapeExact(r.VouchesFor)),
+		"  the SHA-256 of its X.509 public key: " + now.pin,
+		"  the fingerprint of its OpenPGP primary: " + now.fingerprint,
+	}
 }
 
 // publishWords says what to publish, to whom, and by when.
 func (s *companyRenewRun) publishWords() string {
+	words := s.publishSetWords()
+	if extras := s.plan.Plan.Renewal.SetFiles()[len(companySetNames(s.due.certificateOnly)):]; len(extras) > 0 {
+		words += fmt.Sprintf("; publish with them the revocation lists and the vouches of the same set, %s", strings.Join(extras, ", "))
+	}
+	return words
+}
+
+func (s *companyRenewRun) publishSetWords() string {
 	d := s.made.SetDir
 	by := func(end time.Time, before, after string) string {
 		if end.After(s.due.at) {

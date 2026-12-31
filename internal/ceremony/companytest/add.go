@@ -55,10 +55,17 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	}
 	number := int64(len(b.Ceremonies))
 	in := ceremony.CompanyAddIn{
-		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		Previous: previous, Earlier: earlier, DeadNumbers: dead, Label: label, Voucher: by,
 		Serial: new(big.Int).Lsh(big.NewInt(number+41), 100), CrossSerial: new(big.Int).Lsh(big.NewInt(number+81), 100),
-		Attested: map[ceremony.CompanyKey][]byte{},
+		Attested: map[ceremony.CompanyKey][]byte{}, Entries: map[string][]pki.CRLEntry{},
+	}
+	crls := slices.Collect(maps.Keys(b.CRLs(set)))
+	for _, r := range list.Roots {
+		if entries := b.entries(r.Label, nil); len(entries) > 0 {
+			in.Entries[r.Label] = entries
+			crls = append(crls, r.Label)
+		}
 	}
 	signers := maps.Clone(b.signers)
 	var births []byte
@@ -68,7 +75,11 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	}
 	root := &files.RootJSON{Version: files.ExtendedVersion, Label: label, Store: files.StorePIV, Test: true, CreatedAt: stamp, OpenPGPCreated: stamp,
 		Revocations: map[string]string{}, VouchedBy: by, StoreRef: &files.StoreRef{Serial: serial, Row: Row}}
-	purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
+	purposes, reasons := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}, []string{files.ReasonCompromised, files.ReasonSuperseded}
+	if b.CertificateOnly {
+		root.CertificateOnly, root.OpenPGPCreated, root.Revocations = true, "", nil
+		purposes, reasons = purposes[:1], nil
+	}
 	if !b.NoRecovery {
 		purposes = append(purposes, port.PurposeBackupRecovery)
 	}
@@ -97,10 +108,13 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 		old = append(old, r.Label)
 		keys[r.Label] = b.Root(r.Label)
 	}
-	for _, s := range ceremony.PlanCompanyAddSignatures(old, label, by, c.Sequence) {
+	for _, s := range ceremony.PlanCompanyAddSignatures(b.CertificateOnly, old, label, by, c.Sequence, crls...) {
 		entry := map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label, "key": s.Label}
-		if s.Kind == files.KindOpenPGPVouch || s.Kind == files.KindCrossCertificate {
+		switch s.Kind {
+		case files.KindOpenPGPVouch, files.KindCrossCertificate:
 			entry["subject"] = label
+		case files.KindRootList:
+			entry["subject"] = files.CompanyListSubject
 		}
 		if s.Reason != "" {
 			entry["reason"] = s.Reason
@@ -131,8 +145,8 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 
 	rec := &files.Record{Version: files.ExtendedVersion, Ceremony: c.Folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted,
 		TrustSequence: c.Sequence, Signatures: made, Wanted: []files.FileRef{{Path: "ritueel.yaml"}}, RootReason: how.Reason, OverlapUntil: how.Until,
-		Confirmation: &files.Confirmation{By: files.ConfirmedTyped, At: stamp},
-		Applied:      []any{map[string]any{"change": files.ChangeAddCompanyKey, "object": label}}}
+		CertificateOnly: b.CertificateOnly, Confirmation: &files.Confirmation{By: files.ConfirmedTyped, At: stamp},
+		Applied: []any{map[string]any{"change": files.ChangeAddCompanyKey, "object": label}}}
 	c.Record = rec
 	add := func(path string, data []byte) {
 		b.Files[path] = data
@@ -142,7 +156,10 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 		add(f.Path, f.Data)
 	}
 	vouch, cross, _ := files.CompanyVouchFiles(label, by)
-	root.Vouches = &files.Vouches{OpenPGPSHA256: files.Digest(b.Files[out.SetDir+"/"+vouch]), X509SHA256: files.Digest(b.Files[out.SetDir+"/"+cross])}
+	root.Vouches = &files.Vouches{X509SHA256: files.Digest(b.Files[out.SetDir+"/"+cross])}
+	if !b.CertificateOnly {
+		root.Vouches.OpenPGPSHA256 = files.Digest(b.Files[out.SetDir+"/"+vouch])
+	}
 	root.RemovalSHA256 = files.Digest(c.Outside[root.X509SPKISHA256+".removal.jws"])
 	data, err := root.Canonical()
 	b.check(err)
@@ -159,7 +176,7 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	}
 	sealed := []byte("sealed " + card + " " + c.Folder)
 	add(files.SealedCardPath(card, files.Digest(sealed)), sealed)
-	for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
+	for _, reason := range reasons {
 		rec.Revocations = append(rec.Revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: root.Revocations[reason]})
 	}
 	rec.Revocations = append(rec.Revocations, files.RevocationEntry{Label: label, Reason: files.ReasonRootRemoval, SHA256: root.RemovalSHA256})
@@ -167,7 +184,12 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	plan := &files.Plan{Version: files.ExtendedVersion, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence, MadeAt: stamp,
 		CeremonyTime: stamp, LastRecordSHA256: last, RootReason: how.Reason, Signatures: planned, Applies: rec.Applied,
 		CompanyAdd: b.addPlan(in, card, serial, keys, old, how)}
-	plan.CompanyAdd.PreviousSet = set
+	plan.CompanyAdd.PreviousSet, plan.CompanyAdd.Reasons = set, reasons
+	for _, f := range out.Files {
+		if name := strings.TrimPrefix(f.Path, out.SetDir+"/"); files.IsVouchName(name) || files.IsCRLName(name) {
+			plan.CompanyAdd.Writes = append(plan.CompanyAdd.Writes, fmt.Sprintf("trust/%d-*/%s", c.Sequence, name))
+		}
+	}
 	planData := b.canonical(plan)
 	b.Files[c.Path(files.PlanFile)] = planData
 	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, PlanSHA256: files.Digest(planData)})
@@ -178,6 +200,20 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	b.Ceremonies = append(b.Ceremonies, c)
 	b.Write()
 	return c
+}
+
+// overlap is the label of the key that was added to replace a key of the list and is on the list too, or "".
+func (b *Bundle) overlap(list *rootlist.List) string {
+	on := func(label string) bool {
+		return slices.ContainsFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == label })
+	}
+	for _, c := range b.Ceremonies {
+		p, err := files.ReadPlan(b.Files[c.Path(files.PlanFile)])
+		if err == nil && c.Record != nil && p.CompanyAdd != nil && p.CompanyAdd.Replaces != "" && on(p.CompanyAdd.Replaces) && on(p.CompanyAdd.Key.Label) {
+			return p.CompanyAdd.Key.Label
+		}
+	}
+	return ""
 }
 
 // Stop turns the completed ceremony, the newest one, into one that stopped before its record: the files that keep does
@@ -208,33 +244,36 @@ func (b *Bundle) addPlan(in ceremony.CompanyAddIn, card, serial string, keys map
 		b.check(err)
 		return end.Format(time.RFC3339)
 	}
-	slots := files.RootCardSlots(Row)
+	slots := files.SlotsOfCompanyKey(Row, b.CertificateOnly, !b.NoRecovery)
 	name, err := pki.RootCommonName(in.Name, in.Label, in.Test)
 	b.check(err)
-	userID, err := openpgp.UserID(in.Name, in.Label, in.Address, in.Test)
-	b.check(err)
-	k := files.CompanyKeyPlan{Label: in.Label, Card: card, Serial: serial, Row: Row, Slots: files.CompanySlots{X509Root: slots[0], OpenPGPPrimary: slots[1]},
-		CertificateSerial: in.Serial.Text(16), CertificateName: name, UserID: userID, Needs: files.NeedsOfCompanyKey(files.RootCardFirmware),
-		Rules: files.RulesOfCompanyKey(Row, !b.NoRecovery), CardSteps: files.StepsOfCompanyKey(0, !b.NoRecovery)}
-	if !b.NoRecovery {
-		k.Slots.BackupRecovery = slots[3]
+	userID := ""
+	if !b.CertificateOnly {
+		userID, err = openpgp.UserID(in.Name, in.Label, in.Address, in.Test)
+		b.check(err)
 	}
+	k := files.CompanyKeyPlan{Label: in.Label, Card: card, Serial: serial, Row: Row, Slots: slots,
+		CertificateSerial: in.Serial.Text(16), CertificateName: name, UserID: userID, Needs: files.NeedsOfCompanyKey(files.RootCardFirmware),
+		Rules: files.RulesOfCompanySlots(Row, slots), CardSteps: files.StepsOfCompanySlots(0, slots)}
 	request, answer, err := files.CardSecretsRequestPaths("card-secrets-" + card)
 	b.check(err)
 	k.Request, k.Answer = &files.FileRef{Path: request, SHA256: files.Digest([]byte(request))}, &files.FileRef{Path: answer, SHA256: files.Digest([]byte(answer))}
-	a := &files.CompanyAddPlan{Name: in.Name, ReleaseAddress: in.Address, Test: in.Test, Store: files.StorePIV, Ends: months(pki.RootValidityMonths), Key: k,
+	a := &files.CompanyAddPlan{CertificateOnly: b.CertificateOnly, Name: in.Name, ReleaseAddress: in.Address, Test: in.Test, Store: files.StorePIV, Ends: months(pki.RootValidityMonths), Key: k,
 		VouchedBy: in.Voucher, CrossSerial: in.CrossSerial.Text(16), VouchEnds: months(pki.CrossValidityMonths), CRLEnds: months(pki.CRLValidityMonths),
-		Replaces: how.Replaces, OverlapUntil: how.Until, Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded},
+		Replaces: how.Replaces, OverlapUntil: how.Until,
 		Writes: []string{"roots/" + in.Label + "/root.json"}, OutsideFiles: []string{"*.removal.jws"}}
-	cards := map[string]string{"1234567": "root-1", "7654321": "root-2"}
 	for _, l := range slices.Sorted(slices.Values(old)) {
 		r := keys[l]
-		on := cards[r.StoreRef.Serial]
-		if on == "" {
-			on = "added-" + strings.ToLower(l)
-		}
 		a.Signers = append(a.Signers, files.CompanyAddSigner{Label: l, X509: r.X509SPKISHA256, OpenPGP: r.OpenPGPFingerprint, Store: r.Store,
-			Card: on, CardSerial: r.StoreRef.Serial, Row: r.StoreRef.Row})
+			Card: cardOf(r), CardSerial: r.StoreRef.Serial, Row: r.StoreRef.Row})
 	}
 	return a
+}
+
+// cardOf is the name of the card that holds the root key.
+func cardOf(r *files.RootJSON) string {
+	if card := map[string]string{"1234567": "root-1", "7654321": "root-2"}[r.StoreRef.Serial]; card != "" {
+		return card
+	}
+	return "added-" + strings.ToLower(r.Label)
 }

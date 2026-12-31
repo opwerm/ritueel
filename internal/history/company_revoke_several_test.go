@@ -88,7 +88,7 @@ func TestARevocationDuringAnOverlapIsHeldToTheSetBefore(t *testing.T) {
 			data[200] ^= 1
 			b.Files[path] = data
 		}},
-		{"a CRL that was not signed", "the key A has a CRL, or certified the revoked key, and did not sign its next CRL", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+		{"a CRL that was not signed", "the key A has a CRL, or must revoke a certificate, and did not sign its next CRL", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
 			cqNoCRL(b, c, "A")
 		}},
 		{"a CRL that the record does not list", "are the four files of the new trust set, the CRL of each key", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {

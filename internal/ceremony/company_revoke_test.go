@@ -39,6 +39,7 @@ type cvIn struct {
 	at                  time.Time
 	fsys                func(fsx.FS) fsx.FS
 	in                  io.Reader
+	swap                bool // the person can be asked to change the card
 }
 
 func (w *cwW) root(label string) *files.RootJSON {
@@ -84,7 +85,7 @@ func (w *cwW) revoke(x cvIn) (*ceremony.RevokeDone, error) {
 	}
 	if x.typed == "" {
 		x.typed = "00000000"
-		if x.label == "A" || x.label == "B" {
+		if _, err := os.Stat(filepath.Join(w.dir, "roots", x.label)); err == nil {
 			x.typed = w.root(x.label).X509SPKISHA256[:8]
 		}
 	}
@@ -105,8 +106,11 @@ func (w *cwW) revoke(x cvIn) (*ceremony.RevokeDone, error) {
 	defer func() { _ = writer.Close() }()
 	env := cwEnv(x.at)
 	env.In, env.InIsTerminal, env.Out = x.in, !x.noTerminal, ceremony.NewConsole(&w.console, &w.stdout)
-	return ceremony.RevokeCompany(context.Background(), ceremony.CompanyRevokeIn{Writer: writer, Env: env, Label: x.label, Reason: x.reason,
-		Revocation: x.revocation, Removal: x.removal, Prompts: w, Open: w.open, Window: x.window})
+	in := ceremony.CompanyRevokeIn{Writer: writer, Env: env, Label: x.label, Reason: x.reason, Revocation: x.revocation, Removal: x.removal, Prompts: w, Open: w.open, Window: x.window}
+	if x.swap {
+		in.Swap = w.SwapCard
+	}
+	return ceremony.RevokeCompany(context.Background(), in)
 }
 
 // cvCode is the reason code of a refusal, or the text of another error.
@@ -286,6 +290,9 @@ func cvTheOtherCardSigns(t *testing.T, k *cvKit) {
 			}
 			w.noSecretAnywhere(nil)
 			w.clean(2)
+			if n := listSubjects(t, w.dir); n != 2 {
+				t.Errorf("%d root lists in the records of the birth and the revocation", n)
+			}
 
 			// the key that is left renews, the other card is not named any more, and the same revoke again changes nothing
 			var usage *ceremony.UsageError
