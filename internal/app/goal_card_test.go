@@ -181,7 +181,8 @@ func TestALostDayCard(t *testing.T) {
 		"new-card-now":  at("new-card-now", PhaseForm),
 		"card-back":     at("card-back", PhaseForm),
 	})
-	_, v := r.view(0)
+	// the page of the public key comes with the look that follows the end of a goal
+	v := r.walk(func(v View) bool { return v.Goal == nil && len(v.Publish) > 0 })
 	holdView(t, "card-lost", v)
 	// a card whose keys are ended cannot be lost once more
 	if again := r.preview(r.lostCard("day-a")); again.CanStart || !strings.Contains(again.Why, "already") {
