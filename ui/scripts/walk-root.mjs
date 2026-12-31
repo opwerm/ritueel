@@ -5,7 +5,7 @@
 // usage: node scripts/walk-root.mjs http://127.0.0.1:PORT/try/ [width height light|dark [folder for pictures]]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch, sleep } from './cdp.mjs';
+import { astray, launch, sleep } from './cdp.mjs';
 
 const [base, width = '1280', height = '800', light = 'light', folder] = process.argv.slice(2);
 if (!base) throw new Error('give the base URL');
@@ -47,6 +47,7 @@ const shot = async (name) => {
   await sleep(450);
   const wide = await evalJs('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
+  for (const button of await astray(evalJs)) expect(false, `${name}: ${button}`);
   if (+width >= 981) {
     const below = await evalJs(`(() => { const b = document.querySelector('main .MuiButton-contained.MuiButton-colorPrimary'); const bar = document.querySelector('.bar'); return b ? Math.round(b.getBoundingClientRect().bottom - (bar ? bar.getBoundingClientRect().top : innerHeight)) : 0; })()`);
     if (below > 0) expect(false, `${name}: the main button is ${below} px below the window`);

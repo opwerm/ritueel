@@ -4,7 +4,7 @@
 // usage: node scripts/try-walk.mjs http://127.0.0.1:PORT/try/ [width height light|dark [folder for pictures]]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch, sleep } from './cdp.mjs';
+import { astray, launch, sleep } from './cdp.mjs';
 
 const [base, width = '1280', height = '800', light = 'light', folder] = process.argv.slice(2);
 if (!base) throw new Error('give the base URL');
@@ -45,6 +45,7 @@ const shot = async (name) => {
   await sleep(450);
   const wide = await evalJs('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
+  for (const button of await astray(evalJs)) expect(false, `${name}: ${button}`);
   if (!folder) return;
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(folder, `${name}.png`), Buffer.from(data, 'base64'));
