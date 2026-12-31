@@ -29,11 +29,15 @@ function Task({ act, button, children }: { act: Act; button: string; children: R
 }
 
 export const PlaceLine = ({ left }: { left: Extract<Left, { kind: 'card-place' }> }) => (
-  <Task act={{ do: 'card-placed', card: left.card }} button="It is there now">
+  <Task act={{ do: 'card-placed', card: left.card ?? '' }} button="It is there now">
     Put{' '}
-    <b>
-      <Mono>{left.card}</Mono>
-    </b>{' '}
+    {left.card ? (
+      <b>
+        <Mono>{left.card}</Mono>
+      </b>
+    ) : (
+      'the root card'
+    )}{' '}
     in its place.
     {left.apartFrom ? ` It must be another place than ${left.apartFrom}.` : ''}
   </Task>

@@ -242,6 +242,13 @@
       "stop": {
         "why": "stopped"
       }
+    },
+    "end": {
+      "stays": [
+        "Your main keys are made, and they stay.",
+        "The files of your keys still wait for a step. Until then this window does not add a card or renew. The command ritueel apply, with the folder of your keys as --dir, does it."
+      ],
+      "later": "This window does not offer this goal again. Put root-a and root-b in two different places, and look that the files that can end a key are in both of your places."
     }
   },
   "changes": {

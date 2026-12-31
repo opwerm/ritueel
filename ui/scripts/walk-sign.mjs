@@ -369,7 +369,7 @@ try {
   await go();
   await see('Your root is in order.');
   await has('Its certificate is valid until 29 Jan 2028.', 'the service has its new end');
-  await hasNot('ends soon', 'nothing ends soon any more');
+  await hasNot('ends soon, on', 'no certificate ends soon any more');
   await shot('66-home-renewed');
 
   const seen = JSON.parse(await evalJs('JSON.stringify(performance.getEntriesByType("resource").map((r) => r.name))'));

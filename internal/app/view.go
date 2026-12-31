@@ -30,6 +30,8 @@ type View struct {
 	Choose *ChooseView `json:"choose,omitempty"`
 	// Changes are the sheets of the keys and of the cards. It is nil while there is no key on cards.
 	Changes *ChangesView `json:"changes,omitempty"`
+	// Goals is the list of the first page, while no goal waits.
+	Goals List[MenuGoal] `json:"goals,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.
@@ -106,7 +108,23 @@ type Left struct {
 type Just struct {
 	Made string `json:"made,omitempty"`
 	// Calendar is true when the calendar file was saved.
-	Calendar bool `json:"calendar,omitempty"`
+	Calendar bool   `json:"calendar,omitempty"`
+	Ended    *Ended `json:"ended,omitempty"`
+}
+
+// Ended is a plan that the person ended: its title, and the steps whose work stays.
+type Ended struct {
+	Title string       `json:"title"`
+	Kept  List[string] `json:"kept"`
+	// Notes are sentences about what is there now, which the titles of the steps cannot say.
+	Notes List[string] `json:"notes"`
+}
+
+// EndWords is what the page says before a stopped plan is ended: see [ending].
+type EndWords struct {
+	Stays List[string] `json:"stays"`
+	// Later replaces the usual words about a new plan, when it is set.
+	Later string `json:"later,omitempty"`
 }
 
 // GoalView is the goal that is started and not finished.
@@ -124,6 +142,8 @@ type GoalView struct {
 	// Stopped is the day on which the person stopped.
 	Stopped string `json:"stopped,omitempty"`
 	Now     Now    `json:"now"`
+	// End is set while the plan is stopped.
+	End *EndWords `json:"end,omitempty"`
 }
 
 // Step is one step of a goal: one of the types below, which hold a [Base].
@@ -291,6 +311,7 @@ const (
 	StopLate      = "late"
 	StopStopped   = "stopped"
 	StopUnplugged = "unplugged"
+	StopLocked    = "locked"
 )
 
 // StopView says why a step stopped.

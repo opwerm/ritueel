@@ -8,6 +8,7 @@ import { WAYS, WAY_WORDS } from '../../lib/words';
 import { Actions, Button, Dashed, GoTo, H1, Lead, Quiet, TextLink } from '../../ui/bits';
 import { H2, Kicker, LINES, PlaceList, PlaceRow } from '../../ui/layout';
 import { Mono, said } from '../../ui/T';
+import { BackTo } from '../../screens/BackTo';
 import { GoalPage } from './Goal';
 import { link } from './links';
 import { Facts, Pick, Picks } from './Sheet';
@@ -22,7 +23,7 @@ export function AddPage({ rest }: { rest: string[] }) {
   const main = changes?.keys.find((k) => k.kind === 'top' && k.way === 'gpg' && k.id.startsWith(`${id}/`));
   const back = (
     <Actions>
-      <GoTo to={to.keys}>Back</GoTo>
+      <BackTo to={to.keys} />
     </Actions>
   );
   if (owner && group?.way === 'gpg' && changes && main) {
@@ -114,7 +115,7 @@ export function FilesPage() {
         {folders.length > 0 && <Line>{`Backup in ${backups.join(' and ')}.`}</Line>}
       </Lines>
       <Quiet>
-        Do you have keys that ritueel made before, on another computer or in a backup? <TextLink to={link.open}>Open keys that I made before</TextLink>
+        Do you have keys that ritueel made before, on another computer or in a backup? <TextLink to={link.open}>Use my keys on another computer</TextLink>
       </Quiet>
       {published && (
         <>
@@ -137,7 +138,7 @@ export function FilesPage() {
         {!done.length && <Line>Nothing yet.</Line>}
       </Lines>
       <Actions>
-        <GoTo to={to.keys}>Back</GoTo>
+        <BackTo to={to.keys} />
       </Actions>
     </section>
   );
@@ -156,7 +157,7 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
   const engine = useEngine();
   return (
     <section>
-      <H1>Open keys that I made before.</H1>
+      <H1>Use my keys on another computer.</H1>
       <Lead>
         For keys that ritueel made before: on another computer, or in a backup. Choose their folder. ritueel reads it and adds its owner to your list. It changes nothing in the folder.
       </Lead>
@@ -202,7 +203,7 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
             Open these keys
           </Button>
         )}
-        <GoTo to={to.keys}>Back</GoTo>
+        <BackTo to={to.keys} />
       </Actions>
     </section>
   );

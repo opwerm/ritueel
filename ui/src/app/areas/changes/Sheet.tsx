@@ -2,9 +2,11 @@
 import type { ReactNode } from 'react';
 import { Art } from '../../draw/Art';
 import type { Thing } from '../../engine/types';
-import { Actions, GoTo, H1 } from '../../ui/bits';
+import { Actions, H1 } from '../../ui/bits';
+import { BackTo } from '../../screens/BackTo';
 import { Arts, Doing as DoingRow, Doings, Fact, Facts as FactList, H2, Kicker } from '../../ui/layout';
 import { T } from '../../ui/T';
+import { PlanWaits } from '../../screens/Ended';
 
 export interface Doing {
   to: string;
@@ -23,9 +25,12 @@ interface Props {
   /** Below both columns. */
   below?: ReactNode;
   back: string;
+  /** A stopped plan is about this: it can be looked at, and nothing is offered. */
+  waiting?: boolean;
 }
 
-export function Sheet({ kicker, title, things, facts, doings = [], more, below, back }: Props) {
+export function Sheet({ kicker, title, things, facts, doings: all = [], more: under, below: foot, back, waiting }: Props) {
+  const [doings, more, below] = waiting ? [[], <PlanWaits key="waits" />, undefined] : [all, under, foot];
   return (
     <section>
       <Kicker>{kicker}</Kicker>
@@ -55,7 +60,7 @@ export function Sheet({ kicker, title, things, facts, doings = [], more, below, 
       </div>
       {below}
       <Actions>
-        <GoTo to={back}>Back</GoTo>
+        <BackTo to={back} />
       </Actions>
     </section>
   );

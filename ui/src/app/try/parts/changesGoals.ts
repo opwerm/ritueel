@@ -200,7 +200,7 @@ function lostDayCard(world: World, key: MadeKey, name: string): Draft {
   const lists = fromLists({ goal: 'lost-card', key: 'gpg', place: key.place, dailyCards: 1, lost: '{daily-1}' }, { '{root-1}': signer, '{daily-1}': name, '{new-daily-1}': fresh });
   return {
     id: 'lost-card',
-    title: `A card is lost or stolen: ${name}`,
+    title: 'A card is lost or stolen',
     way: 'gpg',
     place: key.place,
     lead: `After this everybody can see that the keys of ${name} are ended. ${mains} and your other cards stay as they are.`,
@@ -409,7 +409,7 @@ function lostRootCard(world: World, name: string): Draft | undefined {
   };
   return {
     id: 'lost-card',
-    title: `A card is lost or stolen: ${name}`,
+    title: 'A card is lost or stolen',
     way: only?.key.way ?? ends[0]?.key.way ?? 'gpg',
     place: 'cards',
     lead: stays.length

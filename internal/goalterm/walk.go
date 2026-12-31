@@ -247,6 +247,7 @@ func (w *walker) cardNow(ctx context.Context) error {
 		case line == "yes":
 			return w.act(ctx, `{"do":"card-now","now":true}`)
 		case line == "later":
+			w.noNewCard = true
 			return w.act(ctx, `{"do":"card-now","now":false}`)
 		}
 	}
@@ -397,9 +398,9 @@ func (w *walker) end(v app.View) Done {
 		done, never = "Your certificate root is made.", ""
 	case v.Just.Made != "":
 	case w.root:
-		done = "Done. Publish the new files of your root yourself."
+		done = "Done. With a real root you would now publish its new files yourself."
 	default:
-		done = "Done. Publish your public key again yourself."
+		done = "Done. With real keys you would now publish your public key again yourself."
 	}
 	w.c.say("\n%s These are TEST keys: never rely on them%s.", done, never)
 	for _, l := range v.Left {

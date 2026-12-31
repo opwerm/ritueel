@@ -2,11 +2,12 @@
 // browser: no network, no USB, no storage. What a visitor types as a PIN or a passphrase stays in this closure and is never
 // in a View.
 import { pinField, pinProblem } from '../engine/pin';
-import type { Act, Ask, Engine, Now, PinWanted, Problem, View } from '../engine/types';
+import type { Act, Ask, Engine, Now, PinWanted, Problem, View, Way } from '../engine/types';
+import { catalogue } from '../lists/catalogue';
 import { linesOf, touchesOf } from './lines';
 import type { Machine } from './part';
 import { freshAreas, PARTS } from './parts';
-import { colourOf, newCard, pinOf, TODAY,type MadeCard, type MadeStep, type World } from './world';
+import { colourOf, mayStart, newCard, park, pinOf, TODAY, type MadeCard, type MadeGoal, type MadeStep, type World } from './world';
 
 /** How long a card waits for a touch. */
 export const WAIT = 15_000;
@@ -33,7 +34,18 @@ export interface TryEngine {
   controls: Controls;
 }
 
-const freshWorld = (): World => ({ cards: [newCard()], soft: [], locked: false, places: ['USB stick SAFE-1', 'USB stick SAFE-2'], calendar: false, areas: freshAreas() });
+const freshWorld = (): World => ({ cards: [newCard()], soft: [], locked: false, places: ['USB stick SAFE-1', 'USB stick SAFE-2'], calendar: false, areas: freshAreas(), waiting: [] });
+
+/** The owners of every plan that is stopped. Nothing when one of them says no owner: then nobody can start beside it. */
+function stoppedOwners({ goal, waiting }: World): string[] | undefined {
+  const all = [...waiting, ...(goal ? [goal] : [])].map((g) => g.owners);
+  return all.some((owners) => !owners) ? undefined : [...new Set(all.flatMap((owners) => owners ?? []))];
+}
+
+/** Steps that leave nothing behind when the plan is ended: they only ask or look. */
+const LEAVES_NOTHING = new Set<string>(['passphrase', 'end-places', 'who', 'old-key', 'yes']);
+/** What the plan has done already, as the titles of its steps. */
+const keptOf = (goal: MadeGoal) => goal.steps.slice(0, goal.at).flatMap(({ step }) => (LEAVES_NOTHING.has(step.kind) ? [] : [step.title]));
 
 /** The root cards first, then the others by name, and a card without a name last. */
 const ROLES: MadeCard['role'][] = ['root', 'day', 'sign', 'old', 'new'];
@@ -95,9 +107,14 @@ export function createTryEngine(): TryEngine {
         at: goal.at,
         open: goal.open,
         stopped: goal.stopped,
+        about: goal.about,
+        owners: goal.open ? undefined : stoppedOwners(world),
+        behind: world.waiting.at(-1)?.title,
         now: made ? { ...goal.now, lines: linesOf(made, goal.now) } : goal.now,
       },
     };
+    // The list of the first page. "Try it" plays every goal of it.
+    if (!goal?.open) view.goals = catalogue().goals.map(({ id, title, summary, keys }) => ({ id, title, summary, ways: keys.map((k) => k.key as Way), built: true }));
     return parts.reduce((seen, p) => p.look?.(world, seen) ?? seen, view);
   }
 
@@ -145,7 +162,8 @@ export function createTryEngine(): TryEngine {
     stopBeat();
     stopWait();
     goal.finish(world);
-    world.goal = undefined;
+    // A plan that was stopped before this one started comes back.
+    world.goal = world.waiting.pop();
     closeAll();
     changed();
   }
@@ -286,6 +304,9 @@ export function createTryEngine(): TryEngine {
     const { goal } = world;
     if (!goal?.open) return;
     const { phase, touched, stop: was } = goal.now;
+    const step = current()?.step;
+    const inUse = step?.kind === 'touch' ? step.cards : step?.kind === 'new-card' ? [step.card] : [];
+    const locked = inUse.find((name) => (byName(name)?.tries ?? 1) < 1);
     const middle = current()?.step.kind === 'touch' && (phase === 'run' || phase === 'missed');
     stopWait();
     stopBeat();
@@ -300,7 +321,18 @@ export function createTryEngine(): TryEngine {
     world.choosing = undefined;
     goal.open = false;
     goal.stopped = TODAY;
-    show(resting(middle ? { touched, stop: was ?? { why: 'stopped' } } : {}));
+    const why: Now['stop'] = locked !== undefined ? { why: 'locked', card: locked } : middle ? (was ?? { why: 'stopped' }) : undefined;
+    show(resting({ touched: middle ? touched : undefined, stop: why }));
+  }
+
+  /** Ends the plan that is stopped. What it made stays: ending erases no card and deletes no file. */
+  function endPlan(): void {
+    const { goal } = world;
+    if (!goal || goal.open) return;
+    world.just = { ended: { title: goal.title, kept: keptOf(goal), notes: [] } };
+    world.goal = world.waiting.pop();
+    closeAll();
+    changed();
   }
 
   /** The state of a goal that is not open. `middle`: it stopped in the middle of the touches, which start again. */
@@ -311,12 +343,16 @@ export function createTryEngine(): TryEngine {
     switch (what.do) {
       case 'start': {
         const makes = parts.map((p) => p.makes?.[what.want.way]).find(Boolean);
-        if (goal || !makes || !machine.isOpen() || !makes.preview(world, what.want).plan.canStart) return;
+        if (!mayStart(world, ['me']) || !makes || !machine.isOpen() || !makes.preview(world, what.want).plan.canStart) return;
         machine.forgetPins();
-        return machine.start(makes.goal(world, what.want));
+        const made = makes.goal(world, what.want);
+        park(world);
+        return machine.start({ ...made, owners: ['me'] });
       }
       case 'stop':
         return stop();
+      case 'end-plan':
+        return endPlan();
       case 'continue':
         if (goal && !goal.open && machine.isOpen()) machine.start(goal);
         return;

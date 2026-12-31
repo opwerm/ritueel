@@ -46,10 +46,13 @@ func (w *walker) same(changed bool) Done {
 		return d
 	}
 	if changed {
-		d.Notes = []string{
-			"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order in a copy of the folder as it was before the goal, with ritueel.yaml and want/ as they are now.",
+		// a renewal writes no wanted file, and it signs with a card that is in use already
+		first := "The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order in a copy of the folder as it was before the goal, with ritueel.yaml and want/ as they are now."
+		if w.goal == goalRenew {
+			first = "The commands renew what is due in that folder. Run them in this order in a copy of the folder as it was before the goal."
 		}
-		if w.goal != goalRenew { // a renewal signs with a card that is in use already
+		d.Notes = []string{first}
+		if w.goal != goalRenew && !w.noNewCard {
 			d.Notes = append(d.Notes, "A new card needs a PIN of its own first. No command of ritueel sets one: the goal did it, so set it with the tool of the maker of the card.")
 		}
 		d.Notes = append(d.Notes, "Plug in the cards of one step at a time, or name the port with --card-port.")

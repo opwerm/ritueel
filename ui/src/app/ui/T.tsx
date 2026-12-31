@@ -8,7 +8,7 @@ import { Children, type ReactNode } from 'react';
 import { safeParts } from '../../lib/safe';
 
 const LETTER = /^[\p{L}\p{N}]$/u;
-const SIGNS = '“”‘’…';
+const SIGNS = '“”‘’…·';
 export const SENTENCE_CAP = 1200;
 
 function allowed(codePoint: number): boolean {

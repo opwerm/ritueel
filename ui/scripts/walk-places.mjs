@@ -382,7 +382,10 @@ try {
   await shot('sw-personal-01-home-both');
   await jump('made');
   await see('Your keys are in order.');
-  await press('A GPG key for my softwareSo that others can check what I release.');
+  // Two ways are not there yet, the company root and software: one row, and a page that asks which.
+  await click('main a[href="#/goal/make"]');
+  await see('Which one?');
+  await click('main a[href="#/make/software"]');
   await see('This is what you will have.');
   await has('Use root-a and root-b', 'the cards that are there can take the new key');
   await shot('sw-personal-02-result-same-cards');

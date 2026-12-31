@@ -10,6 +10,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/window"
+	"ritueel.id/ritueel/internal/window/question"
 )
 
 // Places are the folders and files that a person can choose, by the names that the page shows. No error of it is shown.
@@ -241,6 +242,9 @@ func (s *Sitting) view() View {
 		g := *s.goal
 		v.Goal = &g
 	}
+	if s.job == nil { // another goal can be chosen only when none waits
+		v.Goals = menu()
+	}
 	return v
 }
 
@@ -338,6 +342,9 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	case a.word == actContinue && s.job != nil && s.lead == nil:
 		s.begin()
 		return nil
+	case a.word == actEndPlan && s.job != nil && s.lead == nil:
+		s.endPlan()
+		return nil
 	case a.word == actCardPlaced:
 		n := len(s.left)
 		s.left = slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool { return l.Kind == leftCardPlace && l.Card == a.card })
@@ -386,6 +393,79 @@ func (s *Sitting) begin() {
 		cancel(nil)
 		s.end(l, err, why)
 	}()
+}
+
+// endPlan ends the goal that is stopped, on a goroutine of its own: a ceremony that was begun is closed first, and the person says
+// yes to that. Then the plan is forgotten (record 0028). No card is opened and no file is deleted. The caller holds the lock.
+func (s *Sitting) endPlan() {
+	ctx, cancel := context.WithCancelCause(s.life)
+	s.lead = cancel
+	l := &Leader{s: s}
+	go func() {
+		err := l.drop(ctx)
+		l.wipe()
+		cancel(nil)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) && ctx.Err() == nil {
+			s.cfg.Fault(err)
+		}
+		s.rest(Now{Stop: &StopView{Why: StopStopped}})
+	}()
+}
+
+// drop closes what is open, forgets the plan and says what stays.
+func (l *Leader) drop(ctx context.Context) error {
+	s := l.s
+	if err := s.look(ctx); err != nil {
+		return err
+	}
+	if open := l.Facts().Open; open != "" {
+		if err := l.close(ctx, open); err != nil {
+			if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
+				_ = l.Say(ctx, haltTitle, sentence(err))
+			}
+			return err
+		}
+		if err := s.look(ctx); err != nil {
+			return err
+		}
+	}
+	f := l.Facts()
+	out := s.job.Outline(f)
+	kept := List[string]{}
+	for _, w := range out.Steps[:out.first(f)] {
+		// A step that leaves no trace has nothing that stays.
+		if w.Done != nil && w.Done(f) {
+			kept = append(kept, w.View.base().Title)
+		}
+	}
+	// the words are asked before a file is taken back, because they say what was there
+	var words ending
+	if e, ok := s.job.(ender); ok {
+		words = e.ending(f)
+	}
+	if a, ok := s.job.(abandoner); ok {
+		if err := a.abandon(f); err != nil {
+			return err
+		}
+	}
+	if err := s.cfg.Keeper.DropPlan(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	left := append(slices.Clone(s.left), words.left...)
+	dated := len(kept) > 0 && s.goal.ID != signID
+	s.mu.Unlock()
+	if dated {
+		left = s.withCalendar(context.WithoutCancel(s.life), left) // what was made has dates, also when the plan is ended
+	}
+	s.update(func() {
+		s.just, s.left = &Just{Ended: &Ended{Title: out.Title, Kept: kept, Notes: append(List[string]{}, words.stays...)}}, left
+		s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
+	})
+	return s.look(context.WithoutCancel(s.life))
 }
 
 // end takes the state after a goal was led: it is finished, or it can be continued.
@@ -439,6 +519,10 @@ func (s *Sitting) rest(now Now) {
 		out := s.job.Outline(s.facts)
 		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))
 		s.goal.Open, s.goal.Stopped = false, dayText(s.cfg.Now())
+		if e, ok := s.job.(ender); ok {
+			words := e.ending(s.facts)
+			s.goal.End = &EndWords{Stays: append(List[string]{}, words.stays...), Later: words.later}
+		}
 		now.Phase = PhaseForm
 		if s.facts.Open != "" && now.Stop == nil { // the program ended in the middle of a ceremony
 			now.Stop = &StopView{Why: StopStopped}

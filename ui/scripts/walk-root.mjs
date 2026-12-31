@@ -202,7 +202,7 @@ try {
   await see('Your root keys.');
   await has('saved in USB stick SAFE-1', 'the page of the root says where the certificate is');
   await shot('17-sheet-cards');
-  await press('Back');
+  await press('Back to your keys');
   await see('Your root is made.');
   await press('Sign an intermediate');
   await see('This is what we will do.');

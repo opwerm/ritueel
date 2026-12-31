@@ -130,7 +130,7 @@ func TestOneMoreDayCard(t *testing.T) {
 	if !r.holdsKeys("day-b") || !r.holdsKeys("day-a") {
 		t.Error("both day-to-day cards must hold their keys")
 	}
-	if last.Just == nil || last.Just.Made != "" || len(last.Left) != 1 { // the line of the first goal stays
+	if last.Just == nil || last.Just.Made != "" || len(last.Left) != 2 || calendarLine(last) == nil { // the line of the first goal stays
 		t.Errorf("after the goal: just %+v, left %+v", last.Just, last.Left)
 	}
 	for _, name := range []string{"day-a", "day-b"} {

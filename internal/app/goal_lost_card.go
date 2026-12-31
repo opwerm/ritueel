@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/window"
@@ -24,6 +25,9 @@ const newMailKey = "To make a new one, see the guide â€œMain keys on root cardsâ
 
 // ID implements [Goal].
 func (lostCardGoal) ID() string { return lostCardID }
+
+// Listed says which goal of the list this is.
+func (lostCardGoal) Listed() guide.GoalID { return guide.GoalLostCard }
 
 // Read implements [Goal].
 func (lostCardGoal) Read(wish window.Message) (Job, error) {

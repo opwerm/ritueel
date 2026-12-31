@@ -28,6 +28,9 @@ const wayRoot = "root"
 // ID implements [Goal].
 func (rootGoal) ID() string { return "first-root" }
 
+// Listed says which goal of the list this is.
+func (rootGoal) Listed() guide.GoalID { return guide.GoalMakeRoot }
+
 // Read implements [Goal].
 func (rootGoal) Read(wish window.Message) (Job, error) {
 	w, ok := readWant(wish)
