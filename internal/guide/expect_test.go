@@ -68,6 +68,8 @@ func TestLists(t *testing.T) {
 		// the part of both guides about a year later
 		"renewal-person":     {Goal: guide.GoalRenew, Key: gpg, Place: cards},
 		"renewal-company":    {Goal: guide.GoalRenew, Key: root, Place: cards},
+		"renewal-key-file":   {Goal: guide.GoalRenew, Key: gpg, Place: guide.PlaceFile},
+		"renewal-software":   {Goal: guide.GoalRenew, Key: guide.KeySoftware, Place: cards},
 		"intermediate":       {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestSluis},
 		"intermediate-cloud": {Goal: guide.GoalSignIntermediate, Place: guide.PlaceCloud, Request: guide.RequestSluis},
 		// docs/reference/hand-off-contract.md, "Plain requests"
@@ -179,9 +181,8 @@ func TestNotBuilt(t *testing.T) {
 		"an intermediate, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestSluis},
 		"a plain request, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestOpenBao},
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
-		"a renewal with a key in a file":       {Goal: guide.GoalRenew, Key: gpg, Place: file},
 		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
-		"a renewal of a key for software":      {Goal: guide.GoalRenew, Key: soft, Place: cards},
+		"a renewal of a software key, file":    {Goal: guide.GoalRenew, Key: soft, Place: file},
 		"a key that is replaced":               {Goal: guide.GoalReplace, Key: gpg, Place: cards},
 		"a key that is ended":                  {Goal: guide.GoalEnd, Key: root, Place: cards},
 		"a public key that is published":       {Goal: guide.GoalPublish, Key: gpg},

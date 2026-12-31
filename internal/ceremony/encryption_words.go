@@ -67,7 +67,7 @@ func (p *PlanOut) encryptionWords() []string {
 	if k.RootCard != nil {
 		lines = append(lines, "ritueel apply renews this key when that is due, from 4 months before its end")
 	} else {
-		lines = append(lines, "the renewal of this key is not built yet")
+		lines = append(lines, "ritueel apply --key-dir DIR renews this key with your key file when that is due, from 4 months before its end")
 	}
 	if k.Finishes == nil {
 		lines = append(lines,

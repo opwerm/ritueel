@@ -58,21 +58,42 @@ const (
 	noticeDays   = 60
 )
 
-// judgeRenewal adds what a renewal under the published key has to say, at the time now.
+// judgeRenewal adds what a renewal under the active main key has to say, at the time now: the published key, or the adopted
+// key while there is no published one.
 func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstate.State, now time.Time) error {
 	if st == nil || now.Before(st.AdoptedAt.Add(-ClockSkewTolerance)) || len(st.Unfinished) > 0 {
 		return nil // an open attempt is critical already, and nothing is planned over it
 	}
 	p := st.Published()
+	keyFile := p == nil // the adopted key is the active one, and its key file signs
+	if keyFile {
+		p = st.Adopted()
+	}
 	if p == nil || !p.Active || p.Revoked {
 		return nil
+	}
+	subkeys := p.Subkeys
+	if keyFile { // a subkey that the key had when it was brought along ends as it is, and ritueel renews none of them
+		subkeys = slices.DeleteFunc(slices.Clone(subkeys), func(s personalstate.Subkey) bool { return !s.BoundAt.After(st.AdoptedAt) })
+		if len(subkeys) == 0 {
+			return nil
+		}
+		findings, infos := len(r.Findings), len(r.Info)
+		defer func() { // what is said here is of the adopted key
+			for i := range r.Findings[findings:] {
+				r.Findings[findings+i].Published = false
+			}
+			for i := range r.Info[infos:] {
+				r.Info[infos+i].KeyFile = true
+			}
+		}()
 	}
 	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: fsys, Now: func() time.Time { return now }})
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
-		r.judgeUnjudgedEnds(p.Subkeys, now)
+		r.judgeUnjudgedEnds(subkeys, now)
 		return nil
 	}
 	if card, end, ok := found.StandbyVisit(); ok && !end.After(now.AddDate(0, standbyVisitMonths, 0)) {
@@ -110,7 +131,7 @@ func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstat
 	return nil
 }
 
-// judgeUnjudgedEnds warns of every live subkey of the published key, when what the wanted files ask for is not known. A
+// judgeUnjudgedEnds warns of every live subkey of the active main key, when what the wanted files ask for is not known. A
 // subkey of a lost card is revoked and is not among them.
 func (r *Result) judgeUnjudgedEnds(subkeys []personalstate.Subkey, now time.Time) {
 	n := len(r.Findings)

@@ -337,10 +337,10 @@ A release is signed by a signing subkey below the published key, never by a main
 
 - A card holds one signing subkey of the bundle. A new one is a new delegation with a new name, on another card. It can be bound while the old one still works.
 - `ritueel revoke --card NAME` ends the subkey of a card. The keyring file keeps it, with its revocation.
-- The yearly renewal of `apply` renews the binding of the subkey and the certification of the standby, as long as the main keys last longer than the new binding.
+- [The yearly renewal](/reference/ceremony-record/#a-renewal) of `apply` renews the binding of the subkey and the certification of the standby, and extends the published key when they would end after it. The standby key is extended by its own card, with `apply --with CARD`, about once in two years.
 - A signing key is a signing subkey only: no encryption and no authentication subkey.
 
-Not built yet: a signing key that is not on a card, such as one in a cloud key service; extending, replacing and revoking a main key; a new standby; publishing. A ceremony that would have to extend a main key, about two years after the birth, is refused.
+Not built yet: a signing key that is not on a card, such as one in a cloud key service; replacing and revoking a main key; a new standby; publishing.
 
 ## `ritueel.yaml`
 

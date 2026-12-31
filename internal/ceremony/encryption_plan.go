@@ -336,7 +336,7 @@ func (d *encryptionPlanDoc) checkSignatures(t, ends time.Time) error {
 	k := d.EncryptionKey
 	before := 0
 	if x := k.Extension; x != nil {
-		if err := x.check(t, time.Time{}, ends); err != nil {
+		if err := x.check("", t, time.Time{}, ends); err != nil {
 			return fmt.Errorf("extension: %w", err)
 		}
 		n, err := x.checkSignatures(d.Signatures, 0, k.Label, k.Fingerprint, t)

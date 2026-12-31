@@ -19,6 +19,7 @@ import (
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -252,8 +253,12 @@ func (p placeholderKey) Sign(digest []byte) ([]byte, error) {
 // bindingKey reads the certificate of the adopted key against the digest that the newest record lists, and refuses a key that binds nothing at t: one
 // that is revoked, and one with a signature that is not older than the ceremony. A key that has ended is not refused: the ceremony extends it.
 func bindingKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
-	st := f.Key
-	cert, digest := signingCert(st)
+	cert, digest := signingCert(f.Key)
+	return signingKeyAt(f.Key, cert, digest, t)
+}
+
+// signingKeyAt is [bindingKey] for the certificate cert of the active main key, whose digest is digest.
+func signingKeyAt(st *personalstate.State, cert []byte, digest string, t time.Time) (*openpgp.ForeignKey, error) {
 	held, err := openpgp.ParseHeldDigest(digest)
 	if err != nil {
 		return nil, ownErr(err, "the digest that the record holds for the certificate is not in its form; nothing was written")

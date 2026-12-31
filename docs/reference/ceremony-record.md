@@ -424,7 +424,7 @@ A closed one is judged as a closed birth is: its trust set is not trust, holds n
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). For a company's root, `apply` does the same ([the renewal of a company's root](#the-renewal-of-a-companys-root)), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-companys-renewal)).
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, for an adopted key in a key directory and for the main keys of [a key for software](/reference/bundle/#a-key-for-software), `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). For a company's root, `apply` does the same ([the renewal of a company's root](#the-renewal-of-a-companys-root)), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-companys-renewal)).
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
@@ -446,11 +446,24 @@ The plan has no `births`, and no member of another kind of ceremony.
 
 ### What a renewal is due
 
-This is for a person's bundle whose published key is on a root card. A renewal is due from 4 months before the end of a binding of a live subkey that signs, authenticates or encrypts, or of the certification of the standby ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 18). When one is due, what ends within 6 months is renewed in the same ceremony. A renewed binding or certification ends 13 months after the ceremony. The published key is extended, to 3 years after the ceremony, in the same plan when a new binding would end after it or when it has ended. An end that has passed is renewed too: the new signature makes the subkey valid again.
+This is for a person's bundle and for the bundle of a key for software. The published key on a root card signs, or the adopted key while there is no published one ([below](#a-renewal-under-an-adopted-key)). A renewal is due from 4 months before the end of a binding of a live subkey that signs, authenticates or encrypts, or of the certification of the standby ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 18). When one is due, what ends within 6 months is renewed in the same ceremony. A renewed binding or certification ends 13 months after the ceremony. The published key is extended, to 3 years after the ceremony, in the same plan when a new binding would end after it or when it has ended. The published key of a key for software is extended also when the new certification of its standby would end after it, because it may have no subkey. An end that has passed is renewed too: the new signature makes the subkey valid again.
 
 A binding is left out, with a reason in `leaves_out`, when no record says for which delegation it was bound (`subkey-not-recorded`), when its card was lost (`lost-card`), or when the wanted files ask for it no more (`delegation-not-wanted`, `encryption-not-wanted`). A standby whose own key has ended is not certified again (`standby-ended`). Only a key that `ritueel` made is renewed with no new request ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 19): the encryption key, and a subkey that signs or authenticates whose public key a birth journal of a completed ceremony holds. Any other such subkey, also when its delegation names a card, was made elsewhere and is left out (`request-needed`): its maker has to send a new request, and this version cannot take that request for a renewal yet. A subkey that is left out holds up no other renewal, and alone it makes nothing due. A renewal is a ceremony of its own. A missing standby and a takeover go before it. A due renewal goes before a new subkey and a new encryption key, which the same root card signs: the next `apply` does them. A step that needs no root card (the set-up or load of a card, the adoption of a root card, an answer for card secrets) goes before the renewal while every due end is more than one month away; from then on, and once an end has passed, the renewal goes first.
 
+### A renewal under an adopted key
+
+While no published key is born, the adopted key signs, with its key file: `apply --key-dir DIR`. The same rules say what is due, with these differences:
+
+- Only what a ceremony of this bundle bound is renewed. A subkey that the key had when it was adopted stays as it is.
+- `root` of the plan has the store `software`, `touches` is 0 and no card is named. The passphrase of the key file is asked once.
+- The adopted key is extended when a new binding would end after it or when it has ended. The new end is `valid_until` of the root file when that day is late enough, and else the shortest whole day that is.
+- The trust set is the certificate and its armoured form.
+
+Once a published key is born, it is that key that renews, and nothing under the adopted key is renewed any more. This is tested with simulated cards only.
+
 ### The run of a renewal
+
+This is the run with a root card.
 
 `apply` checks the bundle and the plan again, asks for the digest, opens the root card that the plan names, checks its key and attestation, asks for its PIN and writes `attempt.json`. It then signs in the order of the plan: the extension of the key, if any, the bindings, and the certification of the standby. It says before each touch which one it is and the first characters of the digest of the bytes, and journals each signature before it asks for the next one. It opens no day-to-day card and no backup. Before anything public is written, the program reads the new certificates and the vouch file again, compares them with the plan and judges the bundle as `check history` would. Then it writes the next trust set, the transcript and, last, the record.
 
@@ -460,7 +473,7 @@ The record has `trust_sequence`, at least 2, and no `revocations` or `overlap_un
 
 ### The visit of the standby's card
 
-The standby key ends 36 months after its birth, and only its own card can extend it ([record 0008](../decisions/0008-a-persons-own-key.md), rule 39). `apply --with CARD`, where `CARD` is the name of that card's file, plans a renewal whose one item is `roots/<label>` of the standby: its card signs a new self-signature of every live user ID over the same key, and the new end is 36 months after the ceremony. The plan has the format of any renewal, with the standby as its `root`. A plain `apply` never plans it, so it stands in the way of no other step.
+The standby key ends 36 months after its birth, and only its own card can extend it ([record 0008](../decisions/0008-a-persons-own-key.md), rule 39). The same holds for the standby of [a key for software](/reference/bundle/#a-key-for-software). `apply --with CARD`, where `CARD` is the name of that card's file, plans a renewal whose one item is `roots/<label>` of the standby: its card signs a new self-signature of every live user ID over the same key, and the new end is 36 months after the ceremony. The plan has the format of any renewal, with the standby as its `root`. A plain `apply` never plans it, so it stands in the way of no other step.
 
 It may be asked at any time while the standby is not revoked, as long as the new end is later than the present one. A standby that has ended is extended too. When a renewal under the published key is due, the visit still plans the standby alone, and `leaves_out` says so (`object` `renewal`, `renewal-due`).
 

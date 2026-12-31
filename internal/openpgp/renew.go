@@ -296,6 +296,18 @@ func RenewalExtension(k *ForeignKey, at, ends time.Time) (AdoptionParams, error)
 	return AdoptionParams{CeremonyTime: at, ExpiresAt: ends, PrimaryUserID: string(k.snap.users[i].text)}, nil
 }
 
+// ReleaseExtension is [RenewalExtension] for the primary of a release key ([NewPrimary]): the new self-signature is the one that [ExtendPrimary] makes,
+// so the certificate stays one that [ReadKeyring] reads. A key of another form is refused by the plan.
+func ReleaseExtension(k *ForeignKey, at, ends time.Time) (AdoptionParams, error) {
+	if k == nil {
+		return AdoptionParams{}, fail(ErrParams, "there is no key")
+	}
+	if now := k.snap.expiry().earliest; now.IsZero() || !ends.After(now) {
+		return AdoptionParams{}, fail(ErrParams, "the new end is not after the end that the key has")
+	}
+	return AdoptionParams{CeremonyTime: at, ExpiresAt: ends, Release: true}, nil
+}
+
 // MergeRenewal adds an extension of the primary, renewed bindings, or both to a stored certificate, which may hold certifications of other keys. Every
 // packet of cert stays, byte for byte and in its order. A new self-signature goes after the older ones of its user ID and before the certifications of
 // others, which is where [MergeCertifications] of the new certificate would put them; a binding goes after the older ones of its subkey. cert is not

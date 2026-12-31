@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -30,6 +31,11 @@ func (p *PlanOut) renewalWords() []string {
 		lines[1] = fmt.Sprintf("extends your standby key %s, fingerprint %s, on its own card (record 0008, rule 39); the same key, no new key is made", esc(root.Label), groupedFingerprint(root.OpenPGP))
 		lines[2] = fmt.Sprintf("you need: the root card of the standby key %s%s and its PIN. The card of your published key is not needed, and no backup is opened", esc(root.Label), card)
 	}
+	byFile := p.renewsByFile()
+	if byFile {
+		lines[1] = fmt.Sprintf("renews what ends soon under your adopted key %s, fingerprint %s; no new key is made", esc(root.Label), groupedFingerprint(root.OpenPGP))
+		lines[2] = fmt.Sprintf("you need: the key directory with the key file of key %s, and the passphrase of that file. No card is needed, and no backup is opened", esc(root.Label))
+	}
 	if root.Test {
 		lines = slices.Insert(lines, 1, TestKeyWords)
 	}
@@ -39,6 +45,11 @@ func (p *PlanOut) renewalWords() []string {
 			what = "the subkey of the delegation " + esc(name) + ", " + groupedFingerprint(i.Key)
 		} else if label, ok := strings.CutPrefix(i.Object, "roots/"); ok {
 			what = "your key " + esc(label) + " itself, because a new subkey end would be after its end"
+			if !slices.ContainsFunc(r.Items, func(o files.RenewalItem) bool {
+				return !strings.HasPrefix(o.Object, renewalRootPrefix) && !strings.HasPrefix(o.Object, renewalVouchPrefix)
+			}) {
+				what = "your key " + esc(label) + " itself, because its new certification of the standby would end after it"
+			}
 			if i.EndsBefore <= timeText(p.Time) {
 				what = "your key " + esc(label) + " itself, which has ended"
 			}
@@ -63,9 +74,15 @@ func (p *PlanOut) renewalWords() []string {
 	if visit {
 		again += " --with " + esc(cardFileName(p.Wanted))
 	}
-	lines = append(lines,
-		fmt.Sprintf("touches: %d on the root card, one for each signature", len(p.BindSignatures)),
-		"if a run stops: no key is made and nothing on a card changes. Close the stopped run with ritueel close, then run "+again+" again: it makes a new plan and asks for every touch again",
+	touches := fmt.Sprintf("touches: %d on the root card, one for each signature", len(p.BindSignatures))
+	all, limit := "and asks for every touch again", AcceptedRootCardLimit
+	if byFile {
+		touches = "the key file signs: no touch is asked for"
+		again += " with the same key directory"
+		all, limit = "and signs again", p.changeLimit(nil)
+	}
+	lines = append(lines, touches,
+		"if a run stops: no key is made and nothing on a card changes. Close the stopped run with ritueel close, then run "+again+" again: it makes a new plan "+all,
 		fmt.Sprintf("follows trust set %s and writes trust set number %d", esc(r.PreviousSet), *p.Plan.TrustSequence),
 		"every packet of a certificate stays as it is, and the new signatures are added; nothing is published")
 	for _, w := range r.Writes {
@@ -80,5 +97,5 @@ func (p *PlanOut) renewalWords() []string {
 	for _, w := range p.Wanted {
 		lines = append(lines, fmt.Sprintf("wanted file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
 	}
-	return append(lines, "limit: "+AcceptedRootCardLimit, "plan digest "+esc(p.SHA256))
+	return append(lines, "limit: "+limit, "plan digest "+esc(p.SHA256))
 }

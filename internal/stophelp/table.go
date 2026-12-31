@@ -51,7 +51,6 @@ func NotMet() map[string]string {
 		"unexpected-file":       "a notice of the history check, which ends well",
 		"renewal-due":           leftOut,
 		"encryption-not-wanted": leftOut,
-		"renewal-not-on-card":   leftOut,
 		"delegation-not-wanted": leftOut,
 		"subkey-not-recorded":   leftOut,
 		"standby-ended":         leftOut,

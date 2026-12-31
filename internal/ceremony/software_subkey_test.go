@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -154,31 +153,6 @@ func TestTheSigningKeyOfASoftwareKeyIsReplacedAndEnded(t *testing.T) {
 	out := w.cli("", "status")
 	if out.code != 0 || !strings.Contains(out.stdout, "revoked") {
 		t.Errorf("status: %d %s %s", out.code, out.stdout, out.stderr)
-	}
-}
-
-// A main key of a software key is not extended yet: the renewal and the binding that would need it say so.
-func TestAMainKeyOfASoftwareKeyIsNotExtendedYet(t *testing.T) {
-	w := sbLife(t)
-	w.sbSign("day-rel", suSerial, "release")
-	born := w.now
-	w.now = born.AddDate(0, 10, 0)
-	rn := &rnW{rkW: w, bound: born}
-	p, found := rn.plan()
-	if _, err := rn.renew(p, found); err != nil {
-		t.Fatalf("the first renewal: %v\n%s", err, w.console)
-	}
-	// the next binding would end after the main key
-	w.now = born.AddDate(0, 26, 0)
-	found, err := w.find()
-	if err != nil || !found.Renews() {
-		t.Fatalf("no renewal: %v, %v", found, err)
-	}
-	if _, err = ceremony.MakeRenewalPlan(found, w.env("")); !errors.Is(err, ceremony.ErrNotBuilt) || !strings.Contains(err.Error(), "extending it is not built") {
-		t.Errorf("the renewal: %v", err)
-	}
-	if _, err = ceremony.Find(context.Background(), ceremony.FindInput{FS: w.fs(), Now: func() time.Time { return w.now }, With: "root-b"}); err == nil {
-		t.Error("the visit of the standby's card is planned")
 	}
 }
 

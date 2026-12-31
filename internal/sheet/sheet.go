@@ -245,7 +245,10 @@ func doing(do string, goal guide.GoalID, key guide.KeyType, place string) Doing 
 	if !ok {
 		return d
 	}
-	if slices.Contains(way.Built, guide.Place(place)) {
+	// The renewal of a software key, and the renewal with a key file, are built in `ritueel apply` only: the window
+	// has no renewal for them. The limit of the way says so.
+	applyOnly := goal == guide.GoalRenew && (key == guide.KeySoftware || guide.Place(place) == guide.PlaceFile)
+	if slices.Contains(way.Built, guide.Place(place)) && !applyOnly {
 		return Doing{Do: do, Built: true}
 	}
 	if way.Limit != "" {

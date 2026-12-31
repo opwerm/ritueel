@@ -97,10 +97,7 @@ func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted
 			return nil, nil
 		}
 		end = to
-		if SoftwareKey(st) {
-			return nil, errSoftwareExtension
-		}
-		if params, err = openpgp.RenewalExtension(fk, t, end); err != nil {
+		if params, err = mainKeyExtension(st, fk, t, end); err != nil {
 			return nil, refused(ReasonExtensionRefused, "%s must be extended for this ceremony, and its new self-signatures cannot be planned: %s", signerWords(st), errText(err))
 		}
 	} else {
@@ -165,8 +162,9 @@ func (f *Found) leavesOutAfter(end time.Time) []LeftOut {
 	return slices.Insert(out, at, LeftOut{Object: object, Reason: reason})
 }
 
-// check judges the member extension of a ceremony at t, for a key that ends at old and subkeys the last of which ends at needed.
-func (x *KeyExtension) check(t, old, needed time.Time) error {
+// check judges the member extension of a ceremony at t, for a key that ends at old and subkeys the last of which ends at needed. One user ID is the
+// primary one, but for the one user ID of a release key with the label, which has no such mark. An empty label is that of no release key.
+func (x *KeyExtension) check(label string, t, old, needed time.Time) error {
 	end, err := planTime(x.End)
 	if err != nil {
 		return fmt.Errorf("end: %w", err)
@@ -193,7 +191,8 @@ func (x *KeyExtension) check(t, old, needed time.Time) error {
 			primary++
 		}
 	}
-	if primary != 1 {
+	release := primary == 0 && len(x.UserIDs) == 1 && openpgp.IsReleaseUserID(x.UserIDs[0].Text, label)
+	if primary != 1 && !release {
 		return errors.New("user_ids has not one primary user ID")
 	}
 	return nil

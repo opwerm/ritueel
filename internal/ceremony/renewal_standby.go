@@ -25,11 +25,24 @@ import (
 const ReasonRenewalDue = "renewal-due"
 
 // standbyWithWords is the usage error of --with in a person's bundle.
-const standbyWithWords = "in a person's bundle --with is for one thing: ritueel apply --with CARD extends the standby key on its own root card, " +
+const standbyWithWords = "in a person's bundle" + standbyWithOne
+
+const standbyWithOne = " --with is for one thing: ritueel apply --with CARD extends the standby key on its own root card, " +
 	"and CARD is the name of that card's file (record 0008, rule 39)"
 
-// standbyReasonWords is the usage error of --reason in a person's bundle.
-const standbyReasonWords = "--reason is for a renewal of a company's root: in a person's bundle apply takes none, so leave it out"
+// standbyReasonWords is the usage error of --reason in a person's bundle, and softwareReasonWords that in the bundle of a software key.
+const (
+	standbyReasonWords  = "--reason is for a renewal of a company's root: in a person's bundle apply takes none, so leave it out"
+	softwareReasonWords = "--reason is for a renewal of a company's root: in the bundle of a software key apply takes none, so leave it out"
+)
+
+// standbyWords is the usage error of --with in a person's bundle, or in the bundle of a software key.
+func standbyWords(software bool) string {
+	if software {
+		return "in the bundle of a software key" + standbyWithOne
+	}
+	return standbyWithWords
+}
 
 // standbyVisit is what a visit needs beside the [dueRenewal] of the standby.
 type standbyVisit struct {
@@ -48,11 +61,11 @@ func planStandbyVisit(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, p
 		standby = liveStandby(found.Key)
 	}
 	if standby == nil {
-		return &UsageError{Msg: standbyWithWords + "; this bundle has no standby key that is not revoked"}
+		return &UsageError{Msg: standbyWords(SoftwareKey(found.Key)) + "; this bundle has no standby key that is not revoked"}
 	}
 	byName := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.Name == name })
 	if byName < 0 || pf.cards[byName].SerialKey() != standby.CardSerial {
-		msg := standbyWithWords
+		msg := standbyWords(SoftwareKey(found.Key))
 		if i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.SerialKey() == standby.CardSerial }); i >= 0 {
 			msg += "; the card of your standby key is " + jsonset.EscapeExact(pf.cards[i].Name)
 		}

@@ -168,6 +168,8 @@ type Info struct {
 	// Object and At are what ends first and its end, for a renewal that is due. From is the day from which it is due,
 	// for a company's root only.
 	Object, At, From string
+	// KeyFile is true for the information of a renewal that the key file of the adopted key signs, and no root card.
+	KeyFile bool
 }
 
 // Key is what the verified state says of the adopted key.
@@ -321,7 +323,7 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	}
 	res.Software = wanted.IsSoftware(fsys) || ceremony.SoftwareKey(in.State)
 	if res.Software {
-		res.Due = nil // nothing is bound under a key for software: the signing key below it is not built
+		res.Due = nil // a key for software may have no key below it, and it never has an encryption key
 	}
 	res.nameLost(fsys)
 	res.liveOnLost(fsys, in.State, now)

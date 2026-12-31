@@ -307,7 +307,12 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		if published != nil {
 			whose = "a main key of the bundle has"
 		}
-		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than %s; a change of the key itself is not built yet; nothing was written", ErrNotBuilt, whose)
+		err := fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than %s; a change of the key itself is not built yet; nothing was written", ErrNotBuilt, whose)
+		if published != nil {
+			return nil, err
+		}
+		found.notBuilt = err // a due renewal goes first, and gives the adopted key the later end when it needs one
+		return found, nil
 	}
 	found.Wanted = personalWanted(settings, root, pf)
 	for _, b := range found.binds {

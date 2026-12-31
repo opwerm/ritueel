@@ -117,6 +117,8 @@ func (c *Ceremony) keyFileLabel() string {
 		return c.plan.Bindings.Label
 	case c.plan.MakesEncryptionKey():
 		return c.plan.EncryptionKey.Label
+	case c.plan.Renews():
+		return c.plan.Plan.Root.Label
 	}
 	return ""
 }

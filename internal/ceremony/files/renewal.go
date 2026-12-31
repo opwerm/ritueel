@@ -9,8 +9,7 @@ import (
 )
 
 // The formats of the yearly renewal: the change renew of "applies" and "applied", and the member renewal of a plan
-// (docs/reference/ceremony-record.md, "A renewal"). No command makes a renewal yet: nothing writes these. The history
-// judges a renewal of a person's bundle, and apply and close refuse a plan of one.
+// (docs/reference/ceremony-record.md, "A renewal").
 
 // ChangeRenew is the change that signs a signed thing again over the same key, with a later end. A ceremony that renews
 // has this change and no other, one for each object.

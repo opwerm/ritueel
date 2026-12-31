@@ -1,0 +1,8 @@
+renew (card, renew)
+  in: root-a
+  run: ritueel apply
+check-result (you)
+  after: renew
+  run: ritueel check history
+publish (you)
+  after: check-result

@@ -45,6 +45,9 @@ func (p *PlanOut) Renews() bool {
 	return p != nil && p.Plan != nil && p.Plan.Renewal != nil && !p.renewsCompanyKey()
 }
 
+// renewsByFile reports whether the plan is the plan of a renewal that the key file of the adopted key signs.
+func (p *PlanOut) renewsByFile() bool { return p.Renews() && p.Plan.Root.Store == storeSoftware }
+
 // The objects of the items of a renewal that are not a subkey: the published key itself and a vouch file.
 const (
 	renewalRootPrefix  = "roots/"
@@ -82,7 +85,7 @@ func (f *Found) RenewalWanted() []wanted.File { return f.renewalWanted }
 // renewalKey reads the published key to sign with at the time t: it refuses a revoked one and a clock that is not
 // after the newest signature of the key or of its certification of the standby.
 func renewalKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
-	fk, err := bindingKey(f, t)
+	fk, err := signingKeyAt(f.Key, f.renewal.own, files.Digest(f.renewal.own), t)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +153,7 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the new end cannot be computed: %w", err)
 	}
-	if signer == nil {
+	if signer == nil && !r.byFile {
 		return nil, errors.New("the published key is on no root card that this version knows, so no plan is made; nothing was written")
 	}
 	sequence := f.Facts.NextSequence()
@@ -181,16 +184,26 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	var extensionParams openpgp.AdoptionParams
 	var extendedEnd time.Time
 	planned := &renewalPlanned{key: fk, signer: signer, ends: ends, own: r.own}
-	if r.visit != nil || !keyEnd.IsZero() && (subkeys && ends.After(keyEnd) || !keyEnd.After(t)) {
-		if SoftwareKey(f.Key) {
-			return nil, errSoftwareExtension
+	// a software key may have no subkey for years, and its certification of the standby is what it signs then
+	outlives := (subkeys || SoftwareKey(f.Key)) && ends.After(keyEnd)
+	extends := r.visit != nil || !keyEnd.IsZero() && (outlives || !keyEnd.After(t))
+	if r.byFile { // the end that the root file asks for, or the shortest that is long enough, as for a new subkey
+		x, err := planExtension(f.Key, fk, f.Root, f.wantedEnd, ends, t)
+		if err != nil {
+			return nil, err
 		}
+		if extends = x != nil; extends {
+			extendedEnd, extensionParams = x.end, x.params
+		}
+	} else if extends {
 		if extendedEnd, err = pki.AddMonths(t, mainKeyMonths); err != nil {
 			return nil, fmt.Errorf("the new end of the key cannot be computed: %w", err)
 		}
-		if extensionParams, err = openpgp.RenewalExtension(fk, t, extendedEnd); err != nil {
+		if extensionParams, err = mainKeyExtension(f.Key, fk, t, extendedEnd); err != nil {
 			return nil, renewalRefused(err)
 		}
+	}
+	if extends {
 		if extension, err = openpgp.PlanAdoption(fk, extensionParams); err != nil {
 			return nil, renewalRefused(err)
 		}
@@ -267,7 +280,9 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	for i := range doc.Signatures {
 		doc.Signatures[i].N = int64(i) + 1
 	}
-	doc.Touches = int64(len(doc.Signatures))
+	if !r.byFile { // a key file asks for no touch
+		doc.Touches = int64(len(doc.Signatures))
+	}
 	set := fmt.Sprintf("%s/%d-*/", trustDir, sequence)
 	for _, name := range r.setFiles {
 		doc.Renewal.Writes = append(doc.Renewal.Writes, set+name)
@@ -309,6 +324,11 @@ func readRenewalDoc(own []byte) (*PlanOut, []byte, error) {
 	return out, again, nil
 }
 
+// byFile reports whether the root of the plan is a key file, as [planRootWant] writes the adopted key.
+func (d *renewalPlanDoc) byFile() bool {
+	return *d.Root == *planRootWant(d.Root.Label, d.Root.OpenPGP, d.Root.Test, nil)
+}
+
 // check judges the typed plan against its shape and returns the PlanOut without the bytes and the digest.
 func (d *renewalPlanDoc) check() (*PlanOut, error) {
 	r := d.Renewal
@@ -323,8 +343,9 @@ func (d *renewalPlanDoc) check() (*PlanOut, error) {
 		return nil, errors.New("last_record_sha256 is not a SHA-256 digest")
 	case d.BaseSequence < firstTrustSequence || d.TrustSequence <= d.BaseSequence:
 		return nil, errors.New("base_sequence or trust_sequence")
-	case !isRootLabel(d.Root.Label) || !isLowerHex(d.Root.OpenPGP, wanted.FingerprintLen) || *d.Root != *planRootWant(d.Root.Label, d.Root.OpenPGP, d.Root.Test, &files.RootSigner{}):
-		return nil, errors.New("root is not a key on a root card")
+	case !isRootLabel(d.Root.Label) || !isLowerHex(d.Root.OpenPGP, wanted.FingerprintLen) ||
+		*d.Root != *planRootWant(d.Root.Label, d.Root.OpenPGP, d.Root.Test, &files.RootSigner{}) && !d.byFile():
+		return nil, errors.New("root is not a key on a root card, and not a key file")
 	}
 	t, err := planTime(d.CeremonyTime)
 	if err != nil {
@@ -376,10 +397,15 @@ func (d *renewalPlanDoc) check() (*PlanOut, error) {
 
 // checkSignatures holds the signatures to the items, in their order: the self-signatures of the key itself, one binding
 // for each subkey and the certifications of the standby, each dated at the ceremony time, with the new end of its item
-// and with the digest of what it signs.
+// and with the digest of what it signs. A key file is asked for no touch and certifies no standby, and its new end is a day
+// as [planExtension] sets it.
 func (d *renewalPlanDoc) checkSignatures(t time.Time) error {
-	if d.Touches != int64(len(d.Signatures)) {
-		return errors.New("touches is not one for each signature")
+	touches := int64(len(d.Signatures))
+	if d.byFile() {
+		touches = 0
+	}
+	if d.Touches != touches {
+		return errors.New("touches is not one for each signature of a root card")
 	}
 	binding, err := pki.AddMonths(t, pki.IntermediateValidityMonths)
 	if err != nil {
@@ -398,7 +424,17 @@ func (d *renewalPlanDoc) checkSignatures(t time.Time) error {
 				return errors.New("an item renews another key than the root")
 			}
 			kind, ends, sigType = files.KindPrimarySelfSignature, timeText(self), []int64{sigTypeCertification, sigTypeDirectKey}
+			if d.byFile() {
+				end, err := planTime(item.Ends)
+				if err != nil || !end.Equal(end.Truncate(24*time.Hour)) || end.Before(binding) || end.After(self) {
+					return fmt.Errorf("the new end of the key is not 00:00 UTC of a day from the end of the subkeys to %d months after the ceremony", mainKeyMonths)
+				}
+				ends = item.Ends
+			}
 		case strings.HasPrefix(item.Object, "vouches/"):
+			if d.byFile() {
+				return errors.New("an item renews a certification that a key file does not make")
+			}
 			kind, sigType = kindOpenPGPVouch, []int64{sigTypeVouch}
 		}
 		if item.Ends != ends {

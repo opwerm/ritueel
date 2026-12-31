@@ -322,7 +322,7 @@ func (b *Bindings) checkEnd(t, last time.Time) error {
 		}
 		return nil
 	}
-	if err := b.Extension.check(t, end, last); err != nil {
+	if err := b.Extension.check(b.Label, t, end, last); err != nil {
 		return fmt.Errorf("extension: %w", err)
 	}
 	return nil
