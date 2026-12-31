@@ -32,7 +32,9 @@ const (
 
 // IntermediatePlan is the member intermediate of a plan. The files of the request are the "inputs" of the plan.
 type IntermediatePlan struct {
-	// Stem is the name of the request, which is the name of the delegation.
+	// Stem is the name of the request. The name of a first request is the name of its delegation. A renewal comes in a folder
+	// of its own, because nothing under requests/ is ever replaced: its stem is another name, and the change of applies says
+	// the delegation.
 	Stem string `json:"stem"`
 	// Plain is true for a request that has no proof. Store is then absent, and SubjectKeyID, CertificatesFor and Asked are
 	// only there.
@@ -118,6 +120,16 @@ func signedDelegation(changes []any) (name string, renewed []any, ok bool) {
 	return name, changes[1:], ok && found && isStem(name)
 }
 
+// IntermediateDelegation is the name of the delegation that the plan signs an intermediate for, or "" for a plan that signs
+// none. It is another name than the stem of the request when the request renews an intermediate.
+func (p *Plan) IntermediateDelegation() string {
+	name, _, ok := signedDelegation(p.Applies)
+	if !ok || p.Intermediate == nil {
+		return ""
+	}
+	return name
+}
+
 // intermediatePlan holds a plan that signs an intermediate. The key that signs extends itself in the same ceremony (record
 // 0007, rule 15), so the plan is the plan of a renewal of a company's root with one member and one change more.
 func (c checker) intermediatePlan(data []byte, p *Plan) error {
@@ -137,10 +149,11 @@ func (c checker) intermediatePlan(data []byte, p *Plan) error {
 		return c.missing("renewal.certificate_serial")
 	}
 	at := func(member string) string { return memberIntermediate + "." + member }
-	if in.Stem != name {
-		return bad(at("stem"), "is not the name of the delegation")
+	// The stem of a renewal is not the name of the delegation; which other name it may be, the history says.
+	if !isStem(in.Stem) || name == "" {
+		return bad(at("stem"), "is not the name of a request")
 	}
-	if !slices.EqualFunc(p.Inputs, requestPathsOf(name, in.Plain), func(f FileRef, path string) bool { return f.Path == path }) {
+	if !slices.EqualFunc(p.Inputs, requestPathsOf(in.Stem, in.Plain), func(f FileRef, path string) bool { return f.Path == path }) {
 		return bad("inputs", "is not the files of the request: the request and its proof, or a plain request alone")
 	}
 	if none := len(in.PermittedIPRanges) == 0; in.ExcludesEveryIP && !none || in.Plain && in.ExcludesEveryIP != none {
@@ -163,7 +176,7 @@ func (c checker) intermediatePlan(data []byte, p *Plan) error {
 	if err := c.time(at("valid_until"), in.ValidUntil, true); err != nil {
 		return err
 	}
-	if !slices.Equal(in.Writes, answerPathsOf(name, in.Plain)) {
+	if !slices.Equal(in.Writes, answerPathsOf(in.Stem, in.Plain)) {
 		return bad(at("writes"), "is not the files of the answer: the certificate and the result, or the certificate alone for a plain request")
 	}
 	return nil
@@ -289,11 +302,11 @@ func (c checker) intermediateRecord(data []byte, r *Record) error {
 	if r.Outcome != OutcomeCompleted {
 		return nil
 	}
-	if len(r.Requests) != 1 || r.Requests[0].Stem != name || r.Requests[0].Type != RequestTypeX509Intermediate {
+	if len(r.Requests) != 1 || r.Requests[0].DelegationName() != name || r.Requests[0].Type != RequestTypeX509Intermediate {
 		return formatError(c.what, "requests", "is not the one request of the intermediate, with the name of its delegation")
 	}
 	answer := r.Requests[0].Artifacts
-	if !slices.EqualFunc(answer, answerPathsOf(name, r.Requests[0].Plain), func(f FileRef, path string) bool { return f.Path == path && slices.Contains(r.Artifacts, f) }) {
+	if !slices.EqualFunc(answer, answerPathsOf(r.Requests[0].Stem, r.Requests[0].Plain), func(f FileRef, path string) bool { return f.Path == path && slices.Contains(r.Artifacts, f) }) {
 		return formatError(c.what, "requests[0].artifacts", "is not the files of the answer, as the artifacts of the record list them")
 	}
 	return nil

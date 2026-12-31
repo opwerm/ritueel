@@ -65,6 +65,8 @@ type companyRenewalDoc struct {
 	LeavesOut    []LeftOut               `json:"leaves_out,omitempty"`
 	Inputs       []files.FileRef         `json:"inputs,omitempty"`
 	Intermediate *files.IntermediatePlan `json:"intermediate,omitempty"`
+	// WithoutRequests are the delegations that --allow-missing names (record 0007, rule 19).
+	WithoutRequests []string `json:"without_requests,omitempty"`
 }
 
 // renewsCompanyKey reports whether a key of a company's root renews itself in the plan, alone or beside an intermediate.
@@ -91,6 +93,9 @@ type companyRenewalPlanned struct {
 // are, and is nil for a root on cards.
 func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial *big.Int, sign *plannedIntermediate, cloud *files.CloudRenewal) (*companyRenewalPlanned, error) {
 	r := f.company.renewal
+	if err := r.checkMissing(t); err != nil {
+		return nil, err
+	}
 	sequence := f.company.sequence
 	end, err := companyKeyEnd(t)
 	if err != nil {
@@ -189,7 +194,8 @@ func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial
 	if err := in.planExtras(old, doc, sign, f, signed, ends); err != nil {
 		return nil, err
 	}
-	doc.Version = (&files.Plan{Renewal: doc.Renewal, Intermediate: doc.Intermediate}).LowestVersion()
+	doc.WithoutRequests = slices.Clone(r.without)
+	doc.Version = (&files.Plan{Renewal: doc.Renewal, Intermediate: doc.Intermediate, WithoutRequests: doc.WithoutRequests}).LowestVersion()
 	for _, s := range in.signatures() {
 		key := r.pin
 		if s.Kind == kindPrimarySelf {
@@ -274,7 +280,17 @@ func planCompanyRenewal(ctx context.Context, f *Found, env Env, judge func(t tim
 	if err != nil {
 		return nil, fmt.Errorf("the plan cannot be written: %w", err)
 	}
-	return ReadPlanOut(b)
+	out, err := ReadPlanOut(b)
+	if err != nil {
+		return nil, err
+	}
+	r := f.company.renewal
+	list, err := rootlist.ParseList(r.list)
+	if err != nil {
+		return nil, ownErr(err, "the newest root list cannot be read")
+	}
+	out.onlyRoot, out.inCRL = len(list.Roots) == 1, len(currentEntries(r.entries[r.label], t))
+	return out, nil
 }
 
 // checkCompanyRenewalStale refuses a plan of a renewal that is not what the bundle asks for now: the plan is made again
@@ -297,6 +313,7 @@ func checkCompanyRenewalStale(ctx context.Context, fsys fsx.FS, env Env, plan *P
 	if p.Plan.RootReason != "" {
 		in.With, in.Reason = p.Plan.Renewal.Card, p.Plan.RootReason
 	}
+	in.WithoutRequest = p.Plan.WithoutRequests
 	found, err := Find(ctx, in)
 	var usage *UsageError
 	if errors.As(err, &usage) {
@@ -326,6 +343,9 @@ func checkCompanyRenewalStale(ctx context.Context, fsys fsx.FS, env Env, plan *P
 		}
 	}
 	again, err := makeCompanyRenewal(found, p.Time, p.Program, serial, sign, cloud)
+	if errors.As(err, &usage) {
+		return nil, stale // a request that the plan goes on without is there now, or is not due
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +389,7 @@ func (d *companyRenewalDoc) check() (*PlanOut, error) {
 		store = files.StoreAWSKMS
 	}
 	switch {
-	case d.Version != (&files.Plan{Renewal: r, Intermediate: d.Intermediate}).LowestVersion() || d.Command != files.CommandApply:
+	case d.Version != (&files.Plan{Renewal: r, Intermediate: d.Intermediate, WithoutRequests: d.WithoutRequests}).LowestVersion() || d.Command != files.CommandApply:
 		return nil, errors.New("version or command")
 	case d.Ritueel == nil || d.Root == nil || r == nil:
 		return nil, errors.New("a member is missing")
@@ -493,7 +513,9 @@ func (p *PlanOut) companyRenewalWords() []string {
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("%s with the key %s%s, on the root card %s, serial %s, row %d", does, esc(root.Label), test, esc(r.Card), esc(r.CardSerial), r.Row),
-		"the other root card is not needed: leave it where it is kept",
+	}
+	if !p.onlyRoot {
+		lines = append(lines, "the other root card is not needed: leave it where it is kept")
 	}
 	if r.Cloud != nil {
 		lines = append(lines[:1], fmt.Sprintf("%s with the key %s%s", does, esc(root.Label), test))
@@ -503,6 +525,9 @@ func (p *PlanOut) companyRenewalWords() []string {
 		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
 	}
 	lines = append(lines, p.intermediateWords()...)
+	for _, name := range p.Plan.WithoutRequests {
+		lines = append(lines, fmt.Sprintf("goes on without a new request for the intermediate of %s: nothing is signed for it, its certificate ends on its own day, and the record holds this", esc(name)))
+	}
 	what := []string{"the certificate of the root", "its OpenPGP primary", "the root list"}
 	if r.CertificateOnly {
 		lines = append(lines, "this root is a certificate root only: it has no GPG release key, so none is renewed")
@@ -522,9 +547,11 @@ func (p *PlanOut) companyRenewalWords() []string {
 		lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing in the account changes", trustDir, *p.Plan.TrustSequence, also),
 			fmt.Sprintf("signatures: %d, each by the service; every check of the key runs again right before each", len(p.CompanyRenewal)))
 	} else {
-		lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also),
-			"the other root is copied byte for byte from "+esc(r.PreviousSet),
-			fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
+		lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also))
+		if !p.onlyRoot {
+			lines = append(lines, "the other root is copied byte for byte from "+esc(r.PreviousSet))
+		}
+		lines = append(lines, fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
 	}
 	for _, s := range p.CompanyRenewal {
 		lines = append(lines, fmt.Sprintf("signature %d: %s of %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.TBSSHA256)))

@@ -1,6 +1,7 @@
 package files_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -89,11 +90,14 @@ func encode(t testing.TB, m map[string]any, edit func(map[string]any)) []byte {
 	if edit != nil {
 		edit(m)
 	}
-	b, err := json.Marshal(m)
-	if err != nil {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	// The canonical form writes < and > as they are, and a plan of version 2 is read in that form only.
+	e.SetEscapeHTML(false)
+	if err := e.Encode(m); err != nil {
 		t.Fatalf("encode: %v", err)
 	}
-	return b
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
 // without removes members.

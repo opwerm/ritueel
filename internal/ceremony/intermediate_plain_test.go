@@ -155,7 +155,8 @@ func TestCp1ARootSignsAPlainRequest(t *testing.T) {
 			if err != nil || again.SignsIntermediate() || !again.Nothing() {
 				t.Errorf("the same request again: %v", err)
 			}
-			// the renewal of the root after it stands on this history
+			// the renewal of the root after it stands on this history; the service brought no new request
+			w.allow = []string{"mesh"}
 			if _, err := w.renew(w.now.AddDate(0, 10, 0), "", ""); err != nil {
 				t.Fatal(err)
 			}

@@ -154,7 +154,7 @@ func Requests() []Request {
 					"Show the fingerprint of its key with this command, and write it down: you compare it here before the root signs. " +
 					"Bring the request file to this computer.",
 				Type: []string{
-					`echo '{"apiVersion":"cert-manager.io/v1","kind":"Certificate","metadata":{"name":"NAME","namespace":"NAMESPACE"},"spec":{"isCA":true,"commonName":"NAME","secretName":"NAME","issuerRef":{"name":"outside","kind":"Issuer","group":"ritueel.id"},"privateKey":{"algorithm":"ECDSA","size":384}}}' | kubectl apply -f -`,
+					`echo '{"apiVersion":"cert-manager.io/v1","kind":"Certificate","metadata":{"name":"NAME","namespace":"NAMESPACE"},"spec":{"isCA":true,"commonName":"NAME","secretName":"NAME","issuerRef":{"name":"outside","kind":"Issuer","group":"ritueel.id"},"privateKey":{"algorithm":"ECDSA","size":384,"rotationPolicy":"Never"}}}' | kubectl apply -f -`,
 					`kubectl get certificaterequests -n NAMESPACE -o jsonpath="{.items[?(@.metadata.annotations.cert-manager\.io/certificate-name==\"NAME\")].spec.request}" | base64 -d >request.csr.pem`,
 					"openssl req -in request.csr.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256",
 				},
@@ -169,8 +169,9 @@ func Requests() []Request {
 					"A ClusterIssuer reads the secret from the namespace cert-manager, unless yours is set up otherwise: then use that namespace in every step. " +
 					"Give your root certificate file to every machine that must trust these certificates: the file ca.crt that cert-manager writes holds the intermediate, not your root. " +
 					"cert-manager cannot renew this certificate by itself. " +
-					"After about nine months it makes a new request and waits, while the old certificate goes on working. " +
-					"ritueel cannot yet renew under the same name, so sign that request as a new service.",
+					"After about nine months it makes a new request for the same key and waits, while the old certificate goes on working. " +
+					"Save that request as before and give it to ritueel in a folder of requests with a new name, such as NAME-2027: " +
+					"ritueel sees the same key and renews the intermediate.",
 				Type: []string{
 					"kubectl get certificaterequests -n NAMESPACE",
 					`kubectl patch certificaterequest REQUEST -n NAMESPACE --subresource=status --type=json -p '[{"op":"add","path":"/status/certificate","value":"'"$(base64 <answer.cert.pem | tr -d '\n')"'"},{"op":"add","path":"/status/conditions/-","value":{"type":"Ready","status":"True","reason":"Issued","message":"signed with ritueel"}}]'`,

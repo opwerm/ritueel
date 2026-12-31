@@ -580,7 +580,9 @@ func (r *runner) renewal(ctx context.Context) error {
 		return err
 	}
 	at := r.now().UTC().Truncate(time.Second).AddDate(0, renewalMonths, 0)
-	plan, err := r.plan(ctx, at, bundle, r.ceremonyFlag()...)
+	// both intermediates of the steps before are due then, and no service brings a new request, so the plan goes on without them
+	// (record 0007, rule 19); the saved plan names them, so the run of it takes no flag for them
+	plan, err := r.plan(ctx, at, bundle, append(r.ceremonyFlag(), "--allow-missing", proofStem, "--allow-missing", plainStem)...)
 	if err != nil {
 		return err
 	}

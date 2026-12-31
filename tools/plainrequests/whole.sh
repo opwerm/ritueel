@@ -2,6 +2,9 @@
 # The whole way of an intermediate with the real programs (record 0024, rule 15): OpenBao and cert-manager
 # make a request, ritueel signs it, the answer is installed, the program makes a certificate for a server
 # below it, and OpenSSL checks the chain against the root. A name outside the limits must fail that check.
+# Each then brings a new request over the same key, ritueel renews the intermediate, and below the renewed one
+# a certificate for an address inside the range of the delegation is accepted by OpenSSL and Go, and one for an
+# address outside is not.
 #
 # The root is a company's root on two simulated root cards with test keys, as the tests of internal/cli make
 # it (TestTheWholeWayOfAnIntermediate runs `ritueel apply` in the process of the test). No card and no real
@@ -95,8 +98,26 @@ t 'openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -noenc -sha384 -
 # ---- ritueel ----
 
 say "ritueel signs: two simulated root cards, test keys (go test -run TestTheWholeWayOfAnIntermediate ./internal/cli)"
-RITUEEL_WHOLE_WAY=$way GOCACHE=/var/tmp/go-build-shared GOPATH=${RITUEEL_GOPATH:-$work/gopath} GOTOOLCHAIN=local GOFLAGS=-mod=readonly CGO_ENABLED=0 \
-  "$go" -C "$repo" test -p 2 -count=1 -timeout 40m -run '^TestTheWholeWayOfAnIntermediate$' ./internal/cli 2>&1 | tee -a "$log"
+gotest_env() { env GOCACHE=/var/tmp/go-build-shared GOPATH="${RITUEEL_GOPATH:-$work/gopath}" GOTOOLCHAIN=local GOFLAGS=-mod=readonly CGO_ENABLED=0 "$@"; }
+
+# The test signs the requests and then waits, with its simulated cards, for the requests of the renewals. It runs beside this script.
+gotest_env RITUEEL_WHOLE_WAY="$way" "$go" -C "$repo" test -p 2 -count=1 -timeout 40m -v -run '^TestTheWholeWayOfAnIntermediate$' ./internal/cli >"$run/go.log" 2>&1 &
+gotest=$!
+# A script that ends early tells the test to end, and waits for it.
+end_all() {
+  if [ -n "$gotest" ]; then
+    : >"$way/stop"
+    wait "$gotest" 2>/dev/null || true
+    gotest=
+  fi
+  stop_all
+}
+trap end_all EXIT
+while [ ! -e "$way/answered" ]; do
+  kill -0 "$gotest" 2>/dev/null || { cat "$run/go.log" >&2; exit 1; }
+  sleep 1
+done
+mkdir -p "$way/requests-renewal" "$way/leaves"
 ls "$way/answers"
 t "grep -F -e \"$(cat "$way/openbao.ski")\" ../ritueel.log" >/dev/null || { echo "ritueel does not show the identifier that OpenBao shows" >&2; exit 1; }
 echo "ritueel shows the same key identifier as OpenBao: $(cat "$way/openbao.ski")" | tee -a "$log"
@@ -232,8 +253,10 @@ EOF
   t "kubectl get issuers $1 -n default -o wide"
 }
 
-# leaf_file NAME ISSUER DNS-NAME: asks for a certificate for a server.
+# leaf_file NAME ISSUER DNS-NAME [ADDRESS]: asks for a certificate for a server.
 leaf_file() {
+  local addresses=
+  [ -z "${4:-}" ] || addresses="  ipAddresses: [$4]"$'\n'
   cat >"$1.yaml" <<EOF
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -243,7 +266,7 @@ metadata:
 spec:
   secretName: $1
   dnsNames: [$3]
-  duration: 240h
+${addresses}  duration: 240h
   usages: ["server auth"]
   privateKey: {algorithm: ECDSA, size: 384}
   issuerRef: {name: $2, kind: Issuer}
@@ -252,7 +275,7 @@ EOF
   t "kubectl apply -f $1.yaml"
 }
 
-# leaf NAME ISSUER DNS-NAME: and its secret in files.
+# leaf NAME ISSUER DNS-NAME [ADDRESS]: and its secret in files.
 leaf() {
   leaf_file "$@"
   waitfor "kubectl wait --for=condition=Ready --timeout=1s certificate/$1"
@@ -327,6 +350,87 @@ t 'kubectl get certificaterequests -o wide'
 t "kubectl get certificate outside-intermediate -o wide"
 t "kubectl get secret outside-intermediate -o jsonpath='{.data.tls\\.crt}' | cmp - before.b64 && echo the secret is unchanged"
 leaf app-meanwhile inside meanwhile.example.org
+
+# ---- the renewals over the same key ----
+
+# cert-manager's new request waits. The guide's Certificate says rotationPolicy Never, so the request has the key of the first one.
+say "cert-manager: the request of the renewal has the same key"
+spki() { openssl req -in "$1" -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256; }
+# cert-manager removes the request of before (revisionHistoryLimit), so the first one is read from the file that ritueel signed.
+t "kubectl get certificaterequest outside-intermediate-2 -o jsonpath='{.spec.request}' | base64 -d >request-2.csr.pem"
+[ "$(spki ../requests/outside-intermediate.csr.pem)" = "$(spki request-2.csr.pem)" ] || { echo "cert-manager made a new key for the renewal" >&2; exit 1; }
+spki request-2.csr.pem | tee -a "$log"
+t 'cp request-2.csr.pem ../requests-renewal/outside-intermediate.csr.pem'
+
+cd "$way/openbao"
+say "OpenBao: a new request over the key of the first intermediate"
+t 'bao write -field=csr pki/intermediate/generate/existing common_name="Example Secrets Intermediate" key_ref=secrets-2026 >../requests-renewal/openbao.csr.pem'
+
+say "ritueel signs the renewals"
+: >"$way/renewals.ready"
+wait "$gotest" || { gotest=; cat "$run/go.log" >&2; exit 1; }
+gotest=
+tee -a "$log" <"$run/go.log"
+ls "$way/answers"
+
+say "OpenBao: the renewed intermediate is installed, as the guide shows it"
+t 'cp ../answers/openbao-renewed.cert.pem answer.cert.pem'
+t 'openssl x509 -in answer.cert.pem -noout -subject -issuer -enddate -ext basicConstraints,nameConstraints'
+# the root that signed this one may be the other of the two
+for root in "$way"/trust/*ca-bundle.pem; do
+  awk '/BEGIN CERTIFICATE/{n++} {print >("renewal-root-" n ".pem")}' "$root"
+  for one in renewal-root-1.pem renewal-root-2.pem; do
+    openssl verify -no-CApath -no-CAstore -CAfile "$one" answer.cert.pem >/dev/null 2>&1 && cp "$one" root-certificate.pem
+  done
+done
+t 'openssl verify -x509_strict -no-CApath -no-CAstore -CAfile root-certificate.pem answer.cert.pem'
+t "$(shown openbao install 0) | tee imported.txt"
+issuer_id=$(sed -n 's/^imported_issuers *\[\([0-9a-f-]*\)\]$/\1/p' imported.txt)
+t "$(shown openbao install 1 "ISSUER=$issuer_id")"
+
+# chain NAME LEAF INTERMEDIATE ROOT: the files that the check with Go reads.
+chain() { cat "$2" <(echo) "$3" >"$way/leaves/$1.chain.pem" && cp "$4" "$way/leaves/$1.root.pem"; }
+
+say "OpenBao: certificates for addresses inside and outside the range 192.0.2.0/24"
+t 'bao write -field=certificate pki/issue/server common_name=app.example.org ip_sans=192.0.2.7 >leaf-inside.pem'
+t 'openssl x509 -in leaf-inside.pem -noout -issuer -ext subjectAltName'
+verify_below root-certificate.pem answer.cert.pem leaf-inside.pem
+chain inside-openbao leaf-inside.pem answer.cert.pem root-certificate.pem
+printf '$ %s\n' 'bao write -field=certificate pki/issue/server common_name=app.example.org ip_sans=198.51.100.7 >leaf-outside.pem' | tee -a "$log"
+if bao write -field=certificate pki/issue/server common_name=app.example.org ip_sans=198.51.100.7 >leaf-outside.pem 2>"$run/outside.err"; then
+  echo "(OpenBao makes it)" | tee -a "$log"
+  refuse_below root-certificate.pem answer.cert.pem leaf-outside.pem
+  chain outside-openbao leaf-outside.pem answer.cert.pem root-certificate.pem
+else
+  tee -a "$log" <"$run/outside.err"
+  echo "(OpenBao refuses it itself)" | tee -a "$log"
+fi
+
+cd "$way/cluster"
+for root in "$way"/trust/*ca-bundle.pem; do
+  awk '/BEGIN CERTIFICATE/{n++} {print >("renewal-root-" n ".pem")}' "$root"
+  for one in renewal-root-1.pem renewal-root-2.pem; do
+    openssl verify -no-CApath -no-CAstore -CAfile "$one" ../answers/outside-intermediate-renewed.cert.pem >/dev/null 2>&1 && cp "$one" root-certificate.pem
+  done
+done
+echo outside-intermediate-2 >outside-intermediate.cr
+give outside-intermediate ../answers/outside-intermediate-renewed.cert.pem
+waitfor "[ \"\$(kubectl get secret outside-intermediate -o jsonpath='{.data.tls\\.crt}')\" != \"\$(cat before.b64)\" ]"
+t "kubectl get secret outside-intermediate -o jsonpath='{.data.tls\\.crt}' | base64 -d >renewed.tls.crt"
+t 'openssl x509 -in renewed.tls.crt -noout -serial -enddate -ext nameConstraints'
+[ "$(openssl x509 -in renewed.tls.crt -noout -serial)" = "$(openssl x509 -in answer.cert.pem -noout -serial)" ] ||
+  { echo "the secret does not hold the renewed certificate" >&2; exit 1; }
+
+say "cert-manager: certificates for addresses inside and outside the range 192.0.2.0/24, below the renewed intermediate"
+leaf app-inside inside app.example.org 192.0.2.7
+verify_below root-certificate.pem app-inside.tls.crt app-inside.tls.crt
+chain inside-cert-manager app-inside.tls.crt /dev/null root-certificate.pem
+leaf app-outside inside app.example.org 198.51.100.7
+refuse_below root-certificate.pem app-outside.tls.crt app-outside.tls.crt
+chain outside-cert-manager app-outside.tls.crt /dev/null root-certificate.pem
+
+say "the same certificates for addresses, checked by Go"
+gotest_env RITUEEL_WHOLE_WAY_LEAVES="$way/leaves" "$go" -C "$repo" test -p 2 -count=1 -v -run '^TestTheLeavesOfTheWholeWay$' ./internal/cli 2>&1 | tee -a "$log"
 
 stop_all
 echo "all commands and their output: $log"

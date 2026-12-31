@@ -287,12 +287,15 @@ func TestCiARootSignsAnIntermediate(t *testing.T) {
 	w.clean(2)
 
 	// the renewal of the year after is by the other card, keeps the CRL of the first, and signs none of its own
+	// The intermediate is due by then and its service brought no new request (0007 rule 19).
 	next := w.now.AddDate(0, 10, 0)
+	w.allow = []string{"mesh"}
 	renewed, err := w.renew(next, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.touch != 3 || string(w.read(renewed.TrustSet+"/crl-A.pem")) != string(crl) || w.record(renewed.Ceremony).Version != 1 {
+	w.allow = nil
+	if w.touch != 3 || string(w.read(renewed.TrustSet+"/crl-A.pem")) != string(crl) || w.record(renewed.Ceremony).Version != files.ExtendedVersion {
 		t.Errorf("%d touches in the renewal by B", w.touch)
 	}
 	w.clean(3)

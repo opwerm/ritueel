@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/status"
@@ -91,6 +92,23 @@ func closedCompanySetWords(set string) string {
 	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: publish none of them"
 }
 
+// intermediateWords says a finding of the intermediate of a service, with what renews it. on is its end.
+func intermediateWords(f status.Finding, on string, open bool) string {
+	service := strings.TrimPrefix(f.Object, "delegations/")
+	next := "bring a new request of the service for the same key into a new folder under requests/ and run ritueel apply --plan-only"
+	if open {
+		next = "close the open attempt first with ritueel close, then " + next
+	}
+	switch f.Name {
+	case status.NameIntermediateRootRevoked:
+		return "only a revoked root key signed the intermediate of the service " + service + ", which ends on " + on +
+			": a host that takes the new root list refuses it; " + next
+	case status.NameIntermediateEnded:
+		return "the intermediate of the service " + service + " ended on " + on + ": a program that checks dates refuses what it signed; " + next
+	}
+	return "the intermediate of the service " + service + " ends on " + on + "; " + next
+}
+
 // companyFindingWords says a finding of a company's bundle in fixed words, with the command that helps; "" for a finding
 // whose words are those of every bundle.
 func companyFindingWords(f status.Finding, company *status.Company) string {
@@ -103,6 +121,9 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 		next = "close the open attempt first with ritueel close, then run ritueel apply"
 	}
 	on := f.ExpiresAt + daysWords(f)
+	if f.Kind == status.KindIntermediate {
+		return intermediateWords(f, on, company.Open)
+	}
 	switch f.Name {
 	case status.NameClockBeforeCeremony:
 		return "the clock of this machine is before the root list was signed, so no date can be judged; set the clock"
@@ -159,6 +180,9 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 // companyInfoWords says an information line of a company's bundle; "" for every other line.
 func companyInfoWords(i status.Info) string {
 	switch i.Code {
+	case status.InfoRequestMissing:
+		name := strings.TrimPrefix(i.Object, "delegations/")
+		return ceremony.MissingRequestWords(name) + "; ritueel apply stops until it is there, or until --allow-missing " + name + " says to go on"
 	case status.InfoCompanyRootNotMade:
 		return "no root of this company is made yet; ritueel apply --plan-only shows the birth on the two root cards, and refuses while an attempt is open"
 	case status.InfoCompanyCloudNotMade:

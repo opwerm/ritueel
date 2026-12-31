@@ -71,7 +71,13 @@ func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChan
 	if label, cloud := files.CloudKeyLabel(rec.Applied); cloud {
 		labels, ok = []string{label}, true
 	}
-	if !ok {
+	if companyAddRecord(rec) { // every root key signs, the new one too
+		for _, e := range rec.Signatures {
+			if l, named := files.SignerLabel(e); named {
+				labels = append(labels, l)
+			}
+		}
+	} else if !ok {
 		if rec.Root == nil || rec.Root.X509 == "" || len(changes) == 0 {
 			return
 		}
@@ -122,6 +128,8 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		return nil, "its plan renews a certificate root, and its root has an OpenPGP primary", nil
 	case rec.RootReason != p.RootReason:
 		return nil, "its root_reason is not that of its plan", nil
+	case !slices.Equal(rec.WithoutRequests, p.WithoutRequests):
+		return nil, "its without_requests is not that of its plan", nil
 	case p.LastRecordSHA256 != rec.PrevRecordSHA256:
 		return nil, "its plan was made against another end of the history", nil
 	case p.TrustSequence == nil || rec.TrustSequence != *p.TrustSequence:
@@ -145,7 +153,7 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 			return nil, why, nil
 		}
 		n.sign, n.kinds = sign, append(n.kinds, kindIntermediate)
-		want = append(want, files.AppliedChange{Change: files.ChangeSignIntermediate, Object: "delegations/" + sign.plan.Stem})
+		want = append(want, files.AppliedChange{Change: files.ChangeSignIntermediate, Object: "delegations/" + sign.request.DelegationName()})
 	}
 	changes, err := rec.Changes()
 	if err != nil || len(changes) != len(want) || slices.ContainsFunc(want, func(c files.AppliedChange) bool { return !slices.Contains(changes, c) }) {
@@ -369,6 +377,10 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
 	}
+	if ck.vouchedSet(base) {
+		// The next set without the vouches would leave a host that knows only the old key with no way to the new one.
+		return "the trust set before its own has the vouches of an added key, and this version of ritueel does not carry them on", nil
+	}
 	before, ok1, err := ck.companySetBytes(base, certificateOnly)
 	if err != nil {
 		return "", err
@@ -469,7 +481,11 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if !ok1 || !ok2 {
 		return "a CRL of its trust set, or of the one before it, is not a file", nil
 	}
-	if why := n.crlsDiffer(crlsBefore, crlsAfter, now, list.SignedAt, made); why != "" {
+	entries, why, err := ck.crlEntries(n.label, place)
+	if err != nil || why != "" {
+		return why, err
+	}
+	if why := n.crlsDiffer(crlsBefore, crlsAfter, now, list.SignedAt, entries, made); why != "" {
 		return why, nil
 	}
 	if why, err := ck.intermediateDiffers(n, now, list.SignedAt, made); err != nil || why != "" {

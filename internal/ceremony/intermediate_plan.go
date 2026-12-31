@@ -175,12 +175,17 @@ func (d *companyRenewalDoc) checkIntermediate(t time.Time) (map[string]string, e
 	case len(in.PermittedURIHosts)+len(in.PermittedDNSNames) == 0:
 		return nil, errors.New("intermediate has no limits")
 	}
+	// The delegation that is signed, and the folder of its request, are not left out. A renewal has two names for them.
+	signs := ""
+	if len(d.Applies) > 0 {
+		signs = d.Applies[0].Object
+	}
 	for i, l := range d.LeavesOut {
 		name, known := strings.CutPrefix(l.Object, leftOutDelegationPrefix)
 		if !known {
 			name, known = strings.CutPrefix(l.Object, "requests/")
 		}
-		if !known || name == in.Stem || strings.Contains(name, "/") || fsx.CheckName(name) != nil || !slices.Contains(intermediateReasons, l.Reason) || slices.Contains(d.LeavesOut[:i], l) {
+		if !known || l.Object == signs || l.Object == "requests/"+in.Stem || strings.Contains(name, "/") || fsx.CheckName(name) != nil || !slices.Contains(intermediateReasons, l.Reason) || slices.Contains(d.LeavesOut[:i], l) {
 			return nil, fmt.Errorf("leaves_out[%d] is not a delegation or a request with its reason", i+1)
 		}
 	}
@@ -206,9 +211,14 @@ func (p *PlanOut) intermediateWords() []string {
 		}
 		return strings.Join(shown, ", ")
 	}
+	service := p.Plan.IntermediateDelegation()
 	lines := []string{
-		fmt.Sprintf("the intermediate is for the service %s, from the request requests/%s; the key that signs renews itself in the same ceremony", esc(in.Stem), esc(in.Stem)),
+		fmt.Sprintf("the intermediate is for the service %s, from the request requests/%s; the key that signs renews itself in the same ceremony", esc(service), esc(in.Stem)),
 		"the subject of the intermediate: " + jsonset.Escape(in.Subject),
+	}
+	if service != in.Stem {
+		lines = append(lines, "this renews an intermediate that an earlier ceremony signed for this service, over the same key. "+
+			"The certificate of before stays valid until its own end: a renewal revokes nothing")
 	}
 	if in.Plain {
 		lines = append(lines, plainKeyWords(in)...)
@@ -265,6 +275,10 @@ func spelled(ranges []string) []string {
 // crlWords is the line of the plan about the CRL of the key that signs.
 func (p *PlanOut) crlWords() []string {
 	for _, s := range p.CompanyRenewal {
+		if s.Kind == kindCRL && p.inCRL > 0 {
+			return []string{fmt.Sprintf("the CRL of the key %s: it still revokes the cross-certificates of revoked root keys that have not ended, %d in all, the next one is due before %s",
+				jsonset.EscapeExact(s.Subject), p.inCRL, jsonset.EscapeExact(s.NotAfter))}
+		}
 		if s.Kind == kindCRL {
 			return []string{fmt.Sprintf("the CRL of the key %s: no certificate is revoked in it, the next one is due before %s", jsonset.EscapeExact(s.Subject), jsonset.EscapeExact(s.NotAfter))}
 		}

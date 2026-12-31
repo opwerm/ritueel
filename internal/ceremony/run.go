@@ -434,6 +434,8 @@ const (
 	kindCompanyIntermediate
 	// kindCloudRoot is the birth of a company's root in the cloud key service.
 	kindCloudRoot
+	// kindCompanyAdd is the adding of a root key beside those of a company's root, which is not run yet.
+	kindCompanyAdd
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

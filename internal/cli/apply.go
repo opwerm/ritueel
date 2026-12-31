@@ -28,7 +28,13 @@ const (
 	flagRecoverySoftware = "recovery-software"
 	// flagWith names the card file of the root card that renews a company's root in place of the card of the year; it takes --reason.
 	flagWith = "with"
+	// flagAllowMissing names a delegation whose intermediate is due and has no new request, which a renewal of a company's
+	// root goes on without (record 0007, rule 19). It can be given more than once.
+	flagAllowMissing = "allow-missing"
 )
+
+// allowMissingNotSaved is the usage error of --allow-missing with a saved plan.
+const allowMissingNotSaved = "--allow-missing says which requests the plan that is made goes on without: a saved plan names them already, so leave it out"
 
 // The usage errors of --with and --reason.
 const (
@@ -81,6 +87,7 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagReason, Usage: "for --with a card that is not the card of the year: why, as a few words (at most 200 bytes), which the ceremony record stores; put no secret and no private detail in it"},
 		&ucli.StringFlag{Name: flagAdminProfile, Usage: "for the birth of a company's root in AWS KMS: the profile `NAME` of your AWS configuration whose session is one of the admin role, which makes the keys"},
 		&ucli.StringFlag{Name: flagCeremonyProfile, Usage: "for the birth and the renewal of a company's root in AWS KMS: the profile `NAME` of your AWS configuration whose session is one of the ceremony role, which checks the keys and signs; without it the standard places of AWS give the session"},
+		&ucli.StringSliceFlag{Name: flagAllowMissing, Usage: "go on with a renewal of a company's root without the new request of the service `NAME`, whose intermediate is due; the plan and the ceremony record name it; it can be given more than once"},
 	}
 }
 
@@ -131,6 +138,8 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 		return nil, UsageError{Msg: withNotSaved}
 	case c.FlagSet(flagReason) && !c.FlagSet(flagWith):
 		return nil, UsageError{Msg: withNeeds}
+	case saved && c.FlagSet(flagAllowMissing):
+		return nil, UsageError{Msg: allowMissingNotSaved}
 	}
 	if saved {
 		if _, err := ceremony.CheckPlanPath(c.Args[0]); err != nil {

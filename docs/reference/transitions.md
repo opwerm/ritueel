@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Mostly not built yet. Two parts are built: the program can build and read the X.509 cross-certificate, though no command or ceremony makes one, and [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Mostly not built yet. [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. No command adds or retires a company's root key. For [adding one](#adding-a-root-key) on a card, the program can make and check the files with test keys, and `check history` judges [the plan and the record](/reference/ceremony-record/#an-added-root-key). This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 
@@ -72,7 +72,7 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 
 It never waits for anything but the stored revocation material, because it is the emergency exit.
 
-It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs the stored files of its birth: both of them, or the removal authorisation alone for a key of a certificate root. The [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key leaves the trust set, and that of the other key is copied as it was. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud and the SSH CA key list. Also not built: certifying an intermediate a second time over the same key, and the report of `status` about an intermediate that the revoked key had certified.
+It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs the stored files of its birth: both of them, or the removal authorisation alone for a key of a certificate root. The [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key leaves the trust set. The other key signs its own next CRL with the new root list, when it has one. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud and the SSH CA key list. An intermediate that the revoked key had certified is certified again over the same key with a new request ([renewing an intermediate](/reference/ceremony-record/#renewing-an-intermediate)), and until then `status` reports it as critical.
 
 | Check | Code |
 |---|---|
@@ -81,7 +81,7 @@ It is built for a company's root on two root cards ([the command](/reference/cli
 | The file's digest equals the digest the bundle holds for this root key and reason, and its signature verifies over the root key's primary. | `revocation-mismatch`, `revocation-invalid` |
 | Its stored removal authorisation has the digest the bundle holds and a signature that verifies over its pin ([revocation material](/reference/revocation-material/#the-removal-authorisation)). It is needed also when the root key can sign the new list: a host that took a thief's list takes the revoke list only if the list names the key in `removals` ([the way back](/reference/root-list/#how-a-host-reads-it)). When the authorisation is lost and the root key can sign the new list, `revoke` goes on without it: the key signs the list itself, the list names no key, and `revoke` warns that a host that took a thief's list will not take it. | `revocation-mismatch`, `revocation-invalid` |
 
-It then writes a root list without the root key, signed by the other root keys, and by the revoked key only when its authorisation is lost, and carrying its removal authorisation, a CA bundle, a keyring and an SSH CA key list without it, and stops writing the root key's CRL. The revocation signature stays with the holder, outside the bundle, and is published beside the keyring package, not in it ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 18). What the root key alone had certified is **not** re-certified here: `status` reports each such intermediate as critical until a ceremony certifies it again, over the same keys ([A lost root card](/guides/lost-root-card/)).
+It then writes a root list without the root key, signed by the other root keys, and by the revoked key only when its authorisation is lost, and carrying its removal authorisation, a CA bundle, a keyring and an SSH CA key list without it, and stops writing the root key's CRL. Each other root key that has a CRL, or that vouched for the revoked key, signs its next CRL too, and that CRL [revokes the cross-certificates](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key that have not ended. A vouch by or for the revoked key is not in the new set. A vouch between two keys that stay is carried on, byte for byte, until it ends. The revocation signature stays with the holder, outside the bundle, and is published beside the keyring package, not in it ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 18). What the root key alone had certified is **not** re-certified here: `status` reports each such intermediate as critical until a ceremony certifies it again, over the same keys ([A lost root card](/guides/lost-root-card/)).
 
 When `revoke` is given several keys, each key needs its stored removal authorisation or, when that is lost, must be able to sign the list itself, and `revoke` warns for that key. If one key has neither, `revoke` refuses and writes nothing.
 
@@ -133,7 +133,7 @@ A published primary on a card that is lost, broken or stolen is revoked with `co
 | Keyring package | The primary and its bindings. | Not in it. | Not in it; its revocation signature is beside it. |
 | CRL | One for the root key. | No more. | No more. |
 | SSH CA key list | Its break-glass key. | Not listed. | Not listed. |
-| `vouches/` | While `replaces` or the overlap holds. | Not made again. | Not made again. |
+| `vouches/` | While `replaces` or the overlap holds. | Not made again. | Each vouch by or for the key is taken out. |
 
 ## In `root.json`
 

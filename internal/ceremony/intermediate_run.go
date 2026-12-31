@@ -68,10 +68,10 @@ func (s *companyRenewRun) answerWords() string {
 	case 1:
 		return fmt.Sprintf("give the service %s its certificate %s, after the trust set is published. It is the whole answer: a plain request gets no result file. "+
 			"Where the service needs the certificate of the root too, take it from %s/ca-bundle.pem",
-			jsonset.EscapeExact(s.sign.stem), jsonset.EscapeExact(s.made.Answer[0].Path), s.made.SetDir)
+			jsonset.EscapeExact(s.sign.delegation), jsonset.EscapeExact(s.made.Answer[0].Path), s.made.SetDir)
 	}
 	return fmt.Sprintf("give the service %s its answer, %s and %s, after the trust set is published: the service checks the answer against the new root list",
-		jsonset.EscapeExact(s.sign.stem), jsonset.EscapeExact(s.made.Answer[0].Path), jsonset.EscapeExact(s.made.Answer[1].Path))
+		jsonset.EscapeExact(s.sign.delegation), jsonset.EscapeExact(s.made.Answer[0].Path), jsonset.EscapeExact(s.made.Answer[1].Path))
 }
 
 // crlPublishWords names the CRLs of the new trust set for the words about publishing, or "".

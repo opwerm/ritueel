@@ -461,7 +461,9 @@ The profile and the order of the extensions are those of [What is issued](/refer
 | Name constraints | Critical. The names that the person set: DNS names and URI hosts, each in the person's order, then the [ranges of IP addresses](#ranges-of-ip-addresses). With no IP range, `0.0.0.0/0` and `::/0` are excluded. With one, nothing is excluded: an address in no range is not permitted, of either family. |
 | Extended key usage | Not critical. `serverAuth`, `clientAuth` or both, in this order. |
 
-The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key. *Today a key is signed once: the renewal of an intermediate is not built.*
+The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key.
+
+To renew, the service brings a new request for the same key into a folder of `requests/` that no earlier request has, and `apply` signs it for the same delegation. The certificate of before stays valid until its own end. The three years hold for a key that can be copied: a key file, and the key of a plain request. A key on a card has no such end. *A new key under the name of an old delegation is not built: declare a new delegation with a new name.*
 
 Before the key is used, and again when the certificate is finished, ritueel reads it back and compares each member with the limits. A certificate that differs is not given out.
 
