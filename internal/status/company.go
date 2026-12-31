@@ -91,10 +91,6 @@ type Company struct {
 	Intermediates []ceremony.CompanyIntermediate
 }
 
-// companyKeyTarget is how many root keys a company has when none is short: the reader of ritueel.yaml takes two, and a third
-// only while it replaces one of them.
-const companyKeyTarget = 2
-
 // judgeCompany judges a company's bundle whose root is on two root cards, made or asked for. It returns nil and no
 // error for every other bundle, and for one whose history does not hold: that is told first, for every bundle.
 func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
@@ -192,23 +188,12 @@ func (r *Result) judgeIntermediates(list []ceremony.CompanyIntermediate, signedA
 
 // judgeCompanySet adds the finding of a set of root keys that is short after a revocation (record 0007, rule 6). What only
 // the revoked key had certified is critical by the same rule: [Result.judgeIntermediates] says it. A set that is small
-// because the holder ended a key and named none in its place is as the holder wanted it.
+// because the holder ended a key and named none in its place is as the holder wanted it. A key whose place was taken since is
+// not told.
 func (r *Result) judgeCompanySet(c *ceremony.CompanyState) {
-	if len(c.Keys) >= companyKeyTarget {
-		return // no key is missing, whatever left the list before
-	}
-	smaller := "" // the last ceremony that made the set smaller: its name starts with its time
-	for _, k := range c.Retired {
-		if k.ReplacedBy == "" {
-			smaller = k.Ceremony
-		}
-	}
-	for _, k := range c.Revoked {
-		if k.Ceremony < smaller {
-			continue
-		}
+	for _, label := range c.EmptyPlaces() {
 		r.add(Alert, KindRootSet, NameRootSet, nil, time.Time{})
-		r.nameRoot(k.Label)
+		r.nameRoot(label)
 	}
 }
 

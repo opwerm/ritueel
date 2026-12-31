@@ -180,12 +180,12 @@ You need **the card of every root key** and its PIN, the new card and its PIN, a
    ```
 
    To replace a key that still works, leave its entry there and say so in the new one: `{label: C, card: root-c, replaces: A, overlap_until: "2027-12-31"}`. Until that day both keys are to sign. Choose the time that your slowest host needs. After that day you [end the old key](#end-the-old-root-key).
-2. **Get the secrets of the new card,** as at the birth: run `ritueel --dir DIR apply`, let the bundle that adopted the card answer the request, and copy the answer back. A personal bundle adopts a card only when a main key of its own is on it: after a loss, make [your new standby](main-keys-on-cards.md#make-a-new-standby) on the new card first. In a [certificate root](#a-certificate-root-without-a-gpg-release-key) whose bundle prepares its own cards, `apply` adopts the new card instead.
+2. **Get the secrets of the new card,** as at the birth: run `ritueel --dir DIR apply`, let the bundle that adopted the card answer the request, and copy the answer back. When your personal bundle has not adopted the card yet, write its card file there, without `other_rows`, and copy the request there. `apply` then adopts the card first, and answers the request when you run it again. No main key of your own has to be on the card. In a [certificate root](#a-certificate-root-without-a-gpg-release-key) whose bundle prepares its own cards, `apply` adopts the new card instead.
 3. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Its first line names the cards that you need. It also says which old key vouches for the new one: the key on the card of the year. For another card, give `--with CARD --reason "<why>"`.
 4. **Run it.** Run `ritueel --dir DIR apply --revocation-dir REV`. The cards are used one after the other, and the screen names each. Each old card is asked for its PIN first. Then the new card makes its keys. Compare them and type `yes`. After that the old cards and the new one sign.
 5. **Keep and publish.** Store the files of `REV` in two places, apart from the cards. Copy the bundle. Publish the files that the last words name: every host that trusts the root needs the new root list.
 
-If the run stops, the old keys have lost nothing. Close it with `ritueel --dir DIR close NAME --reason "<why>"`, take a new label for the new key, and run `apply` again. Publish nothing from the stopped run.
+If the run stops, the old keys have lost nothing. Close it with `ritueel --dir DIR close NAME --reason "<why>"`, take a new label for the new key, and run `apply` again. Publish nothing from the stopped run. In a root with a GPG release key, an old key may have signed the new GPG key already. Nothing can revoke that signature, so `close` names its file and the day that it ends: give that file and the key to nobody.
 
 ## End the old root key
 

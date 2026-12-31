@@ -292,6 +292,11 @@ func (f *closeFacts) companyRootStands(a *files.CompanyAddPlan) []string {
 		lines = append(lines, fmt.Sprintf("%s is a signed certificate for the key %s, which never became a root key: the next CRL of the key %s lists it as revoked, until the certificate ends; "+
 			"a system that checks no CRL accepts it until then, so never give it to anyone", esc(cross), esc(a.Key.Label), esc(a.VouchedBy)))
 	}
+	vouch, _, _ := files.CompanyVouchFiles(a.Key.Label, a.VouchedBy)
+	if i := slices.IndexFunc(f.company.left.files, func(r files.FileRef) bool { return strings.HasSuffix(r.Path, "/"+vouch) }); i >= 0 && !a.CertificateOnly {
+		lines = append(lines, fmt.Sprintf("%s is an OpenPGP vouch of the key %s for the key %s. No CRL can name it and ritueel cannot revoke it: it counts until it ends on %s, for a program that has the key %s too. "+
+			"Never give it, or that key, to anyone", esc(f.company.left.files[i].Path), esc(a.VouchedBy), esc(a.Key.Label), esc(a.VouchEnds), esc(a.Key.Label)))
+	}
 	return lines
 }
 

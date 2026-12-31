@@ -44,7 +44,7 @@ func planCardAnswer(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, facts *
 		found.Notes = append(found.Notes, "the request for card secrets requests/"+jsonset.EscapeExact(name)+" "+what)
 	}
 	for _, name := range folders.cardSecrets {
-		d, answeredBy, err := dueCardAnswerOf(fsys, name, cardFiles, facts)
+		d, answeredBy, err := dueCardAnswerOf(fsys, name, found.Root, cardFiles, facts)
 		switch {
 		case err != nil:
 			refusals, refusedNames = append(refusals, err), append(refusedNames, name)
@@ -94,7 +94,7 @@ func planCardAnswer(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, facts *
 
 // dueCardAnswerOf reads the folder requests/<name>: nil and no error when nothing is to be done. An answer that a record names is done, also when
 // it was deleted since, and answeredBy is then the ceremony of that record.
-func dueCardAnswerOf(fsys fsx.FS, name string, cardFiles []*wanted.Card, facts *personalstate.Facts) (due *dueCardAnswer, answeredBy string, _ error) {
+func dueCardAnswerOf(fsys fsx.FS, name string, root *wanted.Root, cardFiles []*wanted.Card, facts *personalstate.Facts) (due *dueCardAnswer, answeredBy string, _ error) {
 	request, answer, err := files.CardSecretsRequestPaths(name)
 	if err != nil {
 		return nil, "", err
@@ -137,11 +137,11 @@ func dueCardAnswerOf(fsys fsx.FS, name string, cardFiles []*wanted.Card, facts *
 	s, known := facts.RootCards[r.Serial]
 	switch {
 	case !known || s.Current == nil && len(s.Stopped) == 0:
-		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and this bundle has adopted no root card of that serial",
-			jsonset.EscapeExact(request), serial)
+		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and this bundle has adopted no root card of that serial: %s",
+			jsonset.EscapeExact(request), serial, jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
 	case s.Current == nil:
-		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, whose adoption stopped: finish it with apply first",
-			jsonset.EscapeExact(request), serial)
+		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, whose adoption stopped: %s",
+			jsonset.EscapeExact(request), serial, jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
 	}
 	i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == s.Current.Card && c.SerialKey() == r.Serial })
 	if i < 0 {
@@ -150,6 +150,19 @@ func dueCardAnswerOf(fsys fsx.FS, name string, cardFiles []*wanted.Card, facts *
 	}
 	d.card, d.sealed = cardFiles[i], *s.Current
 	return d, "", nil
+}
+
+// notAdoptedYet says what a person does before a request for the secrets of a card that this bundle has not adopted is
+// answered.
+func notAdoptedYet(root *wanted.Root, serial string, cardFiles []*wanted.Card, s personalstate.RootCardSealed) string {
+	i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.SerialKey() == serial })
+	if i < 0 {
+		return "when it is your card and no other bundle adopted it, write its card file in " + wanted.CardsDir + " here, without other_rows, and run apply again, which adopts the card first"
+	}
+	if why := askedCardProblem(root, cardFiles[i], s); why != "" {
+		return "the file " + cardFiles[i].File.Path + " is there, and " + why
+	}
+	return "its adoption comes first, from " + cardFiles[i].File.Path + "; run apply again after it"
 }
 
 // cardAnswerSource is what the history says of the sealed file that the answer is made from.

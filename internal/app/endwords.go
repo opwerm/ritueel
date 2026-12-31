@@ -335,7 +335,7 @@ func (j *lostRootJob) ending(*Facts) ending {
 			}
 		} else {
 			e.stays = append(e.stays, "The root key on "+j.card+" is off the list of your root. That cannot be taken back. "+
-				"Give the new files of your root to every machine that trusts it. ritueel does not make a new root key on a new card yet.")
+				"Give the new files of your root to every machine that trusts it. This goal does not make a new root key on a new card yet. The command ritueel apply does.")
 			e.left = append(e.left, Left{Kind: leftPublishEnded, Key: wayRoot})
 			if e.later == "" {
 				e.later = noMore

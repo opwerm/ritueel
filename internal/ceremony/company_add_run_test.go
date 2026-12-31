@@ -62,7 +62,13 @@ func azNew(t *testing.T) *azW {
 
 // third gives the bundle the card root-c, with the answer that holds its secrets.
 func (w *azW) third() {
-	t := w.t
+	w.t.Helper()
+	w.newCard("root-c", 303)
+}
+
+// newCard is [azW.third] for a card of any name and serial number.
+func (w *azW) newCard(name string, number uint32) {
+	t, serial := w.t, strconv.FormatUint(uint64(number), 10)
 	t.Helper()
 	puk, err := software.GeneratePUK(nil)
 	if err != nil {
@@ -73,20 +79,21 @@ func (w *azW) third() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.cards["303"] = rootcardtest.New(t, rootcardtest.Options{Serial: 303, Row: 3, PIN: azPIN, PUK: w.puk, ManagementKey: key, ManagementKeyTouch: true})
-	w.pins["303"], w.pass["root-c"], w.hand[azAnswer] = azPIN, azPass, caHand
-	request, err := (files.CardSecretsRequest{Name: "card-secrets-root-c", Card: "root-c", Serial: "303", Generation: 1}).Marshal()
+	stem := strings.ReplaceAll("requests/card-secrets-NAME/card-secrets-NAME.card-secrets.", "NAME", name)
+	w.cards[serial] = rootcardtest.New(t, rootcardtest.Options{Serial: number, Row: 3, PIN: azPIN, PUK: w.puk, ManagementKey: key, ManagementKeyTouch: true})
+	w.pins[serial], w.pass[name], w.hand[stem+"age"] = azPIN, azPass, caHand
+	request, err := (files.CardSecretsRequest{Name: "card-secrets-" + name, Card: name, Serial: serial, Generation: 1}).Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer, err := software.SealCardSecrets([]byte(caHand), &software.CardSecrets{Card: "root-c", Serial: "303", Generation: 1, Ceremony: "20260101T000000Z-apply",
+	answer, err := software.SealCardSecrets([]byte(caHand), &software.CardSecrets{Card: name, Serial: serial, Generation: 1, Ceremony: "20260101T000000Z-apply",
 		Secrets: []software.CardSecret{software.NewCardSecret("piv", "puk", []byte(w.puk)), software.NewCardSecret("piv", "management-key", []byte(azKey))}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cbWrite(t, w.dir, azRequest, string(request))
-	cbWrite(t, w.dir, azAnswer, string(answer))
-	cbWrite(t, w.dir, "want/cards/root-c.yaml", strings.Replace(cbFiles()["want/cards/root-a.yaml"], "101", "303", 1))
+	cbWrite(t, w.dir, stem+"json", string(request))
+	cbWrite(t, w.dir, stem+"age", string(answer))
+	cbWrite(t, w.dir, "want/cards/"+name+".yaml", strings.Replace(cbFiles()["want/cards/root-a.yaml"], "101", serial, 1))
 }
 
 // wants writes the entry of the new key into ritueel.yaml, with these members after its card.

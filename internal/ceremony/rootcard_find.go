@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
@@ -148,6 +149,67 @@ func planRootCard(found *Found, cardFiles []*wanted.Card, sealed map[string]pers
 		}
 	}
 	return planRootCardOf(found, cardFiles, named, sealed)
+}
+
+// planAskedRootCard is [planRootCard] for a card that no key of the root file names, and that a second bundle asks the secrets
+// of: a company that lost a root card needs a third one, and the person who prepares it has no new key of their own for it.
+// The request only says which card. What makes this bundle adopt it is the card file that the person wrote here, without
+// other_rows ([askedCardProblem]).
+func planAskedRootCard(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, sealed map[string]personalstate.RootCardSealed) error {
+	folders, err := listRequests(fsys)
+	if err != nil {
+		return err
+	}
+	var named []string
+	for _, name := range folders.cardSecrets {
+		request, _, err := files.CardSecretsRequestPaths(name)
+		if err != nil {
+			return err
+		}
+		data, err := fsx.ReadFileMax(fsys, request, files.MaxCardSecretsRequestSize)
+		if err != nil {
+			continue // [dueCardAnswerOf] says what is wrong with a request
+		}
+		r, err := files.ReadCardSecretsRequest(name, data)
+		if err != nil {
+			continue
+		}
+		i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.SerialKey() == r.Serial })
+		if i >= 0 && namedByKey(found.Root, cardFiles[i].Name) == "" && askedCardProblem(found.Root, cardFiles[i], sealed[r.Serial]) == "" {
+			named = append(named, cardFiles[i].Name)
+		}
+	}
+	return planRootCardOf(found, cardFiles, named, sealed)
+}
+
+// namedByKey is the label of the main key on a root card that the root file puts on the card, or "".
+func namedByKey(root *wanted.Root, card string) string {
+	for _, k := range root.Keys() {
+		if k.Card == card && (k.Role == wanted.RolePublished || k.Role == wanted.RoleStandby) {
+			return k.Label
+		}
+	}
+	return ""
+}
+
+// askedCardProblem says why this bundle does not adopt a card that a second bundle asks the secrets of, or "".
+func askedCardProblem(root *wanted.Root, c *wanted.Card, s personalstate.RootCardSealed) string {
+	kind := wanted.CardRoot
+	if root.Test {
+		kind = wanted.CardRehearsal
+	}
+	switch {
+	case len(c.OtherRows) > 0:
+		return "its other_rows say that another bundle adopted it: ask that bundle, or remove other_rows when no bundle did"
+	case c.Kind != kind:
+		return fmt.Sprintf("it is of the kind %s, and this bundle adopts cards of the kind %s for another bundle", c.Kind, kind)
+	case !slices.Contains(c.Applications, wanted.AppPIV):
+		return "it does not list the application piv: add piv to applications"
+	}
+	if _, why, err := dueRootCardOf(c, s); err != nil {
+		return why
+	}
+	return ""
 }
 
 // planRootCardOf is [planRootCard] for the cards of the names.

@@ -81,7 +81,8 @@ func findCompanyAdd(w companyWanted) (*Found, error) {
 		// Two days of this form are in the order of their texts.
 		switch day := r.at.UTC().Format(time.DateOnly); {
 		case !past.isActive(key.Replaces):
-			return nil, settings("the new root key %s replaces %s, and that key signs no more for this company: remove replaces and overlap_until", key.Label, key.Replaces)
+			return nil, settings("the new root key %s replaces %s, and that key signs no more for this company, so the two cannot stand beside each other: remove replaces and overlap_until. "+
+				"The new key takes the empty place all the same", key.Label, key.Replaces)
 		case key.OverlapUntil.String() <= day:
 			return nil, settings("overlap_until of the new root key %s is %s, and today is %s: write a later day", key.Label, key.OverlapUntil, day)
 		}
@@ -99,6 +100,9 @@ func findCompanyAdd(w companyWanted) (*Found, error) {
 	row, err := companyRow(card, past.made.CertificateOnly)
 	if err != nil {
 		return nil, companyFileRefused(err)
+	}
+	if err := refuseLostCard(past, card, int64(row)); err != nil {
+		return nil, err
 	}
 	found, secrets, err := secretsOfNewCard(w, card, key.Label)
 	if err != nil || secrets == nil {

@@ -136,6 +136,32 @@ func TestAnAddedRootKeyEndsTheAlertOfARevocation(t *testing.T) {
 	}
 }
 
+// The state says which key signs a CRL in the next ceremony too: the touches of a revocation are counted with it.
+func TestTheStateSaysWhichRootKeySignsACRL(t *testing.T) {
+	signs := func(b *companytest.Bundle) (out []string) {
+		for _, k := range coRun(t, b.Dir, companytest.Born.AddDate(0, 5, 0)).Company.State.Keys {
+			if k.SignsCRL {
+				out = append(out, k.Label)
+			}
+		}
+		return out
+	}
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	if got := signs(b); got != nil {
+		t.Errorf("after the birth: %q", got)
+	}
+	c := b.Add("C", "A", companytest.Addition{})
+	if got := signs(b); !slices.Equal(got, []string{"A"}) {
+		t.Errorf("after the adding: %q", got)
+	}
+	// closed, the set of the birth stands again, which has no CRL, and the certificate of A for C is out in the world
+	b.Close(c, func(string) bool { return true })
+	if got := signs(b); !slices.Equal(got, []string{"A"}) {
+		t.Errorf("after a stopped adding: %q", got)
+	}
+}
+
 // A stopped adding of a root key is told until it is closed, and the root of before is shown again at once after that.
 func TestTheRootOfACompanyIsShownAgainAfterAClosedAdding(t *testing.T) {
 	b := companytest.New(t)

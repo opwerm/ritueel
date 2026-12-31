@@ -25,7 +25,7 @@ import (
 //
 // For a GPG key the other root card takes over. When the published key was on the lost card, the day-to-day cards are new ones:
 // ritueel never writes over a card that has keys, and an old card still opens old mail. A new root card gets a new standby. For a
-// certificate root the lost key goes off the root list, and a new root key in its place is not built: see [newRootKeyNotBuilt].
+// certificate root the lost key goes off the root list, and this goal makes no new root key in its place: see [newRootKeyNotBuilt].
 
 type lostRootGoal struct{}
 
@@ -36,14 +36,11 @@ const (
 
 // newRootKeyNotBuilt is said where the new card of a certificate root would come. This is the one place to change when ritueel
 // can make a second root key beside the one that is left.
-const newRootKeyNotBuilt = "ritueel cannot do this yet: it does not make a new root key on a new card beside the one that is left. " +
-	"Keep the card that is left safe. Losing it too ends your root."
+const newRootKeyNotBuilt = "This goal does not make a new root key on a new card yet. The command ritueel apply does: write the new key in root_keys of ritueel.yaml first. " +
+	"Until then keep the card that is left safe. Losing it too ends your root."
 
-// The touches of the ceremonies, as their plans count them. A test holds them to the plans.
-const (
-	standbyTouches    = 7
-	rootRevokeTouches = 1
-)
+// standbyTouches are the touches of the ceremony that makes a standby key, as its plan counts them. A test holds them to the plan.
+const standbyTouches = 7
 
 // ID implements [Goal].
 func (lostRootGoal) ID() string { return lostRootID }
@@ -210,16 +207,24 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		if k := r.rootKey(j.card); k != nil && len(r.Company.Keys) < 2 {
 			return p.cannot(j.card + " holds the last root key of " + r.Name + ". Nothing can sign a new list, so ritueel cannot end it here."), nil
 		}
-		other := r.otherRootCard(j.card)
+		stay, touches, with := r.keysThatStay(j.card), 0, "its PIN"
+		if len(stay) > 1 {
+			with = "their PINs"
+		}
+		for _, k := range stay {
+			touches += revokeTouches(k)
+		}
 		rows = append(rows, ChangeRow{Title: "End the root key on " + j.card,
-			Does: fmt.Sprintf("You need the folder with the files that can end a key, and %s with its PIN. %s. "+
-				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", other, touchesText(rootRevokeTouches))},
-			ChangeRow{Title: "A new card in its place", Does: newRootKeyNotBuilt})
+			Does: fmt.Sprintf("You need the folder with the files that can end a key, and %s with %s. %s. "+
+				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", cardsOf(stay), with, touchesText(touches))})
+		if len(stay) == 1 { // two that stay are a whole set again
+			rows = append(rows, ChangeRow{Title: "A new card in its place", Does: newRootKeyNotBuilt})
+			p.NotBuilt = newRootKeyNotBuilt
+		}
 		if j.gpg == nil {
 			ready = append(ready, "the files that can end a key")
 		}
-		ready = append(ready, other+" and its PIN")
-		p.NotBuilt = newRootKeyNotBuilt
+		ready = append(ready, cardsOf(stay)+" and "+with)
 		p.Guide = &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}
 	}
 	p.Rows = rows
@@ -256,6 +261,32 @@ func (f *Facts) otherRootCard(card string) string {
 		}
 	}
 	return ""
+}
+
+// keysThatStay are the root keys that sign the list without the key on the card: each of them does. They are the same before and after that key is
+// ended.
+func (f *Facts) keysThatStay(card string) (stay []ceremony.CompanyStateKey) {
+	if f.Company != nil {
+		stay = slices.DeleteFunc(slices.Clone(f.Company.Keys), func(k ceremony.CompanyStateKey) bool { return k.Card == card })
+	}
+	return stay
+}
+
+// revokeTouches are the touches of the card of a key that stays: one for the list, and one before it for the CRL of a key that signs one.
+func revokeTouches(k ceremony.CompanyStateKey) int {
+	if k.SignsCRL {
+		return 2
+	}
+	return 1
+}
+
+// cardsOf names the cards of the keys.
+func cardsOf(keys []ceremony.CompanyStateKey) string {
+	var names []string
+	for _, k := range keys {
+		names = append(names, k.Card)
+	}
+	return strings.Join(names, " and ")
 }
 
 // Outline implements [Job].
@@ -391,27 +422,41 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 
 func (j *lostRootJob) rootSteps(out *Outline, part int) {
 	r := j.root
-	other := r.otherRootCard(j.card)
-	if other == "" { // the key is ended already
-		other = r.otherRootCard("")
+	stay := r.keysThatStay(j.card)
+	with := " and its PIN"
+	if len(stay) > 1 {
+		with = " with their PINs"
 	}
-	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: part, Title: "End the root key on " + j.card, Needs: "the files that can end a key, " + other + " and its PIN"},
+	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: part, Title: "End the root key on " + j.card, Needs: "the files that can end a key, " + cardsOf(stay) + with},
 		Card: j.card, Sure: List[string]{
 			"The root key on " + j.card + " is taken off the list of your root. This cannot be taken back.",
 			"You type the name of your root to say yes.",
-			other + " signs the new list: its PIN once and one touch.",
 		}}
-	out.Steps = append(out.Steps, Work{View: end, Done: func(*Facts) bool { return j.rootEnded() }, Do: j.endRoot})
-	back := cardBack(other, j.card, part)
-	do := back.Do
-	back.Do = func(ctx context.Context, l *Leader) error {
-		if err := do(ctx, l); err != nil {
-			return err
+	for _, k := range stay {
+		touches := "one touch"
+		if n := revokeTouches(k); n > 1 {
+			touches = touchesText(n)
 		}
-		l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
-		return l.Say(ctx, "A new root card", newRootKeyNotBuilt)
+		end.Sure = append(end.Sure, k.Card+" signs the new list: its PIN once and "+touches+".")
 	}
-	out.Steps = append(out.Steps, back)
+	out.Steps = append(out.Steps, Work{View: end, Done: func(*Facts) bool { return j.rootEnded() }, Do: j.endRoot})
+	for i, k := range stay {
+		back := cardBack(k.Card, j.card, part)
+		if i == len(stay)-1 {
+			do := back.Do
+			back.Do = func(ctx context.Context, l *Leader) error {
+				if err := do(ctx, l); err != nil {
+					return err
+				}
+				l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
+				if len(stay) > 1 {
+					return nil
+				}
+				return l.Say(ctx, "A new root card", newRootKeyNotBuilt)
+			}
+		}
+		out.Steps = append(out.Steps, back)
+	}
 }
 
 func (j *lostRootJob) rootEnded() bool { return j.root != nil && j.root.Ended[j.card] != "" }
@@ -575,7 +620,7 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 	if key == nil {
 		return errors.New("app: the lost card has no root key")
 	}
-	other := f.otherRootCard(j.card)
+	stay := f.keysThatStay(j.card)
 	names := []string{key.Pin + ".removal.jws"}
 	if key.Fingerprint != "" {
 		names = append(names, key.Fingerprint+"."+openpgp.Compromised.Text+".asc")
@@ -585,17 +630,33 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 		if err != nil {
 			return err
 		}
-		if err := l.back(ctx, other); err != nil {
+		// The cards sign one after the other, in this order. A computer with one port has the others put in when they are asked for.
+		if err := l.back(ctx, stay[0].Card); err != nil {
 			return err
 		}
-		tries, err := l.rootTries(ctx, uint32(f.Cards[other].Serial))
-		if err != nil {
-			return err
+		tries := pinFor{l: l, tries: map[string]int{}}
+		for _, k := range stay {
+			if l.s.cards.here(f.Cards[k.Card].Serial) {
+				if err := tries.read(ctx, k.Card); err != nil {
+					return err
+				}
+			}
 		}
 		l.Show(Now{Phase: PhaseTouch})
 		done, err := l.revoke(ctx, func(w *fsx.Writer, env ceremony.Env, window ceremony.Window) (*ceremony.RevokeDone, error) {
 			in := ceremony.CompanyRevokeIn{Writer: w, Env: env, Window: window, Label: key.Label, Reason: openpgp.Compromised,
-				Removal: found[names[0]], Prompts: pinFor{l: l, tries: tries}}
+				Removal: found[names[0]], Prompts: tries, Swap: func(ctx context.Context, ask ceremony.CompanySwap) error {
+					// no card is open here, and the one that comes must be asked which one it is
+					if err := func() error {
+						l.s.cards.use.Unlock()
+						defer l.s.cards.use.Lock()
+						return l.back(ctx, ask.Card)
+					}(); err != nil {
+						return err
+					}
+					l.Show(Now{Phase: PhaseTouch})
+					return tries.read(ctx, ask.Card)
+				}}
 			if len(names) > 1 {
 				in.Revocation = found[names[1]]
 			}
@@ -669,17 +730,31 @@ func (l *Leader) publishEnded(ctx context.Context, folder Spot, done *ceremony.R
 
 const publishFolderName = "files-to-publish"
 
-// pinFor asks for the PIN of the root card that signs a revocation.
+// pinFor asks for the PIN of a root card that signs a revocation. tries are the tries that each card had when it was plugged in, by its name.
 type pinFor struct {
 	l     *Leader
-	tries int
+	tries map[string]int
+}
+
+// read asks the card how many tries of its PIN are left. No other card is open then.
+func (p pinFor) read(ctx context.Context, card string) error {
+	n, err := p.l.rootTries(ctx, uint32(p.l.Facts().Cards[card].Serial))
+	if err == nil {
+		p.tries[card] = n
+	}
+	return err
 }
 
 // PIN implements [ceremony.RootSignerPrompts].
 func (p pinFor) PIN(ctx context.Context, card, _ string) ([]byte, error) {
+	if p.tries[card] == 0 { // it came by itself after the others were read
+		if err := p.read(ctx, card); err != nil {
+			return nil, err
+		}
+	}
 	pins, err := p.l.s.cfg.Window.PINs(ctx, question.PINs{Title: "Type the PIN of your card", Button: "Go on",
 		Lines: []string{"The card asks for it before it signs. A wrong one uses up a try."},
-		PINs:  []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: p.tries}}})
+		PINs:  []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: p.tries[card]}}})
 	if err != nil {
 		return nil, err
 	}
