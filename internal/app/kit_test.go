@@ -58,7 +58,7 @@ const (
 )
 
 // The serial numbers of the cards by the names that the goal gives them, and of a card that nobody named.
-var serials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404, "strange": 20000909}
+var serials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404, "strange": 20000909, "root-c": 20000505, "root-d": 20000606}
 
 var allSecrets = []string{ownersPass, exportPass, keyPass, rootPINs, dayPINs}
 
@@ -760,6 +760,10 @@ func (r *rig) react(v View) {
 		}
 		return
 	}
+	if v.Choose != nil && v.Choose.Kind == chooseEndPlace {
+		act(r.endFolder())
+		return
+	}
 	if r.signStep(v, act) || g == nil {
 		return
 	}
@@ -778,6 +782,11 @@ func (r *rig) react(v View) {
 	case now.Phase == PhasePlug:
 		if card, ok := step.(*NewCardStep); ok {
 			r.plug(card.Card)
+		}
+		if step.base().Kind == "end-key" {
+			for _, name := range now.Missing {
+				r.plug(name)
+			}
 		}
 	case now.Phase == PhaseCards:
 		cards := step.(*TouchStep).Cards
@@ -816,6 +825,8 @@ func (r *rig) react(v View) {
 			act(`{"do":"card-use-later","card":"` + g.Steps[g.At].(*UseCardStep).Card + `"}`)
 		case "root-away":
 			act(`{"do":"root-away","there":["root-a"]}`)
+		case "end-key":
+			act(`{"do":"end-choose"}`)
 		case "new-card-now":
 			act(fmt.Sprintf(`{"do":"card-now","now":%t}`, !r.later))
 		case "card-back":

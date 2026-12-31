@@ -14,7 +14,7 @@ import (
 )
 
 // This file is the goal "a card is lost or stolen" for a day-to-day card: the published key ends the keys of that card on its root
-// card, as compromised, and the person makes a new card at once or later. The loss of a root card is not built in this window.
+// card, as compromised, and the person makes a new card at once or later. The loss of a root card is the goal “lost-root”.
 
 type lostCardGoal struct{}
 
@@ -106,7 +106,7 @@ func (j *lostCardJob) Preview(f *Facts) (any, error) {
 	}
 	if j.card == f.Published || j.card == f.Standby {
 		p.Lead = j.card + " holds a main key."
-		why := "The loss of a root card is not built in this window yet."
+		why := "The loss of " + j.card + " is reported on the page of that card."
 		p.NotBuilt, p.Warn = why, ""
 		return p.cannot(why), nil
 	}

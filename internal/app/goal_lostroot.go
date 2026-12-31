@@ -1,0 +1,676 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/window"
+	"ritueel.id/ritueel/internal/window/question"
+)
+
+// This file is the goal "a root card is lost or stolen". A lost, broken or stolen root card is one case: its keys are ended as
+// compromised (record 0007, rule 13). A card can hold a main key of a GPG key, a root key of a certificate root, or both, and the
+// goal does the GPG key first.
+//
+// For a GPG key the other root card takes over. When the published key was on the lost card, the day-to-day cards are new ones:
+// ritueel never writes over a card that has keys, and an old card still opens old mail. A new root card gets a new standby. For a
+// certificate root the lost key goes off the root list, and a new root key in its place is not built: see [newRootKeyNotBuilt].
+
+type lostRootGoal struct{}
+
+const (
+	lostRootID   = "lost-root"
+	wantLostRoot = "lost-root"
+)
+
+// newRootKeyNotBuilt is said where the new card of a certificate root would come. This is the one place to change when ritueel
+// can make a second root key beside the one that is left.
+const newRootKeyNotBuilt = "ritueel cannot do this yet: it does not make a new root key on a new card beside the one that is left. " +
+	"Keep the card that is left safe. Losing it too ends your root."
+
+// The touches of the ceremonies, as their plans count them. A test holds them to the plans.
+const (
+	standbyTouches    = 7
+	rootRevokeTouches = 1
+)
+
+// ID implements [Goal].
+func (lostRootGoal) ID() string { return lostRootID }
+
+// Listed says which goal of the list this is: a root card is one of the lost cards.
+func (lostRootGoal) Listed() guide.GoalID { return guide.GoalLostCard }
+
+// Read implements [Goal].
+func (lostRootGoal) Read(wish window.Message) (Job, error) {
+	w, ok := readChange(wish)
+	if !ok || w.Goal != wantLostRoot {
+		return nil, nil
+	}
+	if w.Card == "" {
+		return nil, fmt.Errorf("%w: the wish names no card", window.ErrMessage)
+	}
+	return &lostRootJob{id: w.Card}, nil
+}
+
+// Resume implements [Goal]. Roots are the lost card, the other root card and, for a GPG key, the new root card. Days are the
+// new day-to-day cards. The plan is marked as of a root when no GPG key was on the lost card.
+func (lostRootGoal) Resume(p Plan) (Job, error) {
+	if len(p.Roots) < 2 || len(p.Roots) > 3 || len(p.Days) > mostDays {
+		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
+	}
+	j := &lostRootJob{card: p.Roots[0], days: p.Days}
+	if len(p.Roots) == 3 {
+		j.newRoot = p.Roots[2]
+	}
+	return j, nil
+}
+
+// lostRootJob is the goal with what stands on the disk about the lost card.
+type lostRootJob struct {
+	id, card string
+	// newRoot is the name of the root card that takes the place, and days those of the new day-to-day cards: none when the
+	// published key was not on the lost card.
+	newRoot string
+	days    []string
+
+	gpg, root *Facts
+}
+
+// seer is a job that reads more bundles than the one that it works in, each time before its steps are asked for.
+type seer interface{ see(s sight) }
+
+// see takes the bundles that hold a key of the lost card.
+func (j *lostRootJob) see(s sight) {
+	j.gpg, j.root = nil, nil
+	for _, f := range s.bundles {
+		if j.card == "" {
+			for name, c := range f.Cards {
+				if s.cardID(c) == j.id {
+					j.card = name
+				}
+			}
+		}
+		if _, ok := f.Cards[j.card]; !ok {
+			continue
+		}
+		switch {
+		case f.Company != nil && (f.rootKey(j.card) != nil || f.Ended[j.card] != ""):
+			j.root = f
+		case f.Company == nil && f.Root == nil && (f.Published == j.card || f.Standby == j.card || f.Ended[j.card] != ""):
+			j.gpg = f
+		}
+	}
+	if j.gpg != nil && j.newRoot == "" {
+		if free := j.gpg.Book.free("root", 1); len(free) == 1 {
+			j.newRoot = free[0]
+		}
+		if j.gpg.Published == j.card {
+			j.days = j.gpg.Book.free("day", min(mostDays, max(1, len(j.gpg.dayCards()))))
+		}
+	}
+}
+
+func (j *lostRootJob) find(s sight) (*Facts, error) {
+	j.see(s)
+	switch {
+	case j.gpg != nil && !j.gpgDone(j.gpg):
+		return j.gpg, nil
+	case j.root != nil:
+		return j.root, nil
+	case j.gpg != nil:
+		return j.gpg, nil
+	}
+	return nil, window.ErrNotNow
+}
+
+// rootKey is the root key of a certificate root that is on the card, nil when there is none.
+func (f *Facts) rootKey(card string) *ceremony.CompanyStateKey {
+	if f.Company == nil {
+		return nil
+	}
+	if i := slices.IndexFunc(f.Company.Keys, func(k ceremony.CompanyStateKey) bool { return k.Card == card }); i >= 0 {
+		return &f.Company.Keys[i]
+	}
+	return nil
+}
+
+// survivor is the root card with the other main key.
+func (j *lostRootJob) survivor(f *Facts) string {
+	if f.Published == j.card {
+		return f.Standby
+	}
+	return f.Published
+}
+
+// publishedLost says whether the published key was on the lost card.
+func (j *lostRootJob) publishedLost() bool { return len(j.days) > 0 }
+
+// gpgDone says whether the GPG key is whole again: the lost key is ended, the new day-to-day cards have their keys, and a new
+// standby is on the new root card.
+func (j *lostRootJob) gpgDone(f *Facts) bool {
+	if f.Ended[j.card] == "" || f.Standby == "" || f.Standby == j.card {
+		return false
+	}
+	return !slices.ContainsFunc(j.days, func(name string) bool {
+		c := f.Cards[name]
+		return !c.Keys || f.Encrypted && !c.Loaded
+	})
+}
+
+// Preview implements [Job].
+func (j *lostRootJob) Preview(f *Facts) (any, error) {
+	p := ChangesPreview{Guide: &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}, NotBuilt: notPublished,
+		Lead: fmt.Sprintf("%s holds a key that can end everything below it. After this goal everybody who gets the new files stops trusting it.", j.card),
+		Warn: "This cannot be taken back. A lost, broken or stolen card is treated the same way."}
+	var rows []ChangeRow
+	var ready []string
+	if (j.gpg == nil || j.gpgDone(j.gpg)) && (j.root == nil || j.rootEnded()) {
+		return p.cannot("The keys of " + j.card + " are ended already."), nil
+	}
+	if g := j.gpg; g != nil {
+		rows = append(rows, ChangeRow{Title: "End the main key on " + j.card,
+			Does: "You need the folder with the files that can end a key. No card and no touch. " +
+				"Programs that read this stop believing every signature that this key and the keys below it made, older ones too."})
+		ready = append(ready, "the files that can end a key")
+		survivor := j.survivor(g)
+		if survivor == "" {
+			return p.cannot("There is no standby key that could take over. ritueel does not do this yet."), nil
+		}
+		ready = append(ready, survivor+" and its PIN", "your passphrase for ritueel")
+		if j.publishedLost() {
+			p.Lead = fmt.Sprintf("%s holds your published main key. The key on %s takes its place.", j.card, survivor)
+			rows = append(rows, ChangeRow{Title: "New day-to-day cards",
+				Does: fmt.Sprintf("You need %s. About %d touches. The old cards are never written again: ritueel does not write over a card that has keys, "+
+					"and they still open the mail that was sent to you before.", countCards(len(j.days), "new card"), dayTouches*len(j.days)+encryptionTouches)})
+			ready = append(ready, countCards(len(j.days), "new card")+" for day to day")
+		} else {
+			p.Lead = fmt.Sprintf("%s holds your standby main key. Your published key on %s and your day-to-day cards stay.", j.card, survivor)
+		}
+		rows = append(rows, ChangeRow{Title: "A new root card",
+			Does: fmt.Sprintf("You need one new card. It gets a new standby key. About %d touches.", 1+standbyTouches)})
+		ready = append(ready, "one new card for the root")
+	}
+	if r := j.root; r != nil {
+		if j.gpg != nil {
+			p.Lead = j.card + " holds a main key of your GPG key and a root key of " + r.Name + ". The GPG key comes first, then the certificate root."
+		} else {
+			p.Lead = fmt.Sprintf("%s holds a root key of %s. The key goes off the list of your root.", j.card, r.Name)
+		}
+		if k := r.rootKey(j.card); k != nil && len(r.Company.Keys) < 2 {
+			return p.cannot(j.card + " holds the last root key of " + r.Name + ". Nothing can sign a new list, so ritueel cannot end it here."), nil
+		}
+		other := r.otherRootCard(j.card)
+		rows = append(rows, ChangeRow{Title: "End the root key on " + j.card,
+			Does: fmt.Sprintf("You need the folder with the files that can end a key, and %s with its PIN. %s. "+
+				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", other, touchesText(rootRevokeTouches))},
+			ChangeRow{Title: "A new card in its place", Does: newRootKeyNotBuilt})
+		if j.gpg == nil {
+			ready = append(ready, "the files that can end a key")
+		}
+		ready = append(ready, other+" and its PIN")
+		p.NotBuilt = newRootKeyNotBuilt
+		p.Guide = &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}
+	}
+	p.Rows = rows
+	for _, b := range []*Facts{j.gpg, j.root} {
+		switch {
+		case b == nil:
+		case b.Open != "":
+			return p.cannot(unfinished), nil
+		case b.Cards[j.card].Kind != testCard && !b.realRootCards:
+			return p.cannot(realRefused), nil
+		}
+	}
+	p.Who = List[Who]{{Text: "Everybody who trusts these keys needs the new files at once. ritueel does not send them."}}
+	p.Ready, p.CanStart = strings.Join(slices.Compact(ready), ", ")+".", true
+	return p, nil
+}
+
+const lostCardGuide = "lost-root-card"
+
+func countCards(n int, what string) string {
+	if n == 1 {
+		return "one " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+func (f *Facts) otherRootCard(card string) string {
+	if f.Company != nil {
+		if i := slices.IndexFunc(f.Company.Keys, func(k ceremony.CompanyStateKey) bool { return k.Card != card }); i >= 0 {
+			return f.Company.Keys[i].Card
+		}
+	}
+	return ""
+}
+
+// Outline implements [Job].
+func (j *lostRootJob) Outline(f *Facts) Outline {
+	out := Outline{Title: "A root card is lost: " + j.card, Way: wayGPG, Place: placeCards, Later: true}
+	// Every step of the GPG key stays in the list, also after its keys are whole: the files and the cards that are put away
+	// leave nothing in the bundle that would show them done. Only the work in another bundle, for the certificate root, has no
+	// use for them.
+	gpg := j.gpg != nil && (j.root == nil || f.Dir == j.gpg.Dir || !j.gpgDone(j.gpg))
+	if j.gpg == nil {
+		out.Way = wayRoot
+	}
+	if gpg {
+		out.Parts = []string{"End", "New day-to-day cards", "New root card"}
+		if !j.publishedLost() {
+			out.Parts = []string{"End", "New root card"}
+		}
+		j.gpgSteps(&out, j.gpg)
+	}
+	if j.root != nil {
+		j.rootSteps(&out, len(out.Parts))
+		out.Parts = append(out.Parts, "Certificate root")
+	}
+	return out
+}
+
+func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
+	add := func(w Work) {
+		// what the bundle held before the key was ended proves no step after it
+		if done := w.Done; done != nil {
+			w.Done = func(f *Facts) bool { return f.Ended[j.card] != "" && done(f) }
+		}
+		out.Steps = append(out.Steps, w)
+	}
+	survivor := j.survivor(f)
+	signer := survivor
+	if f.Ended[j.card] != "" {
+		signer = f.Published
+	}
+	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: 0, Title: "End the main key on " + j.card, Needs: "the files that can end a key"},
+		Card: j.card, Sure: List[string]{
+			"The main key on " + j.card + " is ended as compromised. This cannot be taken back.",
+			"Every signature that it and the keys below it made is no longer believed, older ones too.",
+			"You type your name to say yes. No card is needed.",
+		}}
+	add(Work{View: end, Done: func(f *Facts) bool { return f.Ended[j.card] != "" }, Do: j.endMain})
+	part := 1
+	if j.publishedLost() {
+		for i, name := range j.days {
+			now := *f
+			now.Encrypted = false // the mail key has a step of its own here
+			for _, w := range newDayCard(name, signer, &now, part, func(ctx context.Context, l *Leader) error { return j.keep(l) }) {
+				if ready, ok := w.View.(*NewCardStep); ok {
+					ready.Nth = i + 1
+				}
+				add(w)
+			}
+		}
+		if encrypts(f.Dir) {
+			mail := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Make the new key for your mail", Needs: fmt.Sprintf("%s, %d touch", signer, encryptionTouches)},
+				Run: RunDayKeys, Card: j.days[0], Cards: []string{signer}, Touches: encryptionTouches,
+				Sure: []string{"ritueel makes a new key that opens mail, and locks a copy of it with your passphrase.", "Your main key on " + signer + " signs for it."}}
+			add(Work{View: mail, Done: func(f *Facts) bool { return f.Encrypted }, Do: func(ctx context.Context, l *Leader) error {
+				if err := l.open(ctx, l.Facts()); err != nil {
+					return err
+				}
+				return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionKey, Card: signer, Phase: PhaseRun, Name: l.Facts().Name, Step: mail})
+			}})
+			for _, name := range j.days {
+				load := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Put the key for your mail on " + name, Needs: name + ", no touches"},
+					Run: RunDayKeys, Card: name, Cards: []string{name}}
+				add(Work{View: load, Done: func(f *Facts) bool { return f.Cards[name].Loaded }, Do: func(ctx context.Context, l *Leader) error {
+					if err := l.open(ctx, l.Facts()); err != nil {
+						return err
+					}
+					return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
+				}})
+			}
+		}
+		part++
+	}
+	name := j.newRoot
+	colour := colourOf(RoleRoot, 0)
+	add(Work{View: newCardStep(part, 1, name, RoleRoot, colour, "a new card and 1 touch"),
+		Done: func(f *Facts) bool { return f.Cards[name].Ready },
+		Do: func(ctx context.Context, l *Leader) error {
+			if err := l.open(ctx, l.Facts()); err != nil {
+				return err
+			}
+			if err := j.keep(l); err != nil {
+				return err
+			}
+			return l.NewCard(ctx, NewCard{Name: name, Role: RoleRoot, Colour: colour, Want: func(serial openpgpapp.Serial) error {
+				return wantStandbyCard(l.s.dir, name, serial, l.Facts(), l.person())
+			}})
+		}})
+	add(Work{View: plain(StepEndPlaces, part, "Choose two places for files", "two places for files, for example two USB sticks"),
+		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }})
+	keys := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Make the new standby key", Needs: fmt.Sprintf("%s and %s, about %d touches", name, signer, standbyTouches)},
+		Run: RunMainKeys, Cards: []string{name, signer}, Only: true, Touches: standbyTouches,
+		Sure: []string{"One new main key is made on " + name + ".", "Your main key on " + signer + " signs for it."}}
+	add(Work{View: keys, Done: func(f *Facts) bool { return f.Standby == name }, Do: func(ctx context.Context, l *Leader) error {
+		if err := l.open(ctx, l.Facts()); err != nil {
+			return err
+		}
+		l.notices = l.emptyNotices()
+		c := Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: keys, EndNotices: l.noticeFolder}
+		if l.Facts().Adopted {
+			c.KeyDir = l.oldKeyFolder
+		}
+		return l.Ceremony(ctx, c)
+	}})
+	add(Work{View: &FilesStep{Base: Base{Kind: "files", Part: part, Title: "Save the files that can end a key", Needs: "the second of your two places"}, Second: true},
+		Do: func(ctx context.Context, l *Leader) error {
+			l.notices = l.writtenNotices()
+			return l.SaveNotices(ctx)
+		}})
+	cards := []string{signer, name}
+	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: part, Title: "Put the root cards away", Needs: "two different places"}, Cards: cards},
+		Do: func(ctx context.Context, l *Leader) error {
+			a, err := l.Form(ctx, Now{Phase: PhaseForm}, actRootAway)
+			if err != nil {
+				return err
+			}
+			for i, card := range cards {
+				if !slices.Contains(a.there, card) {
+					l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: cards[1-i]})
+				}
+			}
+			l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayGPG})
+			return nil
+		}})
+}
+
+func (j *lostRootJob) rootSteps(out *Outline, part int) {
+	r := j.root
+	other := r.otherRootCard(j.card)
+	if other == "" { // the key is ended already
+		other = r.otherRootCard("")
+	}
+	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: part, Title: "End the root key on " + j.card, Needs: "the files that can end a key, " + other + " and its PIN"},
+		Card: j.card, Sure: List[string]{
+			"The root key on " + j.card + " is taken off the list of your root. This cannot be taken back.",
+			"You type the name of your root to say yes.",
+			other + " signs the new list: its PIN once and one touch.",
+		}}
+	out.Steps = append(out.Steps, Work{View: end, Done: func(*Facts) bool { return j.rootEnded() }, Do: j.endRoot})
+	back := cardBack(other, j.card, part)
+	do := back.Do
+	back.Do = func(ctx context.Context, l *Leader) error {
+		if err := do(ctx, l); err != nil {
+			return err
+		}
+		l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
+		return l.Say(ctx, "A new root card", newRootKeyNotBuilt)
+	}
+	out.Steps = append(out.Steps, back)
+}
+
+func (j *lostRootJob) rootEnded() bool { return j.root != nil && j.root.Ended[j.card] != "" }
+
+// keep writes the plan of the goal.
+func (j *lostRootJob) keep(l *Leader) error {
+	var roots []string
+	if j.gpg != nil {
+		roots = []string{j.card, j.survivor(j.gpg)}
+		if j.newRoot != "" {
+			roots = append(roots, j.newRoot)
+		}
+	} else {
+		roots = []string{j.card, j.root.otherRootCard(j.card)}
+	}
+	return l.s.cfg.Keeper.KeepPlan(Plan{Goal: lostRootID, Owner: l.owner().Name, Dir: l.s.dir, AgreedAt: l.s.cfg.Now(), Roots: roots, Days: j.days,
+		Root: j.gpg == nil})
+}
+
+// into makes the bundle of dir the one that the goal works in.
+func (l *Leader) into(ctx context.Context, dir string) error {
+	if l.s.dir == dir {
+		return nil
+	}
+	l.s.setDir(dir)
+	return l.s.look(ctx)
+}
+
+// endFiles asks for the folder with the files that can end a key, and reads those of the names. nil and no error is a
+// person who left the page or a folder without them, and the step asks again.
+func (l *Leader) endFiles(ctx context.Context, back Now, names []string) (found map[string][]byte, folder Spot, err error) {
+	for {
+		if _, err := l.Form(ctx, back, actEndChoose); err != nil {
+			return nil, Spot{}, err
+		}
+		c, err := l.choose(ctx, chooseEndPlace, 0, back, "")
+		if err != nil {
+			return nil, Spot{}, err
+		}
+		if c == nil {
+			continue
+		}
+		dirs := []string{c.spot.Path}
+		for _, name := range noticeNames() {
+			dirs = append(dirs, filepath.Join(c.spot.Path, name), l.in(c.spot, name))
+		}
+		for _, dir := range dirs {
+			if found := readAll(dir, names); found != nil {
+				return found, c.spot, nil
+			}
+		}
+		if err := l.Say(ctx, "The files are not there", "ritueel looked for "+strings.Join(names, " and ")+" in the folder that you chose.",
+			"Choose the folder where you saved the files that can end a key."); err != nil {
+			return nil, Spot{}, err
+		}
+	}
+}
+
+// emptyNotices is the name of the first folder for notices that holds nothing yet, in the first place.
+func (l *Leader) emptyNotices() string {
+	for _, name := range noticeNames() {
+		if len(l.places) > 0 {
+			if ents, err := os.ReadDir(l.in(l.places[0], name)); err == nil && len(ents) > 0 {
+				continue
+			}
+		}
+		return name
+	}
+	return noticeFolderName
+}
+
+// writtenNotices is the name of the newest folder for notices that holds files, in the first place.
+func (l *Leader) writtenNotices() string {
+	written := noticeFolderName
+	for _, name := range noticeNames() {
+		if len(l.places) > 0 {
+			if ents, err := os.ReadDir(l.in(l.places[0], name)); err == nil && len(ents) > 0 {
+				written = name
+			}
+		}
+	}
+	return written
+}
+
+// readAll are the files of the names in dir, nil unless all are there.
+func readAll(dir string, names []string) map[string][]byte {
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = fsys.Close() }()
+	out := map[string][]byte{}
+	for _, name := range names {
+		data, err := fsx.ReadFile(fsys, name)
+		if err != nil {
+			return nil
+		}
+		out[name] = data
+	}
+	return out
+}
+
+// endMain ends the main key on the lost card, and writes the wanted files for what follows.
+func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
+	if err := l.settle(ctx, ""); err != nil {
+		return err
+	}
+	f := l.Facts()
+	label, print := f.labelOf(j.card), f.Prints[j.card]
+	if label == "" || print == "" {
+		return errors.New("app: the lost card has no main key")
+	}
+	name := print + "." + openpgp.Compromised.Text + ".asc"
+	if err := j.keep(l); err != nil {
+		return err
+	}
+	for {
+		found, folder, err := l.endFiles(ctx, Now{Phase: PhaseForm}, []string{name})
+		if err != nil {
+			return err
+		}
+		l.Show(Now{Phase: PhaseWork})
+		done, err := l.revoke(ctx, func(w *fsx.Writer, env ceremony.Env, window ceremony.Window) (*ceremony.RevokeDone, error) {
+			return ceremony.Revoke(ctx, ceremony.RevokeIn{Writer: w, Env: env, Window: window, Label: label, Reason: openpgp.Compromised, File: found[name]})
+		})
+		if errors.Is(err, ceremony.ErrNotConfirmed) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := takeOver(l.s.dir, label, j.publishedLost()); err != nil {
+			return err
+		}
+		return l.publishEnded(ctx, folder, done, "Everybody who has your public key needs these at once: put them where your key is published.")
+	}
+}
+
+// endRoot ends the root key on the lost card, with the other root card.
+func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
+	if err := j.keep(l); err != nil {
+		return err
+	}
+	if err := l.into(ctx, j.root.Dir); err != nil {
+		return err
+	}
+	if err := l.settle(ctx, ""); err != nil {
+		return err
+	}
+	f := l.Facts()
+	key := f.rootKey(j.card)
+	if key == nil {
+		return errors.New("app: the lost card has no root key")
+	}
+	other := f.otherRootCard(j.card)
+	names := []string{key.Pin + ".removal.jws"}
+	if key.Fingerprint != "" {
+		names = append(names, key.Fingerprint+"."+openpgp.Compromised.Text+".asc")
+	}
+	for {
+		found, folder, err := l.endFiles(ctx, Now{Phase: PhaseForm}, names)
+		if err != nil {
+			return err
+		}
+		if err := l.back(ctx, other); err != nil {
+			return err
+		}
+		tries, err := l.rootTries(ctx, uint32(f.Cards[other].Serial))
+		if err != nil {
+			return err
+		}
+		l.Show(Now{Phase: PhaseTouch})
+		done, err := l.revoke(ctx, func(w *fsx.Writer, env ceremony.Env, window ceremony.Window) (*ceremony.RevokeDone, error) {
+			in := ceremony.CompanyRevokeIn{Writer: w, Env: env, Window: window, Label: key.Label, Reason: openpgp.Compromised,
+				Removal: found[names[0]], Prompts: pinFor{l: l, tries: tries}}
+			if len(names) > 1 {
+				in.Revocation = found[names[1]]
+			}
+			if open := l.s.cfg.Readers.Cards.CompanySign; open != nil {
+				in.Open = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error) {
+					card, err := open(ctx, serial, row, purpose)
+					if err != nil {
+						return nil, err
+					}
+					whole, ok := card.(ceremony.RootSignCard)
+					if !ok {
+						return nil, errors.Join(errors.New("app: this card cannot be read"), card.Close())
+					}
+					return whole, nil
+				}
+			}
+			l.s.cards.use.Lock()
+			defer l.s.cards.use.Unlock()
+			return ceremony.RevokeCompany(ctx, in)
+		})
+		if errors.Is(err, ceremony.ErrNotConfirmed) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := l.s.look(ctx); err != nil {
+			return err
+		}
+		for _, b := range l.s.bundlesNow() {
+			if b.Dir == j.root.Dir {
+				j.root = b
+			}
+		}
+		return l.publishEnded(ctx, folder, done, "Every machine and person that trusts your root needs these at once. Until a machine has them, it still trusts the lost key.",
+			"A machine that has only the pins of your root, and no list yet, needs new pins.")
+	}
+}
+
+// revoke runs a revocation on the bundle of the goal, with the yes of the person in the window or at the terminal.
+func (l *Leader) revoke(ctx context.Context, run func(*fsx.Writer, ceremony.Env, ceremony.Window) (*ceremony.RevokeDone, error)) (done *ceremony.RevokeDone, err error) {
+	w, err := next.OpenToWrite(l.s.dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, w.Close()) }()
+	env, confirm := l.confirm(yesIn(l.s.cfg.Window))
+	return run(w, env, confirm.Window)
+}
+
+// publishEnded puts the new public files beside the files that the person chose, and says who needs them.
+func (l *Leader) publishEnded(ctx context.Context, folder Spot, done *ceremony.RevokeDone, who ...string) error {
+	to := l.in(folder, publishFolderName)
+	var names []string
+	err := os.MkdirAll(to, 0o700)
+	for _, a := range done.Artifacts {
+		data, readErr := os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(a.Path)))
+		name := filepath.Base(a.Path)
+		err = errors.Join(err, readErr)
+		if err == nil {
+			err = copyFile(filepath.Join(to, name), data)
+		}
+		names = append(names, name)
+	}
+	lead := "The new files are in the folder that you chose, under " + publishFolderName + ": " + strings.Join(names, ", ") + "."
+	if err != nil {
+		lead = "ritueel could not copy the new files to the folder that you chose. They are in your bundle, in " + filepath.ToSlash(filepath.Dir(done.Artifacts[0].Path)) + "."
+	}
+	return l.Say(ctx, "Publish the new files now", append([]string{lead}, append(who, "ritueel does not send or publish them.")...)...)
+}
+
+const publishFolderName = "files-to-publish"
+
+// pinFor asks for the PIN of the root card that signs a revocation.
+type pinFor struct {
+	l     *Leader
+	tries int
+}
+
+// PIN implements [ceremony.RootSignerPrompts].
+func (p pinFor) PIN(ctx context.Context, card, _ string) ([]byte, error) {
+	pins, err := p.l.s.cfg.Window.PINs(ctx, question.PINs{Title: "Type the PIN of your card", Button: "Go on",
+		Lines: []string{"The card asks for it before it signs. A wrong one uses up a try."},
+		PINs:  []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: p.tries}}})
+	if err != nil {
+		return nil, err
+	}
+	return pins[0], nil
+}

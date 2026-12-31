@@ -251,7 +251,12 @@
             "text": "Your certificate root"
           }
         ],
-        "owners": []
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card in its place cannot be made yet.",
+          "root": true
+        }
       },
       {
         "id": "card-2",
@@ -261,7 +266,12 @@
             "text": "Your certificate root"
           }
         ],
-        "owners": []
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card in its place cannot be made yet.",
+          "root": true
+        }
       }
     ],
     "nextDay": {

@@ -425,6 +425,8 @@ type walker struct {
 	resumed bool
 	// practising is true for "ritueel practise".
 	practising bool
+	// rootOnly is true for the loss of a root card that holds no main key: there is no public key to publish.
+	rootOnly bool
 	// service is the name of the service whose request is signed.
 	service string
 	// root is true while the goal is about a certificate root, which is published in another way than a GPG key. goal is its ID.

@@ -219,6 +219,8 @@ type Gone struct {
 type WouldEnd struct {
 	Keys  int    `json:"keys"`
 	Cards string `json:"cards"`
+	// Root is set for a root card: its loss is another goal than that of a day-to-day card.
+	Root bool `json:"root,omitempty"`
 }
 
 // changesView draws the sheets from the bundles. It is nil while no bundle has main keys on cards. The caller holds the lock.
@@ -250,8 +252,14 @@ func (s *Sitting) changesView() *ChangesView {
 			if p := f.Prints[name]; p != "" {
 				main.Fingerprints = append(main.Fingerprints, NamedText{Name: name, Text: spaced(p)})
 			}
-			sheets[name] = &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: main.ID, Text: "Your GPG key"}},
-				Lost: &WouldEnd{Keys: 1, Cards: "This is not built in this window yet."}}
+			sheet := &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: main.ID, Text: "Your GPG key"}},
+				Lost: &WouldEnd{Keys: 1, Cards: "A new root card takes its place.", Root: true}}
+			// A card can hold a root key of a certificate root as well. Its loss takes both.
+			if also := sheets[name]; also != nil && also.Lost != nil {
+				sheet.Keys = append(sheet.Keys, also.Keys...)
+				sheet.Lost.Keys += also.Lost.Keys
+			}
+			sheets[name] = sheet
 		}
 		v.Keys = append(v.Keys, main)
 		for name, c := range f.Cards {

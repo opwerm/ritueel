@@ -28,6 +28,8 @@ type Chooser interface {
 const (
 	chooseOldKey      = "old-key"
 	chooseBackupPlace = "backup-place"
+	// chooseEndPlace is the folder with the files that can end a key.
+	chooseEndPlace = "end-place"
 	// chooseCertificatePlace is the folder for the root certificate.
 	chooseCertificatePlace = "certificate-place"
 	// chooseRequest is the request file of a service, and chooseAnswerPlace the folder for the answer.

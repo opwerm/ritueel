@@ -178,31 +178,44 @@ func (s *Sitting) Watch(ctx context.Context) error {
 	return err
 }
 
-// look reads what stands on the disk.
+// look reads what stands on the disk. A look that began before the goal turned to another bundle reads again: the end of
+// one goal looks while the next one can begin, and what it read would otherwise stand for the facts of that one.
 func (s *Sitting) look(ctx context.Context) error {
-	book, err := s.cfg.Keeper.Read()
-	if err != nil {
-		return err
+	for {
+		stale, err := s.lookOnce(ctx)
+		if err != nil || !stale {
+			return err
+		}
 	}
-	f, err := s.read(ctx, book, s.dir)
+}
+
+// lookOnce reads once. stale says that the bundle of the sitting changed while it read, and nothing was taken over.
+func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
+	// the list that is read and the folder are those of one moment: practising changes both
+	s.mu.Lock()
+	keeper, practising, dir, idle := s.cfg.Keeper, s.practising, s.dir, s.job == nil
+	s.mu.Unlock()
+	book, err := keeper.Read()
 	if err != nil {
-		return err
+		return false, err
+	}
+	f, err := s.read(ctx, book, dir)
+	if err != nil {
+		return false, err
 	}
 	owners := List[Owner]{}
 	bundles := []*Facts{f}
-	s.mu.Lock()
-	idle, dirs := s.job == nil, []string{s.dir}
-	s.mu.Unlock()
+	dirs := []string{dir}
 	for _, o := range book.Owners {
 		groups := List[KeyGroup]{}
-		for _, dir := range o.Bundles {
+		for _, bundle := range o.Bundles {
 			of := f
-			if dir != s.dir {
-				if of, err = s.read(ctx, book, dir); err != nil {
+			if bundle != dir {
+				if of, err = s.read(ctx, book, bundle); err != nil {
 					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
 					continue
 				}
-				bundles, dirs = append(bundles, of), append(dirs, dir)
+				bundles, dirs = append(bundles, of), append(dirs, bundle)
 			}
 			if g, ok := groupOf(of); ok {
 				groups = append(groups, g)
@@ -214,21 +227,23 @@ func (s *Sitting) look(ctx context.Context) error {
 	var pages []string
 	if idle && f.Publishes {
 		if pages, err = s.lookPages(ctx, book, bundles, dirs); err != nil {
-			return err
+			return false, err
 		}
 	}
 	var practice *PracticeView
-	if !s.practising {
+	if !practising {
 		practice = s.practiceSummary(ctx)
 	}
 	nameOwners(owners)
 	s.update(func() {
-		s.facts, s.owners, s.bundles, s.practice = f, owners, bundles, practice
-		if idle {
-			s.order = pages
+		if stale = s.dir != dir || s.practising != practising; !stale {
+			s.facts, s.owners, s.bundles, s.practice = f, owners, bundles, practice
+			if idle {
+				s.order = pages
+			}
 		}
 	})
-	return nil
+	return stale, nil
 }
 
 // read reads the facts of a bundle, with what the goals judge them with.
@@ -511,7 +526,16 @@ func (s *Sitting) link(to Link) error {
 const (
 	leftCardPlace = "card-place"
 	leftNoDayCard = "no-day-card"
+	// leftPublishEnded says that the files after the end of a key are not published by ritueel. Key is the way of the key.
+	leftPublishEnded = "publish-ended"
 )
+
+// bundlesNow are the facts of every bundle, as the last look read them.
+func (s *Sitting) bundlesNow() []*Facts {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.bundles
+}
 
 // begin leads the goal on a goroutine of its own. The caller holds the lock.
 func (s *Sitting) begin() {
@@ -672,6 +696,9 @@ func (s *Sitting) rest(now Now) {
 		if s.facts.Book.Plan == nil {
 			s.goal, s.job, s.kind, s.dir = nil, nil, nil, ""
 			return
+		}
+		if j, ok := s.job.(seer); ok {
+			j.see(s.sight())
 		}
 		out := s.job.Outline(s.facts)
 		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))

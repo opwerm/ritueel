@@ -17,7 +17,7 @@ const idOf = (world: World, name: string) => world.cards.find((c) => c.name === 
 /** Whose keys a goal changes, and the one thing that it is about: a card, or a key. */
 function subject(world: World, want: ChangesWant): { owners: string[]; about?: string } {
   if (want.goal === 'practise') return { owners: ['me'] };
-  if (want.goal === 'lost-card' || want.goal === 'card-up') {
+  if (want.goal === 'lost-card' || want.goal === 'lost-root' || want.goal === 'card-up') {
     const name = cardById(world, want.card)?.name ?? '';
     const has = (k: MadeKey) => [...k.main, ...k.days, ...k.signs.map((s) => s.name), ...(k.old?.main ?? [])].includes(name);
     return { owners: [...new Set(keysOf(world).filter(has).map((k) => k.owner))], about: name };
@@ -33,7 +33,7 @@ function start(m: Machine, want: ChangesWant): void {
   const made = goal(world, want);
   if (!made) return;
   // A card that is lost is not in the computer.
-  if (want.goal === 'lost-card') Object.assign(cardById(world, want.card) ?? {}, { plugged: false });
+  if (want.goal === 'lost-card' || want.goal === 'lost-root') Object.assign(cardById(world, want.card) ?? {}, { plugged: false });
   m.forgetPins();
   park(world);
   m.start({ ...made, owners, about });

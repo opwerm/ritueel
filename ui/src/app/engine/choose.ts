@@ -3,7 +3,7 @@
 // listed it, and names that ritueel listed.
 
 /** What is chosen. An old key and a request are files, everything else is a folder. */
-export type ChooseKind = 'old-key' | 'backup-place' | 'keys-folder' | 'certificate-place' | 'request' | 'answer-place';
+export type ChooseKind = 'old-key' | 'backup-place' | 'keys-folder' | 'certificate-place' | 'request' | 'answer-place' | 'end-place';
 
 export type PlaceKind = 'stick' | 'disk' | 'desktop' | 'documents' | 'downloads' | 'home';
 

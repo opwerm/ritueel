@@ -163,6 +163,10 @@ func TestTheKeeperKeepsThePlansOfADayCard(t *testing.T) {
 		{Goal: "lost-card", Roots: roots, Days: []string{"day-a", "day-b"}},
 		{Goal: "renew", Roots: roots},
 		{Goal: "renew", Roots: []string{"root-b", "root-a"}, Root: true},
+		// a lost root card: the published key, the standby, and a root key alone
+		{Goal: "lost-root", Roots: []string{"root-a", "root-b", "root-c"}, Days: []string{"day-b"}},
+		{Goal: "lost-root", Roots: []string{"root-b", "root-a", "root-c"}},
+		{Goal: "lost-root", Roots: []string{"root-a", "root-b"}, Root: true},
 	} {
 		plan.Dir, plan.AgreedAt = dir, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 		if err := k.KeepPlan(plan); err != nil {

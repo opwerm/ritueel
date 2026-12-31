@@ -33,7 +33,7 @@ export function CardPage({ rest }: { rest: string[] }) {
   const back = link.card(id);
   if (facts?.keys.some((key) => waits(view, key.id.split('/')[0] ?? ''))) return <CardSheet card={card} facts={facts} waiting />;
   // "A card is lost" is reached from the first page, from a key and from the card: its "Back" goes where the person came from.
-  if (page === 'lost' && facts?.lost) return <GoalPage want={{ goal: 'lost-card', card: id }} back={from || back} />;
+  if (page === 'lost' && facts?.lost) return <GoalPage want={{ goal: facts.lost.root ? 'lost-root' : 'lost-card', card: id }} back={from || back} />;
   if (page === 'up' && facts?.lacks) return <GoalPage want={{ goal: 'card-up', card: id }} back={back} />;
   return <CardSheet card={card} facts={facts} />;
 }
@@ -57,13 +57,13 @@ export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFac
   const doings: Doing[] = [];
   if (card.use) doings.push({ to: to.area('use', name), title: 'Use it on this computer', text: 'Give GnuPG your public key, and set up git and SSH with the guides.' });
   if (facts?.lost) {
-    const { keys: n, cards } = facts.lost;
+    const { keys: n, cards, root } = facts.lost;
     doings.push({
       to: link.card(id, 'lost'),
       title: 'It is lost or stolen',
       text:
         role === 'root'
-          ? `Once for the card: ritueel ends ${allKeys(n)}${many ? `, of ${list(owners)}` : ''}, and a new card takes its place. ${cards}`
+          ? `Once for the card: ritueel ends ${allKeys(n)}${many ? `, of ${list(owners)}` : ''}${root ? '.' : ', and a new card takes its place.'} ${cards}`
           : 'ritueel ends its keys. Then you can make a new day-to-day card.',
     });
   }
