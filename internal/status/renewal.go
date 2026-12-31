@@ -78,10 +78,17 @@ func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstat
 	if card, end, ok := found.StandbyVisit(); ok && !end.After(now.AddDate(0, standbyVisitMonths, 0)) {
 		r.Info = append(r.Info, Info{Code: InfoStandbyVisit, Object: card, At: end.Format(time.RFC3339)})
 	}
+	if _, end, ok := found.StandbyVisit(); ok {
+		r.RenewFrom = append(r.RenewFrom, end.AddDate(0, -standbyVisitMonths, 0))
+	}
 	ends := found.RenewalEnds()
 	slices.SortStableFunc(ends, func(a, b ceremony.RenewalEnd) int {
 		return cmp.Or(a.End.Compare(b.End), strings.Compare(a.Object, b.Object), strings.Compare(a.Key, b.Key))
 	})
+	// one renewal takes what ends soon after the first end with it, so the first that apply renews gives the day
+	if i := slices.IndexFunc(ends, func(e ceremony.RenewalEnd) bool { return e.NotRenewed == "" }); i >= 0 {
+		r.RenewFrom = append(r.RenewFrom, ceremony.RenewalFrom(ends[i].End))
+	}
 	if found.RenewalDue() {
 		for _, e := range ends {
 			if e.NotRenewed == "" {

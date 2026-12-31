@@ -192,7 +192,7 @@ func TestFile(t *testing.T) {
 func TestFileHoldsNothingElse(t *testing.T) {
 	allowed := map[string][]string{
 		"VCALENDAR": {"VERSION", "PRODID"},
-		"VEVENT":    {"UID", "DTSTAMP", "SEQUENCE", "DTSTART", "DTEND", "SUMMARY", "TRANSP"},
+		"VEVENT":    {"UID", "DTSTAMP", "SEQUENCE", "DTSTART", "DTEND", "SUMMARY", "DESCRIPTION", "TRANSP"},
 		"VALARM":    {"ACTION", "TRIGGER", "DESCRIPTION"},
 	}
 	var walk func(c *component)

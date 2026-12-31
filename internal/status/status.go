@@ -229,6 +229,10 @@ type Result struct {
 	// MainKeys are the main keys of a bundle that holds several (record 0008, rule 19), by label, and nil for a bundle
 	// with one key. Key is then the active one.
 	MainKeys []personalstate.MainKey
+	// RenewFrom are the days from which a renewal of a person's keys is due, in no order: that of the first end of what
+	// apply renews, and that of the visit of the standby's card. It is empty when the wanted files could not be judged. A
+	// company's root has its day in [Company.State].
+	RenewFrom []time.Time
 	// Due is what is due under the published key, and Retirement the retirement rule of the adopted key: facts, set only
 	// with MainKeys and when the clock can judge a date. Retirement is nil when the adopted key is revoked already.
 	Due        *personalstate.Due

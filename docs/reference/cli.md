@@ -352,6 +352,17 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 - **`ritueel cards`** shows the cards and which keys each one holds. A card that holds keys of several owners is shown once. What a card holds is what the bundles say: no card is read.
 - **`ritueel files`** shows the folder of each owner, the list and the default place.
 
+One second word of `files` writes a file: **`ritueel files calendar [--out FILE]`** saves one calendar file of the dates to act on, of all owners ([record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md), rule 16). It opens no key and changes no folder of keys.
+
+- **Which folders.** Every folder in the list of your owners, also when you stand in one of them. With `--dir`, that folder alone. A folder that cannot be read or judged is named, and the others are still in the file.
+- **Which dates.** Those that `status` computes: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, the day-to-day keys, a company's root certificates, its OpenPGP primaries and its root list. An end that has passed is left out. **The ends of CRLs and of intermediates are not in the file:** `status` does not compute them yet.
+- **What it says.** Each entry is a whole day with reminders and the title "Renew keys with ritueel". The renewal of a company's root also says by which day the machines need the new files. No entry names an owner, a card, an address or a key.
+- **Where.** `FILE`, or `ritueel-dates.ics` in the current folder. A file there that ritueel did not write is not replaced (exit code 1).
+- **Again.** Import a later file into the same calendar. Its entries keep their identifiers, so a calendar that goes by them replaces the old dates. When the later file has fewer dates, delete the entries that are left over by hand.
+- **The exit code** is 0 when a file was written, and 1 when there is no date to write or the file was not saved.
+
+The app offers the same file after it made or renewed keys, and saves it into your folder Documents.
+
 One second word of `cards` is not a word that only shows: **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
 
 **Which folder they read.** With `--dir`, that folder. Without it, the bundle in which you are. Outside a bundle, every folder in [the list of your owners](/reference/owners/). When the list is missing or damaged they show what is in the default place, say so, and write no new list.

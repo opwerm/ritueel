@@ -132,6 +132,15 @@ func (s *spots) OldKeys() ([]Spot, error) {
 	return slices.Clone(s.keys), nil
 }
 
+func (s *spots) Documents() (Spot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := slices.IndexFunc(s.folders, func(f Spot) bool { return f.Name == "Documents" }); i >= 0 {
+		return s.folders[i], nil
+	}
+	return Spot{}, errors.New("there is no folder for documents")
+}
+
 // set puts one file in the place of the old key while the program runs.
 func (s *spots) set(key Spot) {
 	s.mu.Lock()

@@ -52,4 +52,6 @@ export type FirstAct =
 
 export type FirstLeft =
   /** A root card that is not in its place. `apartFrom` is the other card of the pair. */
-  { kind: 'card-place'; card: string; apartFrom?: string } | { kind: 'calendar'; day: string };
+  | { kind: 'card-place'; card: string; apartFrom?: string }
+  /** The calendar file is not saved. `failed` after the program could not save it. */
+  | { kind: 'calendar'; day: string; failed?: boolean };

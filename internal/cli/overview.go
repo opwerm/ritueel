@@ -39,6 +39,7 @@ var filesSpec = spec{
 	usage:   "show the folders of your keys, and where ritueel keeps its own files",
 	run:     runFiles,
 	secrets: opensNothing,
+	subs:    []spec{calendarSpec},
 }
 
 // notBuiltGoal is the usage error of a goal that has a name and is not built (record 0022, rule 13); nil for other words.
@@ -66,7 +67,7 @@ func notBuiltGoal(words []string) error {
 		return UsageError{Msg: msg}
 	}
 	// these have a name in record 0022 and are no goal of the list, and practice is the other spelling
-	for _, c := range []string{"practice", "cards name", "files calendar"} {
+	for _, c := range []string{"practice", "cards name"} {
 		if c := programName + " " + c; typed == c || strings.HasPrefix(typed, c+" ") {
 			return UsageError{Msg: c + " is not built"}
 		}

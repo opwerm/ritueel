@@ -90,18 +90,23 @@ type Card struct {
 	Good    bool         `json:"good"`
 }
 
-// Left is one line of "Left to do". The goals of this package leave root cards that are not in their places, and a key that has
-// no day-to-day card.
+// Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, or the calendar
+// file that is not saved.
 type Left struct {
 	Kind      string `json:"kind"`
 	Card      string `json:"card,omitempty"`
 	ApartFrom string `json:"apartFrom,omitempty"`
 	Key       string `json:"key,omitempty"`
+	// Day is the day of the next renewal, of the line of the calendar, and Failed is true when its file could not be saved.
+	Day    string `json:"day,omitempty"`
+	Failed bool   `json:"failed,omitempty"`
 }
 
 // Just is what was done last.
 type Just struct {
 	Made string `json:"made,omitempty"`
+	// Calendar is true when the calendar file was saved.
+	Calendar bool `json:"calendar,omitempty"`
 }
 
 // GoalView is the goal that is started and not finished.

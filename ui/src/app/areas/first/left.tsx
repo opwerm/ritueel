@@ -46,5 +46,7 @@ export const CalendarLine = ({ left }: { left: Extract<Left, { kind: 'calendar' 
       <T>{left.day}</T>
     </b>
     . ritueel can remind you only when it is open.
+    {left.failed &&
+      ' The file was not saved. Look whether your folder Documents is there, and whether it holds a file ritueel-dates.ics that ritueel did not write. Then try again.'}
   </Task>
 );
