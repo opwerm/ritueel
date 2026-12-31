@@ -136,6 +136,7 @@
           "mesh"
         ],
         "sure": [
+          "The certificate allows mesh to sign for mesh.example.org, for servers.",
           "No further intermediate below it. Valid for 13 months. No IP addresses.",
           "ritueel cannot check where this key lives. A plain request carries no proof.",
           "Your root renews itself in the same step."
@@ -174,7 +175,8 @@
             "summary": "One plain request file.",
             "plain": true,
             "note": "ritueel cannot check where this key lives.",
-            "notTried": true,
+            "notTried": false,
+            "tried": "Tried with OpenBao 2.7.3 on 30 December 2026, with test keys and simulated cards.",
             "have": "I have the file"
           },
           "service": "mesh",

@@ -136,6 +136,7 @@
           "mesh"
         ],
         "sure": [
+          "The certificate allows mesh to sign for mesh.example.org, for servers.",
           "No further intermediate below it. Valid for 13 months. No IP addresses.",
           "ritueel cannot check where this key lives. A plain request carries no proof.",
           "Your root renews itself in the same step."
@@ -174,7 +175,8 @@
             "summary": "One plain request file.",
             "plain": true,
             "note": "ritueel cannot check where this key lives.",
-            "notTried": true,
+            "notTried": false,
+            "tried": "Tried with OpenBao 2.7.3 on 30 December 2026, with test keys and simulated cards.",
             "have": "I have the file"
           },
           "service": "mesh",
@@ -188,10 +190,17 @@
                 "command": "bao write pki/intermediate/set-signed certificate=@mesh.cert.pem"
               },
               {
-                "text": "The answer holds the certificate alone."
+                "text": "The answer alone is enough: OpenBao does not need your root certificate here."
               },
               {
-                "text": "Whether OpenBao wants your root certificate in the same file is still to be checked."
+                "text": "If this place had an intermediate before, OpenBao goes on signing with the old one."
+              },
+              {
+                "text": "ISSUER is the identifier that the first command printed in the line of the imported issuers: make it the one that signs with this command.",
+                "command": "bao write pki/config/issuers default=ISSUER"
+              },
+              {
+                "text": "Give your root certificate file to every machine that must trust these certificates."
               }
             ]
           },

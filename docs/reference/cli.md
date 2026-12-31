@@ -409,12 +409,12 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 - **The root.** A certificate root on two root cards that your list of owners knows. One of the two cards and its PIN is enough. A root whose keys are in a cloud key service is not signed with here.
 - **The request.** It shows how to get the request file from the program, and you give its path. For a plain request, which carries no proof, you say what the certificate allows. You compare the fingerprint with the one that the service shows. A no signs nothing, and the same request can be tried again.
 - **The name of the service** is the name of the request file, in lower-case letters, digits and hyphens. A name with six digits or more in a row is not taken.
-- **Once for each key of a service.** A service that has a certificate already is not signed again here: that is not built yet.
+- **Once for each key of a service.** A service that has a certificate already is not signed again here. To renew it, put a new request for the same key into a new folder under `requests/` and run `ritueel apply` ([an intermediate](/reference/ceremony-record/#an-intermediate)).
 - **The end.** It saves the answer in a folder that you choose, and shows how to install it.
 
 ### `ritueel keys renew`
 
-`ritueel keys renew` is the goal "renew for a year" of [`ritueel app`](#ritueel-app), at a terminal. It gives what ends soon under your GPG key, or under a certificate root, a later last day, says that day first, and asks for a yes. Nothing is due until 4 months before an end; before that it says from which day it renews (exit code 2). It does not renew the certificate of an intermediate, and it does not publish. It takes test keys on test cards only, and it is tested with model cards only. It takes a terminal, no argument, no `--dir` and no JSON output (exit code 2).
+`ritueel keys renew` is the goal "renew for a year" of [`ritueel app`](#ritueel-app), at a terminal. It gives what ends soon under your GPG key, or under a certificate root, a later last day, says that day first, and asks for a yes. Nothing is due until 4 months before an end; before that it says from which day it renews (exit code 2). It does not renew the certificate of an intermediate (`ritueel apply` does, from a new request), and it does not publish. A renewal of a root stops while an intermediate that is due has no new request ([`--allow-missing`](#flags-every-ceremony-shares) of `apply`). It takes test keys on test cards only, and it is tested with model cards only. It takes a terminal, no argument, no `--dir` and no JSON output (exit code 2).
 
 ### `ritueel keys add` and `ritueel cards lost`
 

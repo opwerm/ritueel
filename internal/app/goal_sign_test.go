@@ -22,6 +22,8 @@ type signer struct {
 	program, file string
 	// no answers the comparison with a no, and later is the card that is not put back.
 	no, later bool
+	// ranges are the ranges of addresses that the person lists in the limits.
+	ranges []string
 }
 
 const wishToSign = `{"goal":"sign","key":"owner-1/root-main"}`
@@ -77,7 +79,12 @@ func (r *rig) signStep(v View, act func(string)) bool {
 			act(`{"do":"sign-choose"}`)
 		}
 	case StepSignLimits:
-		act(`{"do":"sign-limits","names":["mesh.example.org"],"use":"servers"}`)
+		// as the page sends it: the ranges are there also when there is none
+		ranges, err := json.Marshal(append([]string{}, s.ranges...))
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		act(`{"do":"sign-limits","names":["mesh.example.org"],"ranges":` + string(ranges) + `,"use":"servers"}`)
 	case StepSignCompare:
 		switch {
 		case now.Differs:
@@ -199,6 +206,47 @@ func TestTheWholeGoalOfAnIntermediateFromAPlainRequest(t *testing.T) {
 	}
 }
 
+// The ranges of addresses that the person lists go into the certificate, and the yes says them.
+func TestAnIntermediateWithRangesOfAddresses(t *testing.T) {
+	r, _ := aRoot(t)
+	r.files(requesttest.NewPlain(t, "mesh").Files())
+	r.sign = &signer{program: "openbao", file: "mesh.csr.pem", ranges: []string{"192.0.2.0/24"}}
+	r.startSign()
+	var shown []string
+	var sure []string
+	r.on = func(v View) {
+		g := v.Goal
+		if g == nil {
+			return
+		}
+		if root := g.Now.Root; root != nil && root.Sign != nil && root.Sign.Limits != nil {
+			shown = root.Sign.Limits.Ranges
+		}
+		if step, ok := g.Steps[g.At].(*TouchStep); ok && len(step.Sure) > 0 {
+			sure = step.Sure
+		}
+	}
+	v := r.walk(over)
+	if v.Just == nil {
+		t.Fatalf("the end %s; said %q; faults %v", asJSON(t, v), r.person.said, r.faults)
+	}
+	if !slices.Equal(shown, []string{"192.0.2.0/24"}) {
+		t.Errorf("the pages show the ranges %v", shown)
+	}
+	if said := strings.Join(sure, " "); !strings.Contains(said, "the addresses 192.0.2.0/24") || !strings.Contains(said, "No other IP address.") {
+		t.Errorf("the yes covers %q", sure)
+	}
+	data, err := os.ReadFile(filepath.Join(r.bundle(), "requests", "mesh", "mesh.cert.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(data)
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil || len(cert.PermittedIPRanges) != 1 || cert.PermittedIPRanges[0].String() != "192.0.2.0/24" {
+		t.Errorf("the certificate %v", err)
+	}
+}
+
 // A request with a proof, from sluis: no limits are asked, and the answer is two files.
 func TestTheWholeGoalOfAnIntermediateFromARequestWithAProof(t *testing.T) {
 	r, _ := aRoot(t)
@@ -276,11 +324,11 @@ func TestRequestsThatTheGoalRefuses(t *testing.T) {
 	}
 }
 
-// A service that has a certificate gets no second one: its renewal is not built.
-func TestTheRenewalOfAnIntermediateIsNotBuilt(t *testing.T) {
+// A service that has a certificate gets no second one here: the goal names apply, which renews it.
+func TestTheGoalDoesNotRenewAnIntermediate(t *testing.T) {
 	r, _ := aRoot(t)
 	p := r.signPlan(`{"goal":"sign","key":"owner-1/root-main","service":"mesh"}`)
-	if p.CanStart || p.Why != renewalNotBuilt {
+	if p.CanStart || p.Why != renewalElsewhere || !strings.Contains(p.Why, "ritueel apply") {
 		t.Errorf("the plan %s", asJSON(t, p))
 	}
 }
