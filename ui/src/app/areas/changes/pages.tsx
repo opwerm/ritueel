@@ -65,7 +65,7 @@ export function PractisePage({ rest }: { rest: string[] }) {
       <GoalPage want={{ goal: 'practise', way }} back={to.keys} />
       <div className="mt-6.5">
         <Quiet>
-          No cards? Then use “Try it” on the website, which needs none: <OutLink to={{ page: 'try' }} />
+          No cards? You can try ritueel on its website, which needs none: <OutLink to={{ page: 'try' }} />
         </Quiet>
         <Quiet>
           Practise something else:{' '}

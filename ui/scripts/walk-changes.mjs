@@ -437,7 +437,7 @@ async function joined() {
   await see('Open your old key.');
   await press('Stop practising');
   await sleep(120);
-  await has('Practice: Make my GPG key', 'the button in the head ends a practice');
+  await has('is ended.', 'the button in the head ends a practice');
   await jump('practising-publish');
   await see('Publishing is not part of practising.');
   await has('ritueel publishes nothing and asks no server', 'the page of a practice says why nothing is published');
