@@ -60,13 +60,14 @@ func TestOlderCopiesAreLookedForAtTheListAndTheServersAreNamedFirst(t *testing.T
 	}
 }
 
-func TestTheAnswersBecomeOnePlanThatIsNotBuiltYet(t *testing.T) {
+func TestTheAnswersBecomeOnePlanWithTheNextCommand(t *testing.T) {
 	p, valid, ended := pubOldCopy(t)
 	before := pubTree(t, p.b.Dir)
-	out := p.want(cli.ExitFailure, "publish", "--find-older", "--lost", strings.ToUpper(valid))
-	mkWant(t, out, "The plan. This is not built yet: ritueel signs nothing, and no key is ended or added.",
-		"End the keys of day-a, "+valid+": it is lost or stolen (compromised).", "ritueel revoke --card CARD --reason compromised")
-	o := p.object(cli.ExitFailure, "publish", "--older", publish.Ubuntu, "--unused", valid)
+	out := p.want(cli.ExitOK, "publish", "--find-older", "--lost", strings.ToUpper(valid))
+	mkWant(t, out, "The plan. This command signs nothing, and has ended and added no key.",
+		"End the keys of day-a, "+valid+": it is lost or stolen (compromised).", "Next:\n  ritueel revoke --lost "+valid+"\n",
+		"It talks to no server.", "ritueel revoke --card CARD --reason compromised")
+	o := p.object(cli.ExitOK, "publish", "--older", publish.Ubuntu, "--unused", valid)
 	if o.EndPlan == nil || len(o.EndPlan.End) != 1 || o.EndPlan.End[0] != (cli.EndingRef{Fingerprint: valid, Label: "B", Reason: "superseded"}) {
 		t.Errorf("%+v", o.EndPlan)
 	}
@@ -108,8 +109,61 @@ func TestAKeyThatOnlyAServerHasIsAskedAbout(t *testing.T) {
 		return stderr + stdout
 	}
 	mkWant(t, look(cli.ExitOK), "Did you make this key?", "--mine "+extra, "--not-mine "+extra)
-	mkWant(t, look(cli.ExitFailure, "--not-mine", extra), "Somebody else can use your main key B.", "ritueel revoke B --reason compromised --material FILE")
-	mkWant(t, look(cli.ExitFailure, "--mine", extra), "Add to your public key:", "You say that you made it.")
+	mkWant(t, look(cli.ExitOK, "--not-mine", extra), "Somebody else can use your main key B.", "Next:\n  ritueel revoke B --reason compromised --material FILE")
+	// without the file there is no command, because revoke asks no server for the key
+	without := look(cli.ExitOK, "--mine", extra, "--lost", extra)
+	mkWant(t, without, "Add to your public key:", "You say that you made it.", "Give the same command again with --save FILE")
+	if strings.Contains(without, "ritueel revoke") {
+		t.Errorf("a command that would be refused:\n%s", without)
+	}
+	file := filepath.Join(t.TempDir(), "found.asc")
+	mkWant(t, look(cli.ExitOK, "--mine", extra, "--lost", extra, "--save", file), "Next:\n  ritueel revoke --mine "+extra+" --found "+file+" --lost "+extra+"\n")
+	// a main key that somebody else can use gets no key added, and no file is written for it
+	stolen := filepath.Join(t.TempDir(), "found.asc")
+	out := look(cli.ExitUsage, "--not-mine", extra, "--save", stolen)
+	mkWant(t, out, "name each with --mine")
+	if _, err := os.Stat(stolen); err == nil {
+		t.Error("a file was written")
+	}
+}
+
+// One run changes the keys of one main key, so the keys of two main keys are two commands. The key that was brought along signs with its key file.
+func TestThePlanOfTwoMainKeysHasACommandForEach(t *testing.T) {
+	p := pubNew(t)
+	old := p.b.BindCard("A", "sign", "old", severaltest.Card{Name: "day-old", Serial: "7000002"}, false, severaltest.Born.Add(-time.Hour))
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("A"))
+	// with only the key that was brought along, no ceremony ends a key
+	mkWant(t, p.want(cli.ExitFailure, "publish", "--find-older", "--lost", old), "Ending a day-to-day key of the main key A is not built yet")
+	p.b.Birth()
+	born := p.b.BindCard("B", "sign", "daily", pubDay, true, severaltest.Born.Add(time.Hour))
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("A"))
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("B"))
+	out := p.want(cli.ExitOK, "publish", "--find-older", "--unused", old, "--lost", born)
+	mkWant(t, out, "  ritueel revoke --unused "+old+" --key-dir DIR\n", "  ritueel revoke --lost "+born+"\n", "Run them one after the other: one run changes the keys of one main key.")
+}
+
+// Somebody else can use the main key that was brought along: no command ends it, and the words say what is missing.
+func TestAStolenKeyThatWasBroughtAlongHasNoCommand(t *testing.T) {
+	p := pubNew(t)
+	before := filepath.Join(t.TempDir(), "before")
+	if err := os.CopyFS(before, os.DirFS(p.b.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	extra := p.b.BindCard("A", "sign", "old", severaltest.Card{Name: "day-old", Serial: "7000002"}, false, severaltest.Born.Add(-time.Hour))
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("A"))
+	got, stdout, stderr := p.runIn(before, "publish", "--find-older", "--not-mine", extra)
+	if got != cli.ExitFailure {
+		t.Errorf("exit code %d", got)
+	}
+	mkWant(t, stderr+stdout, "Somebody else can use your main key A.", "Ending a main key that you brought along is not built yet.", "What is missing is the command that puts it into your public key.")
+	if strings.Contains(stderr+stdout, "Next:") {
+		t.Errorf("a command is named:\n%s", stdout)
+	}
+	// with only the key that was brought along, no ceremony adds a key
+	got, stdout, _ = p.runIn(before, "publish", "--find-older", "--mine", extra)
+	if want := "Adding a day-to-day key of the main key A is not built yet"; got != cli.ExitFailure || !strings.Contains(stdout, want) {
+		t.Errorf("exit code %d, want %q:\n%s", got, want, stdout)
+	}
 }
 
 // pubTree is every file of a folder with its content, for the proof that a run changed nothing.

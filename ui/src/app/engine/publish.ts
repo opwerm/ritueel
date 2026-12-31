@@ -4,7 +4,7 @@
 import type { StepBase, Way } from './types';
 
 /** What the plan changed: the first keys, a new main key beside the old one, one more day-to-day card, a lost root card. */
-export type Published = 'first' | 'new-main' | 'new-day' | 'lost-card' | 'changed';
+export type Published = 'first' | 'new-main' | 'new-day' | 'lost-card' | 'changed' | 'found-keys';
 
 /** What a step sends. The screens write the sentences around it. */
 export interface Sends {

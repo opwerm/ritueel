@@ -622,6 +622,11 @@ func (st *State) readChanges(fsys fsx.FS, from int, cert []byte, key *openpgp.Fo
 					return err
 				}
 			}
+			if c.info.Kind == KindNamedKeys {
+				if err := onlyAdds(before, walk.judged, rec); err != nil {
+					return err
+				}
+			}
 			if !st.NoEarlierKey { // [State.mainKeys] reads the certificate of every born key
 				held, err := openpgp.ParseHeldDigest(digest)
 				if err == nil {
@@ -786,7 +791,7 @@ func (st *State) takeFacts(key *openpgp.ForeignKey, cert []byte, digest string) 
 		}
 	}
 	for _, s := range key.Subkeys {
-		st.Subkeys = append(st.Subkeys, Subkey{Fingerprint: s.Fingerprint, Capabilities: capabilities(s.Flags), Created: s.Created.UTC(), BoundAt: s.BoundAt.UTC(), End: s.Expires.UTC(), HasEnd: !s.Expires.IsZero(), Revoked: s.Revoked})
+		st.Subkeys = append(st.Subkeys, SubkeyOf(s))
 	}
 	st.CertificateSHA256 = digest
 	st.Certificate = bytes.Clone(cert)
@@ -805,6 +810,11 @@ type Subkey struct {
 	End     time.Time
 	HasEnd  bool
 	Revoked bool
+}
+
+// SubkeyOf gives the facts of a subkey that a certificate or a copy of one shows.
+func SubkeyOf(s openpgp.ForeignSubkey) Subkey {
+	return Subkey{Fingerprint: s.Fingerprint, Capabilities: capabilities(s.Flags), Created: s.Created.UTC(), BoundAt: s.BoundAt.UTC(), End: s.Expires.UTC(), HasEnd: !s.Expires.IsZero(), Revoked: s.Revoked}
 }
 
 // capabilities are the words of the first octet of the key flags of a binding (RFC 9580, section 5.2.3.29).

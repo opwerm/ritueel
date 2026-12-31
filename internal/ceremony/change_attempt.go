@@ -164,7 +164,10 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 			return nil, r.changeStop(step, err)
 		}
 	}
-	var signer crypto.Signer = prep.key
+	var signer crypto.Signer // none for a plan that signs nothing
+	if prep.key != nil {
+		signer = prep.key
+	}
 	var root *RootSigner
 	if prep.root != nil { // the day card is closed by now, or was never opened
 		root, err = r.openRoot(prep, m)
@@ -226,7 +229,7 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 	bad := func(member, format string, args ...any) error { return artifactErr(art, member, format, args...) }
 	planned := p.changeSignatures()
 	switch {
-	case len(planned) == 0 || p.SHA256 == "" || made == nil:
+	case len(planned) == 0 && !p.SignsNothing() || p.SHA256 == "" || made == nil:
 		return bad("plan", "is not the plan of a change of the adopted key, or nothing was made")
 	case len(births.Partial) != 0 || len(signatures.Partial) != 0:
 		return bad("journal", "ends in a half line")
@@ -413,8 +416,8 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, &checkFault{what: checkTrustSet, err: err}
 	}
-	if r.plan.RevokesCard() && !r.underRoot() {
-		st = st.AdoptedState() // the adopted key revoked, and the published key stays the active one
+	if r.plan.underAdopted() {
+		st = st.AdoptedState() // the subkeys of the adopted key changed, and the published key stays the active one
 	}
 	held := st.CertificateSHA256 == made.CertificateSHA256 && st.Fingerprint == made.Fingerprint
 	if r.plan.renewsStandby() {
@@ -437,7 +440,7 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		k.end = timeText(r.state.End) // a make or a renewal with no extension leaves the end of the key as it was
 	}
 	store := storeSoftware
-	if r.underRoot() {
+	if r.underRoot() || r.plan.SignsNothing() && !r.plan.underAdopted() {
 		store = files.StorePIV
 	}
 	done := &Done{
@@ -472,8 +475,15 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	if r.underRoot() {
 		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " has new subkeys"
 	}
-	if r.plan.RevokesCard() {
-		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " changed, by the revocations"
+	if k := r.plan.revocations(); k != nil {
+		by := "by the revocations"
+		if len(k.Added) > 0 {
+			by = "by the added keys"
+			if len(k.Subkeys) > 0 {
+				by += " and the revocations"
+			}
+		}
+		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " changed, " + by
 	}
 	if r.plan.Renews() {
 		holds = "the certificates of the main keys with the new signatures of key " + done.Roots[0].Label + ", and the vouch files"
@@ -485,7 +495,7 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	if r.plan.Renews() {
 		r.renewalSummary()
 	}
-	if r.plan.RevokesCard() {
+	if r.plan.ChangesSubkeys() {
 		r.revocationSummary(done)
 		return
 	}
@@ -552,7 +562,7 @@ func (r *run) changeStop(step string, err error) error {
 		cause = ": " + root.Msg
 	}
 	left := "ritueel wrote nothing to the key directory and deleted nothing"
-	if r.underRoot() {
+	if !r.opensKeyFile() {
 		left = "ritueel deleted nothing"
 	}
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; %s; %s",
@@ -652,6 +662,9 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	case w.recorded:
 		return name + " holds the whole ceremony, and its record closes the attempt; the trust set " + w.setDir + " stands"
 	}
+	if r.plan.SignsNothing() {
+		return r.addingStands(name, w)
+	}
 	words := name + " holds an attempt that is open, and its journal of signatures lists " + plural(int64(w.lines), "signature", "signatures")
 	if w.overtaken {
 		words = name + " holds the attempt of this run and no record of it, the attempt may be closed by now, and its journal of signatures lists " +
@@ -683,7 +696,7 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	// the binding of a make is inside its backup too, so those words do not hold for it
 	if (w.lines > 0 || w.lineMaybe) && !makes && r.encryption() == nil {
 		words += "; the signatures themselves are in no file of the bundle but, at most, a temporary folder in trust/ that nothing reads"
-		if r.plan.RevokesCard() {
+		if r.plan.ChangesSubkeys() {
 			words += ", and a revocation that is not published revokes nothing: it could only take a subkey away, never the main key"
 		}
 	}
@@ -700,10 +713,17 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	if r.plan.renewsStandby() {
 		again = "run ritueel apply --with " + jsonset.EscapeExact(cardFileName(r.plan.Wanted)) + " again in this bundle: it makes a new plan"
 	}
-	if r.plan.RevokesCard() {
-		again = "run ritueel revoke --card again in this bundle with the same key directory: it makes a new plan and signs again"
+	if r.plan.ChangesSubkeys() {
+		command := "ritueel revoke --card"
+		if r.plan.NamesKeys() {
+			command = r.plan.namedCommand() + ", with the same keys,"
+		}
+		again = "run " + command + " again in this bundle with the same key directory: it makes a new plan and signs again"
 		if r.underRoot() {
-			again = "run ritueel revoke --card again in this bundle: it makes a new plan and signs again"
+			again = "run " + command + " again in this bundle: it makes a new plan and signs again"
+		}
+		if r.plan.SignsNothing() {
+			again = "run " + command + " again in this bundle: it makes a new plan"
 		}
 	}
 	name := jsonset.EscapeExact(r.plan.Name)

@@ -106,7 +106,8 @@ const (
 	LineRenewSubkey LineCode = "renew-subkey"
 	// LineRenewEncryptionKey is a main key that binds its encryption key again with a later end.
 	LineRenewEncryptionKey LineCode = "renew-encryption-key"
-	// LineRevokeSubkey is a main key that revokes the subkey of the delegation Subject.
+	// LineRevokeSubkey is a main key that revokes the subkey of the delegation Subject. Subject is empty for a subkey that no
+	// delegation of the bundle was made for, and such subkeys that follow each other are one line.
 	LineRevokeSubkey LineCode = "revoke-subkey"
 )
 
@@ -278,7 +279,7 @@ func (p *PlanOut) changeLines() []Line {
 		case files.KindSubkeyRevocation:
 			// the plan names the subkey by its fingerprint
 			l.Code, l.Subject = LineRevokeSubkey, ""
-			if r := p.CardRevocation; r != nil && revoked < len(r.Subkeys) {
+			if r := p.revocations(); r != nil && revoked < len(r.Subkeys) {
 				l.Subject = r.Subkeys[revoked].Delegation
 			}
 			revoked++
@@ -312,8 +313,8 @@ func (p *PlanOut) signingCard() string {
 		c = p.Bindings.RootCard
 	case p.MakesEncryptionKey():
 		c = p.EncryptionKey.RootCard
-	case p.RevokesCard():
-		c = p.CardRevocation.RootCard
+	case p.ChangesSubkeys():
+		c = p.revocations().RootCard
 	case p.Renews():
 		return cardFileName(p.Wanted)
 	}

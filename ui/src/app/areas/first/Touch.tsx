@@ -67,6 +67,8 @@ export function Touch({ step, goal, now, words, doneOf }: StepProps<'touch'>) {
         </div>
       </>
     );
+  } else if (now.phase === 'run' && !step.touches) {
+    top = <H1>ritueel writes the change.</H1>;
   } else if (now.phase === 'run') {
     top = (
       <>

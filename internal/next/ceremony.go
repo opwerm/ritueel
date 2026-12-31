@@ -22,6 +22,8 @@ type Ceremony struct {
 	onRootCard, cardMakes bool
 	// revoke is set by [Bundle.Revocation]; found is nil then.
 	revoke *ceremony.RevokeCardIn
+	// named is set by [Bundle.NamedKeys]; found is nil then too.
+	named *ceremony.NamedKeys
 }
 
 // Kind is which ceremony it is.
@@ -149,6 +151,14 @@ func (c *Ceremony) MakePlan(ctx context.Context, in PlanInputs) error {
 			return err
 		}
 		c.plan = plan
+		return nil
+	}
+	if c.named != nil {
+		plan, err := ceremony.PlanNamedKeys(ctx, c.b.w.FS, *c.named, in.Env)
+		if err != nil {
+			return err
+		}
+		c.plan, c.onRootCard = plan, plan.SubkeyChanges.RootCard != nil
 		return nil
 	}
 	plan, err := c.makePlan(ctx, in)

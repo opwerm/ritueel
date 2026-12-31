@@ -93,6 +93,8 @@ type Plan struct {
 	CloudBirth *CloudBirthPlan `json:"cloud_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
+	// SubkeyChanges is only in the plan that adds and ends day-to-day keys which the person named.
+	SubkeyChanges *SubkeyChangesPlan `json:"subkey_changes,omitempty"`
 	// Renewal is in the plan of a renewal, and of a ceremony that signs an intermediate: see [RenewalPlan].
 	Renewal *RenewalPlan `json:"renewal,omitempty"`
 	// Intermediate is only in the plan of a ceremony that signs an intermediate.
@@ -149,6 +151,8 @@ func ReadPlan(data []byte) (*Plan, error) {
 	// The revocation of a card comes next, and refuses the member of every other kind too.
 	case p.CardRevocation != nil:
 		shape = c.cardRevocationPlan
+	case p.SubkeyChanges != nil || holdsChange(p.Applies, ChangeAddSubkey):
+		shape = c.subkeyChangesPlan
 	// The answer comes first: its rules refuse the member of every other kind.
 	case p.CardSecretsAnswer != nil || holdsChange(p.Applies, ChangeAnswerCardSecrets):
 		shape = c.cardSecretsAnswerPlan
@@ -197,7 +201,7 @@ func (c checker) oneKind(p *Plan) error {
 		{"encryption_key", p.EncryptionKey != nil}, {"card_load", p.CardLoad != nil}, {"card_adoption", p.CardAdoption != nil},
 		{"card_secrets_answer", p.CardSecretsAnswer != nil}, {"main_key_birth", p.MainKeyBirth != nil}, {"company_birth", p.CompanyBirth != nil},
 		{"cloud_birth", p.CloudBirth != nil}, {"card_revocation", p.CardRevocation != nil}, {"renewal", p.Renewal != nil},
-		{memberIntermediate, p.Intermediate != nil},
+		{memberIntermediate, p.Intermediate != nil}, {"subkey_changes", p.SubkeyChanges != nil},
 	} {
 		if m.there {
 			has = append(has, m.name)

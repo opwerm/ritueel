@@ -112,7 +112,7 @@ func (c *Ceremony) Needs() (Needs, error) {
 	case Subkeys, EncryptionKey, Renewal:
 		c.changeNeeds(&n)
 	case CardRevocation:
-		if c.revoke == nil { // a saved plan: the run refuses it
+		if c.revoke == nil && c.named == nil || c.named != nil && c.plan.SignsNothing() { // a saved plan, or keys that are only added
 			n.Signs = false
 			break
 		}
@@ -185,6 +185,8 @@ func (c *Ceremony) rootSigner() (card, serial string, ok bool) {
 		return card, serial, true
 	case p.RevokesCard():
 		s = p.CardRevocation.RootCard
+	case p.NamesKeys():
+		s = p.SubkeyChanges.RootCard
 	case p.Binds():
 		s = p.Bindings.RootCard
 	case p.MakesEncryptionKey():

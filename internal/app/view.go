@@ -245,6 +245,8 @@ const (
 	RunRootKeys = "root-keys"
 	// RunEndDayKeys ends the keys of a day-to-day card.
 	RunEndDayKeys = "end-day-keys"
+	// RunChangeKeys adds and ends day-to-day keys that the person named.
+	RunChangeKeys = "change-keys"
 	// RunRenew gives keys a new end, and RunRenewRoot a certificate root.
 	RunRenew     = "renew-dates"
 	RunRenewRoot = "renew-root"

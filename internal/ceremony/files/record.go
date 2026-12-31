@@ -188,6 +188,9 @@ const (
 	// word is known now, so that the state of a bundle that holds such a record is read. A ceremony may revoke more than one, and then its
 	// record holds one entry for each.
 	ChangeRevokeSubkey = "revoke-subkey"
+	// ChangeAddSubkey is the change that puts a subkey into the certificate of its main key, which bound it before: a
+	// copy elsewhere had it. It is a word of version 2.
+	ChangeAddSubkey = "add-subkey"
 )
 
 // AppliedChange is one entry of "applied" of a record: the word of the change and the object it applied to. Both are bytes of the bundle, shown

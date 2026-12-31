@@ -93,6 +93,8 @@ type Found struct {
 	Places, ValidAt []string
 	// Own is true when the own copy has it. When it has not, somebody made it whose hand is not in this bundle.
 	Own bool
+	// copies are the copies that show it, for [FoundBytes].
+	copies []*openpgp.ServedKey
 }
 
 // copyAt is one copy with the place where it was found.
@@ -157,6 +159,7 @@ func join(fingerprint string, main *Key, copies []copyAt, onCard func(string) bo
 		valid, there := take(c.key)
 		if there {
 			f.Places = append(f.Places, c.place)
+			f.copies = append(f.copies, c.key)
 		}
 		if valid {
 			f.ValidAt = append(f.ValidAt, c.place)

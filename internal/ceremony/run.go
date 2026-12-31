@@ -115,6 +115,9 @@ type RunIn struct {
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
 	// for the published one.
 	RevokeCard RevokeCardIn
+	// Keys names day-to-day keys of one main key to add or to end. The run then goes as with RevokeCard, and takes only one of the two. With
+	// keys to add and none to end nothing is signed, so Passphrases, KeyDir and RootSign are not needed.
+	Keys NamedKeys
 	// Events hears what the run does, line by line, beside the text for a person; nil is nobody. The first event comes
 	// right after the confirmation, so a run that is refused before it tells none. It is called in the work of the run,
 	// which waits for it, so it returns soon. What it does changes nothing in the run.
@@ -309,7 +312,7 @@ func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 			_ = r.store.Close()
 		}
 	}()
-	if in.RevokeCard.Card != "" {
+	if in.RevokeCard.Card != "" || !in.Keys.none() {
 		return r.runCardRevocation()
 	}
 	kind := kindOfPlan(in.Plan)
@@ -463,8 +466,8 @@ func (r *run) beginKind(kind planKind) error {
 		return errors.New("ceremony: there is no console, and a person must read the plan before it is confirmed")
 	}
 	r.console = in.Env.Out
-	// a change that a root card signs has no key file
-	onCard := kind == kindChange && in.Plan.SignsOnRootCard()
+	// a change that a root card signs, or that nothing signs, opens no key file
+	onCard := kind == kindChange && (in.Plan.SignsOnRootCard() || in.Plan.SignsNothing())
 	// nor has a birth that the adopted key does not certify, because it is revoked
 	noAdopted := kind == kindMainKeys && in.Plan.MainKeyBirth.Adopted == nil
 	// a ceremony of a company's root writes no key file; the folder outside the bundle of a birth is judged against BundleDir

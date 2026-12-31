@@ -357,8 +357,8 @@ func (p *pubPage) choices() (out []publish.Choice) {
 // sayAbout takes one answer about a key that was found. change says whether it can be said at all, and the answers together
 // must make a plan.
 //
-// The ceremony that ends and adds keys joins here: publish.Decide(p.found.keys, p.choices()) is the one plan of record 0021,
-// rule 11. It is not built, so the plan is only shown.
+// The ceremony that ends and adds keys is a goal of its own (goal_found_keys.go): publish.Decide(p.found.keys, p.choices())
+// is the one plan of record 0021, rule 11.
 func (s *Sitting) sayAbout(p *pubPage, key string, change func(made map[string]bool, why map[string]publish.Say, f publish.Found) bool) error {
 	if p.found == nil {
 		return window.ErrNotNow

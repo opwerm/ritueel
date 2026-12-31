@@ -130,7 +130,7 @@ A refusal before the attempt writes nothing:
 
 A new key that fails the check of its attestation stops the run after the attempt, with exit code 1 ([a stop](/reference/personal-openpgp/#a-stop)).
 
-A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No ceremony makes that revocation yet. No pre-made file is needed while the primary that signs it is a file. After the birth of a [published primary](#stage-two-primaries-born-on-root-cards), that primary is a key on a root card and not a file.
+A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). With a [published primary](#stage-two-primaries-born-on-root-cards) in the bundle, `revoke` [makes that revocation](/reference/cli/#revoke-for-a-persons-key). Before the birth of one, no ceremony makes it yet. No pre-made file is needed while the primary that signs it is a file. After the birth of a [published primary](#stage-two-primaries-born-on-root-cards), that primary is a key on a root card and not a file.
 
 ### The plan of a key that a card makes
 
@@ -219,7 +219,7 @@ Built. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25
 
 | Subject | Rule |
 |---|---|
-| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with one exception: when an old card is lost, the adopted primary revokes that card's subkeys. |
+| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with two exceptions. The adopted primary revokes the subkeys of a lost old card, and [old subkeys that you name](/reference/cli/#add-and-end-day-to-day-keys-that-you-name). An old subkey that only a server has can be added; that signs nothing. |
 | Old cards | ritueel writes nothing to them: no set-up, no new key, no load ([cards](/reference/cards/#the-cards-of-a-person-after-the-birth)). |
 | New cards | Their delegations have new names. A request made for the adopted primary is not used again ([the wanted files](/reference/bundle/#the-wanted-files-during-the-overlap)). |
 | Encryption key | It is a new one. You raise `encryption_generation`. A backup made under an earlier primary is never finished or loaded. |

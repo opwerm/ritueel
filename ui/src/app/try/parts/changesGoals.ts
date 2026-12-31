@@ -35,7 +35,8 @@ import {
   type MadeKey,
 } from './changesKeys';
 import { askPlaces } from './first';
-import { publishStep } from './publishState';
+import { olderOf } from './publish';
+import { publishStep, setSent } from './publishState';
 import * as sign from './sign';
 
 const NOT_PLAYED = 'This goal is described here, but it cannot be played yet.';
@@ -893,6 +894,69 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
   });
 }
 
+/* ---- keys that were found on a key server ---- */
+
+const OLD_MAIL = 'An ended encryption key still opens old mail: keep the key, its backup and its card.';
+
+/** The same as the program: add the keys that the person made, and end those that they do not use or lost. */
+function foundKeys(world: World, key: MadeKey): Draft | undefined {
+  const id = `${key.owner}/main`;
+  const all = olderOf(world, id).found?.keys ?? [];
+  const added = all.filter((one) => one.made === true);
+  const ended = all.filter((one) => one.why && one.which !== 'ended');
+  // A main key that somebody else can use is another step.
+  if (all.some((one) => one.made === false) || !(added.length + ended.length)) return undefined;
+  const [signer = ''] = key.main;
+  // Only the end of a key is signed by a root card.
+  const card = ended.length && key.place === 'cards' ? signer : '';
+  const words = (one: { name: string; key: string }) => `${one.name}, ${one.key}`;
+  const encrypts = ended.some((one) => one.name.includes('encrypt'));
+  const title = !ended.length ? 'Add keys to your public key' : added.length ? 'Add and end keys' : 'End keys';
+  const some = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  const touches = some(ended.length, 'touch', 'touches');
+  const does = [
+    added.length ? `Add ${some(added.length, 'key', 'keys')} that you made.` : '',
+    ended.length ? `End ${some(ended.length, 'key', 'keys')}.` : '',
+    card ? `You need ${card} and its PIN. ${touches}.` : 'No card and no touch.',
+  ].filter(Boolean);
+  const sure = [
+    ...added.map((one) => `Added: ${words(one)}. You say that you made it.`),
+    ...ended.map((one) => `Ended: ${words(one)}: ${one.why === 'lost' ? 'it is lost or stolen' : 'you do not use it any more'}.`),
+    ...(encrypts ? [OLD_MAIL] : []),
+    'Others see it when you publish your public key, later in this plan.',
+  ];
+  const parts: Part[] = [
+    {
+      title,
+      does: does.join(' '),
+      steps: [
+        touch({
+          run: 'change-keys',
+          title,
+          needs: card ? `${card} and its PIN, ${touches}` : 'your yes',
+          lines: card ? endLine(card, ended.length) : [],
+          ends: { name: nameOf(key), sure },
+          // what was found and said is about the public key as it was
+          done: (w) => setSent(w, id, { older: undefined }),
+        }),
+      ],
+    },
+    { title: 'Publish', does: 'Publish your public key again. This cannot be taken back.', steps: [publish(key, { which: 'found-keys', main: card, names: [...added, ...ended].map(words) })] },
+  ];
+  return {
+    id: 'found-keys',
+    title: 'Your older keys',
+    way: 'gpg',
+    place: key.place,
+    lead: 'Your public key changes as you decided. A key that ends stays in it, marked as ended.',
+    warn: encrypts ? `${OLD_MAIL} After you publish the change, it cannot be taken back.` : 'After you publish it, this cannot be taken back.',
+    ready: card ? `${card} and the PIN.` : 'your yes.',
+    who: [],
+    guide: 'main-keys-on-cards',
+    parts: card ? [...parts, back(world, card)] : parts,
+  };
+}
+
 /* ---- all of them ---- */
 
 /** Signing an intermediate is written in sign.ts. */
@@ -916,6 +980,8 @@ function draftOf(world: World, want: Exclude<ChangesWant, { goal: 'sign' }>): Dr
   const key = own.find((k) => k.signs.some((s) => s.name === tile)) ?? own.find((k) => k.way === way);
   if (!key) return undefined;
   switch (want.goal) {
+    case 'found-keys':
+      return foundKeys(world, key);
     case 'add-card':
       return key.way === 'gpg' ? addCard(world, key) : undefined;
     case 'renew':

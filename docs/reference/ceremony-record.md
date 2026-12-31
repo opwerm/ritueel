@@ -135,7 +135,7 @@ Each member of `signatures`:
 | Member | Meaning |
 |---|---|
 | `n` | Its place in the order, from 1. |
-| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
+| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey: of a lost card, or one that the person named), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
 | `key` | The fingerprint of the signing key: the root key's X.509 key or its OpenPGP primary. |
 | `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL, root list and SSH CA key list. |
 | `reason` | For `primary-revocation`: `compromised`, `superseded`, `retired` or `no-reason` (0007 rules 21 and 23). For `user-id-revocation`: `no-longer-valid`. |
@@ -170,7 +170,27 @@ Its plan has `root`, `base_sequence`, `trust_sequence`, `touches`, `signatures` 
 - `touches` is the number of signatures when a root card signs, and is left out otherwise.
 - `wanted` lists `ritueel.yaml` alone. The plan has no `births`, `requests`, `inputs` or `leaves_out`.
 
-A completed record lists the files of the next trust set, and its root is the key that revoked. `ritueel check history` holds the set against the one before it. Only the certificate of that key changes, by exactly one revocation of each named subkey with that reason. The digest of each signature packet is the one in `signatures.jsonl` and in the record. The card's serial and the delegations are what the plan says; the certificates do not hold them. A record with `revoke-subkey` whose plan has no `card_revocation` is read as before.
+A completed record lists the files of the next trust set, and its root is the key that revoked. `ritueel check history` holds the set against the one before it. Only the certificate of that key changes, by exactly one revocation of each named subkey with that reason. The digest of each signature packet is the one in `signatures.jsonl` and in the record. The card's serial and the delegations are what the plan says; the certificates do not hold them. A record with `revoke-subkey` whose plan has neither `card_revocation` nor `subkey_changes` is read as before.
+
+### Adding and ending day-to-day keys
+
+[`revoke --mine`, `--lost` and `--unused`](/reference/cli/#add-and-end-day-to-day-keys-that-you-name) run this ceremony. It adds subkeys that the main key bound long ago and that only a copy on a server has. It ends subkeys as the ceremony above does. The person names each subkey ([record 0021](../decisions/0021-ritueel-shows-where-a-public-key-is.md), rules 11 to 13). One plan adds up to 64 subkeys of one main key and ends up to 64 of them, and it does at least one of the two. It can end a subkey that it adds.
+
+Its plan has `version` 2, and `subkey_changes` in place of `card_revocation`: `{ "label", "fingerprint", "certificate_sha256", "published", "root_card", "added", "ended", "leaves_without", "writes" }`.
+
+- `label`, `fingerprint`, `certificate_sha256`, `published` and `writes` are as in `card_revocation`. `root_card` is there when the published key ends a subkey.
+- `added` is a list of `{ "fingerprint", "capabilities", "ends", "revoked", "packets_sha256" }`, in the order in which they go into the certificate. It is left out when the plan adds none.
+- `ends` is the time when an added subkey ends by itself, left out when it has none. `revoked` is `true` for one that the main key ended already, and is left out otherwise.
+- `packets_sha256` is the SHA-256 of the bytes that go into the certificate: the subkey packet, and after it the signatures of the main key on it.
+- `ended` is a list of `{ "fingerprint", "reason", "capabilities", "delegation", "card" }`, in the order of the certificate. It is left out when the plan ends none.
+- `reason` is `compromised` or `superseded`.
+- `capabilities` are some of `certify`, `sign`, `encrypt` and `authenticate`, in this order. It is left out when the key names none.
+- `delegation` and `card` are the names of the wanted files that the key was made for. They are left out when no ceremony of the bundle made the key.
+- `leaves_without` are those of `sign`, `encrypt` and `authenticate` for which the main key has no valid subkey after the ceremony. It is left out when there are none.
+
+The plan holds no serial of a day-to-day card. For the ended subkeys the rest is as above: the changes, the signatures, the touches, the record and what `ritueel check history` holds.
+
+An added subkey is one change `add-subkey`, with the object `openpgp/<label>`, before the changes `revoke-subkey`. Nothing is signed for it. A plan that only adds has no `signatures` and no `touches`, and no card and no key file is opened. `signatures.jsonl` stays empty, the record has no `signatures`, and `limit_shown` is `false`. The `root` is still that of the main key. `ritueel check history` finds the bytes of `packets_sha256` in the certificate of that main key, at the end of what it held before. A record with `add-subkey` has `version` 2. One that only ends keeps `version` 1.
 
 ### The plan digest and the confirmation
 
@@ -183,7 +203,7 @@ The **plan digest** is the SHA-256 of the bytes of the plan file, shown as 64 lo
 **The yes in the window.** The engine can also ask in a window of ritueel ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 7). The command `ritueel app` opens that window.
 
 - **A plan that signs** needs a typed name: the name of the root, the person or the project. When the page cannot show that name, the person types the e-mail address of the key ([record 0029](../decisions/0029-the-e-mail-address-as-the-yes.md)). It is the address in `ritueel.yaml`.
-- **A step that signs nothing** needs one press of a button. These are the set-up of a card, the load of a card, the adoption of a root card, the answer to a request for card secrets, and `close`.
+- **A step that signs nothing** needs one press of a button. These are the set-up of a card, the load of a card, the adoption of a root card, the answer to a request for card secrets, and `close`. A plan that only adds day-to-day keys signs nothing too, but it changes your public key, so it needs the typed name.
 - **The yes is for what was shown.** The window hands back the whole plan digest. ritueel then reads the plan, its copies, the wanted files, `ritueel.yaml`, the requests, the root files, the sealed files, the history and the trust sets again. When one of them changed, came or went since the plan was shown, ritueel refuses with the reason code `bundle-changed` (exit code 3). Nothing is written.
 - The ceremony record says which of the three it was, in [`confirmation`](/reference/ceremony-record/#the-record). Such a record has version `2`.
 
@@ -830,7 +850,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a renewal of a company's root that goes on [without a request](#the-renewal-of-a-companys-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
   - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key);
-  - the birth of the main keys of [a key for software](/reference/bundle/#a-key-for-software), with `for_software`.
+  - the birth of the main keys of [a key for software](/reference/bundle/#a-key-for-software), with `for_software`;
+  - [adding day-to-day keys](#adding-and-ending-day-to-day-keys), with the change `add-subkey`.
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
   - an [added root key](#an-added-root-key);
@@ -838,7 +859,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
   - a renewal of a company's root that goes on [without a request](#the-renewal-of-a-companys-root);
   - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person;
-  - a plan that holds `for_software` in `main_key_birth`.
+  - a plan that holds `for_software` in `main_key_birth`;
+  - [adding and ending day-to-day keys](#adding-and-ending-day-to-day-keys): a plan with `subkey_changes`.
 - A plan of version 2 is read in its canonical form only.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.

@@ -75,12 +75,15 @@ const (
 	// KindRenewal is a completed apply whose changes are all renew: what stands is signed again with a later end. No key,
 	// subkey or delegation is new.
 	KindRenewal
+	// KindNamedKeys is a completed apply that adds subkeys which a copy elsewhere had: its changes are add-subkey, and after
+	// them any number of revoke-subkey. Its trust set has several keys.
+	KindNamedKeys
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
 // Beside that set, only a make of an encryption key writes a file: its backup.
 func (k Kind) IsChange() bool {
-	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation || k == KindTakeover || k == KindRenewal
+	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation || k == KindTakeover || k == KindRenewal || k == KindNamedKeys
 }
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
@@ -108,6 +111,8 @@ func (k Kind) Words() string {
 		return "a revocation of a main key"
 	case KindRenewal:
 		return "a renewal"
+	case KindNamedKeys:
+		return "an addition of subkeys that a copy had"
 	}
 	return "a change of the user IDs"
 }
@@ -133,10 +138,19 @@ func KindOf(rec *files.Record) Kind {
 	}
 	// A birth has its change word and its files. A record with one and not the other is of no kind.
 	kind := kindOfChanges(rec)
-	if (kind == KindBirth) != birthRecord(rec) || kind == KindRevocation && !severalRecord(rec) {
+	if (kind == KindBirth) != birthRecord(rec) || (kind == KindRevocation || kind == KindNamedKeys) && !severalRecord(rec) {
 		return KindOther
 	}
 	return kind
+}
+
+// addedSubkeys is the number of changes add-subkey that the changes start with.
+func addedSubkeys(changes []files.AppliedChange) int {
+	n := 0
+	for n < len(changes) && changes[n].Change == files.ChangeAddSubkey {
+		n++
+	}
+	return n
 }
 
 // kindOfChanges is the kind that the changes of a completed apply say.
@@ -144,6 +158,9 @@ func kindOfChanges(rec *files.Record) Kind {
 	changes, err := rec.Changes()
 	if err != nil || len(changes) == 0 {
 		return KindOther
+	}
+	if n := addedSubkeys(changes); n > 0 && !slices.ContainsFunc(changes[n:], func(c files.AppliedChange) bool { return c.Change != files.ChangeRevokeSubkey }) {
+		return KindNamedKeys
 	}
 	if slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change != changes[0].Change }) {
 		return KindOther
@@ -447,7 +464,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation, KindTakeover, KindRenewal:
+		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation, KindTakeover, KindRenewal, KindNamedKeys:
 			if done.Kind == KindEncryption {
 				if err := keys.completed(fsys, c.Folder, rec); err != nil {
 					return nil, err

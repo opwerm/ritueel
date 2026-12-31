@@ -3,6 +3,7 @@ package openpgp
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -47,6 +48,34 @@ type ServedKey struct {
 	Photos int
 	// Unread counts the revocations that the main key claims and that the reader could not use.
 	Unread int
+
+	main  []byte            // the main key packet
+	found map[string][]byte // the packets of each of Subkeys as the reader writes them, for [ServedKey.Found]
+}
+
+// servedCopy is a ServedKey between two processes of the program: with the packets too, without which no found key can be
+// written for a ceremony. Whoever uses them verifies them again ([FoundSubkeysBlock]).
+type servedCopy struct {
+	*servedFields
+	Main  []byte
+	Found map[string][]byte
+}
+
+type servedFields ServedKey
+
+// MarshalJSON implements [json.Marshaler].
+func (k *ServedKey) MarshalJSON() ([]byte, error) {
+	return json.Marshal(servedCopy{(*servedFields)(k), k.main, k.found})
+}
+
+// UnmarshalJSON implements [json.Unmarshaler].
+func (k *ServedKey) UnmarshalJSON(data []byte) error {
+	c := servedCopy{servedFields: (*servedFields)(k)}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return err
+	}
+	k.main, k.found = c.Main, c.Found
+	return nil
 }
 
 // ServedKeys are the keys of one answer.
@@ -181,7 +210,7 @@ func judgeServed(packets []byte) (*ServedKey, error) {
 		return nil, fail(ErrServed, "it has more than MaxForeignClaimedSignatures (%d) signatures of one main key", MaxForeignClaimedSignatures)
 	}
 	out := &fkOutput{}
-	k := &ServedKey{Fingerprint: v.fpHex}
+	k := &ServedKey{Fingerprint: v.fpHex, main: w.primaryPacket, found: map[string][]byte{}}
 	_, _, _, k.Unread = v.keyLevel(w, out)
 	ids, _, _ := v.components(w, out)
 	subs := v.subkeys(w, out)
@@ -199,8 +228,9 @@ func judgeServed(packets []byte) (*ServedKey, error) {
 			k.UserIDs = append(k.UserIDs, u)
 		}
 	}
-	for _, s := range subs {
+	for i, s := range subs {
 		if s.InCertificate {
+			k.found[s.Fingerprint] = out.subs[i]
 			k.Subkeys = append(k.Subkeys, s)
 			k.Unread += s.UnreadableRevocations
 		}

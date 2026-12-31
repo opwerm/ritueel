@@ -184,6 +184,22 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** If the card is lost or stolen, do not stop here. Check the name or serial number of the card, read the message, and see what `ritueel status` says.
 - **Reason names:** `nothing-to-revoke`
 
+## key-not-to-end
+
+**A day-to-day key that you named cannot be ended or added in this run.**
+
+- **What is unchanged:** Nothing is ended, and nothing is added.
+- **What to do:** Compare the fingerprint with what `ritueel keys publish --find-older` shows. The message says whether the key has ended already, belongs to another main key, or is not where ritueel looked for it.
+- **Reason names:** `already-ended`, `no-such-key`, `two-main-keys`
+
+## key-not-to-add
+
+**A key that a server has cannot be added to your public key.**
+
+- **What is unchanged:** Nothing is added. Your public key is as it was.
+- **What to do:** Read the message. Is the key in your own copy already? Then leave it out. Can the file not be read? Then make it again with `ritueel keys publish --find-older` and `--save`. A key with an old, weak signature is added only by a run that ends it too.
+- **Reason names:** `certificate-full`, `found-file`, `key-in-your-copy`, `weak-binding`
+
 ## export-file
 
 **The exported key file cannot be used.**

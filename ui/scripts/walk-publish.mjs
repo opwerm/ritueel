@@ -370,7 +370,19 @@ async function ways() {
   await hasNot('The plan', 'no plan without an answer');
   await shot('62-found', true);
   await click('main input[name^="say-"][value="lost"]');
-  await has('Not built yet: ritueel signs nothing here', 'the plan says that it is not built');
+  await has('Change my public key', 'the answers make a plan that can be started');
+  await shot('63-plan', true);
+  await click('main a[href="#/found/me/main"]');
+  await sleep(200);
+  await has('A key that ends stays in it, marked as ended.', 'the plan says what a key that ends is');
+  await has('Have ready:', 'and what to have ready');
+  await shot('64-change', true);
+  await evalJs(`location.hash = '#/publish/me/main'`);
+  await sleep(150);
+  // the page asks anew after it was left, so the servers are asked again
+  await open('older');
+  await press('Look now');
+  await sleep(200);
   await click('main input[name^="made-"][value="no"]');
   await has('Somebody else can use your main key.', 'a key that is not yours leads to a stolen main key');
   await shot('63-plan', true);

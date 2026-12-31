@@ -285,6 +285,38 @@ func onlyRevokes(before, now *personalset.Several) error {
 	return nil
 }
 
+// onlyAdds holds the set of a record with add-subkey to the set before it: it has as many new keys as the record names,
+// all in the certificate of one main key. Which keys they are is what the history holds to the plan.
+func onlyAdds(before, now *personalset.Several, rec *files.Record) error {
+	const words = "the trust set of a record that adds subkeys does not hold as many new subkeys of one main key as the record says"
+	if before == nil {
+		return fault(StageFiles, nil, "a record adds subkeys, and no trust set with several keys stands before it")
+	}
+	changes, err := rec.Changes()
+	if err != nil {
+		return fault(StageFiles, err, words)
+	}
+	var added []int // for each certificate with a new key, how many
+	for _, fp := range slices.Sorted(maps.Keys(now.Certificates)) {
+		was, err := openpgp.KeyMaterials(before.Certificates[fp])
+		if err != nil {
+			return fault(StageFiles, err, words)
+		}
+		is, err := openpgp.KeyMaterials(now.Certificates[fp])
+		if err != nil {
+			return fault(StageFiles, err, words)
+		}
+		is = slices.DeleteFunc(is, func(k string) bool { return slices.Contains(was, k) })
+		if len(is) > 0 {
+			added = append(added, len(is))
+		}
+	}
+	if len(added) != 1 || added[0] != addedSubkeys(changes) {
+		return fault(StageFiles, nil, words)
+	}
+	return nil
+}
+
 // severalRecord reports whether a record lists the files of a set with several keys: its vouch files.
 func severalRecord(rec *files.Record) bool {
 	return slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool {

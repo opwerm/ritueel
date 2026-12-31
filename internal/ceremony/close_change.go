@@ -66,8 +66,8 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 			return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
 		}
 		published := f.plan.Root.OpenPGP
-		if k := f.plan.CardRevocation; k != nil {
-			published = k.Published // the adopted key may have signed, beside the published one
+		if k := f.plan.ChangesSubkeys(); k != nil {
+			published = k.Published // the plan may be of the adopted key, beside the published one
 		}
 		var refs []files.FileRef
 		var err error
@@ -175,8 +175,8 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 }
 
 // severalKeys reports whether the trust set of the stopped run is the set of a bundle with several keys: a key on a root
-// card signed, or a card is revoked, which only such a bundle does.
-func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.CardRevocation != nil }
+// card signed, or subkeys were to be added or revoked, which only such a bundle does.
+func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.ChangesSubkeys() != nil }
 
 // underRoot reports whether a key on a root card signed what the stopped run of a change planned.
 func (f *closeFacts) underRoot() bool {
@@ -210,6 +210,8 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the published key that the journal lists")
 	case len(f.born) > 0:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the adopted key that the journal lists")
+	case f.plan.SubkeyChanges != nil && len(f.plan.Signatures) == 0:
+		lines = append(lines, "no trust set stands from the stopped run: no day-to-day key was added, and the run signs nothing")
 	default:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds the signatures that the journal lists")
 	}
@@ -370,6 +372,9 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	const hands = "nothing is to be deleted or changed in the history by hand"
 	for _, a := range f.answer {
 		lines = append(lines, "take "+jsonset.EscapeExact(a.Path)+" out of the bundle before the next apply: it is no answer")
+	}
+	if f.plan.SubkeyChanges != nil { // apply does not make this plan: the person names the keys
+		return append(lines, "to try again, run ritueel revoke again in this bundle with the same words as before: it makes a new plan; "+hands)
 	}
 	with := " with the same key directory"
 	if f.underRoot() {

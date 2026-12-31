@@ -87,6 +87,7 @@ const TITLES: Record<Published, (names: string[]) => string> = {
   'new-day': ([name = '']) => `Publish the keys of ${name}`,
   'lost-card': () => 'Publish what changed',
   changed: () => 'Publish what changed',
+  'found-keys': () => 'Publish what changed',
 };
 export const publishStep = (sends: Sends, part = 0): MadeStep => ({
   step: { kind: 'publish', part, title: TITLES[sends.which](sends.names), needs: 'your yes. This cannot be taken back', ...sends },
@@ -101,9 +102,11 @@ export function prepare(world: World, { id, which, names, adopted, lost }: Sends
     setSent(world, id, { ...page, out: false, flag: 'new', at: Object.fromEntries(servers.map((s) => [s.name, absent()])), gpg: absent(), login: absent(), remove: undefined, removeLogin: undefined, clicked: false, adopted });
     return;
   }
-  const days = lost ? lost.days : names;
+  // What the person decided about found keys: each is named as it is, not as the keys of a card.
+  const found = which === 'found-keys';
+  const days = lost ? lost.days : found ? [] : names;
   const ended = lost?.ended ?? [];
-  const main = lost ? [`Ended: the main key of ${lost.card}`, `New here: the standby main key of ${lost.standby}`] : [];
+  const main = lost ? [`Ended: the main key of ${lost.card}`, `New here: the standby main key of ${lost.standby}`] : found ? names.map((name) => `Changed here: ${name}`) : [];
   const keys = [...main, ...ended.map((name) => `Ended: the keys of ${name}`), ...days.map((name) => `New here: the keys of ${name}`)];
   const login = [...ended.map((name) => `Ended: the login key of ${name}`), ...days.map((name) => `New here: the login key of ${name}`)];
   // A place that has no copy still has none. One that was behind already misses both changes.

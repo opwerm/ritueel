@@ -25,9 +25,10 @@ export function headOf({ which, names, lost }: Sends, done: boolean, noCopy?: bo
     'new-day': [`Publish the keys of ${day}?`, `The keys of ${day} are published.`],
     'lost-card': [`Publish what changed${of}?`, `The changes${of} are published.`],
     changed: ['Publish what changed?', 'The changes are published.'],
+    'found-keys': ['Publish what changed?', 'The changes are published.'],
   }[which][done ? 1 : 0];
   if (!done) return { title: title ?? '', lead: which === 'first' ? 'This is the only step that you cannot take back.' : 'You cannot take this back.' };
-  const found = which === 'lost-card' || which === 'changed' ? 'Whoever fetches the public key again sees them.' : `Everybody can find ${which === 'new-main' ? 'it' : 'them'} now.`;
+  const found = which === 'lost-card' || which === 'changed' || which === 'found-keys' ? 'Whoever fetches the public key again sees them.' : `Everybody can find ${which === 'new-main' ? 'it' : 'them'} now.`;
   return { title: title ?? '', lead: `${found} ${readyWords(noCopy)}` };
 }
 
@@ -43,6 +44,7 @@ export function whatIsSent({ which, main, names, oldSigns, lost, gone }: Sends):
     if (lost.days.length) lines.push(`The keys of ${list(lost.days)} go there too. The keys of ${list(lost.ended)} are ended with the main key that signed for them.`);
   } else if (which === 'changed' && gone) lines.push(`your public key, which now says that the keys of ${gone} are ended${names.length ? `, and has the new keys of ${list(names)}` : ''}.`);
   else if (which === 'changed') lines.push('your public key, with the new last days of your keys.');
+  else if (which === 'found-keys') lines.push('your public key, with what you decided about your older keys.');
   else lines.push(`the public keys of ${list(names)}.`);
   if (oldSigns) {
     lines.push(

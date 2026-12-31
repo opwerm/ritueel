@@ -485,7 +485,7 @@ func (inv *invocation) finish(err error) ExitCode {
 			v := carrier.carried()
 			res.Steps, res.Verdict, res.Fingerprint, res.LastRecord = v.Steps, v.Verdict, v.Fingerprint, v.LastRecord
 			res.Ceremony, res.Record, res.Closes = v.Ceremony, v.Record, v.Closes
-			res.Servers, res.GitHub, res.FoundKeys, res.EndPlan = v.Servers, v.GitHub, v.FoundKeys, v.EndPlan
+			res.Servers, res.GitHub, res.FoundKeys, res.EndPlan, res.Saved = v.Servers, v.GitHub, v.FoundKeys, v.EndPlan, v.Saved
 		}
 		var advised interface{ AdviceText() string }
 		if errors.As(err, &advised) {
