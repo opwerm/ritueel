@@ -35,6 +35,10 @@ type Env struct {
 	// onSwapLoss to be called when swap appears later. Only the program itself sets it; a test sets a fake. Nil means
 	// that the process cannot be protected: such a command then refuses.
 	Harden func(onSwapLoss func(reason error)) error
+	// Again starts the program again, with the same arguments, where its memory cannot swap. A command calls it when
+	// Harden could not keep the memory out of swap, before anything is read or said. It does not return when it could
+	// start; else it says why in plain words. Only the program itself sets it; nil means that there is no such place.
+	Again func() error
 	// Terminal is where the passphrases of an adoption are asked for when --passphrase-fd is not given. Nil means the
 	// terminal of Stdin, which is a terminal only when Stdin is the file of one; a test puts a terminal of its own here.
 	Terminal prompt.Terminal

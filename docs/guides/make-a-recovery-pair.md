@@ -9,7 +9,7 @@ You need ritueel 0.2.0 or later. The command was tested with test values and not
 ## What to have ready
 
 - A Linux computer of your own that you trust, and a terminal.
-- Swap switched off, or a program that may lock its memory: see [protection of secrets](../reference/cli.md#protection-of-secrets). Otherwise ritueel refuses to run.
+- Nothing to do about swap on a usual Linux desktop: ritueel keeps its own memory out of it. Where it cannot, it refuses to run and says what to do ([protection of secrets](../reference/cli.md#protection-of-secrets)).
 - No other programs open: no browser, no screen sharing, no remote session.
 - A new passphrase of at least 15 characters, used for nothing else. Generate it, for example six random words or more. **Write it on paper first**, before you start. Never put it into the password manager that will hold the file, or into any file.
 - A USB stick, or a new folder. It must not be a bundle or inside one. Call it `OUT`. A stick is better: the files leave the computer with it.
@@ -30,7 +30,7 @@ Once a year, and after you change the password manager: take the file out again 
 
 ## When a step stops
 
-- **swap**: the program refused to run. Switch swap off, or give it the right to lock its memory. Nothing was written.
+- **swap**: the program refused to run, because it could not keep its memory out of swap. Switch swap off with `sudo swapoff -a`, run the command again, and switch it on with `sudo swapon -a` afterwards. Nothing was written.
 - **The two entries are not the same, or the passphrase is not accepted.** You have three tries. After them nothing was written: run the command again.
 - **The folder of `--out` holds a file already.** ritueel never writes over a file. Give another folder, or, if a run that did not finish left the file there, delete it.
 - **A write failed.** The words say which file to delete. Delete it and run again: the next run makes a new pair, so do not use the label of the stopped run.

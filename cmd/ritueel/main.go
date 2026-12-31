@@ -19,6 +19,9 @@ import (
 )
 
 func main() {
+	// Only after the program started itself again out of swap. It comes first because a process that is closed to
+	// other programs cannot write its own name, and it holds nothing yet.
+	tidyAfterStartAgain(os.Args[0])
 	// A run holds opened keys, PINs and passphrases. From here on no core file is written, and no other program of the
 	// same person reads the memory of this one.
 	if err := nodump.Process(); err != nil {
@@ -35,6 +38,7 @@ func main() {
 		Build:            buildinfo.Read(),
 		Now:              time.Now,
 		Harden:           hardenProcess,
+		Again:            startAgain,
 		StdinIsTerminal:  stdinIsTerminal(),
 		CardPorts:        usbreader.List,
 		CardOpener:       usbreader.Open,

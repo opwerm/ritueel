@@ -244,13 +244,62 @@ func TestACommandThatOpensNothingIsNotProtected(t *testing.T) {
 	ca := t.TempDir() + "/ca"
 	for _, args := range [][]string{{"version"}, {"new", "--test-root", ca}, {"--dir", ca, "check", "history"}, {"--dir", ca, "apply", "--plan-only", "--key-dir", t.TempDir()}} {
 		var out bytes.Buffer
-		if code := Run(t.Context(), args, Env{Stdout: &out, Stderr: &out, Harden: asked}); code != ExitOK {
+		again := func() error { t.Error("the program started again"); return nil }
+		if code := Run(t.Context(), args, Env{Stdout: &out, Stderr: &out, Harden: asked, Again: again}); code != ExitOK {
 			t.Errorf("%q: %d %s", args, code, out.String())
 		}
 		if args[0] == "new" {
 			removeOpenPGPRoot(t, ca)
 		}
 	}
+}
+
+func TestOnlyACommandThatCannotKeepItsMemoryOutOfSwapStartsAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		step  string
+		again int
+	}{
+		"swap":         {harden.StepMemoryLock, 1},
+		"another step": {harden.StepCoreLimit, 0},
+	} {
+		for command, args := range protectedRuns(t) {
+			t.Run(name+"/"+command, func(t *testing.T) {
+				var stdout, stderr bytes.Buffer
+				asked := 0
+				code := Run(t.Context(), args, Env{
+					Stdout: &stdout, Stderr: &stderr,
+					Harden:   func(func(error)) error { return &harden.StepError{Step: tc.step, Err: errors.New("it said no")} },
+					Terminal: untouchedTerminal{t}, Stdin: unreadable{t},
+					CardPorts: func() ([]string, error) { t.Error("the cards were listed"); return nil, nil },
+					Again: func() error {
+						asked++
+						// The second start says everything itself, so the first one has said nothing yet.
+						if stdout.Len() != 0 || stderr.Len() != 0 {
+							t.Errorf("said before the new start: %q %q", stdout.String(), stderr.String())
+						}
+						return errors.New("there is no systemd here")
+					},
+				})
+				if asked != tc.again || code != ExitFailure {
+					t.Errorf("asked %d times, want %d; code %d, %q", asked, tc.again, code, stderr.String())
+				}
+				said := strings.Contains(stderr.String(), "ritueel could not start itself again without swap: there is no systemd here")
+				if said != (tc.again == 1) || !strings.Contains(stderr.String(), nothingDone) {
+					t.Errorf("stderr %q", stderr.String())
+				}
+				if tc.again == 1 && !strings.Contains(stderr.String(), "sudo swapoff -a") {
+					t.Errorf("stderr names no command: %q", stderr.String())
+				}
+			})
+		}
+	}
+}
+
+type unreadable struct{ t *testing.T }
+
+func (u unreadable) Read([]byte) (int, error) {
+	u.t.Error("standard input was read")
+	return 0, errors.New("no")
 }
 
 // removeOpenPGPRoot takes the root of the starter files that is not built out of the bundle ca.
