@@ -20,6 +20,8 @@ export type ChangesWant =
   | { goal: 'replace'; key: string; place: Place; account?: Account }
   | { goal: 'end'; key: string }
   | { goal: 'stolen'; key: string }
+  /** The public key takes and ends the day-to-day keys as the person said on the Publish page `key`. */
+  | { goal: 'found-keys'; key: string }
   /** The root `key` signs an intermediate. `service`: one that has a certificate already, and gets a new one. */
   | { goal: 'sign'; key: string; service?: string }
   | { goal: 'practise'; way: Way };
@@ -64,6 +66,8 @@ export interface ChangesPreview {
 export type ChangesRun =
   /** All keys of a day-to-day card. */
   | 'end-day-keys'
+  /** Day-to-day keys that the person named are added and ended. */
+  | 'change-keys'
   /** One key on a lost root card. about: the key, for example "your published main key". */
   | 'end-card-key'
   /** An old key. about: the word for it, for example "main key". */

@@ -21,21 +21,53 @@ import (
 // where a file that no record lists would be a fault.
 func (p *publishing) save() (*Result, error) {
 	path, k := p.FlagString(flagSave), p.activeKey()
+	if err := p.newFile(path); err != nil {
+		return nil, err
+	}
+	saved, err := writeNew(path, k.Armour)
+	if err != nil {
+		return nil, err
+	}
+	return &Result{ExitCode: ExitOK, Saved: saved, Text: fmt.Sprintf("Saved the public key %s in %s.\n", k.Label, jsonset.EscapeExact(path))}, nil
+}
+
+// saveFound writes the found keys that the person made into the file of --save. Only a ceremony puts them into the bundle.
+func (p *publishing) saveFound(plan publish.Plan) (*CheckedFile, error) {
+	data, err := publish.FoundBytes(plan.Add)
+	if err != nil {
+		return nil, fmt.Errorf("the found keys could not be written as public keys: %w", err)
+	}
+	return writeNew(p.FlagString(flagSave), data)
+}
+
+// errFileExists refuses a file of --save that is there.
+var errFileExists = Refusal{Reasons: []string{ReasonFileExists}, Msg: "the file of --save is there already, and ritueel writes over nothing: name a new file"}
+
+// newFile refuses a file of --save that lies in the bundle or is there already.
+func (p *publishing) newFile(path string) error {
 	inside, err := inFolder(path, p.dir)
 	if err != nil {
-		return nil, fmt.Errorf("the folder of --save cannot be looked at: %w", err)
+		return fmt.Errorf("the folder of --save cannot be looked at: %w", err)
 	}
 	if inside {
-		return nil, Refusal{Reasons: []string{ReasonInBundle}, Msg: "the file of --save lies in the bundle folder, where only a ceremony writes: name another folder"}
+		return Refusal{Reasons: []string{ReasonInBundle}, Msg: "the file of --save lies in the bundle folder, where only a ceremony writes: name another folder"}
 	}
+	if _, err := os.Lstat(path); err == nil {
+		return errFileExists
+	}
+	return nil // any other fault shows when the file is written
+}
+
+// writeNew writes public keys into a new file and reads them back.
+func writeNew(path string, data []byte) (*CheckedFile, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // a public key: others may read it
 	if errors.Is(err, fs.ErrExist) {
-		return nil, Refusal{Reasons: []string{ReasonFileExists}, Msg: "the file of --save is there already, and ritueel writes over nothing: name a new file"}
+		return nil, errFileExists
 	}
 	if err != nil {
 		return nil, err
 	}
-	_, err = f.Write(k.Armour)
+	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -46,13 +78,10 @@ func (p *publishing) save() (*Result, error) {
 		return nil, fmt.Errorf("the file of --save is not whole, delete it: %w", err)
 	}
 	back, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(back, k.Armour) {
+	if err != nil || !bytes.Equal(back, data) {
 		return nil, errors.New("the file of --save does not read back as it was written, delete it")
 	}
-	return &Result{
-		ExitCode: ExitOK, Saved: &CheckedFile{Name: filepath.Base(path), SHA256: files.Digest(k.Armour)},
-		Text: fmt.Sprintf("Saved the public key %s in %s.\n", k.Label, jsonset.EscapeExact(path)),
-	}, nil
+	return &CheckedFile{Name: filepath.Base(path), SHA256: files.Digest(data)}, nil
 }
 
 // inFolder reports whether a file at path would lie in the folder or below it, with every link followed.

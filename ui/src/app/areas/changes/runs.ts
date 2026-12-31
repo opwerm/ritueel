@@ -25,6 +25,14 @@ export const RUNS: Record<ChangesRun, RunWords> = {
     done: (s) => `The keys of ${s.card} are ended.`,
     after: (s) => (s.publishNext ? 'Nobody sees this yet. You publish it later in this plan.' : s.local ? 'ritueel does not publish this. Publish your public key yourself.' : PUBLISHED),
   },
+  'change-keys': {
+    ...ends,
+    next: () => 'Then you say yes with your name.',
+    title: (s) => `${s.title}?`,
+    go: (s) => s.title,
+    done: () => 'Your public key is changed.',
+    after: (s) => (s.publishNext ? 'Nobody sees this yet. You publish it later in this plan.' : 'ritueel does not publish this. Publish your public key yourself.'),
+  },
   'end-card-key': {
     ...ends,
     title: (s) => `End ${about(s)} on ${s.card}?`,

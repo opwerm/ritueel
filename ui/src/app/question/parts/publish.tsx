@@ -12,7 +12,8 @@ const WHAT: Record<PublishAsk['which'], (names: string[]) => string> = {
   'new-day': (names) => `the keys of ${list(names)}`,
   'lost-card': () => 'what changed',
   changed: () => 'what changed',
-  all: () => 'my public key',
+  'found-keys': () => 'what changed',
+  all:() => 'my public key',
 };
 
 /** Whether the box is ticked is no secret. A page that names other servers asks again, with an empty box. */

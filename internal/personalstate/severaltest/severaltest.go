@@ -312,6 +312,14 @@ func (b *Bundle) BindAsRevocation(label string, at time.Time) {
 	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
 }
 
+// AddWithoutPlan puts a new signing subkey into the certificate of the key with the label, in a record whose word says that it
+// adds a subkey and whose plan names none: a record that no version of ritueel writes.
+func (b *Bundle) AddWithoutPlan(label string, at time.Time) {
+	b.t.Helper()
+	b.AddSubkey(label, at)
+	b.apply(files.ChangeAddSubkey, "openpgp/"+label, nil, func(rec *files.Record) { rec.Version = rec.LowestVersion() })
+}
+
 // Signer is the private key with the label: A, B or C.
 func (b *Bundle) Signer(label string) crypto.Signer { return b.keys[label].signer }
 

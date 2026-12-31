@@ -10,7 +10,8 @@ import (
 )
 
 // This file turns what a person says about the keys that were found into one plan (record 0021, rules 11 to 13). It signs
-// nothing: no ceremony of ritueel takes a Plan yet.
+// nothing: the ceremony that adds and ends the keys of a Plan is in internal/ceremony, in a process that talks to no server.
+// It gets the keys to add from FoundBytes.
 
 // Say is what the person said about one day-to-day key.
 type Say string

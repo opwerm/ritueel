@@ -12,3 +12,9 @@ import (
 func (b *Bundle) Revocation(_ context.Context, in ceremony.RevokeCardIn) (*Ceremony, error) {
 	return &Ceremony{b: b, kind: CardRevocation, revoke: &in, onRootCard: true}, nil
 }
+
+// NamedKeys is [Bundle.Revocation] for day-to-day keys that the person named one by one, to add or to end. Who signs is
+// known once there is a plan.
+func (b *Bundle) NamedKeys(_ context.Context, named ceremony.NamedKeys) (*Ceremony, error) {
+	return &Ceremony{b: b, kind: CardRevocation, named: &named}, nil
+}

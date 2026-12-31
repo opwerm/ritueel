@@ -269,6 +269,23 @@ var table = []Entry{
 		Reasons: []string{"nothing-to-revoke"},
 	},
 	{
+		Code: "key-not-to-end",
+		What: "A day-to-day key that you named cannot be ended or added in this run.",
+		Kept: "Nothing is ended, and nothing is added.",
+		Do: "Compare the fingerprint with what `ritueel keys publish --find-older` shows. The message says whether " +
+			"the key has ended already, belongs to another main key, or is not where ritueel looked for it.",
+		Reasons: []string{"already-ended", "no-such-key", "two-main-keys"},
+	},
+	{
+		Code: "key-not-to-add",
+		What: "A key that a server has cannot be added to your public key.",
+		Kept: "Nothing is added. Your public key is as it was.",
+		Do: "Read the message. Is the key in your own copy already? Then leave it out. Can the file not be read? " +
+			"Then make it again with `ritueel keys publish --find-older` and `--save`. A key with an old, weak " +
+			"signature is added only by a run that ends it too.",
+		Reasons: []string{"certificate-full", "found-file", "key-in-your-copy", "weak-binding"},
+	},
+	{
 		Code: "export-file",
 		What: "The exported key file cannot be used.",
 		Kept: "Your own OpenPGP program and your key are as they were. Keep the key there.",

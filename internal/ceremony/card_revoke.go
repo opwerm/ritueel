@@ -49,18 +49,27 @@ type CardRevocation struct {
 	key     *openpgp.ForeignKey
 	present MainSetIn
 	state   *personalstate.State
+	// named is what the plan says of keys that the person named one by one, nil for a lost card (end_keys.go).
+	named *judgedKeys
 }
 
 // UnderAdopted reports whether the adopted key revokes: an old card during the overlap.
 func (c *CardRevocation) UnderAdopted() bool { return c.By.Role == personalstate.RoleAdopted }
 
-// JudgeCardRevocation judges the revocation of the card that is named by the name of its card file or by its serial,
-// at the time at. The serial that a name stands for comes from the card file of today and from those that the
-// ceremonies kept; a name of two cards is refused.
-func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason openpgp.Reason, at time.Time) (*CardRevocation, error) {
-	if reason != openpgp.Compromised && reason != openpgp.Superseded {
-		return nil, refused(ReasonRevocationReason, "the subkeys of a card are revoked as compromised or superseded")
+// SignsNothing reports whether keys are only added, so that no root card and no key file is needed.
+func (c *CardRevocation) SignsNothing() bool { return len(c.Subkeys) == 0 }
+
+// reasonOf is the reason for the subkey at the place i.
+func (c *CardRevocation) reasonOf(i int) openpgp.Reason {
+	if c.named != nil {
+		return reasonOfWord(c.named.Ended[i].Reason)
 	}
+	return c.Reason
+}
+
+// revocableState is the state of the keys of a bundle in which a main key may revoke subkeys: its history holds, no
+// attempt is open, and it is of a person with several main keys. what names the command in a refusal.
+func revocableState(ctx context.Context, fsys fsx.FS, what, whatDoes string) (*personalstate.State, error) {
 	insp, err := history.Inspect(ctx, fsys)
 	if err != nil {
 		return nil, err
@@ -75,13 +84,47 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 	var se *personalstate.Error
 	switch {
 	case errors.Is(err, personalstate.ErrNotPersonal):
-		return nil, refused(ReasonNotPersonal, "revoke of a card is for a personal bundle only")
+		return nil, refused(ReasonNotPersonal, "%s is for a personal bundle only", what)
 	case errors.As(err, &se) && !se.ReadFault:
 		return nil, refused(ReasonKeyState, "the keys of the bundle cannot be judged: %s; ritueel status says more", jsonset.Escape(se.Reason))
 	case err != nil:
 		return nil, err
 	case !st.SeveralKeys():
-		return nil, refused(ReasonNoBornKey, "the bundle holds no key that was born on a card, and the revocation of a card is built only for a bundle that does")
+		return nil, refused(ReasonNoBornKey, "the bundle holds no key that was born on a card, and %s is built only for a bundle that does", whatDoes)
+	}
+	return st, nil
+}
+
+// readSigner reads the certificate of the main key that revokes, holds the time to it, and takes the present trust set.
+func (c *CardRevocation) readSigner(fsys fsx.FS) error {
+	held, err := openpgp.ParseHeldDigest(digestHex(c.By.OwnCertificate))
+	if err != nil {
+		return fmt.Errorf("the certificate of key %s has no digest: %w", c.By.Label, err)
+	}
+	if c.key, err = openpgp.ReadForeignCertificate(c.By.OwnCertificate, held); err != nil {
+		return fmt.Errorf("the certificate of key %s cannot be read again: %w", c.By.Label, err)
+	}
+	if newest := c.key.SigningBasis().Newest; !c.At.After(newest) {
+		return refused(ReasonTimeBeforeKey, "the time %s is not after the newest signature of key %s (%s): check the clock of this machine", timeText(c.At), c.By.Label, timeText(newest))
+	}
+	present, err := presentSet(fsys, c.state)
+	if err != nil {
+		return err
+	}
+	c.present = *present
+	return nil
+}
+
+// JudgeCardRevocation judges the revocation of the card that is named by the name of its card file or by its serial,
+// at the time at. The serial that a name stands for comes from the card file of today and from those that the
+// ceremonies kept; a name of two cards is refused.
+func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason openpgp.Reason, at time.Time) (*CardRevocation, error) {
+	if reason != openpgp.Compromised && reason != openpgp.Superseded {
+		return nil, refused(ReasonRevocationReason, "the subkeys of a card are revoked as compromised or superseded")
+	}
+	st, err := revocableState(ctx, fsys, "revoke of a card", "the revocation of a card")
+	if err != nil {
+		return nil, err
 	}
 	serial, err := lostSerial(fsys, st, card)
 	if err != nil {
@@ -112,21 +155,9 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 	if !out.UnderAdopted() && out.By.Role != personalstate.RolePublished {
 		return nil, refused(ReasonNothingToRevoke, "key %s bound the subkeys and is neither the published key nor the adopted one", out.By.Label)
 	}
-	held, err := openpgp.ParseHeldDigest(digestHex(out.By.OwnCertificate))
-	if err != nil {
-		return nil, fmt.Errorf("the certificate of key %s has no digest: %w", out.By.Label, err)
-	}
-	if out.key, err = openpgp.ReadForeignCertificate(out.By.OwnCertificate, held); err != nil {
-		return nil, fmt.Errorf("the certificate of key %s cannot be read again: %w", out.By.Label, err)
-	}
-	if newest := out.key.SigningBasis().Newest; !out.At.After(newest) {
-		return nil, refused(ReasonTimeBeforeKey, "the time %s is not after the newest signature of key %s (%s): check the clock of this machine", timeText(out.At), out.By.Label, timeText(newest))
-	}
-	present, err := presentSet(fsys, st)
-	if err != nil {
+	if err := out.readSigner(fsys); err != nil {
 		return nil, err
 	}
-	out.present = *present
 	return out, nil
 }
 

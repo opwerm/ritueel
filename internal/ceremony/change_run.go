@@ -165,12 +165,16 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if r.plan.RevokesCard() && r.in.Saved {
 		return nil, &adoptFault{msg: "the plan of the revocation of a card is made and confirmed in one command, ritueel revoke --card, and is not run from a folder; nothing was written"}
 	}
+	if r.plan.NamesKeys() && r.in.Saved {
+		return nil, &adoptFault{msg: "the plan that " + namedDoes(r.plan) + " day-to-day keys is made and confirmed in one command, " + r.plan.namedCommand() + ", and is not run from a folder; nothing was written"}
+	}
 	makes := r.plan.MakesKeys()
 	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
 		return nil, ownf("there is no way to open the card or to ask for its user PIN, and the plan has a card make a key; nothing was written")
 	}
-	under := r.underRoot()
-	if !under && isNilValue(r.in.Passphrases) {
+	// without a signature neither a root card nor a key file is opened
+	under, byFile := r.underRoot(), r.opensKeyFile()
+	if byFile && isNilValue(r.in.Passphrases) {
 		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
 	}
 	if under && isNilValue(r.in.RootSign.Prompts) {
@@ -186,7 +190,7 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		return nil, err
 	}
 	r.plan = p.op.plan
-	if !under {
+	if byFile {
 		if err := r.openChangeStore(p); err != nil {
 			return nil, err
 		}
@@ -208,6 +212,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	}
 	if err := r.show(); err != nil {
 		return nil, err
+	}
+	if r.plan.SignsNothing() {
+		r.limitShown = false // the words of a plan that uses no key hold no accepted limit
 	}
 	if p.sealed != nil {
 		r.console.Err("the Admin PIN of the card is not typed: it is read from the sealed file at %s", jsonset.EscapeExact(p.sealed.path))
@@ -231,8 +238,10 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 			// no key file is open here, so the passphrase of the sealed file is always asked, ahead of the user PIN
 			r.console.Err("next is the day card %s: first the passphrase of its sealed file, then its user PIN", jsonset.EscapeExact(p.sealed.card))
 		}
-	} else if err := r.openAdoptedKey(p); err != nil {
-		return nil, err
+	} else if byFile {
+		if err := r.openAdoptedKey(p); err != nil {
+			return nil, err
+		}
 	}
 	if makes {
 		if err := r.unlockCard(p); err != nil {
@@ -262,6 +271,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	ok = true
 	return p, nil
 }
+
+// opensKeyFile reports whether the run opens the key file of the adopted key: that key signs what the plan says.
+func (r *run) opensKeyFile() bool { return !r.underRoot() && !r.plan.SignsNothing() }
 
 // cardNotes says what the look at the open card adds to the words of the plan.
 func (r *run) cardNotes(p *changePrep) {
@@ -308,8 +320,8 @@ func (p *PlanOut) changeKey() changeKeyFacts {
 	if p.Binds() {
 		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.endAfter()}
 	}
-	if p.RevokesCard() {
-		k := p.CardRevocation
+	if p.ChangesSubkeys() {
+		k := p.revocations()
 		return changeKeyFacts{label: k.Label, fingerprint: k.Fingerprint, certSHA256: k.CertificateSHA256}
 	}
 	if p.Renews() {
@@ -346,7 +358,7 @@ func (p *PlanOut) changeSignatures() []changeSignature {
 
 // planAgain is step 3: the wanted files and the requests of the bundle are read now, held to the plan, and the plan is made again from them.
 func (r *run) planAgain() (*changeOp, error) {
-	if r.plan.RevokesCard() {
+	if r.plan.ChangesSubkeys() {
 		return r.revocationAgain()
 	}
 	if r.plan.Renews() {
@@ -542,14 +554,14 @@ func changeKeyError(what, label string, err error) error {
 func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phase, facts *personalstate.Facts) error {
 	k := r.plan.changeKey()
 	// the adopted key revokes an old card while the published key is the active one
-	if r.plan.RevokesCard() && r.plan.CardRevocation.RootCard == nil && st != nil {
+	if r.plan.underAdopted() && st != nil {
 		st = st.AdoptedState()
 	}
 	visit := r.plan.renewsStandby()
 	switch {
 	case !phase.HoldsKey() || st == nil:
 		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")
-	case st.NoEarlierKey && !r.plan.SignsOnRootCard():
+	case st.NoEarlierKey && r.opensKeyFile():
 		return refused(ReasonPlanStale, "the plan changes a key with its key file, and the bundle holds only keys that were born on root cards")
 	case visit && standbyKey(st, k.label, k.fingerprint) == nil:
 		return refused(ReasonPlanStale, "the plan extends a standby key that the bundle does not hold as its standby")

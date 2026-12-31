@@ -55,6 +55,12 @@ export function AddPage({ rest }: { rest: string[] }) {
   );
 }
 
+/** "found/<owner>/main": what to do with the keys that were found, which the Publish page asked about. */
+export function FoundPage({ rest }: { rest: string[] }) {
+  const id = rest.slice(0, 2).join('/');
+  return <GoalPage want={{ goal: 'found-keys', key: id }} back={link.publish(id)} />;
+}
+
 /** "practise/<way>": the same steps with test cards. */
 export function PractisePage({ rest }: { rest: string[] }) {
   const { owners } = useView();

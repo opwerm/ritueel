@@ -23,7 +23,7 @@ const colour = word<App.Colour>({ blue: 1, gold: 1, rose: 1, teal: 1, slate: 1, 
 const role = word<App.Thing['role']>({ root: 1, day: 1, sign: 1, old: 1, new: 1 });
 const use = word<Sign.Use>({ servers: 1, clients: 1, both: 1 });
 const program = word<Sign.ProgramId>({ sluis: 1, openbao: 1, 'cert-manager': 1 });
-const published = word<Publish.Published>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1, changed: 1 });
+const published = word<Publish.Published>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1, changed: 1, 'found-keys': 1 });
 const has = word<Publish.Has>({ ok: 1, none: 1, old: 1, mail: 1, silent: 1, refused: 1, ask: 1, looking: 1, unread: 1, more: 1 });
 const took = word<Publish.Took>({ file: 1, key: 1, fingerprint: 1, 'login-key': 1 });
 const whichPin = word<App.PinWanted['which']>({ 'root-card': 1, gpg: 1 });
@@ -35,6 +35,7 @@ const run = word<App.Run>({
   'sign-key': 1,
   'bind-key': 1,
   'end-day-keys': 1,
+  'change-keys': 1,
   'end-card-key': 1,
   'end-old-key': 1,
   'new-main-keys': 1,
@@ -112,7 +113,8 @@ const changesWant = kinds<Changes.ChangesWant, 'goal'>('goal', {
   replace: { key: text, place, account: maybe(account) },
   end: { key: text },
   stolen: { key: text },
-  sign: { key: text, service: maybe(text) },
+  'found-keys': { key: text },
+  sign:{ key: text, service: maybe(text) },
   practise: { way },
 });
 const day = members<Changes.Day>({ year: count, month: count, day: count });
@@ -248,7 +250,7 @@ export const wanted: Check<App.Want | Changes.ChangesWant> = either(want, change
 /* ---- what ritueel asks ---- */
 
 const pin = members<App.PinWanted>({ card: text, which: whichPin, shortest: count, longest: count, triesLeft: count });
-const send = { id: text, which: word<Publish.PublishAsk['which']>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1, all: 1, changed: 1 }), names: texts, servers: texts };
+const send = { id: text, which: word<Publish.PublishAsk['which']>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1, all: 1, changed: 1, 'found-keys': 1 }), names: texts, servers: texts };
 const ask = kinds<App.Ask, 'kind'>('kind', {
   open: { then: act },
   'new-passphrase': { shortest: count },

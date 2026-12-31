@@ -1,10 +1,6 @@
 package files
 
-import (
-	"slices"
-
-	"ritueel.id/ritueel/internal/wanted"
-)
+import "ritueel.id/ritueel/internal/wanted"
 
 // This file is the plan of the revocation of the subkeys of one lost day-to-day card: its member card_revocation, and the rules of its shape.
 
@@ -50,56 +46,19 @@ type RevokedSubkey struct {
 // cardRevocationPlan holds a plan with card_revocation: its changes and signatures are those of its subkeys, in order.
 func (c checker) cardRevocationPlan(data []byte, p *Plan) error {
 	r := p.CardRevocation
-	if err := c.refuseMembers(data, "is absent in the plan of a revocation of a card",
-		"births", "requests", "adoption", "bindings", "card_setup", "encryption_key", "card_load", "card_adoption",
-		"card_secrets_answer", "main_key_birth", "company_birth", "leaves_out", "inputs"); err != nil {
+	if err := c.subkeyRevocations(data, p, "card_revocation", "subkeys", "a revocation of a card", wanted.MaxPersonalDelegations); err != nil {
 		return err
 	}
-	bad := func(member, format string, args ...any) error { return formatError(c.what, member, format, args...) }
-	if p.Root == nil || p.TrustSequence == nil {
-		return c.missing("root and trust_sequence")
+	if err := c.oneOf("card_revocation.reason", r.Reason, CardReasonCompromised, CardReasonSuperseded); err != nil {
+		return err
 	}
-	for _, err := range []error{
-		c.oneOf("card_revocation.reason", r.Reason, CardReasonCompromised, CardReasonSuperseded),
-		c.label("card_revocation.label", r.Label),
-		c.fingerprint("card_revocation.fingerprint", r.Fingerprint),
-		c.fingerprint("card_revocation.published", r.Published),
-		c.digest("card_revocation.certificate_sha256", r.CertificateSHA256, true),
-		c.digest("last_record_sha256", p.LastRecordSHA256, true),
-	} {
-		if err != nil {
-			return err
-		}
+	if wanted.SerialKey(r.Card) != r.Card || r.Card == "" {
+		return formatError(c.what, "card_revocation.card", "is not a serial of 1 to %d digits", wanted.MaxSerialDigits)
 	}
-	switch {
-	case wanted.SerialKey(r.Card) != r.Card || r.Card == "":
-		return bad("card_revocation.card", "is not a serial of 1 to %d digits", wanted.MaxSerialDigits)
-	case (r.RootCard != nil) != (r.Fingerprint == r.Published):
-		return bad("card_revocation.root_card", "is there when the published key revokes, and only then")
-	case len(r.Subkeys) == 0 || len(r.Subkeys) > wanted.MaxPersonalDelegations:
-		return bad("card_revocation.subkeys", "has 1 to %d entries", wanted.MaxPersonalDelegations)
-	case len(p.Applies) != len(r.Subkeys) || len(p.Signatures) != len(r.Subkeys):
-		return bad("applies", "and signatures have one entry for each subkey")
-	}
-	seen := map[string]bool{}
-	for i, s := range r.Subkeys {
-		change, _ := p.Applies[i].(map[string]any)
-		if len(change) != 2 || change["change"] != ChangeRevokeSubkey || change["object"] != MainKeyObjectPrefix+r.Label {
-			return bad("applies", "holds one change %s of %s%s for each subkey", ChangeRevokeSubkey, MainKeyObjectPrefix, r.Label)
+	for _, s := range r.Subkeys {
+		if (s.Capability != "sign" && s.Capability != "authenticate") || wanted.ValidName(s.Delegation) != nil {
+			return formatError(c.what, "card_revocation.subkeys", "names each subkey with sign or authenticate and its delegation")
 		}
-		sig, _ := p.Signatures[i].(map[string]any)
-		tbs, _ := sig["tbs_sha256"].(string)
-		if sig["n"] != int64(i)+1 || sig["kind"] != KindSubkeyRevocation || sig["subject"] != s.Fingerprint || sig["key"] != r.Fingerprint ||
-			sig["sig_type"] != int64(SigTypeSubkeyRevocation) || !IsDigest(tbs) {
-			return bad("signatures", "lists for each subkey, in order, its revocation by the key of card_revocation")
-		}
-		if (s.Capability != "sign" && s.Capability != "authenticate") || wanted.ValidName(s.Delegation) != nil || !isHex(s.Fingerprint, 40) || seen[s.Fingerprint] {
-			return bad("card_revocation.subkeys", "names each subkey once, with sign or authenticate and its delegation")
-		}
-		seen[s.Fingerprint] = true
-	}
-	if slices.Contains(r.Writes, "") || len(r.Writes) == 0 {
-		return c.missing("card_revocation.writes")
 	}
 	return nil
 }

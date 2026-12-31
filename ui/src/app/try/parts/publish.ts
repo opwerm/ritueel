@@ -60,7 +60,7 @@ function serversOf(world: World, id: string): PublishServer[] {
 }
 
 /** The older copies of a key that the person had before: who is asked, and after they asked, made-up keys of every kind. */
-function olderOf(world: World, id: string): Older {
+export function olderOf(world: World, id: string): Older {
   const all = world.areas.publish.servers;
   const asks = all.map((s) => s.name);
   const { older } = sentOf(world, id);

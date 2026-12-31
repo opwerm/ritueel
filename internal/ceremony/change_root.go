@@ -42,8 +42,8 @@ func (r *run) proveRoot(p *changePrep) error {
 	card, day := (*files.RootSigner)(nil), ""
 	if b := r.plan.Bindings; b != nil {
 		card, day = b.RootCard, b.CardSerial
-	} else if k := r.plan.CardRevocation; k != nil {
-		card, day = k.RootCard, k.Card
+	} else if k := r.plan.revocations(); k != nil {
+		card, day = k.RootCard, k.DayCard
 	} else if x := p.op.renewal; x != nil {
 		card = x.signer
 	} else {

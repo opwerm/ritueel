@@ -208,7 +208,7 @@ describe('the page', () => {
     expect(words(at('software-made'), <PublishPage rest={['me', 'software-main']} />)).not.toContain('Look for older copies');
   });
 
-  it('"Keys we found" sorts the keys and makes one plan from the answers, which is not built', () => {
+  it('"Keys we found" sorts the keys and makes one plan from the answers, which changes the public key', () => {
     const me = at('brought');
     act(me, { do: 'publish-open', id: MAIN });
     act(me, { do: 'publish-older', id: MAIN });
@@ -226,11 +226,44 @@ describe('the page', () => {
     act(me, { do: 'publish-say', id: MAIN, key: own.key, why: 'unused' });
     text = words(me, Main);
     expect(text).toContain('The plan');
-    expect(text).toContain('Not built yet: ritueel signs nothing here, and no key is ended or added.');
     expect(text).toContain(`End a key to sign, ${own.key}: you do not use it any more.`);
     expect(text).toContain('No answer yet about');
+    expect(text).toContain('Change my public key');
     act(me, { do: 'publish-made', id: MAIN, key: other.key, made: false });
     expect(words(me, Main)).toContain('Somebody else can use your main key. All its keys end with it.');
+    // that is another step, so there is no button for this one
+    expect(words(me, Main)).not.toContain('Change my public key');
+  });
+
+  it('changes the public key only after the name is typed, never says "remove", and leads back to Publish', async () => {
+    vi.useFakeTimers();
+    const wait = (milliseconds: number) => vi.advanceTimersByTime(milliseconds);
+    const me = at('brought');
+    act(me, { do: 'publish-open', id: MAIN });
+    act(me, { do: 'publish-older', id: MAIN });
+    const found = () => me.engine.view().publish?.find((p) => p.id === MAIN)?.older?.found?.keys ?? [];
+    const own = found().find((k) => k.own && k.which === 'place-unknown');
+    if (!own) throw new Error('a key of your own is missing');
+    act(me, { do: 'publish-say', id: MAIN, key: own.key, why: 'lost' });
+    const plan = await begin(me, { goal: 'found-keys', key: MAIN });
+    expect(plan.rows.map((row) => row.title)).toContain('End keys');
+    expect(JSON.stringify(plan)).not.toContain('remove');
+
+    const run = () => me.engine.view().goal?.steps.find((s) => s.kind === 'touch');
+    expect(run()).toMatchObject({ run: 'change-keys', sure: [expect.stringContaining(`Ended: a key to sign, ${own.key}: it is lost or stolen.`), expect.any(String)] });
+    for (const name of me.goal().now.missing ?? []) me.plugCard(name);
+    for (const name of me.goal().now.extra ?? []) me.plugCard(name);
+    // a click is never the yes: the step waits for the name
+    expect(me.goal().now.ask).toMatchObject({ kind: 'end', name: expect.any(String) });
+
+    const titles: string[] = [];
+    for (let i = 0; i < 10 && me.engine.view().goal; i++) {
+      titles.push(me.title() ?? '');
+      if (!doChange(me, wait)) break;
+    }
+    expect(titles).toContain('Publish what changed');
+    expect(found()).toEqual([]);
+    vi.useRealTimers();
   });
 });
 

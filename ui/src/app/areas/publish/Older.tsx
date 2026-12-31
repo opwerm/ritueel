@@ -1,9 +1,10 @@
 // "Look for older copies" and "Keys we found": who is asked, the day-to-day keys in the copies, what the person says about
-// each, and the one plan from it. Nothing of the plan is built: the page says so and has no button for it.
+// each, and the one plan from it. The button starts that plan as a goal of its own; the yes comes there, with the name.
 import type { FoundIn, FoundKey, Older, PublishFacts } from '../../engine/publish';
 import { useEngine } from '../../engine/context';
+import { to } from '../../lib/route';
 import { list } from '../../lib/words';
-import { Button, Note, Quiet, Radios } from '../../ui/bits';
+import { Button, GoTo, Note, Quiet, Radios } from '../../ui/bits';
 import { Lines, P } from './parts';
 
 const HEADS: Record<FoundIn, string> = {
@@ -92,8 +93,13 @@ function Found({ id, found: { silent, keys } }: { id: string; found: NonNullable
       {said && (
         <>
           <p className="mb-2 font-semibold">The plan</p>
-          <Note>Not built yet: ritueel signs nothing here, and no key is ended or added.</Note>
           <Lines lines={planOf(keys)} />
+          {keys.every((one) => one.made !== false) && keys.some((one) => one.made || one.why) && (
+            <p className="mb-3">
+              {/* the plan has a page of its own, which says what it takes before anything starts */}
+              <GoTo to={to.area('found', ...id.split('/'))}>Change my public key</GoTo>
+            </p>
+          )}
         </>
       )}
     </>

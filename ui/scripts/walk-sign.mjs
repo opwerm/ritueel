@@ -126,9 +126,7 @@ try {
   await type('#passphrase', PHRASE);
   await press('Start');
   await see('Get the request file.');
-  await has('OpenBaoNot tried yet', 'OpenBao says that it is not tried');
-  await has('cert-managerNot tried yet', 'cert-manager says that it is not tried');
-  await has('sluisNot tried yet', 'sluis says that it is not tried too');
+  await has('sluisNot tried yet', 'sluis says that it is not tried');
   await shot('02-program');
   await press('sluis', true);
   await see('Get the request files from sluis.');
@@ -221,7 +219,7 @@ try {
   await start();
   await press('OpenBao', true);
   await see('Get the request file from OpenBao.');
-  await has('ritueel was not tested with OpenBao.', 'the steps say that nobody tried them');
+  await has('Tried with OpenBao 2.7.3', 'the steps say with which version they were tried');
   await has('Nothing is copied here.', 'no button copies a command');
   await shot('20-get-openbao');
   await go();

@@ -27,6 +27,8 @@ const (
 	wantLostCard = "lost-card"
 	wantAddCard  = "add-card"
 	wantRenew    = "renew"
+	// wantFoundKeys is the wish of "Keys we found" on the Publish page: its key is the page.
+	wantFoundKeys = "found-keys"
 )
 
 // readChange reads a [ChangesWant]. ok is false for another wish.

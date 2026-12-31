@@ -17,7 +17,8 @@ import (
 func (p *Plan) LowestVersion() int64 {
 	if p.CloudBirth != nil || p.CompanyAdd != nil || p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) ||
 		p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && (p.Renewal.CertificateOnly || p.Renewal.Cloud != nil) ||
-		p.MainKeyBirth != nil && (p.MainKeyBirth.NoEarlierKey || p.MainKeyBirth.ForSoftware) || len(p.WithoutRequests) != 0 {
+		p.MainKeyBirth != nil && (p.MainKeyBirth.NoEarlierKey || p.MainKeyBirth.ForSoftware) || len(p.WithoutRequests) != 0 ||
+		p.SubkeyChanges != nil || holdsChange(p.Applies, ChangeAddSubkey) {
 		return ExtendedVersion
 	}
 	return FormatVersion
@@ -26,7 +27,7 @@ func (p *Plan) LowestVersion() int64 {
 // holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
 func (r *Record) holdsExtended() bool {
 	return r.CertificateOnly || r.NoEarlierKey || r.ForSoftware || r.CloudRoot != nil || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
-		holdsChange(r.Applied, ChangeAddCompanyKey) || len(r.WithoutRequests) != 0 ||
+		holdsChange(r.Applied, ChangeAddCompanyKey) || len(r.WithoutRequests) != 0 || holdsChange(r.Applied, ChangeAddSubkey) ||
 		slices.ContainsFunc(r.Requests, func(q RecordRequest) bool {
 			return q.Plain || q.NotRun != nil || q.Policy != nil && (q.Policy.Delegation.PlainRequest || q.Policy.Delegation.CertificatesFor != "")
 		})

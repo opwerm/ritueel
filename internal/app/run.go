@@ -31,6 +31,8 @@ type Ceremony struct {
 	Now bool
 	// Revoke is set for the end of the keys of a lost card, which no wanted file asks for. Its yes ends a key.
 	Revoke *ceremony.RevokeCardIn
+	// Keys is set for day-to-day keys that the person named on the Publish page. Its yes changes the public key.
+	Keys *ceremony.NamedKeys
 	// Export is that of [next.Inputs]. KeyDir and EndNotices give its folders, for each try anew; nil is a run without one.
 	Export             []byte
 	KeyDir, EndNotices func() (string, error)
@@ -215,9 +217,12 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 		}
 	}()
 	var c *next.Ceremony
-	if want.Revoke != nil {
+	switch {
+	case want.Revoke != nil:
 		c, err = b.Revocation(ctx, *want.Revoke)
-	} else {
+	case want.Keys != nil:
+		c, err = b.NamedKeys(ctx, *want.Keys)
+	default:
 		c, err = b.Next(ctx, l.s.cfg.Now, next.Options{})
 	}
 	if err != nil {
@@ -374,7 +379,7 @@ func (l *Leader) ready(ctx context.Context, p *planned, want Ceremony) error {
 	if want.Name == "" {
 		ask = Ask{Kind: AskBegin}
 	}
-	if want.Revoke != nil {
+	if want.Revoke != nil || want.Keys != nil && len(want.Keys.End) > 0 {
 		ask.Kind = AskEnd
 	}
 	for {
@@ -385,7 +390,7 @@ func (l *Leader) ready(ctx context.Context, p *planned, want Ceremony) error {
 				return now, nil, false
 			}
 			now.Phase, now.Ask = PhaseReady, &ask
-			if len(p.needs.Cards) == 0 { // the step is only the yes
+			if len(p.needs.Cards) == 0 && want.Keys == nil { // the step is only the yes
 				now.Phase = PhaseForm
 			}
 			now.Lines = p.track.shown()
@@ -511,6 +516,15 @@ var sentences = map[string]string{
 	ceremony.ReasonImportRefused:   "ritueel cannot take this key over.",
 	"wrong-pin":                    "The card refused the PIN. One try is used up. ritueel did not send it again.",
 	"card-held":                    "Another program uses the card. Close it, or take the card out and put it in again.",
+
+	// the keys that a person named on the Publish page
+	ceremony.ReasonNoSuchKey:       "Your public key has no such key to end. Look for older copies again.",
+	ceremony.ReasonAlreadyEnded:    "This key has ended already. Look for older copies again.",
+	ceremony.ReasonTwoMainKeys:     "These keys belong to two main keys. ritueel changes one main key at a time.",
+	ceremony.ReasonKeyInYourCopy:   "Your public key has this key already. Look for older copies again.",
+	ceremony.ReasonWeakBinding:     "Your main key signed for this key in an old, weak way, so ritueel does not add it.",
+	ceremony.ReasonCertificateFull: "Your public key holds too many keys already, so ritueel adds none.",
+	ceremony.ReasonFoundFile:       "ritueel cannot use the copy that was found. Look for older copies again.",
 }
 
 // reasonsOf are the reason codes of a refusal of the engine.
