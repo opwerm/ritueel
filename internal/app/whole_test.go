@@ -45,6 +45,9 @@ func holdViewAs(t *testing.T, name string, v any, swap ...string) {
 	// the model cards make other keys in each run; "text" is what the sheet of a key has its fingerprints in
 	text = regexp.MustCompile(`"(fingerprint|text)": "[0-9A-F]{4}( [0-9A-F]{4}){9}"`).ReplaceAllString(text,
 		`"$1": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"`)
+	// so are the fingerprints of a root certificate, which are written with colons
+	text = regexp.MustCompile(`"text": "([0-9A-F]{2}:){31}[0-9A-F]{2}"`).ReplaceAllString(text,
+		`"text": "84:40:22:CA:72:6F:92:E7:96:3F:38:F2:CA:70:2A:1A:30:C1:20:CA:59:4B:81:A8:2F:8D:C7:B0:72:66:F2:9E"`)
 	// the key of a request is another one in each run too
 	text = regexp.MustCompile(`"fingerprint": "([0-9a-f]{4} ){15}[0-9a-f]{4}"`).ReplaceAllString(text,
 		`"fingerprint": "b291 dd9f d4ff 30d0 5a5e 7a3c 4b58 3890 343e d3ca 56d1 63af 314b 895e 053f 228e"`)
