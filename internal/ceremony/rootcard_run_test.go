@@ -553,8 +553,10 @@ func rrTwoTries(t *testing.T, err error) {
 
 func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 	// The first run stops with the card at the old PUK, or at the new one; the run that finishes is cut before and after each command to the card;
-	// a third run ends the adoption, or refuses a card with two tries and sends nothing.
+	// a third run ends the adoption, or refuses a card with two tries and sends nothing. A card with the factory PUK says so and gets the change at
+	// once. A card with a PUK of its own gets the proof of the new PUK first, and then the change.
 	type cut struct {
+		own     bool // the card has a PUK of its own
 		first   rootcardtest.Command
 		command rootcardtest.Command
 		n       int
@@ -568,16 +570,28 @@ func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 				continue // the card takes the proof of the new PUK, so one command goes
 			}
 			c.first = first
-			cuts = append(cuts, c)
-			c.after = true
-			cuts = append(cuts, c)
+			for _, own := range []bool{false, true} {
+				if own && (first != rootcardtest.ChangeReference || c.command != rootcardtest.ChangeReference) || !own && c.n == 2 {
+					continue
+				}
+				c.own = own
+				c.after = false
+				cuts = append(cuts, c)
+				c.after = true
+				cuts = append(cuts, c)
+			}
 		}
 	}
 	for _, c := range cuts {
-		t.Run(fmt.Sprintf("first %d, then %d number %d after %t", c.first, c.command, c.n, c.after), func(t *testing.T) {
-			w := rrNew(t, rootcardtest.Options{})
+		t.Run(fmt.Sprintf("own PUK %t, first %d, then %d number %d after %t", c.own, c.first, c.command, c.n, c.after), func(t *testing.T) {
+			options, person := rootcardtest.Options{}, rrPerson{pass: rrPass}
+			if c.own {
+				options.PUK, person.puk = rrOwn, rrOwn
+			}
+			someone := func() *rrPerson { p := person; return &p }
+			w := rrNew(t, options)
 			w.card.PullBefore(rootcardtest.Point{Command: c.first})
-			p, _, err := w.adopt(rrSomeone())
+			p, _, err := w.adopt(someone())
 			w.stopped("first", err, map[rootcardtest.Command]string{rootcardtest.ChangeReference: ceremony.StepSetPUK,
 				rootcardtest.SetManagementKey: ceremony.StepSetManagementKey}[c.first])
 			w.card.Insert()
@@ -589,7 +603,7 @@ func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 			} else {
 				w.card.PullBefore(point)
 			}
-			q, done, err := w.adopt(rrSomeone())
+			q, done, err := w.adopt(someone())
 			if err == nil {
 				t.Fatalf("the cut was not reached: %v", done.Artifacts)
 			}
@@ -606,7 +620,7 @@ func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 
 			sent := w.card.Received(rootcardtest.ChangeReference)
 			tries := w.card.State().PUK.TriesLeft
-			_, done, err = w.adopt(rrSomeone())
+			_, done, err = w.adopt(someone())
 			if tries == 3 {
 				w.adopted("third", done, err)
 				return
