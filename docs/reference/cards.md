@@ -444,9 +444,41 @@ A card that holds real root keys is never reset (record 0003, rule 17).
 - A right PIN gives the card all its tries again. A wrong one leaves one try less, and ritueel does not send it again.
 - It is no ceremony. It writes nothing into the bundle, and you type the PIN yourself each time ([record 0002](../decisions/0002-where-a-key-lives.md), rule 3).
 
-With one try left, ritueel sends no PIN to the card any more. If you are sure of the PIN, use it once with the tool of the maker of the card, which gives the tries back. With no try left the PIN is blocked and the keys stay on the card. The PUK in the [sealed file of the card](#the-sealed-file-of-a-root-card) can unblock it. ritueel does not do that yet.
+With one try left, ritueel sends no PIN to the card any more. If you are sure of the PIN, use it once with the tool of the maker of the card, which gives the tries back. With no try left the card is locked and the keys stay on it: [unlock it](#a-locked-pin-of-a-root-card).
 
 The exit codes are those of the other card commands: 0 the card took the PIN; 2 no such root card, or no terminal; 3 the card was not found; 4 a wrong PIN, too few tries or a factory PIN; 1 another fault.
+
+## A locked PIN of a root card
+
+*Built, and tried with made-up cards only.* After three wrong PINs a root card is locked: it takes no PIN, also not the right one. **What is unchanged:** the keys are still on the card, and nothing was signed. `ritueel cards unlock CARD` at a terminal gives the card a new PIN with the PUK that the adoption sealed ([record 0003](../decisions/0003-root-cards.md), rules 21 and 23). ritueel never shows the PUK.
+
+1. ritueel reads the folder of your keys. It finds the [sealed file of the card](#the-sealed-file-of-a-root-card) and the keys that your ceremonies made on it. After the birth of a company's root it takes the newer file that the birth sealed.
+2. It opens the card by its serial number and reads the tries. The PIN must have none left and the PUK three. The keys on the card must be those of your records.
+3. You type the passphrase of the sealed file, the new PIN twice, and the name of the card as your yes. A new PIN has 6 to 8 characters and is not the factory PIN.
+4. ritueel sends the PUK and the new PIN once, and has the card check the new PIN once. It never sends the PUK a second time by itself.
+5. It reads the keys again and compares them with those from before.
+
+It is no ceremony. It signs nothing, makes no key and changes nothing that the bundle holds, so it has no plan and no record ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rules 2 to 4). It writes nothing into the bundle.
+
+**A run that is cut.** If you pull the card, or the program ends, run the same command again. The card is locked as before, or it has the new PIN with all its tries. The next run reads which of the two it is before it asks for anything. When the card is not locked any more, it says so: check the new PIN once with `ritueel cards check-pin`.
+
+| ritueel stops because | What you do |
+|---|---|
+| The PIN has tries left. | With two or more, use `check-pin`. With one, stop and look up the PIN. |
+| The PUK is blocked too. | Nothing unlocks the card. It counts as [lost](../guides/lost-root-card.md). |
+| The PUK has one or two tries. | Find out who sent a wrong one. Then unlock by hand, below. |
+| The card does not take the PUK. | Look for a newer sealed file or your note. Without one, the card counts as lost. |
+| The sealed file is gone or changed. | Take it back from your backup. |
+| The sealed file is of another set-up. | Take the right file from your backup. |
+| The set-up of the card is not finished. | Finish it first; `ritueel status` says how. |
+| The card was set up with other keys. | Name their folder with `--dir`. |
+| The card has other keys than your records. | It is not that card, or it was reset. Nothing is sent. |
+
+**A day-to-day card** is not for this command. Its PIN is one of the OpenPGP application, and you unblock it with the Admin PIN: [open its sealed file by hand](#open-a-sealed-file-by-hand).
+
+**By hand.** Without ritueel, open the sealed file with `age -d FILE` on a computer that you trust. The `value` of `puk` is the PUK. Then run `ykman piv access unblock-pin`, which asks for the PUK and a new PIN. Three wrong PUKs block the PUK for ever.
+
+The exit codes: 0 the card has the new PIN; 2 no such root card, or no terminal; 3 a refusal, with nothing sent to the card, among them `pin-not-locked`, `card-unknown`, `card-of-other-keys`, `card-keys-differ`, `sealed-secret-missing`, `sealed-secret-wrong` and `unfinished-ceremony`; 4 the card, its tries or a passphrase, among them `puk-locked`, `pin-tries-low`, `wrong-pin` and `wrong-passphrase`; 5 not confirmed; 1 another fault, also a card that was pulled out.
 
 ## The sealed file of a root card
 

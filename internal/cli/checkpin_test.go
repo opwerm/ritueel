@@ -137,13 +137,17 @@ func TestCheckPINByTheTriesOfACard(t *testing.T) {
 	for range 2 {
 		code, text = r.check("root-a", &cpTerminal{lines: []string{cpWrong}})
 	}
-	r.want(code, cli.ExitBackend, text, "1 try of its PIN left", "sends no PIN")
+	r.want(code, cli.ExitBackend, text, "One try left. Stop and look up the PIN", "sends no PIN")
 	term = &cpTerminal{lines: []string{cpPIN}}
 	code, text = r.check("root-a", term)
-	r.want(code, cli.ExitBackend, text, "1 try of its PIN left", "no PIN was sent")
+	r.want(code, cli.ExitBackend, text, "one try left. Stop and look up the PIN", "no PIN was sent")
 	if r.tries() != 1 || term.written.Len() != 0 {
 		t.Errorf("a card with one try: %d tries, asked %q", r.tries(), term.written.String())
 	}
+
+	r.card.SpendPIN(0)
+	code, text = r.check("root-a", term)
+	r.want(code, cli.ExitBackend, text, "root-a is locked", "keys are still on it", "ritueel cards unlock root-a", "Do not reset", "no PIN was sent")
 }
 
 func TestCheckPINSendsNothingToAnotherCardOrNone(t *testing.T) {

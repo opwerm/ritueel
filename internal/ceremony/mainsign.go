@@ -286,6 +286,8 @@ func (r *RootSigner) check(ctx context.Context) error {
 		return find(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for", name)
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, r.spki):
 		return find(ReasonCardUnknown, "the slot of the root card %s does not hold %s of the present trust set", name, r.keyWords())
+	case st.PIN.TriesLeft == 0:
+		return &rootFinding{reason: ReasonPINLocked, backend: true, msg: pinLockedWords(name)}
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return &rootFinding{reason: ReasonPINTriesLow, backend: true, msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel asks for a PIN only then: "+
 			"look at the card with ykman piv info, and use the PIN once with the maker's tool (ykman), which gives the tries back",

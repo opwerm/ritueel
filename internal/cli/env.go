@@ -57,6 +57,8 @@ type Env struct {
 	// PINCheckOpener opens the root card of cards check-pin. A test sets one of its own; nil is the driver on the USB devices of the
 	// machine, which refuses a test binary.
 	PINCheckOpener PINCheckOpener
+	// PINUnlockOpener opens the root card of cards unlock, as PINCheckOpener does for cards check-pin.
+	PINUnlockOpener PINUnlockOpener
 	// MainKeyBirthOpener and MainKeySignOpener open a root card of a birth, for the key and for the signatures. A test sets its own; nil is the
 	// driver on the USB devices of the machine, which refuses a test binary.
 	MainKeyBirthOpener MainKeyBirthOpener

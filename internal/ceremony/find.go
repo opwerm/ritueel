@@ -421,6 +421,11 @@ func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*w
 // run is not a pass.
 func inspect(ctx context.Context, fsys fsx.FS) (*history.Inspection, error) {
 	insp, err := history.Inspect(ctx, fsys)
+	return judgeInspection(insp, err)
+}
+
+// judgeInspection turns what [history.Inspect] returned into an inspection that is clean and has a state, or an error.
+func judgeInspection(insp *history.Inspection, err error) (*history.Inspection, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the history of the bundle could not be read, and nothing was written: %w", err)
 	}

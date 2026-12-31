@@ -38,9 +38,9 @@ func TestAMistypedPINOfARootCard(t *testing.T) {
 		triesAt int // the tries of root-a after the walk
 	}{
 		"two tries, the right PIN": {spent: 1, asked: 1, triesAt: 3},
-		"two tries, a wrong PIN":   {spent: 1, answer: "nv3km8", said: "1 try of its PIN left", asked: 1, triesAt: 1},
+		"two tries, a wrong PIN":   {spent: 1, answer: "nv3km8", said: "One try left. Stop and look up the PIN", asked: 1, triesAt: 1},
 		"two tries, no":            {spent: 1, answer: "no", asked: 2, triesAt: 3},
-		"one try":                  {spent: 2, said: "1 try of its PIN left", triesAt: 1},
+		"one try":                  {spent: 2, said: "One try left. Stop and look up the PIN", triesAt: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

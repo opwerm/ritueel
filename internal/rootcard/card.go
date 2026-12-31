@@ -41,6 +41,9 @@ const (
 	// JobCheckPIN sends the PIN that the person typed, once, so that a right one gives the card its tries again. It
 	// sets up, makes, uses and deletes nothing: the rule of the job allows no call but the reads.
 	JobCheckPIN
+	// JobUnblockPIN gives a card whose PIN has no try left a new PIN, with the PUK (record 0003, rule 21). It never
+	// changes the PUK or the management key, and never makes, uses or deletes a key.
+	JobUnblockPIN
 )
 
 // Options say which card is opened, and for what.
@@ -146,6 +149,8 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 			}
 		case JobSetPIN:
 			ok = call.Verb == "ChangePin"
+		case JobUnblockPIN:
+			ok = call.Verb == "UnblockPin"
 		}
 		if !ok {
 			return ErrJob
@@ -165,7 +170,7 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // purpose that is not built is [ErrOptions] with [port.ErrCardNotBuilt], and [JobSign] for a key that does not sign
 // is [ErrJob]. Both are refused before the driver starts.
 func Open(ctx context.Context, o Options) (*Card, error) {
-	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobCheckPIN {
+	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobUnblockPIN {
 		return nil, ErrOptions
 	}
 	if o.Purpose == "" {

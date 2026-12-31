@@ -103,6 +103,10 @@ function textOf(line: TouchLine, facts: Facts): string {
       return `${who} renews ${below({ ...line, subject: 'mail' }, facts)}${rest}`;
     case 'revoke-subkey':
       return `${who} ends ${below(line, facts)}${rest}`;
+    case 'unlock-pin':
+      return `${who} gets the new PIN and checks it once`;
+    case 'read-keys':
+      return `${who}: ritueel looks whether the keys are the same`;
     case 'end-key':
       return run === 'end-card-key' ? `${who} ends ${first} on ${step.card}${rest}` : `${who} ends the old ${first}${rest}`;
     case 'sign-certificate':
