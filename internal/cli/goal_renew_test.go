@@ -42,7 +42,7 @@ func TestKeysRenewRenewsARootThatKeysMakeRootMade(t *testing.T) {
 	if r.code != ExitOK || len(mgHistory(t, m.bundle())) != before+1 {
 		t.Fatalf("(%d), %d ceremonies, %d before", int(r.code), len(mgHistory(t, m.bundle())), before)
 	}
-	for _, want := range []string{"After this your root is valid until ", "Publish the new files of your root yourself."} {
+	for _, want := range []string{"After this your root is valid until ", "With a real root you would now publish its new files yourself."} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("not said: %s", want)
 		}
@@ -98,7 +98,7 @@ func TestKeysRenewRenewsACompanyRoot(t *testing.T) {
 	if !strings.Contains(r.stderr, "your root is valid until ") || !strings.Contains(r.stderr, until) {
 		t.Errorf("the new end is not said, want a year %s", until)
 	}
-	for _, want := range []string{"Put root-a back in its place, away from root-b.", "Publish the new files of your root yourself."} {
+	for _, want := range []string{"Put root-a back in its place, away from root-b.", "With a real root you would now publish its new files yourself."} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("not said: %s", want)
 		}

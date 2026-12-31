@@ -4,7 +4,7 @@ import { isGitHubName, isServerName, serverName, type NotAdded, type PublishAsk,
 import type { Way } from '../../engine/types';
 import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
-import type { World } from '../world';
+import { mayStart, type World } from '../world';
 import { fingerprint, keysOf, note, now, several } from './changesKeys';
 import { haveKeys, upTo } from './first';
 import { atServer, lacks, madeServer, prepare, sentOf, setSent, type At, type MadeServer } from './publishState';
@@ -24,8 +24,10 @@ function stepOf(world: World, id?: string): PublishStep | undefined {
 const ownerId = (id: string) => id.slice(0, id.indexOf('/'));
 const idOf = (owner: string, way: Way) => `${owner}/${way === 'gpg' ? 'main' : `${way}-main`}`;
 const keyOf = (world: World, id: string) => keysOf(world).find((key) => idOf(key.owner, key.way) === id);
-/** Acts reach a key that has a page: the one of the open step, or without a goal every key that can be published. */
-const hasPage = (world: World, id: string) => !!stepOf(world, id) || (!world.goal && id !== idOf(ownerId(id), 'root') && !!keyOf(world, id));
+/** Whether the keys of this owner can be acted on: no goal is open, and no stopped plan is about them. */
+const free = (world: World, id: string) => mayStart(world, [ownerId(id)]);
+/** Acts reach a key that has a page: the one of the open step, or every key that can be published and is free. */
+const hasPage = (world: World, id: string) => !!stepOf(world, id) || (free(world, id) && id !== idOf(ownerId(id), 'root') && !!keyOf(world, id));
 
 const keyId = (print: string) => print.split(' ').slice(-4).join(' ');
 /** The key that others know now: before a plan with a lost card ends, it is still the old one. */
@@ -218,15 +220,17 @@ export const publish: TryPart = {
   look: (world, view) => {
     const step = stepOf(world);
     if (step) return { ...view, publish: [factsOf(world, step.id, step)] };
-    if (world.goal) return view;
+    // Beside a plan that is stopped the pages can still be read.
+    if (world.goal?.open) return view;
     const ids = keysOf(world).filter((key) => key.way !== 'root').map((key) => idOf(key.owner, key.way));
     return ids.length ? { ...view, publish: ids.map((id) => factsOf(world, id)) } : view;
   },
   left: (world) => {
-    if (world.goal) return [];
+    if (world.goal?.open) return [];
     const many = several(world);
     return keysOf(world).flatMap((key): PublishLeft[] => {
       const id = idOf(key.owner, key.way);
+      if (!free(world, id)) return [];
       const why = key.way === 'root' ? undefined : leftOf(world, id);
       return why ? [{ kind: 'publish', key: id, owner: many ? key.who : undefined, ...why }] : [];
     });

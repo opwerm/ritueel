@@ -51,6 +51,12 @@ var (
 // errTries is a card whose PIN has no try left.
 var errTries = errors.New("app: a card has no try left for its PIN")
 
+// lockedError is errTries with the name of the card, for the page.
+type lockedError struct{ card string }
+
+func (e *lockedError) Error() string { return errTries.Error() }
+func (e *lockedError) Unwrap() error { return errTries }
+
 // wipe clears what the run did not take.
 func (a *asker) wipe() {
 	for _, pin := range a.pins {
@@ -88,7 +94,7 @@ func (a *asker) look(ctx context.Context) error {
 			return err
 		}
 		if a.tries[s.Card] < 1 {
-			return errTries
+			return &lockedError{s.Card}
 		}
 	}
 	return nil

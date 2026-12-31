@@ -17,6 +17,7 @@ const (
 	actContinue = "continue"
 	actAgain    = "again"
 	actNext     = "next"
+	actEndPlan  = "end-plan"
 
 	actOldKeyFrom   = "old-key-from"
 	actOldKeyOther  = "old-key-other"
@@ -110,7 +111,7 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actSaveCalendar, actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave,
+	case actSaveCalendar, actStop, actContinue, actEndPlan, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled:
 		return a, m.Read(&struct {
 			Do string `json:"do"`

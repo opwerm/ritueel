@@ -39,8 +39,11 @@ func TestARenewal(t *testing.T) {
 	holdViewAs(t, "change-renew", p)
 	from := len(r.states)
 	r.wish(r.renew())
-	r.walk(r.over())
+	v := r.walk(r.over())
 	r.clean()
+	if line := calendarLine(v); line == nil || !strings.HasSuffix(line.Day, "2028") { // the day of the renewal after this one
+		t.Errorf("the line of the calendar after a renewal: %+v", line)
+	}
 	if n := r.doneRuns(from, RunRenew); n != 1 {
 		t.Errorf("the keys were renewed %d times", n)
 	}

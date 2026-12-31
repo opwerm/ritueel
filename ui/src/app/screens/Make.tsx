@@ -6,7 +6,8 @@ import { Art } from '../draw/Art';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Preview, Want } from '../engine/types';
 import { to } from '../lib/route';
-import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet } from '../ui/bits';
+import { BackTo } from './BackTo';
+import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet, Stuck } from '../ui/bits';
 import { BESIDE_HAVE, H2, HAVE, Have, NumberRow, PLAN, READY } from '../ui/layout';
 import { T } from '../ui/T';
 
@@ -61,7 +62,7 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
         <GoTo tone="main" to={to.plan(want.way)}>
           This is what I want
         </GoTo>
-        <GoTo to={to.keys}>Back</GoTo>
+        <BackTo to={to.keys} />
       </Actions>
     </section>
   );
@@ -76,7 +77,7 @@ export function Plan({ want, preview }: { want: Want; preview: Preview | undefin
   const { owners } = useView();
   const plan = preview?.plan;
   const tight = !!plan && plan.rows.length > 4;
-  const back = <GoTo to={to.result(want.way)}>Back</GoTo>;
+  const back = <BackTo to={to.result(want.way)} />;
   return (
     <section>
       <H1>This is what we will do.</H1>
@@ -107,24 +108,26 @@ export function Plan({ want, preview }: { want: Want; preview: Preview | undefin
                 </p>
               )}
               {!plan.canStart && <Note apart>{plan.why ?? 'ritueel cannot do this yet.'}</Note>}
-              {plan.canStart && preview.ask ? (
-                <Question ask={preview.ask} go="Start">
-                  {back}
-                </Question>
-              ) : (
-                <Actions>
-                  {plan.canStart && (
-                    <Button tone="main" onClick={() => void engine.act({ do: 'start', want })}>
-                      Start
-                    </Button>
-                  )}
-                  {back}
-                  {!owners.length && <GoTo to={to.area('practise')}>Practise first with test cards</GoTo>}
-                </Actions>
-              )}
               {plan.guide && <GuideLine to={plan.guide} />}
             </div>
           </div>
+          {plan.canStart && preview.ask ? (
+            <Stuck>
+              <Question ask={preview.ask} go="Start">
+                {back}
+              </Question>
+            </Stuck>
+          ) : (
+            <Actions stick>
+              {plan.canStart && (
+                <Button tone="main" onClick={() => void engine.act({ do: 'start', want })}>
+                  Start
+                </Button>
+              )}
+              {back}
+              {!owners.length && <GoTo to={to.area('practise')}>Practise first with test cards</GoTo>}
+            </Actions>
+          )}
         </>
       )}
     </section>

@@ -27,6 +27,9 @@ const (
 // ID implements [Goal].
 func (gpgGoal) ID() string { return "first-gpg" }
 
+// Listed says which goal of the list this is.
+func (gpgGoal) Listed() guide.GoalID { return guide.GoalMakeGPG }
+
 // Read implements [Goal].
 func (gpgGoal) Read(wish window.Message) (Job, error) {
 	w, ok := readWant(wish)

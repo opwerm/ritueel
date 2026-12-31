@@ -7,10 +7,16 @@ import { Eel } from './draw/marks';
 import { AppProvider, useEngine, useOutfit, useView, type Outfit } from './engine/context';
 import type { Engine, Goal, Phase, Want, Way } from './engine/types';
 import { useFocusRules } from './lib/focus';
-import { keepAddress, parse, swapTo, to, useHash, wantIn, withWant, type Route } from './lib/route';
+import { cameFrom, keepAddress, parse, swapTo, to, useHash, wantIn, withWant, type Route } from './lib/route';
 import { WAY_WORDS } from './lib/words';
+import { freeOwners } from './lib/waits';
 import { Cards } from './screens/Cards';
 import { Choose } from './screens/Choose';
+import { EndPlan } from './screens/EndPlan';
+import { WrongCard } from './screens/WrongCard';
+import { WhichPage } from './screens/GoalList';
+import { doingOf } from './lib/doing';
+import { Kicker } from './ui/layout';
 import { Keys } from './screens/Keys';
 import { Plan, Result, usePreview } from './screens/Make';
 import { NotYet } from './screens/NotYet';
@@ -22,6 +28,8 @@ const FIRST_WANT: Omit<Want, 'way'> = { place: 'cards', days: 1, old: true, clou
 
 /** Phases that differ only in what is plugged in. Between them the page stays the same. */
 const SAME_PAGE: ReadonlySet<Phase> = new Set<Phase>(['plug', 'pin', 'cards', 'ready']);
+
+const withAbout = ({ title, about }: Goal) => (about ? `${title} · ${about}` : title);
 
 function stepKey({ id, at, now }: Goal): string {
   const { opened, differs } = now.root?.sign ?? {};
@@ -46,19 +54,32 @@ function Shell() {
   const goal = view.goal;
   const onStep = !!goal?.open;
   const route = parse(hash);
+  // Each page is noted, so that a "Back" can go where the person came from.
+  cameFrom(hash);
   // A goal that is not finished comes first: until it is, the first page is the one that goes on with it.
   const { choose } = view;
   // Each folder of a choice is a page of its own, so the focus goes to the heading.
   const chooseKey = choose && JSON.stringify(['choose', choose.kind, choose.nth, choose.folder?.place, choose.folder?.names, choose.why]);
-  const pageKey = chooseKey ?? (onStep ? stepKey(goal) : goal ? `stopped ${goal.id}` : JSON.stringify(route));
+  const pageKey = chooseKey ?? (onStep ? stepKey(goal) : goal ? `stopped ${goal.id} ${JSON.stringify(route)}` : JSON.stringify(route));
   useFocusRules(main, live, pageKey, goal?.now.phase ?? '');
   // When the goal is finished, the first page follows, and not the plan that started it.
   const goalId = goal?.id;
   useEffect(() => {
     if (goalId) swapTo(to.keys);
   }, [goalId]);
-  const tabs = !goal && !choose && view.owners.length > 0;
-  const onCards = route.page === 'cards' || (route.page === 'area' && route.name === 'card');
+  // Beside a stopped plan the keys and the cards stay in reach, to look at. With several owners, the others can go on.
+  const stopped = !!goal && !goal.open;
+  const tabs = !onStep && !choose && (view.owners.length > 0 || (stopped && view.cards.some((c) => c.name)));
+  // The tab stays where the person came from: only the pages of the two tabs themselves change it.
+  const cardsPage = route.page === 'cards' || (route.page === 'area' && route.name === 'card');
+  const keysPage = route.page === 'keys' || route.page === 'look' || (route.page === 'area' && route.name === 'key');
+  const tab = useRef(cardsPage);
+  if (cardsPage || keysPage) tab.current = cardsPage;
+  const onCards = tab.current;
+  const doing = onStep || choose ? undefined : doingOf(view, route);
+  const inBar = onStep ? withAbout(goal) : doing;
+  const beside = stopped && (freeOwners(view).length > 0 || route.page === 'cards' || route.page === 'look' || (route.page === 'area' && ['card', 'key', 'end-plan', 'wrong-card'].includes(route.name)));
+  const onPlan = stopped && (route.page === 'keys' || !beside);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -78,17 +99,17 @@ function Shell() {
           <Eel />
           <span>ritueel</span>
         </span>
-        {onStep && (
+        {inBar && (
           <span className="border-l border-line pl-3.5 text-small text-dim max-sm:hidden">
-            <T>{goal.title}</T>
+            <T>{inBar}</T>
           </span>
         )}
         {tabs && (
           <nav className="ml-auto flex gap-0.5" aria-label="Your keys and your cards">
-            <Tab href={to.keys} here={!onCards}>
+            <Tab href={stopped && view.owners.length ? to.look : to.keys} here={!onCards && !onPlan}>
               Keys
             </Tab>
-            <Tab href={to.cards} here={onCards}>
+            <Tab href={to.cards} here={onCards && !onPlan}>
               Cards
             </Tab>
           </nav>
@@ -102,7 +123,8 @@ function Shell() {
         )}
       </header>
       <main id="main" ref={main} className="mx-auto w-full max-w-[1180px] flex-1 px-[clamp(16px,4vw,40px)] pt-[clamp(22px,4vw,44px)] pb-16">
-        {choose ? <Choose key={chooseKey} choose={choose} /> : onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} hash={hash} />}
+        {inBar && !onPlan && <Kicker>{inBar}</Kicker>}
+        {choose ? <Choose key={chooseKey} choose={choose} /> : onStep ? <StepFrame goal={goal} /> : onPlan ? <Keys /> : <Page route={route} hash={hash} />}
       </main>
       <div ref={live} className="sr-only" aria-live="polite" />
       {Bar && <Bar />}
@@ -134,6 +156,8 @@ function Page({ route, hash }: { route: Route; hash: string }) {
       return <Keys />;
     case 'cards':
       return <Cards />;
+    case 'look':
+      return <Keys look />;
     case 'result':
     case 'plan': {
       const { way } = route;
@@ -142,6 +166,9 @@ function Page({ route, hash }: { route: Route; hash: string }) {
       return <Make key={way} page={route.page} want={want} change={(next) => setWants({ ...wants, [way]: next })} />;
     }
     case 'area': {
+      if (route.name === 'goal') return <WhichPage rest={route.rest} />;
+      if (route.name === 'end-plan') return <EndPlan />;
+      if (route.name === 'wrong-card') return <WrongCard rest={route.rest} />;
       const Area = areaPage(route.name);
       return Area ? <Area rest={route.rest} /> : <NotYet />;
     }

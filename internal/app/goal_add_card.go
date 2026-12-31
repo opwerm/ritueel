@@ -22,6 +22,9 @@ const addCardID = "add-card"
 // ID implements [Goal].
 func (addCardGoal) ID() string { return addCardID }
 
+// Listed says which goal of the list this is.
+func (addCardGoal) Listed() guide.GoalID { return guide.GoalAddCard }
+
 // Read implements [Goal].
 func (addCardGoal) Read(wish window.Message) (Job, error) {
 	w, ok := readChange(wish)

@@ -166,6 +166,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   start: { want },
   stop: {},
   continue: {},
+  'end-plan': {},
   again: {},
   next: {},
   ask: {
@@ -433,7 +434,7 @@ const now = members<App.Now>({
   stop: maybe(
     either(
       members<{ why: 'late' | 'stopped' }>({ why: word<'late' | 'stopped'>({ late: 1, stopped: 1 }) }),
-      members<{ why: 'unplugged'; card: string }>({ why: word<'unplugged'>({ unplugged: 1 }), card: text }),
+      members<{ why: 'unplugged' | 'locked'; card: string }>({ why: word<'unplugged' | 'locked'>({ unplugged: 1, locked: 1 }), card: text }),
     ),
   ),
   oldKey: maybe(
@@ -461,7 +462,8 @@ const now = members<App.Now>({
   use: maybe(members<Places.KeyUse>({ at: maybe(text), publicKey: text })),
 });
 
-const goalForm = members<App.Goal>({ id: text, title: text, way, place, parts: texts, steps: list(step), at: count, open: flag, stopped: maybe(text), now });
+const goalForm = members<App.Goal>({ id: text, title: text, way, place, parts: texts, steps: list(step), at: count, open: flag, stopped: maybe(text), now, about: maybe(text), owners: maybe(texts), behind: maybe(text), end: maybe(members<NonNullable<App.Goal['end']>>({ stays: texts, later: maybe(text) })) });
+const menuGoal = members<App.MenuGoal>({ id: text, title: text, summary: text, ways: list(way), built: flag });
 
 /** The page draws the step of now with its part, so both must be there. */
 const goal: Check<App.Goal> = (value) => {
@@ -475,7 +477,7 @@ const goal: Check<App.Goal> = (value) => {
 /* ---- "Left to do" ---- */
 
 const left = kinds<App.Left, 'kind'>('kind', {
-  'card-place': { card: text, apartFrom: maybe(text) },
+  'card-place': { card: maybe(text), apartFrom: maybe(text) },
   calendar: { day: text, failed: maybe(flag) },
   publish: {
     key: text,
@@ -572,7 +574,10 @@ export const view: Check<App.View> = members<App.View>({
   cards: list(card),
   left: list(left),
   goal: maybe(goal),
-  just: maybe(members<NonNullable<App.View['just']>>({ made: maybe(way), calendar: maybe(flag) })),
+  just: maybe(
+    members<NonNullable<App.View['just']>>({ made: maybe(way), calendar: maybe(flag), ended: maybe(members<{ title: string; kept: string[]; notes: string[] }>({ title: text, kept: texts, notes: texts })) }),
+  ),
+  goals: maybe(list(menuGoal)),
   changes: maybe(changes),
   publish: maybe(list(facts)),
   choose: maybe(chooseView),

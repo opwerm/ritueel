@@ -4,8 +4,10 @@ import { useView } from '../../engine/context';
 import type { ChangesView, KeyFacts } from '../../engine/changes';
 import type { Place, View, Way } from '../../engine/types';
 import { to } from '../../lib/route';
+import { waits } from '../../lib/waits';
 import { list, USE_WORDS, WAY_WORDS } from '../../lib/words';
-import { Actions, Dashed, GoTo, H1, Later, Quiet } from '../../ui/bits';
+import { Actions, Dashed, H1, Later, Quiet } from '../../ui/bits';
+import { BackTo } from '../../screens/BackTo';
 import { H2 } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import { DayForm } from './DayForm';
@@ -21,6 +23,8 @@ export function KeyPage({ rest }: { rest: string[] }) {
   const key = changes?.keys.find((k) => k.id === `${owner}/${tile}`);
   if (!changes || !key) return <OtherKey view={view} owner={owner} tile={tile} />;
 
+  // Beside a stopped plan about these keys there is only the sheet, whatever the address says.
+  if (waits(view, owner)) return <KeySheet facts={key} changes={changes} waiting />;
   const back = link.key(key.id);
   const old = key.kind === 'old' || key.kind === 'brought';
   if (page === 'renew' && key.kind === 'top') return <GoalPage want={{ goal: 'renew', key: key.id }} back={back} />;
@@ -49,7 +53,7 @@ function OtherKey({ view, owner, tile }: { view: View; owner: string; tile: stri
       <section>
         <H1>This key is not here any more.</H1>
         <Actions>
-          <GoTo to={to.keys}>Back</GoTo>
+          <BackTo to={to.keys} />
         </Actions>
       </section>
     );
@@ -61,6 +65,7 @@ function OtherKey({ view, owner, tile }: { view: View; owner: string; tile: stri
       things={found.things}
       facts={[['What it is', found.text]]}
       more={<Dashed>What you can do with this key is not part of the app yet.</Dashed>}
+      waiting={waits(view, one.id)}
       back={to.keys}
     />
   );
@@ -76,12 +81,12 @@ interface Said {
   below?: ReactNode;
 }
 
-export function KeySheet({ facts, changes }: { facts: KeyFacts; changes: ChangesView }) {
+export function KeySheet({ facts, changes, waiting }: { facts: KeyFacts; changes: ChangesView; waiting?: boolean }) {
   // "Publish" is offered only for a key that ritueel can publish: there are facts for its page.
   const publishes = useView().publish?.some((p) => p.id === facts.id) ?? false;
   const said = SAY[facts.kind](facts, changes);
   const doings = said.doings?.filter((d) => publishes || d.to !== link.publish(facts.id));
-  return <Sheet kicker={kickerOf(facts.way, facts.owner)} things={facts.things} back={to.keys} {...said} doings={doings} />;
+  return <Sheet kicker={kickerOf(facts.way, facts.owner)} things={facts.things} back={to.keys} waiting={waiting} {...said} doings={doings} />;
 }
 
 const LOST = 'It is lost or stolen';

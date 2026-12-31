@@ -4,7 +4,7 @@ import type { ChangesWant } from '../../engine/changes';
 import { pinField, pinProblem } from '../../engine/pin';
 import type { Problem } from '../../engine/types';
 import type { Machine, TryPart } from '../part';
-import { learn, type World } from '../world';
+import { learn, mayStart, park, type World } from '../world';
 import { goal, newDaySteps, preview } from './changesGoals';
 import { freeSoft,keysOf, left, look, note, now, number, setKey, type MadeKey } from './changesKeys';
 import { haveKeys } from './first';
@@ -14,15 +14,29 @@ export { freshChanges } from './changesKeys';
 const cardById = (world: World, id: string) => world.cards.find((c) => c.id === id);
 const idOf = (world: World, name: string) => world.cards.find((c) => c.name === name)?.id ?? '';
 
+/** Whose keys a goal changes, and the one thing that it is about: a card, or a key. */
+function subject(world: World, want: ChangesWant): { owners: string[]; about?: string } {
+  if (want.goal === 'practise') return { owners: ['me'] };
+  if (want.goal === 'lost-card' || want.goal === 'card-up') {
+    const name = cardById(world, want.card)?.name ?? '';
+    const has = (k: MadeKey) => [...k.main, ...k.days, ...k.signs.map((s) => s.name), ...(k.old?.main ?? [])].includes(name);
+    return { owners: [...new Set(keysOf(world).filter(has).map((k) => k.owner))], about: name };
+  }
+  const [owner = 'me'] = want.key.split('/');
+  return { owners: [owner] };
+}
+
 function start(m: Machine, want: ChangesWant): void {
   const { world } = m;
-  if (world.goal || !m.isOpen()) return;
+  const { owners, about } = subject(world, want);
+  if (!mayStart(world, owners) || !m.isOpen()) return;
   const made = goal(world, want);
   if (!made) return;
   // A card that is lost is not in the computer.
   if (want.goal === 'lost-card') Object.assign(cardById(world, want.card) ?? {}, { plugged: false });
   m.forgetPins();
-  m.start(made);
+  park(world);
+  m.start({ ...made, owners, about });
 }
 
 function openKeys(world: World): void {

@@ -99,8 +99,8 @@ try {
   await jump('owners');
   await press('Files and settings');
   await see('Files and settings.');
-  await press('Open keys that I made before');
-  await see('Open keys that I made before.');
+  await press('Use my keys on another computer');
+  await see('Use my keys on another computer.');
   await keys('Choose a folder');
   await see(WHOLE);
   await keys('SAFE-2USB stick');
@@ -119,7 +119,7 @@ try {
   await has('This folder is empty. You can use it.', 'an empty folder is said');
   await shot('6-empty');
   await keys('Use this folder');
-  await see('Open keys that I made before.');
+  await see('Use my keys on another computer.');
   await has('Folder Documents/keys', 'the folder that was chosen is the one that is shown');
 
   const seen = JSON.parse(await evalJs('JSON.stringify(performance.getEntriesByType("resource").map((r) => r.name))'));

@@ -200,7 +200,7 @@ export interface Now {
    * Why the step stopped, or why a card is asked for again. "stopped": the person stopped in the middle of the touches, or the
    * program was closed there.
    */
-  stop?: { why: 'late' | 'stopped' } | { why: 'unplugged'; card: string };
+  stop?: { why: 'late' | 'stopped' } | { why: 'unplugged' | 'locked'; card: string };
   /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. `none`: the person can say that they have no key yet. */
   oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey; none?: boolean };
   /** The two places where ritueel saves files. */
@@ -234,7 +234,29 @@ export interface Goal {
   open: boolean;
   /** The day on which the person stopped. */
   stopped?: string;
+  /** While the plan is stopped: what is true of it when it is ended. */
+  end?: { stays: string[]; later?: string };
   now: Now;
+  /** The thing that the goal is about, such as "day-a". It stands after the title, above every page of the goal. */
+  about?: string;
+  /**
+   * The ids of the owners whose plans are stopped, when the others can start a goal meanwhile. Without them, a stopped goal
+   * lets nobody start another.
+   */
+  owners?: string[];
+  /** The title of another stopped plan that comes back when this one is finished or ended. */
+  behind?: string;
+}
+
+/** A goal of the list "What do you want to do?": the program's own list of goals (internal/guide), and nothing else. */
+export interface MenuGoal {
+  id: string;
+  title: string;
+  summary: string;
+  /** The kinds of key that the goal is about. */
+  ways: Way[];
+  /** False when this app cannot lead it. The page says so. */
+  built: boolean;
 }
 
 /** One line of "Left to do". */
@@ -248,7 +270,9 @@ export interface View {
   left: Left[];
   goal?: Goal;
   /** What was done last, until the next goal starts: a first key of this kind was made, the calendar file was saved. */
-  just?: { made?: Way; calendar?: boolean };
+  just?: { made?: Way; calendar?: boolean; ended?: { title: string; kept: string[]; notes: string[] } };
+  /** The list of goals, while no goal is open. */
+  goals?: MenuGoal[];
   /** The facts for the sheets of keys and cards, and for "Files and settings". */
   changes?: ChangesView;
   /** The facts of the Publish page: of the step of now, or of every GPG key while no goal is started. */
@@ -287,6 +311,8 @@ export type Act =
   | { do: 'start'; want: Want }
   | { do: 'stop' }
   | { do: 'continue' }
+  /** End the stopped goal: ritueel closes what it had open and forgets the plan. What was made stays. */
+  | { do: 'end-plan' }
   /** Start the step of now again, after it stopped. */
   | { do: 'again' }
   /** Go on from a step that only shows something. */

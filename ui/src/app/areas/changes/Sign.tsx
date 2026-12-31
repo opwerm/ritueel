@@ -2,7 +2,8 @@
 // The steps after "Start" are pages of the area "root".
 import { useView } from '../../engine/context';
 import { to } from '../../lib/route';
-import { Actions, GoTo, H1 } from '../../ui/bits';
+import { Actions, H1 } from '../../ui/bits';
+import { BackTo } from '../../screens/BackTo';
 import { GoalPage } from './Goal';
 import { link } from './links';
 
@@ -21,7 +22,7 @@ export function SignPage({ rest }: { rest: string[] }) {
       <section>
         <H1>This key is not here any more.</H1>
         <Actions>
-          <GoTo to={to.keys}>Back</GoTo>
+          <BackTo to={to.keys} />
         </Actions>
       </section>
     );
