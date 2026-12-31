@@ -141,24 +141,38 @@ func (s *Sitting) Watch(ctx context.Context) error {
 	return err
 }
 
-// look reads what stands on the disk.
+// look reads what stands on the disk. A look that began before the goal turned to another bundle reads again: the end of
+// one goal looks while the next one can begin, and what it read would otherwise stand for the facts of that one.
 func (s *Sitting) look(ctx context.Context) error {
+	for {
+		stale, err := s.lookOnce(ctx)
+		if err != nil || !stale {
+			return err
+		}
+	}
+}
+
+// lookOnce reads once. stale says that the bundle of the sitting changed while it read, and nothing was taken over.
+func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	book, err := s.cfg.Keeper.Read()
 	if err != nil {
-		return err
+		return false, err
 	}
-	f, err := s.read(ctx, book, s.dir)
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	f, err := s.read(ctx, book, dir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	owners := List[Owner]{}
 	bundles := []*Facts{f}
 	for _, o := range book.Owners {
 		groups := List[KeyGroup]{}
-		for _, dir := range o.Bundles {
+		for _, bundle := range o.Bundles {
 			of := f
-			if dir != s.dir {
-				if of, err = s.read(ctx, book, dir); err != nil {
+			if bundle != dir {
+				if of, err = s.read(ctx, book, bundle); err != nil {
 					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
 					continue
 				}
@@ -170,8 +184,12 @@ func (s *Sitting) look(ctx context.Context) error {
 		}
 		owners = append(owners, Owner{ID: o.ID, Name: o.Name, Groups: groups})
 	}
-	s.update(func() { s.facts, s.owners, s.bundles = f, owners, bundles })
-	return nil
+	s.update(func() {
+		if stale = s.dir != dir; !stale {
+			s.facts, s.owners, s.bundles = f, owners, bundles
+		}
+	})
+	return stale, nil
 }
 
 // read reads the facts of a bundle, with what the goals judge them with.

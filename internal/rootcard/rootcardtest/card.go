@@ -76,6 +76,8 @@ type Card struct {
 	allow  func(context.Context, yubikey.CardCall) error
 	waited time.Duration // what the clock of package rootcard is ahead of the machine's
 	step   time.Duration // what that clock gains at each reading
+	// Before hears each call that the driver is about to make on the card, when it is set.
+	Before func()
 }
 
 // New makes a card. The driver over it is closed at the end of the test.
@@ -97,7 +99,12 @@ func New(t testing.TB, o Options) *Card {
 		Service: &yubikey.Options{
 			Serial: o.Serial, Purposes: c.served, Logger: slog.New(slog.DiscardHandler),
 			Card: &yubikey.CardOptions{StartWithRefusedKeys: true,
-				Allow: func(ctx context.Context, call yubikey.CardCall) error { return c.allow(ctx, call) }},
+				Allow: func(ctx context.Context, call yubikey.CardCall) error {
+					if c.Before != nil {
+						c.Before()
+					}
+					return c.allow(ctx, call)
+				}},
 		},
 	})
 	v := c.Vendor()

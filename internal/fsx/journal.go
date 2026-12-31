@@ -96,6 +96,7 @@ func (j *Journal) Append(line []byte) error {
 	if bytes.IndexByte(line, '\n') >= 0 {
 		return fmt.Errorf("%w: a journal line holds no newline", ErrInvalid)
 	}
+	tell()
 	buf := make([]byte, 0, len(line)+1)
 	buf = append(buf, line...)
 	buf = append(buf, '\n')

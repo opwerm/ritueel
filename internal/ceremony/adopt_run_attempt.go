@@ -109,6 +109,12 @@ func (r *run) runAdoption() (*Done, error) {
 	if err := r.writeAdoptionTranscript(made); err != nil {
 		return nil, err
 	}
+	// The last moment to stop. What follows writes the root file and the trust set, and close does not settle a run that stopped
+	// between them and the record: the bundle would take no other ceremony. So a cancel is not heard from here on.
+	if err := r.ctx.Err(); err != nil {
+		return nil, r.adoptStop(StepArtifacts, err)
+	}
+	r.ctx = context.WithoutCancel(r.ctx)
 	arts, err := r.writeAdoptedArtifacts(prep, made)
 	if err != nil {
 		return nil, err
