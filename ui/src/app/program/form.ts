@@ -173,6 +173,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   stop: {},
   continue: {},
   'end-plan': {},
+  'stop-practising': {},
   again: {},
   next: {},
   ask: {
@@ -510,7 +511,7 @@ const now = members<App.Now>({
   use: maybe(members<Places.KeyUse>({ at: maybe(text), publicKey: text })),
 });
 
-const goalForm = members<App.Goal>({ id: text, title: text, way, place, parts: texts, steps: list(step), at: count, open: flag, stopped: maybe(text), now, about: maybe(text), owners: maybe(texts), behind: maybe(text), end: maybe(members<NonNullable<App.Goal['end']>>({ stays: texts, later: maybe(text) })) });
+const goalForm = members<App.Goal>({ id: text, title: text, way, place, parts: texts, steps: list(step), at: count, open: flag, stopped: maybe(text), now, about: maybe(text), owners: maybe(texts), behind: maybe(text), end: maybe(members<NonNullable<App.Goal['end']>>({ stays: texts, later: maybe(text) })), practising: maybe(flag) });
 const menuGoal = members<App.MenuGoal>({ id: text, title: text, summary: text, ways: list(way), built: flag });
 
 /** The page draws the step of now with its part, so both must be there. */
@@ -539,7 +540,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'old-key-due': { key: text, way, names: texts, brought: flag, day: text, past: flag, owner: maybe(text) },
   'no-day-card': { key: text },
   'old-login': { card: text },
-  'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }) },
+  'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }), publish: maybe(text) },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
   'service-soon': { key: text, name: text, until: text, owner: maybe(text) },
 });
@@ -595,7 +596,7 @@ const changes = members<Changes.ChangesView>({
   settings: text,
   backups: texts,
   done: list(members<Changes.ChangesView['done'][number]>({ day: text, text })),
-  found: maybe(members<NonNullable<Changes.ChangesView['found']>>({ folder: text, owner: text, keys: text, place, until: text })),
+  found: maybe(members<NonNullable<Changes.ChangesView['found']>>({ folder: text, owner: text, keys: text, place, until: text, days: maybe(texts) })),
   refused: maybe(text),
 });
 
@@ -641,6 +642,7 @@ const facts = members<Publish.PublishFacts>({
   took: maybe(members<{ kind: Publish.Took }>({ kind: took })),
   sent: maybe(members<NonNullable<Publish.PublishFacts['sent']>>({ to: texts, refused: texts, notShown: maybe(texts), unsure: maybe(texts) })),
   noYes: maybe(text),
+  practice: maybe(flag),
   noCopy: maybe(flag),
   ask: maybe(members<Publish.PublishAsk>({ kind: word<'send'>({ send: 1 }), ...send })),
 });

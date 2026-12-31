@@ -254,7 +254,21 @@ function Places({ facts, plan = false, done = false, back }: { facts: PublishFac
 /** The step "Publish" of a plan. */
 export function PublishStepPage({ step, now }: StepProps<'publish'>) {
   const facts = useView().publish?.find((f) => f.id === step.id);
+  const engine = useEngine();
   if (!facts) return null;
+  if (facts.practice) {
+    return (
+      <>
+        <H1>Publishing is not part of practising.</H1>
+        <Lead>{facts.noYes}</Lead>
+        <Actions>
+          <Button tone="main" onClick={() => void engine.act({ do: 'publish-next' })}>
+            Go on
+          </Button>
+        </Actions>
+      </>
+    );
+  }
   const done = now.phase === 'done';
   const head = headOf(step, done, facts.noCopy);
   // Not every server has it: the heading says how many do.

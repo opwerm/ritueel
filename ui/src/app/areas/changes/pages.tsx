@@ -1,5 +1,5 @@
 // The small pages of this area: which key to add, practise, files and settings, and opening keys that were made before.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useEngine, useView } from '../../engine/context';
 import type { ChangesView } from '../../engine/changes';
 import type { Place } from '../../engine/types';
@@ -160,6 +160,26 @@ export function OpenPage() {
 function OpenKeys({ changes }: { changes?: ChangesView }) {
   const { found, refused, settings } = changes ?? {};
   const engine = useEngine();
+  const { cards } = useView();
+  // What was opened just now: the page leads on to the day-to-day cards of it that can be used here.
+  const [opened, setOpened] = useState<{ owner: string; days: string[] }>();
+  if (opened && !found) {
+    const usable = opened.days.filter((name) => cards.some((card) => card.name === name && card.use));
+    return (
+      <section>
+        <H1>Your keys are on your list.</H1>
+        <Lead>{`ritueel added the folder of ${opened.owner}. It changed nothing in it.`}</Lead>
+        {usable.map((name) => (
+          <p key={name} className="mb-2">
+            <TextLink to={to.area('use', name)}>{`Use ${name} on this computer`}</TextLink>
+          </p>
+        ))}
+        <Actions>
+          <BackTo to={to.keys} />
+        </Actions>
+      </section>
+    );
+  }
   return (
     <section>
       <H1>Use my keys on another computer.</H1>
@@ -208,7 +228,9 @@ function OpenKeys({ changes }: { changes?: ChangesView }) {
             tone="main"
             onClick={() => {
               void engine.act({ do: 'open-keys' });
-              swapTo(to.keys);
+              // keys with day-to-day cards: this page goes on to their use
+              if (found.days?.length) setOpened({ owner: found.owner, days: found.days });
+              else swapTo(to.keys);
             }}
           >
             Open these keys

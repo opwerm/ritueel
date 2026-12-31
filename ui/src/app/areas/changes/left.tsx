@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { ChangesLeft } from '../../engine/changes';
 import { useEngine } from '../../engine/context';
+import { to } from '../../lib/route';
 import { Button, GoTo, OutLink } from '../../ui/bits';
 import { Mono, T } from '../../ui/T';
 import { TaskBox } from '../first/left';
@@ -101,9 +102,17 @@ export const SoonLine =({ left }: LeftOf<'service-soon'>) => (
   </Line>
 );
 
-/** ritueel publishes nothing, so this line has no page to lead to. */
+/** A GPG key has a Publish page to lead to. A root is not published: its list goes to the machines by hand. */
 export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
-  <TaskBox button={null}>
+  <TaskBox
+    button={
+      left.publish ? (
+        <GoTo tone="main" small to={to.area('publish', ...left.publish.split('/'))}>
+          Open Publish
+        </GoTo>
+      ) : null
+    }
+  >
     {left.key === 'gpg'
       ? 'Publish your new public key where others get it. Until then they still use the lost key.'
       : 'Give the new root list to every machine that trusts your root. Until then it still trusts the lost key.'}

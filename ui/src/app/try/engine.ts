@@ -94,7 +94,8 @@ export function createTryEngine(): TryEngine {
       just: world.just,
       goal: goal && {
         id: goal.id,
-        title: goal.title,
+        title: goal.practising ? `Practice: ${goal.title}` : goal.title,
+        practising: goal.practising,
         way: goal.way,
         place: goal.place,
         parts: goal.parts,
@@ -350,6 +351,10 @@ export function createTryEngine(): TryEngine {
       case 'stop':
         return stop();
       case 'end-plan':
+        return endPlan();
+      case 'stop-practising':
+        if (!goal?.practising) return;
+        if (goal.open) stop();
         return endPlan();
       case 'unlock':
         return askUnlock(what.card);

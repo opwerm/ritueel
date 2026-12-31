@@ -31,7 +31,7 @@ func TestTheListOfTheFirstPage(t *testing.T) {
 		if got.ID != string(of.ID) || got.Title != of.Title || got.Summary != of.Summary || len(got.Ways) == 0 {
 			t.Errorf("%d: %+v", i, got)
 		}
-		built := []guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalSignIntermediate, guide.GoalAddCard, guide.GoalLostCard, guide.GoalRenew}
+		built := []guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalSignIntermediate, guide.GoalAddCard, guide.GoalLostCard, guide.GoalRenew, guide.GoalPractise}
 		if got.Built != slices.Contains(built, of.ID) {
 			t.Errorf("%s: built %v", got.ID, got.Built)
 		}

@@ -255,6 +255,8 @@ export interface Goal {
   stopped?: string;
   /** While the plan is stopped: what is true of it when it is ended. */
   end?: { stays: string[]; later?: string };
+  /** True for a goal that is practised: the page offers to stop practising. */
+  practising?: boolean;
   now: Now;
   /** The thing that the goal is about, such as "day-a". It stands after the title, above every page of the goal. */
   about?: string;
@@ -363,6 +365,8 @@ export type Act =
   | { do: 'continue' }
   /** End the stopped goal: ritueel closes what it had open and forgets the plan. What was made stays. */
   | { do: 'end-plan' }
+  /** End a practice, the way "end-plan" ends a plan. The real keys are not touched. */
+  | { do: 'stop-practising' }
   /** Give the locked root card with this name a new PIN. Its keys stay, and the plan that stopped goes on. */
   | { do: 'unlock'; card: string }
   /** Start the step of now again, after it stopped. */
