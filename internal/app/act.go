@@ -36,6 +36,8 @@ const (
 	actChange   = "change"
 	actCardNow  = "card-now"
 	actCardBack = "card-is-back"
+	// actEndChoose opens the page that chooses the folder with the files that can end a key.
+	actEndChoose = "end-choose"
 
 	// How this computer uses a day-to-day card: see use.go.
 	actUseSave      = "use-save"
@@ -118,7 +120,7 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actSaveCalendar, actStop, actContinue, actEndPlan, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave,
+	case actSaveCalendar, actStop, actContinue, actEndPlan, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
 		actOpenFolder, actOpenKeys:
 		return a, m.Read(&struct {

@@ -12,7 +12,7 @@ import (
 
 // goals are the goals that the app can lead. A new goal is one more line here and a file of its own.
 // signGoal is first: the wishes to make keys name no goal.
-var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}, addCardGoal{}, lostCardGoal{}, renewGoal{}, practiseGoal{}}
+var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}, addCardGoal{}, lostCardGoal{}, renewGoal{}, lostRootGoal{}, practiseGoal{}}
 
 // Goal is something that a person can want: see the package comment for how to add one.
 type Goal interface {

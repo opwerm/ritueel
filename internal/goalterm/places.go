@@ -20,6 +20,9 @@ const (
 	chooseRequest = "request"
 )
 
+// chooseEndPlace is the folder with the files that can end a key.
+const chooseEndPlace = "end-place"
+
 // whole is a path as the person typed it, made whole, "" for none. "~/" is not read by the program but by a shell, so it
 // is read here.
 func whole(path string) string {
@@ -66,6 +69,8 @@ func (w *walker) choose(ctx context.Context, v *app.ChooseView) error {
 		w.c.say("Export your old GPG key to a file: gpg --export-secret-keys --armor YOUR-ADDRESS > old-key.asc")
 	case chooseRequest:
 		what, kind = "the request file", "file"
+	case chooseEndPlace:
+		what = "the folder with the files that can end a key, for example on a USB stick,"
 	}
 	w.c.say("It must be in one of these:")
 	for _, p := range v.Places {

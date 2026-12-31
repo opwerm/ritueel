@@ -131,6 +131,42 @@ func TestCardsLostFromStartToEnd(t *testing.T) {
 	mgChange(t, m, "cards", "lost", "day-a")
 }
 
+// A lost root card of a certificate root: its key is taken off the list with the other card, and the new root key that
+// ritueel cannot make yet is said.
+func TestCardsLostRootFromStartToEnd(t *testing.T) {
+	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
+	if made, _, _ := mgMakeRoot(t, m, nil); made.code != ExitOK {
+		t.Fatalf("keys make root: (%d)\n%s", int(made.code), made.stderr)
+	}
+	// the record of a revocation has no plan beside it, so the folders are counted
+	records := func() int {
+		dirs, err := os.ReadDir(filepath.Join(m.bundle(), "history"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(dirs)
+	}
+	old := records()
+	m.plug(mgSerials["root-a"], false) // it is lost
+	r, term := mgGoal(t, m, mgRoot, "cards", "lost", "root-a")
+	t.Logf("standard error:\n%s\nstandard output:\n%s", r.stderr, r.stdout)
+	if r.code != ExitOK {
+		t.Fatalf("(%d)", int(r.code))
+	}
+	mgNoSecret(t, r, term)
+	for _, words := range []string{"does not make a new root key", "Publish the new files now"} {
+		if !strings.Contains(r.stderr, words) {
+			t.Errorf("not said: %q", words)
+		}
+	}
+	if strings.Contains(r.stderr, "keys publish") {
+		t.Error("a certificate root has no public key to publish")
+	}
+	if n := records() - old; n != 1 {
+		t.Errorf("%d ceremonies", n)
+	}
+}
+
 func TestKeysAddFromStartToEnd(t *testing.T) {
 	m := mgMade(t)
 	mgChange(t, m, "keys", "add")
@@ -143,7 +179,6 @@ func TestTheGoalCommandsOfACardRefuse(t *testing.T) {
 		code ExitCode
 		want string
 	}{
-		{[]string{"cards", "lost", "root-a"}, ExitUsage, "root card is not built"},
 		{[]string{"cards", "lost", "nobody"}, ExitUsage, "No card of yours"},
 		{[]string{"cards", "lost", "a", "b"}, ExitUsage, "one card at most"},
 		{[]string{"keys", "add", "x"}, ExitUsage, "takes no argument"},

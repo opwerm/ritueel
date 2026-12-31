@@ -275,8 +275,9 @@ func TestTheGoalOfAnotherDayCardStoppedInItsTouches(t *testing.T) {
 func TestTheChangesThatAreRefused(t *testing.T) {
 	t.Parallel()
 	r := made(t)
+	// a root card is another goal
 	root := r.preview(r.lostCard("root-a"))
-	if root.CanStart || !strings.Contains(root.NotBuilt, "root card is not built") {
+	if root.CanStart || !strings.Contains(root.NotBuilt, "on the page of that card") {
 		t.Errorf("a lost root card: %+v", root)
 	}
 	renew := r.preview(`{"goal":"renew","key":"` + r.keyOf() + `"}`)

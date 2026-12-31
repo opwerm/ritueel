@@ -62,6 +62,8 @@ type RevokeIn struct {
 	Writer *fsx.Writer
 	// Env gives the clock, the terminal of the typed confirmation and the console.
 	Env Env
+	// Window asks for the yes in the window of the app, in place of the terminal: the person types the name.
+	Window Window
 	// Label is the label of the key, Reason compromised or superseded, and File the content of the revocation file.
 	Label  string
 	Reason openpgp.Reason
@@ -107,16 +109,23 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 	}
 	out := in.Env.Out
 	p.describe(out, in.Reason)
-	if !in.Env.InIsTerminal || in.Env.In == nil {
+	by := ConfirmedTyped
+	switch {
+	case in.Window != nil:
+		if by, err = askRevoke(ctx, in.Writer.FS, out, in.Window, in.File, 0, nil); err != nil {
+			return nil, err
+		}
+	case !in.Env.InIsTerminal || in.Env.In == nil:
 		out.Err("not confirmed: standard input is not a terminal, and revoke asks a person")
 		return nil, ErrNotConfirmed
+	default:
+		out.Err("type the first %d characters of the fingerprint of key %s, and nothing more, and press Enter:", typedLength, p.key.Label)
+		if line, err := readTypedLine(in.Env.In); err != nil || !typedMatches(line, p.key.Fingerprint) {
+			out.Err("not confirmed: what was typed is not the first %d characters of the fingerprint", typedLength)
+			return nil, ErrNotConfirmed
+		}
+		out.Err("confirmed by typing the first %d characters of the fingerprint", typedLength)
 	}
-	out.Err("type the first %d characters of the fingerprint of key %s, and nothing more, and press Enter:", typedLength, p.key.Label)
-	if line, err := readTypedLine(in.Env.In); err != nil || !typedMatches(line, p.key.Fingerprint) {
-		out.Err("not confirmed: what was typed is not the first %d characters of the fingerprint", typedLength)
-		return nil, ErrNotConfirmed
-	}
-	out.Err("confirmed by typing the first %d characters of the fingerprint", typedLength)
 	confirmed, err := in.Env.now()
 	if err != nil {
 		return nil, err
@@ -139,7 +148,7 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 	p = again
 
 	name := now.UTC().Format(ceremonyTimeLayout) + "-" + files.CommandRevoke
-	rec, data, err := p.record(name, in.Reason, transcript, timeText(now), timeText(confirmed))
+	rec, data, err := p.record(name, in.Reason, transcript, by, timeText(now), timeText(confirmed))
 	if err != nil {
 		return nil, fmt.Errorf("the record cannot be made, and nothing was written: %w", err)
 	}
@@ -488,11 +497,11 @@ func writeRevokedSet(w *fsx.Writer, set *MainSet) error {
 }
 
 // record is the record of the command, held to the reader of records before anything is written.
-func (p *revocation) record(name string, reason openpgp.Reason, transcript []byte, now, confirmed string) (*files.Record, []byte, error) {
+func (p *revocation) record(name string, reason openpgp.Reason, transcript []byte, by, now, confirmed string) (*files.Record, []byte, error) {
 	rec := &files.Record{
-		Version: files.FormatVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
+		Version: files.RecordVersion(by), Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		PrevRecordSHA256: p.st.Last, StartedAt: now, FinishedAt: confirmed, RanOn: RanOnWorkstation,
-		Confirmation:     &files.Confirmation{By: ConfirmedTyped, At: confirmed},
+		Confirmation:     &files.Confirmation{By: by, At: confirmed},
 		TranscriptSHA256: files.Digest(transcript),
 		TrustSequence:    p.st.Facts.NextSequence(),
 		Applied:          []any{map[string]any{"change": files.ChangeRevokeMainKey, "object": "openpgp/" + p.key.Label}},

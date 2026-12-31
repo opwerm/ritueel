@@ -899,7 +899,7 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
 function draftOf(world: World, want: Exclude<ChangesWant, { goal: 'sign' }>): Draft | undefined {
   if (want.goal === 'practise') return practise(want.way);
   const keys = keysOf(world);
-  if (want.goal === 'lost-card' || want.goal === 'card-up') {
+  if (want.goal === 'lost-card' || want.goal === 'lost-root' || want.goal === 'card-up') {
     const { name = '', role } = world.cards.find((c) => c.id === want.card) ?? {};
     if (!name || world.areas.changes.gone[name]) return undefined;
     if (want.goal === 'card-up') {

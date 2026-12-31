@@ -10,7 +10,7 @@ import (
 
 var lostCardSpec = spec{
 	name:      "lost",
-	usage:     "end the keys of a day-to-day card that is lost or stolen, one question at a time (test keys on test cards only)",
+	usage:     "end the keys of a card that is lost or stolen, a root card too, one question at a time (test keys on test cards only)",
 	argsUsage: "[CARD]",
 	run:       runLostCard,
 	secrets:   opensSecrets,

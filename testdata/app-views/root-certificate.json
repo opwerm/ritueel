@@ -186,11 +186,11 @@
           "prints": [
             {
               "name": "root-a",
-              "text": "84:40:22:CA:72:6F:92:E7:96:3F:38:F2:CA:70:2A:1A:30:C1:20:CA:59:4B:81:A8:2F:8D:C7:B0:72:66:F2:9E"
+              "text": "1A:0B:D7:93:16:23:59:AF:64:11:D6:2B:34:6A:C0:3B:FD:20:73:47:37:2C:AF:98:AB:68:2D:90:1D:71:95:04"
             },
             {
               "name": "root-b",
-              "text": "D4:DE:EC:DE:88:BD:4C:10:30:C9:AF:A3:68:ED:DB:7F:39:DD:44:6C:72:36:EC:81:12:D0:51:8B:37:22:17:8E"
+              "text": "D3:41:7C:32:70:5F:A7:FE:01:52:1A:E3:38:72:24:7A:60:A0:1F:73:EB:53:59:33:75:90:F0:EA:8E:75:40:71"
             }
           ],
           "root": "Quokka Lab Root",
@@ -260,7 +260,12 @@
             "text": "Your certificate root"
           }
         ],
-        "owners": []
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card in its place cannot be made yet.",
+          "root": true
+        }
       },
       {
         "id": "card-2",
@@ -270,7 +275,12 @@
             "text": "Your certificate root"
           }
         ],
-        "owners": []
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card in its place cannot be made yet.",
+          "root": true
+        }
       }
     ],
     "nextDay": {

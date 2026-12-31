@@ -395,12 +395,30 @@ func (l *Leader) oldKeyFolder() (string, error) {
 	return "", errPlace
 }
 
+// noticeName is the name of the folder for the files that can end a key.
+func (l *Leader) noticeName() string {
+	if l.notices != "" {
+		return l.notices
+	}
+	return noticeFolderName
+}
+
+// noticeNames are the names that such a folder can have: a run writes its files into an empty one, so a goal that makes a
+// key later takes the next name.
+func noticeNames() []string {
+	names := []string{noticeFolderName}
+	for n := 2; n <= mostFolders; n++ {
+		names = append(names, noticeFolderName+"-"+strconv.Itoa(n))
+	}
+	return names
+}
+
 // noticeFolder is the folder for the files that can end a key, in the first place.
 func (l *Leader) noticeFolder() (string, error) {
 	if len(l.places) == 0 {
 		return "", errPlace
 	}
-	dir := l.in(l.places[0], noticeFolderName)
+	dir := l.in(l.places[0], l.noticeName())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", errPlace
 	}
@@ -414,7 +432,7 @@ func (l *Leader) SaveNotices(ctx context.Context) error {
 		if err := l.askPlaces(ctx, actSaveFiles, 1); err != nil {
 			return err
 		}
-		if !exists(l.in(l.places[0], noticeFolderName)) {
+		if !exists(l.in(l.places[0], l.noticeName())) {
 			// the person chose it, and after a restart no place is known any more
 			if err := l.Say(ctx, "Where is the first copy?", "ritueel does not keep the places that you chose. Choose the folder where it saved the first copy."); err != nil {
 				return err
@@ -426,7 +444,7 @@ func (l *Leader) SaveNotices(ctx context.Context) error {
 			continue
 		}
 		l.Show(Now{Phase: PhaseWork, Places: namesOf(l.places)})
-		if err := copyFiles(l.in(l.places[0], noticeFolderName), l.in(l.places[1], noticeFolderName)); err == nil {
+		if err := copyFiles(l.in(l.places[0], l.noticeName()), l.in(l.places[1], l.noticeName())); err == nil {
 			return nil
 		}
 		if err := l.Say(ctx, "The files are not saved", "ritueel could not copy the files from the first place to the second. Look whether both are there, and then try again."); err != nil {

@@ -45,6 +45,30 @@ export function CardBack({ step }: StepProps<'card-back'>) {
   );
 }
 
+/** A key on a lost root card is ended. What ends for ever stands before the button. */
+export function EndKey({ step, now }: StepProps<'end-key'>) {
+  const engine = useEngine();
+  return (
+    <>
+      <H1>{`${step.title}.`}</H1>
+      <ul className="my-3 list-disc pl-5">
+        {step.sure.map((line) => (
+          <li key={line} className="mb-1">
+            {line}
+          </li>
+        ))}
+      </ul>
+      {now.phase === 'form' && (
+        <Actions>
+          <Button tone="main" onClick={() => void engine.act({ do: 'end-choose' })}>
+            Choose the files that end it
+          </Button>
+        </Actions>
+      )}
+    </>
+  );
+}
+
 export function OldCards({ step }: StepProps<'old-cards'>) {
   const engine = useEngine();
   const { cards } = useView();

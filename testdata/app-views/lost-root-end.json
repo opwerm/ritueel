@@ -1,0 +1,332 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tester (TEST ONLY)",
+      "groups": [
+        {
+          "way": "gpg",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. You renew your keys every year.",
+          "tiles": [
+            {
+              "id": "main",
+              "title": "Main key",
+              "named": false,
+              "text": "Two main keys on two root cards. The first is the published one, and the second is its standby.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            },
+            {
+              "id": "day-a",
+              "title": "day-a",
+              "named": true,
+              "text": "Signs, logs in and opens encrypted mail for you.",
+              "things": [
+                {
+                  "name": "day-a",
+                  "kind": "card",
+                  "role": "day",
+                  "colour": "rose"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "Your published main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": false,
+      "holds": [
+        "Your standby main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "Your keys to sign, to log in and to open mail"
+      ],
+      "state": "Up to date.",
+      "good": true,
+      "use": {
+        "address": "quokka@example.org",
+        "file": "quokka-tester-public-key.asc"
+      }
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    },
+    {
+      "kind": "use-card",
+      "card": "day-a"
+    },
+    {
+      "kind": "calendar",
+      "day": "30 Sep 2027"
+    }
+  ],
+  "goal": {
+    "id": "lost-root",
+    "title": "A root card is lost: root-b",
+    "way": "gpg",
+    "place": "cards",
+    "parts": [
+      "End",
+      "New root card"
+    ],
+    "steps": [
+      {
+        "kind": "end-key",
+        "part": 0,
+        "title": "End the main key on root-b",
+        "needs": "the files that can end a key",
+        "card": "root-b",
+        "sure": [
+          "The main key on root-b is ended as compromised. This cannot be taken back.",
+          "Every signature that it and the keys below it made is no longer believed, older ones too.",
+          "You type your name to say yes. No card is needed."
+        ]
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-c ready",
+        "needs": "a new card and 1 touch",
+        "card": "root-c",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "end-places",
+        "part": 1,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the new standby key",
+        "needs": "root-c and root-a, about 7 touches",
+        "run": "main-keys",
+        "cards": [
+          "root-c",
+          "root-a"
+        ],
+        "only": true,
+        "touches": 7,
+        "sure": [
+          "One new main key is made on root-c.",
+          "Your main key on root-a signs for it."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "root-away",
+        "part": 1,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-c"
+        ]
+      }
+    ],
+    "at": 0,
+    "open": true,
+    "now": {
+      "phase": "form"
+    }
+  },
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/main",
+        "kind": "top",
+        "way": "gpg",
+        "place": "cards",
+        "title": "",
+        "names": [
+          "root-a",
+          "root-b"
+        ],
+        "things": [
+          {
+            "name": "root-a",
+            "kind": "card",
+            "role": "root",
+            "colour": "blue"
+          },
+          {
+            "name": "root-b",
+            "kind": "card",
+            "role": "root",
+            "colour": "gold"
+          }
+        ],
+        "until": "30 Dec 2029",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [
+          {
+            "name": "root-a",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          },
+          {
+            "name": "root-b",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          }
+        ],
+        "out": [],
+        "cards": [
+          {
+            "id": "card-1",
+            "name": "root-a",
+            "others": []
+          },
+          {
+            "id": "card-2",
+            "name": "root-b",
+            "others": []
+          }
+        ],
+        "places": []
+      },
+      {
+        "id": "owner-1/day-a",
+        "kind": "day",
+        "way": "gpg",
+        "place": "cards",
+        "title": "",
+        "names": [
+          "day-a"
+        ],
+        "things": [
+          {
+            "name": "day-a",
+            "kind": "card",
+            "role": "day",
+            "colour": "rose"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [],
+        "places": []
+      }
+    ],
+    "cards": [
+      {
+        "id": "card-1",
+        "keys": [
+          {
+            "id": "owner-1/main",
+            "text": "Your GPG key"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new root card takes its place.",
+          "root": true
+        }
+      },
+      {
+        "id": "card-2",
+        "keys": [
+          {
+            "id": "owner-1/main",
+            "text": "Your GPG key"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new root card takes its place.",
+          "root": true
+        }
+      },
+      {
+        "id": "card-3",
+        "keys": [
+          {
+            "id": "owner-1/day-a",
+            "text": "Your keys on day-a"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": ""
+        }
+      }
+    ],
+    "nextDay": {
+      "name": "day-b",
+      "kind": "card",
+      "role": "day",
+      "colour": "teal"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
+  }
+}

@@ -107,6 +107,8 @@ type Facts struct {
 	Company *ceremony.CompanyState
 	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
 	Labels map[string]string
+	// Ended are the labels of the main keys and of the root keys that were ended, by the names of their cards.
+	Ended map[string]string
 	// Sealed are the files that the passphrase of the owner opens, oldest first.
 	Sealed []SealedFile
 	// Encrypted is true when the published key has its encryption key.
@@ -163,7 +165,7 @@ func (f *Facts) MainKeys() bool { return f.Published != "" }
 // readFacts reads the bundle folder dir. A folder that is not there is a bundle that was not started, and a bundle that cannot be
 // read or whose history is not clean is an error.
 func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
-	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}, Dir: dir, Prints: map[string]string{}}
+	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}, Ended: map[string]string{}, Dir: dir, Prints: map[string]string{}}
 	if dir == "" {
 		return f, nil
 	}
@@ -231,7 +233,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	if !settings.Personal {
 		// the day of the judgement is that of the plan, so it is not asked here
 		if root, err := ceremony.ReadCompanyState(fsys, insp.State, time.Time{}); err == nil && root.Made {
-			f.Company = root
+			f.company(root)
 		}
 		return f, nil
 	}
@@ -270,7 +272,7 @@ func (f *Facts) root(fsys fsx.FS, st *history.State) error {
 	}
 	f.Root.Made, f.Root.Certificates = true, company.SetDir+"/"+trustset.CABundleFile
 	if !f.Root.Cloud {
-		f.Company = company
+		f.company(company)
 	}
 	var end time.Time
 	for _, k := range company.Keys {
@@ -280,6 +282,24 @@ func (f *Facts) root(fsys fsx.FS, st *history.State) error {
 	}
 	f.Root.Until = end.UTC().Format("2 Jan 2006")
 	return nil
+}
+
+// company takes over a certificate root that is made, and which of its keys were ended.
+func (f *Facts) company(c *ceremony.CompanyState) {
+	f.Company = c
+	for _, k := range c.Revoked {
+		f.Ended[k.Card] = k.Label
+	}
+}
+
+// labelOf is the label of the main key on the card, "" for none.
+func (f *Facts) labelOf(card string) string {
+	for label, name := range f.Labels {
+		if name == card {
+			return label
+		}
+	}
+	return ""
 }
 
 const cardDir = "want/cards"
@@ -334,6 +354,12 @@ func (f *Facts) keys(st *personalstate.State) {
 		name := f.nameOf(serial)
 		f.Labels[k.Label] = name
 		f.Prints[name] = k.Fingerprint
+		if k.Revoked {
+			f.Ended[name] = k.Label
+			if k.Role != personalstate.RolePublished {
+				continue
+			}
+		}
 		switch k.Role {
 		case personalstate.RolePublished:
 			f.Published, f.certificate = name, k.Certificate

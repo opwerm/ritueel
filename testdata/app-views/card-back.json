@@ -326,7 +326,8 @@
         "owners": [],
         "lost": {
           "keys": 1,
-          "cards": "This is not built in this window yet."
+          "cards": "A new root card takes its place.",
+          "root": true
         }
       },
       {
@@ -340,7 +341,8 @@
         "owners": [],
         "lost": {
           "keys": 1,
-          "cards": "This is not built in this window yet."
+          "cards": "A new root card takes its place.",
+          "root": true
         }
       },
       {

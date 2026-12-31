@@ -35,6 +35,7 @@ type cvIn struct {
 	revocation, removal []byte
 	typed               string
 	noTerminal          bool
+	window              ceremony.Window
 	at                  time.Time
 	fsys                func(fsx.FS) fsx.FS
 	in                  io.Reader
@@ -105,7 +106,7 @@ func (w *cwW) revoke(x cvIn) (*ceremony.RevokeDone, error) {
 	env := cwEnv(x.at)
 	env.In, env.InIsTerminal, env.Out = x.in, !x.noTerminal, ceremony.NewConsole(&w.console, &w.stdout)
 	return ceremony.RevokeCompany(context.Background(), ceremony.CompanyRevokeIn{Writer: writer, Env: env, Label: x.label, Reason: x.reason,
-		Revocation: x.revocation, Removal: x.removal, Prompts: w, Open: w.open})
+		Revocation: x.revocation, Removal: x.removal, Prompts: w, Open: w.open, Window: x.window})
 }
 
 // cvCode is the reason code of a refusal, or the text of another error.
@@ -189,6 +190,7 @@ func TestCvRevokeOfACompanysRootKey(t *testing.T) {
 		run  func(*testing.T, *cvKit)
 	}{
 		{"the other card signs the list without the key", cvTheOtherCardSigns},
+		{"confirmed in the window", cvInTheWindow},
 		{"both cards lost", cvBothCardsLost},
 		{"a file that is not of the birth", cvNotOfTheBirth},
 		{"another digest in the root.json", cvAnotherDigest},
@@ -201,6 +203,34 @@ func TestCvRevokeOfACompanysRootKey(t *testing.T) {
 		{"a wrong PIN", cvWrongPIN}, // the last one: a try of the PIN is gone after it
 	} {
 		t.Run(x.name, func(t *testing.T) { x.run(t, k) })
+	}
+}
+
+// In the window the person types the name of the root in place of the first characters of the pin.
+func cvInTheWindow(t *testing.T, k *cvKit) {
+	w := k.bundle(t)
+	delete(w.plugged, "101")
+	if _, err := w.revoke(cvIn{label: "A", noTerminal: true, window: &wyWindow{err: ceremony.ErrNotConfirmed}}); !errors.Is(err, ceremony.ErrNotConfirmed) {
+		t.Fatalf("a person who says no: %v", err)
+	}
+	yes := &wyWindow{again: true}
+	done, err := w.revoke(cvIn{label: "A", noTerminal: true, window: yes})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	if len(yes.asked) != 1 || !yes.signed[0] || yes.asked[0].Signatures != 1 || len(yes.asked[0].Cards) != 1 || yes.asked[0].Name == "" {
+		t.Errorf("the question: %+v", yes.asked)
+	}
+	data, err := os.ReadFile(filepath.Join(w.dir, filepath.FromSlash(done.RecordPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := files.ReadRecord(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Confirmation.By != files.ConfirmedName {
+		t.Errorf("confirmed by %s", rec.Confirmation.By)
 	}
 }
 

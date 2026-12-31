@@ -101,7 +101,16 @@ export const SoonLine =({ left }: LeftOf<'service-soon'>) => (
   </Line>
 );
 
-export const BehindLine = ({ left }: LeftOf<'card-behind'>) => (
+/** ritueel publishes nothing, so this line has no page to lead to. */
+export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
+  <TaskBox button={null}>
+    {left.key === 'gpg'
+      ? 'Publish your new public key where others get it. Until then they still use the lost key.'
+      : 'Give the new root list to every machine that trusts your root. Until then it still trusts the lost key.'}
+  </TaskBox>
+);
+
+export const BehindLine =({ left }: LeftOf<'card-behind'>) => (
   <Line owner={left.owner} to={link.card(left.card, 'up')} button="Bring it up to date">
     <Name>{left.name}</Name>
     {` has no ${left.lacks}. It was not there at the last renewal.`}
