@@ -6,30 +6,48 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file is the plan that ends day-to-day keys which the person named one by one (record 0021, rules 11 and 12): its
-// member ended_keys, and what this plan and that of a lost card have in common.
+// This file is the plan that adds and ends day-to-day keys which the person named one by one (record 0021, rules 11 to
+// 13): its member subkey_changes, and what this plan and that of a lost card have in common.
 
-// MaxEndedKeys is the most subkeys that one plan ends. A certificate holds no more.
-const MaxEndedKeys = 64
+// MaxNamedKeys is the most subkeys that one plan adds, and the most that it ends. A certificate holds no more.
+const MaxNamedKeys = 64
 
-// EndedKeysPlan is the member ended_keys of a plan. It holds names of the bundle and fingerprints, and no serial of a
-// day-to-day card.
-type EndedKeysPlan struct {
+// SubkeyChangesPlan is the member subkey_changes of a plan. It holds names of the bundle and fingerprints, and no serial
+// of a day-to-day card. It adds a key, or ends one, or both.
+type SubkeyChangesPlan struct {
 	// Label, Fingerprint and CertificateSHA256 are the main key that the subkeys belong to and that ends them.
 	Label             string `json:"label"`
 	Fingerprint       string `json:"fingerprint"`
 	CertificateSHA256 string `json:"certificate_sha256"`
-	// Published is the fingerprint of the published key of the trust set. It is Fingerprint when that key signs.
+	// Published is the fingerprint of the published key of the trust set. It is Fingerprint when the keys are its own.
 	Published string `json:"published"`
-	// RootCard is the root card that signs, when the published key does. Without it the adopted key signs.
+	// RootCard is the root card that signs, when the published key ends a key. Without it the adopted key signs, or
+	// nothing is signed.
 	RootCard *RootSigner `json:"root_card,omitempty"`
-	// Subkeys are the subkeys in the order of the signatures.
-	Subkeys []EndedKey `json:"subkeys"`
+	// Added are the subkeys that a copy elsewhere had, in the order in which they go into the certificate. The main key
+	// bound them before, so none has a signature here.
+	Added []AddedKey `json:"added,omitempty"`
+	// Ended are the subkeys that end, in the order of the signatures. One may be of Added.
+	Ended []EndedKey `json:"ended,omitempty"`
 	// LeavesWithout are the capabilities for which the main key has no valid subkey after the ceremony, of those that
-	// the subkeys had: the person ends the last one.
+	// the ended subkeys had: the person ends the last one.
 	LeavesWithout []string `json:"leaves_without,omitempty"`
 	// Writes are the names of the files that a run writes beside the ceremony folder.
 	Writes []string `json:"writes"`
+}
+
+// AddedKey is one subkey that is added. The person said that they made it.
+type AddedKey struct {
+	Fingerprint string `json:"fingerprint"`
+	// Capabilities are what the subkey may do, in the order of [endedCapabilities]. It is absent when its binding says nothing.
+	Capabilities []string `json:"capabilities,omitempty"`
+	// Ends is the time when the subkey ends by itself, absent when its binding says none. Revoked is true when the main
+	// key ended the subkey already, in what the copy had.
+	Ends    string `json:"ends,omitempty"`
+	Revoked bool   `json:"revoked,omitempty"`
+	// PacketsSHA256 is the digest of the bytes that go into the certificate: the subkey and the signatures of the main
+	// key on it.
+	PacketsSHA256 string `json:"packets_sha256"`
 }
 
 // EndedKey is one subkey that is ended.
@@ -48,20 +66,34 @@ type EndedKey struct {
 // endedCapabilities are the words for what a subkey may do, in their order.
 var endedCapabilities = []string{"certify", "sign", "encrypt", "authenticate"}
 
-// SubkeyRevocations is what a plan says that revokes subkeys, whether they are those of a lost card or were named one by
-// one. The run, its close and the history read it, so that both kinds go one way.
+// SubkeyRevocations is what a plan says that changes the subkeys of one main key, whether they are those of a lost card
+// or were named one by one. The run, its close and the history read it, so that both kinds go one way.
 type SubkeyRevocations struct {
 	Label, Fingerprint, CertificateSHA256, Published string
-	// RootCard is the root card that signs, nil when the adopted key signs, and DayCard the serial of the lost card, or "".
+	// RootCard is the root card that signs, nil when no card does, and DayCard the serial of the lost card, or "".
 	RootCard *RootSigner
 	DayCard  string
-	Subkeys  []SubkeyRevoked
-	Writes   []string
+	// Added are the subkeys that go in before the others are revoked.
+	Added   []SubkeyAdded
+	Subkeys []SubkeyRevoked
+	Writes  []string
+}
+
+// SubkeyAdded is one subkey that is added, with the digest of its packets.
+type SubkeyAdded struct {
+	Fingerprint, PacketsSHA256 string
 }
 
 // SubkeyRevoked is one subkey of [SubkeyRevocations]. Delegation is "" when none is known.
 type SubkeyRevoked struct {
 	Fingerprint, Reason, Delegation string
+}
+
+// Changes are the entries of "applies" of the plan and of "applied" of its record: the added subkeys come first.
+func (r *SubkeyRevocations) Changes() []AppliedChange {
+	object := MainKeyObjectPrefix + r.Label
+	return append(slices.Repeat([]AppliedChange{{Change: ChangeAddSubkey, Object: object}}, len(r.Added)),
+		slices.Repeat([]AppliedChange{{Change: ChangeRevokeSubkey, Object: object}}, len(r.Subkeys))...)
 }
 
 // Revocations is what the member says, in the common form.
@@ -78,29 +110,33 @@ func (r *CardRevocationPlan) Revocations() *SubkeyRevocations {
 }
 
 // Revocations is what the member says, in the common form.
-func (r *EndedKeysPlan) Revocations() *SubkeyRevocations {
+func (r *SubkeyChangesPlan) Revocations() *SubkeyRevocations {
 	if r == nil {
 		return nil
 	}
 	out := &SubkeyRevocations{Label: r.Label, Fingerprint: r.Fingerprint, CertificateSHA256: r.CertificateSHA256, Published: r.Published,
 		RootCard: r.RootCard, Writes: r.Writes}
-	for _, s := range r.Subkeys {
+	for _, s := range r.Added {
+		out.Added = append(out.Added, SubkeyAdded{Fingerprint: s.Fingerprint, PacketsSHA256: s.PacketsSHA256})
+	}
+	for _, s := range r.Ended {
 		out.Subkeys = append(out.Subkeys, SubkeyRevoked{Fingerprint: s.Fingerprint, Reason: s.Reason, Delegation: s.Delegation})
 	}
 	return out
 }
 
-// RevokesSubkeys is what the plan says about the subkeys that it revokes, nil for a plan of another kind.
-func (p *Plan) RevokesSubkeys() *SubkeyRevocations {
+// ChangesSubkeys is what the plan says about the subkeys that it adds and revokes, nil for a plan of another kind.
+func (p *Plan) ChangesSubkeys() *SubkeyRevocations {
 	if r := p.CardRevocation.Revocations(); r != nil {
 		return r
 	}
-	return p.EndedKeys.Revocations()
+	return p.SubkeyChanges.Revocations()
 }
 
 // subkeyRevocations holds what the plans of both kinds say in the same way: the main key, its certificate and its root
-// card, and for each subkey, in order, one change and one signature. member is the name of the member of the kind.
-func (c checker) subkeyRevocations(data []byte, p *Plan, member, kind string, most int) error {
+// card, one change for each subkey, and for each that is revoked, in order, one signature. member is the name of the
+// member of the kind, and list that of its list of revoked subkeys.
+func (c checker) subkeyRevocations(data []byte, p *Plan, member, list, kind string, most int) error {
 	if err := c.refuseMembers(data, "is absent in the plan of "+kind,
 		"births", "requests", "adoption", "bindings", "card_setup", "encryption_key", "card_load", "card_adoption",
 		"card_secrets_answer", "main_key_birth", "company_birth", "leaves_out", "inputs"); err != nil {
@@ -110,7 +146,7 @@ func (c checker) subkeyRevocations(data []byte, p *Plan, member, kind string, mo
 	if p.Root == nil || p.TrustSequence == nil {
 		return c.missing("root and trust_sequence")
 	}
-	r := p.RevokesSubkeys()
+	r := p.ChangesSubkeys()
 	for _, err := range []error{
 		c.label(member+".label", r.Label),
 		c.fingerprint(member+".fingerprint", r.Fingerprint),
@@ -122,22 +158,25 @@ func (c checker) subkeyRevocations(data []byte, p *Plan, member, kind string, mo
 			return err
 		}
 	}
+	wants := r.Changes()
 	switch {
-	case (r.RootCard != nil) != (r.Fingerprint == r.Published):
+	case len(wants) == 0 || len(r.Subkeys) > most:
+		return bad(member+"."+list, "has 1 to %d entries", most)
+	case (r.RootCard != nil) != (r.Fingerprint == r.Published && len(r.Subkeys) > 0):
 		return bad(member+".root_card", "is there when the published key revokes, and only then")
-	case len(r.Subkeys) == 0 || len(r.Subkeys) > most:
-		return bad(member+".subkeys", "has 1 to %d entries", most)
-	case len(p.Applies) != len(r.Subkeys) || len(p.Signatures) != len(r.Subkeys):
-		return bad("applies", "and signatures have one entry for each subkey")
+	case len(p.Applies) != len(wants) || len(p.Signatures) != len(r.Subkeys):
+		return bad("applies", "has one entry for each subkey, and signatures one for each that is revoked")
 	case slices.Contains(r.Writes, "") || len(r.Writes) == 0:
 		return c.missing(member + ".writes")
 	}
+	for i, want := range wants {
+		change, _ := p.Applies[i].(map[string]any)
+		if len(change) != 2 || change["change"] != want.Change || change["object"] != want.Object {
+			return bad("applies", "holds one change %s of %s for the subkey", want.Change, want.Object)
+		}
+	}
 	seen := map[string]bool{}
 	for i, s := range r.Subkeys {
-		change, _ := p.Applies[i].(map[string]any)
-		if len(change) != 2 || change["change"] != ChangeRevokeSubkey || change["object"] != MainKeyObjectPrefix+r.Label {
-			return bad("applies", "holds one change %s of %s%s for each subkey", ChangeRevokeSubkey, MainKeyObjectPrefix, r.Label)
-		}
 		sig, _ := p.Signatures[i].(map[string]any)
 		tbs, _ := sig["tbs_sha256"].(string)
 		if sig["n"] != int64(i)+1 || sig["kind"] != KindSubkeyRevocation || sig["subject"] != s.Fingerprint || sig["key"] != r.Fingerprint ||
@@ -145,42 +184,79 @@ func (c checker) subkeyRevocations(data []byte, p *Plan, member, kind string, mo
 			return bad("signatures", "lists for each subkey, in order, its revocation by the key of %s", member)
 		}
 		if !isHex(s.Fingerprint, 40) || seen[s.Fingerprint] {
-			return bad(member+".subkeys", "names each subkey once, by its fingerprint")
+			return bad(member+"."+list, "names each subkey once, by its fingerprint")
 		}
 		seen[s.Fingerprint] = true
 	}
 	return nil
 }
 
-// endedKeysPlan holds a plan with ended_keys.
-func (c checker) endedKeysPlan(data []byte, p *Plan) error {
-	if err := c.subkeyRevocations(data, p, "ended_keys", "the end of day-to-day keys", MaxEndedKeys); err != nil {
+// subkeyChangesPlan holds a plan with subkey_changes.
+func (c checker) subkeyChangesPlan(data []byte, p *Plan) error {
+	if p.SubkeyChanges == nil {
+		return c.missing("subkey_changes")
+	}
+	if err := c.subkeyRevocations(data, p, "subkey_changes", "ended", "the change of day-to-day keys", MaxNamedKeys); err != nil {
 		return err
 	}
 	bad := func(member, format string, args ...any) error {
-		return formatError(c.what, "ended_keys."+member, format, args...)
+		return formatError(c.what, "subkey_changes."+member, format, args...)
 	}
-	r := p.EndedKeys
+	r := p.SubkeyChanges
+	revoked, err := c.addedKeys(r.Added)
+	if err != nil {
+		return err
+	}
 	had := map[string]bool{}
-	for _, s := range r.Subkeys {
+	for _, s := range r.Ended {
 		switch {
 		case s.Reason != CardReasonCompromised && s.Reason != CardReasonSuperseded:
-			return bad("subkeys", "has a reason that is not %s or %s", CardReasonCompromised, CardReasonSuperseded)
+			return bad("ended", "has a reason that is not %s or %s", CardReasonCompromised, CardReasonSuperseded)
 		case !inOrderOf(endedCapabilities, s.Capabilities):
-			return bad("subkeys", "has capabilities that are not some of certify, sign, encrypt and authenticate, each once and in this order")
+			return bad("ended", whyCapabilities)
 		case s.Delegation != "" && wanted.ValidName(s.Delegation) != nil:
-			return bad("subkeys", "has a delegation that is not a name")
+			return bad("ended", "has a delegation that is not a name")
 		case s.Card != "" && (wanted.ValidName(s.Card) != nil || s.Delegation == ""):
-			return bad("subkeys", "has a card that is not a name, or that no delegation names")
+			return bad("ended", "has a card that is not a name, or that no delegation names")
+		case revoked[s.Fingerprint]:
+			return bad("ended", "names a subkey that is added as one that ended already")
 		}
 		for _, what := range s.Capabilities {
 			had[what] = true
 		}
 	}
 	if !inOrderOf(endedCapabilities[1:], r.LeavesWithout) || slices.ContainsFunc(r.LeavesWithout, func(what string) bool { return !had[what] }) {
-		return bad("leaves_without", "is not some of sign, encrypt and authenticate that the subkeys had, each once and in this order")
+		return bad("leaves_without", "is not some of sign, encrypt and authenticate that the ended subkeys had, each once and in this order")
 	}
 	return nil
+}
+
+const whyCapabilities = "has capabilities that are not some of certify, sign, encrypt and authenticate, each once and in this order"
+
+// addedKeys holds the entries of added, and says which of them ended already.
+func (c checker) addedKeys(added []AddedKey) (map[string]bool, error) {
+	bad := func(why string) (map[string]bool, error) {
+		return nil, formatError(c.what, "subkey_changes.added", "%s", why)
+	}
+	if len(added) > MaxNamedKeys {
+		return bad("has too many entries")
+	}
+	revoked := map[string]bool{}
+	for _, s := range added {
+		_, seen := revoked[s.Fingerprint]
+		switch {
+		case !isHex(s.Fingerprint, 40) || seen:
+			return bad("names each subkey once, by its fingerprint")
+		case !inOrderOf(endedCapabilities, s.Capabilities):
+			return bad(whyCapabilities)
+		case s.Ends != "" && CheckTime(s.Ends) != nil:
+			return bad("has an end that is not a time")
+		case !IsDigest(s.PacketsSHA256):
+			return bad("has no digest of the packets")
+		}
+		revoked[s.Fingerprint] = s.Revoked
+	}
+	return revoked, nil
 }
 
 // inOrderOf reports whether the words are some of all, each once and in the order of all.

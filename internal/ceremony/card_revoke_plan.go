@@ -24,7 +24,8 @@ import (
 // This file is the plan of the revocation of a card and its step in the run of a change. The plan is made and
 // confirmed in one command: it is never saved to be run later.
 
-// revocationPlanDoc is the plan of a revocation of a card, or of the end of named keys (end_keys.go), as a typed value.
+// revocationPlanDoc is the plan of a revocation of a card, or of the change of named keys (end_keys.go, add_keys.go), as a
+// typed value. Signatures is absent when the plan only adds keys.
 type revocationPlanDoc struct {
 	Version          int64                     `json:"version"`
 	Ceremony         string                    `json:"ceremony"`
@@ -37,15 +38,15 @@ type revocationPlanDoc struct {
 	LastRecordSHA256 string                    `json:"last_record_sha256"`
 	Root             *files.PlanRoot           `json:"root"`
 	CardRevocation   *files.CardRevocationPlan `json:"card_revocation,omitempty"`
-	EndedKeys        *files.EndedKeysPlan      `json:"ended_keys,omitempty"`
+	SubkeyChanges    *files.SubkeyChangesPlan  `json:"subkey_changes,omitempty"`
 	Touches          int64                     `json:"touches,omitempty"`
-	Signatures       []BindSignature           `json:"signatures"`
+	Signatures       []BindSignature           `json:"signatures,omitempty"`
 	BaseSequence     int64                     `json:"base_sequence"`
 	TrustSequence    int64                     `json:"trust_sequence"`
 }
 
 // readRevocationDoc is the reading of the plan by [ReadPlanOut]. files.ReadPlan judged the shape of its changes,
-// signatures and member card_revocation, or ended_keys.
+// signatures and member card_revocation, or subkey_changes.
 func readRevocationDoc(own []byte) (*PlanOut, []byte, error) {
 	var doc revocationPlanDoc
 	if err := strictjson.Unmarshal(own, &doc, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes}); err != nil {
@@ -53,12 +54,12 @@ func readRevocationDoc(own []byte) (*PlanOut, []byte, error) {
 	}
 	bad := func(why string) (*PlanOut, []byte, error) {
 		what := "a revocation of a card"
-		if doc.EndedKeys != nil {
-			what = "the end of day-to-day keys"
+		if doc.SubkeyChanges != nil {
+			what = "the change of day-to-day keys"
 		}
 		return nil, nil, fmt.Errorf("the plan is not the plan of %s: %s", what, why)
 	}
-	r := revocationsOf(doc.CardRevocation, doc.EndedKeys)
+	r := revocationsOf(doc.CardRevocation, doc.SubkeyChanges)
 	if doc.Ritueel == nil || doc.Root == nil || r == nil {
 		return bad("a member is missing")
 	}
@@ -73,7 +74,7 @@ func readRevocationDoc(own []byte) (*PlanOut, []byte, error) {
 		return bad("ritueel")
 	case doc.BaseSequence < firstTrustSequence || doc.TrustSequence <= doc.BaseSequence:
 		return bad("base_sequence or trust_sequence")
-	case *doc.Root != *planRootWant(r.Label, r.Fingerprint, doc.Root.Test, r.RootCard) || checkRootSigner(r.RootCard, r.DayCard) != nil:
+	case *doc.Root != *changesRoot(r, doc.Root.Test) || checkRootSigner(r.RootCard, r.DayCard) != nil:
 		return bad("root is not the main key that revokes")
 	case !slices.Equal(r.Writes, changeWrites(doc.TrustSequence, r.Fingerprint, nil)):
 		return bad("writes is not the two files of the next trust set")
@@ -98,28 +99,28 @@ func readRevocationDoc(own []byte) (*PlanOut, []byte, error) {
 	}
 	return &PlanOut{
 		Name: doc.Ceremony, Time: t, Program: *doc.Ritueel, Wanted: slices.Clone(doc.Wanted), Applies: slices.Clone(doc.Applies),
-		CardRevocation: doc.CardRevocation, EndedKeys: doc.EndedKeys, BindSignatures: slices.Clone(doc.Signatures),
+		CardRevocation: doc.CardRevocation, SubkeyChanges: doc.SubkeyChanges, BindSignatures: slices.Clone(doc.Signatures),
 	}, again, nil
 }
 
 // revocationsOf is what the one member of the two that is there says.
-func revocationsOf(card *files.CardRevocationPlan, named *files.EndedKeysPlan) *files.SubkeyRevocations {
+func revocationsOf(card *files.CardRevocationPlan, named *files.SubkeyChangesPlan) *files.SubkeyRevocations {
 	if r := card.Revocations(); r != nil {
 		return r
 	}
 	return named.Revocations()
 }
 
-// revocations is what the plan says about the subkeys that it revokes, nil for a plan of another kind.
+// revocations is what the plan says about the subkeys that it adds and revokes, nil for a plan of another kind.
 func (p *PlanOut) revocations() *files.SubkeyRevocations {
 	if p == nil {
 		return nil
 	}
-	return revocationsOf(p.CardRevocation, p.EndedKeys)
+	return revocationsOf(p.CardRevocation, p.SubkeyChanges)
 }
 
-// RevokesSubkeys reports whether the plan revokes subkeys: those of a lost card, or keys that the person named.
-func (p *PlanOut) RevokesSubkeys() bool { return p.RevokesCard() || p.EndsKeys() }
+// ChangesSubkeys reports whether the plan revokes the subkeys of a lost card, or adds or ends keys that the person named.
+func (p *PlanOut) ChangesSubkeys() bool { return p.RevokesCard() || p.NamesKeys() }
 
 // RevokesCard reports whether the plan revokes the subkeys of a lost card.
 func (p *PlanOut) RevokesCard() bool { return p != nil && p.CardRevocation != nil }
@@ -178,7 +179,7 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 	}
 	var signer *files.RootSigner
 	touches := int64(0)
-	if !c.UnderAdopted() {
+	if !c.UnderAdopted() && !c.SignsNothing() {
 		slots := files.RootCardSlots(c.By.Row)
 		card, err := rootCardName(fsys, c.By.CardSerial)
 		if err != nil {
@@ -194,15 +195,17 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 		Version: files.FormatVersion, Ceremony: ceremonyName(t), Command: files.CommandApply, MadeAt: timeText(t), Ritueel: &program,
 		CeremonyTime: timeText(t), Wanted: []files.FileRef{{Path: wanted.SettingsPath, SHA256: files.Digest(data)}},
 		LastRecordSHA256: insp.State.End,
-		Root:             planRootWant(c.By.Label, c.By.Fingerprint, c.state.Test, signer),
 		Touches:          touches, BaseSequence: facts.TrustSequence, TrustSequence: facts.NextSequence(),
 	}
 	writes := changeWrites(doc.TrustSequence, c.By.Fingerprint, nil)
-	if c.named != nil {
+	if n := c.named; n != nil {
 		doc.Version = files.ExtendedVersion
-		doc.EndedKeys = &files.EndedKeysPlan{
+		doc.SubkeyChanges = &files.SubkeyChangesPlan{
 			Label: c.By.Label, Fingerprint: c.By.Fingerprint, CertificateSHA256: digestHex(c.certificate()), Published: c.present.Published,
-			RootCard: signer, Subkeys: c.named.Keys, LeavesWithout: c.named.LeavesWithout, Writes: writes,
+			RootCard: signer, Added: n.Added, Ended: n.Ended, LeavesWithout: n.LeavesWithout, Writes: writes,
+		}
+		for range n.Added { // before the revocations: a key that is added may be revoked too
+			doc.Applies = append(doc.Applies, Change{Change: files.ChangeAddSubkey, Object: files.MainKeyObjectPrefix + c.By.Label})
 		}
 	} else {
 		doc.CardRevocation = &files.CardRevocationPlan{
@@ -210,6 +213,7 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 			CertificateSHA256: digestHex(c.certificate()), Published: c.present.Published, RootCard: signer, Writes: writes,
 		}
 	}
+	doc.Root = changesRoot(revocationsOf(doc.CardRevocation, doc.SubkeyChanges), c.state.Test)
 	for i, s := range c.Subkeys {
 		planned, err := openpgp.PlanSubkeyRevocation(c.key, t, s.Fingerprint, c.reasonOf(i))
 		if err != nil {
@@ -300,7 +304,7 @@ func (c *cardPlan) op(r *run) *changeOp {
 		}
 		m.join = func(*openpgp.Extension, []*openpgp.AdoptedBinding) ([]byte, error) {
 			in := j.present
-			in.Change = MainKeyChange{Key: j.By.Fingerprint, Revocations: made}
+			in.Change = MainKeyChange{Key: j.By.Fingerprint, Found: j.found(), Revocations: made}
 			set, err := NextMainSet(in)
 			if err != nil {
 				return nil, err
@@ -312,8 +316,16 @@ func (c *cardPlan) op(r *run) *changeOp {
 	}}
 }
 
-// runCardRevocation is the run of [RunIn.RevokeCard] and of [RunIn.EndKeys]: the plan is made now and goes the way of
-// every change.
+// found are the subkeys that the run adds, with their packets.
+func (c *CardRevocation) found() []openpgp.FoundSubkey {
+	if c.named == nil {
+		return nil
+	}
+	return c.named.found
+}
+
+// runCardRevocation is the run of [RunIn.RevokeCard] and of [RunIn.Keys]: the plan is made now and goes the way of every
+// change.
 func (r *run) runCardRevocation() (*Done, error) {
 	if r.ctx == nil || r.in.Writer == nil || r.in.Writer.FS == nil {
 		return nil, errors.New("ceremony: there is no context or no bundle to run in")
@@ -321,10 +333,10 @@ func (r *run) runCardRevocation() (*Done, error) {
 	if r.in.Plan != nil || r.in.Saved {
 		return nil, errors.New("ceremony: the revocation of a card makes its own plan")
 	}
-	if len(r.in.EndKeys) > 0 && r.in.RevokeCard.Card != "" {
-		return nil, errors.New("ceremony: one run revokes a card or ends named keys, not both")
+	if !r.in.Keys.none() && r.in.RevokeCard.Card != "" {
+		return nil, errors.New("ceremony: one run revokes a card or changes named keys, not both")
 	}
-	c, err := r.revocationPlan(r.in.RevokeCard, r.in.EndKeys, r.in.Env)
+	c, err := r.revocationPlan(r.in.RevokeCard, r.in.Keys, r.in.Env)
 	if err != nil {
 		return nil, err
 	}
@@ -333,9 +345,9 @@ func (r *run) runCardRevocation() (*Done, error) {
 }
 
 // revocationPlan makes the plan for the lost card, or for the named keys when there are any.
-func (r *run) revocationPlan(card RevokeCardIn, named []EndKey, env Env) (*cardPlan, error) {
-	if len(named) > 0 {
-		return makeEndPlan(r.ctx, r.in.Writer.FS, named, env)
+func (r *run) revocationPlan(card RevokeCardIn, named NamedKeys, env Env) (*cardPlan, error) {
+	if !named.none() {
+		return makeNamedPlan(r.ctx, r.in.Writer.FS, named, env)
 	}
 	return makeCardPlan(r.ctx, r.in.Writer.FS, card, env)
 }
@@ -352,7 +364,7 @@ func (r *run) revocationAgain() (*changeOp, error) {
 		Now:  func() time.Time { return t },
 		Self: func() (buildinfo.Program, error) { return program, nil },
 	}
-	c, err := r.revocationPlan(card, r.plan.namedKeys(), at)
+	c, err := r.revocationPlan(card, r.plan.namedKeys(r.in.Keys.Found), at)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +385,7 @@ func (r *run) revocationSummary(done *Done) {
 			r.console.Err("subkey %s, for the delegation %s: capability %s, revoked as %s", s.Fingerprint, jsonset.EscapeExact(s.Delegation), s.Capability, k.Reason)
 		}
 	} else {
-		what = r.endedSummary()
+		what = r.namedSummary()
 	}
 	r.console.Err("nothing was published and your own OpenPGP program was not touched")
 	armoured := done.TrustSet + "/" + r.plan.revocations().Fingerprint + ".asc"

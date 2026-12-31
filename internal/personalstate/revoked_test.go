@@ -53,6 +53,15 @@ func TestARevocationThatAddsASubkeyIsRefused(t *testing.T) {
 	}
 }
 
+// The history holds each record that adds a subkey to its plan, so a record alone gives no state.
+func TestAnAddedSubkeyWithoutAPlanIsRefused(t *testing.T) {
+	b := mkBorn(t)
+	b.AddWithoutPlan("B", severaltest.Born.Add(time.Hour))
+	if _, err := mkRead(t, b); err == nil || !strings.Contains(err.Error(), "the history is not clean") {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestARevocationWithOneKeyIsNotJudged(t *testing.T) {
 	b := severaltest.New(t)
 	b.Adopt()

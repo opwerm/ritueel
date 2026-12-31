@@ -33,7 +33,6 @@ const (
 	flagAddServer = "add-server"
 	flagTakeOff   = "take-off"
 	flagFindOlder = "find-older"
-	flagMine      = "mine"
 	flagNotMine   = "not-mine"
 )
 
@@ -78,7 +77,7 @@ var publishSpec = spec{
 	name:  "publish",
 	usage: "show what the key servers have of your public OpenPGP key, send it to them after one yes, and read it back",
 	argsUsage: "[--key LABEL] [--leave-out SERVER...] [--new-mail] | --look [--github NAME] | --github NAME | --older SERVER... [--github NAME] | " +
-		"--find-older [--older SERVER...] [--github NAME] [--unused|--lost|--mine|--not-mine FINGERPRINT...] | " +
+		"--find-older [--older SERVER...] [--github NAME] [--unused|--lost|--mine|--not-mine FINGERPRINT...] [--save FILE] | " +
 		"--save FILE | --servers | --add-server SERVER | --take-off SERVER",
 	flags:   publishFlags,
 	run:     runPublish,
@@ -91,7 +90,7 @@ func publishFlags() []ucli.Flag {
 		&ucli.StringSliceFlag{Name: flagLeaveOut, Usage: "ask and send nothing at `SERVER` in this run; can be given again"},
 		&ucli.StringFlag{Name: flagKey, Usage: "only the main key with this `LABEL`, as ritueel status shows it; without it every main key"},
 		&ucli.BoolFlag{Name: flagNewMail, Usage: "also send again to a server that waits for a click in its mail, which makes it send a new mail"},
-		&ucli.StringFlag{Name: flagSave, Usage: "write the public key into the new `FILE` as text, and ask no server"},
+		&ucli.StringFlag{Name: flagSave, Usage: "write the public key into the new `FILE` as text, and ask no server; with --find-older or --older: write the keys of --mine into it, for ritueel revoke --mine and --found"},
 		&ucli.StringFlag{Name: flagGitHub, Usage: "read the public list of keys of the GitHub user `NAME`, and say what to do there by hand; ritueel never signs in"},
 		&ucli.StringSliceFlag{Name: flagOlder, Usage: "look for older copies of your key at `SERVER`, on your list or not; can be given again; it sends no key, and the server sees which key is looked for"},
 		&ucli.BoolFlag{Name: flagFindOlder, Usage: "look for older copies of your key at the servers of your list and at those that ritueel only reads; it names them first and sends no key"},
@@ -109,7 +108,8 @@ func publishFlags() []ucli.Flag {
 type publishMode string
 
 // publishModes are the flags that each make a run of their own. A run with none of them sends.
-var publishModes = []string{flagLook, flagSave, flagFindOlder, flagOlder, flagServers, flagAddServer, flagTakeOff}
+// --save comes after the two that it can go with.
+var publishModes = []string{flagLook, flagFindOlder, flagOlder, flagSave, flagServers, flagAddServer, flagTakeOff}
 
 const modeSend publishMode = "send"
 
@@ -119,8 +119,8 @@ var publishAlso = map[publishMode][]string{
 	flagLook:      {flagLeaveOut, flagKey, flagGitHub},
 	flagSave:      {flagKey},
 	flagGitHub:    {flagKey},
-	flagOlder:     {flagKey, flagGitHub, flagUnused, flagLost, flagMine, flagNotMine},
-	flagFindOlder: {flagKey, flagGitHub, flagLeaveOut, flagOlder, flagUnused, flagLost, flagMine, flagNotMine},
+	flagOlder:     {flagKey, flagGitHub, flagUnused, flagLost, flagMine, flagNotMine, flagSave},
+	flagFindOlder: {flagKey, flagGitHub, flagLeaveOut, flagOlder, flagUnused, flagLost, flagMine, flagNotMine, flagSave},
 	flagServers:   nil,
 	flagAddServer: nil,
 	flagTakeOff:   nil,
@@ -133,8 +133,8 @@ func modeOf(c *Call) (publishMode, error) {
 	}
 	mode := modeSend
 	for _, name := range publishModes {
-		if !c.FlagSet(name) || mode == flagFindOlder && name == flagOlder {
-			continue // --older names more servers for --find-older
+		if !c.FlagSet(name) || mode == flagFindOlder && name == flagOlder || (mode == flagFindOlder || mode == flagOlder) && name == flagSave {
+			continue // --older names more servers for --find-older, and --save takes the keys of --mine
 		}
 		if mode != modeSend {
 			return "", UsageError{Msg: fmt.Sprintf("--%s and --%s are two runs: give one of them", mode, name)}
@@ -159,6 +159,9 @@ func modeOf(c *Call) (publishMode, error) {
 		if c.FlagSet(name) && c.FlagString(name) == "" {
 			return "", UsageError{Msg: "--" + name + " needs a value"}
 		}
+	}
+	if mode != flagSave && c.FlagSet(flagSave) && !c.FlagSet(flagMine) {
+		return "", UsageError{Msg: fmt.Sprintf("--%s with --%s writes the keys that you made: name each with --%s", flagSave, mode, flagMine)}
 	}
 	return mode, nil
 }
@@ -546,6 +549,11 @@ func (p *publishing) lookAtGitHub(ctx context.Context) (*Result, error) {
 // the one plan.
 func (p *publishing) lookForOlder(ctx context.Context, servers []string) (*Result, error) {
 	w := p.words()
+	if p.FlagSet(flagSave) { // looked at before a server is asked
+		if err := p.newFile(p.FlagString(flagSave)); err != nil {
+			return nil, err
+		}
+	}
 	_, _ = io.WriteString(p.Env.Stderr, w.beforeOlder(servers, p.github != ""))
 	seen := publish.Look(ctx, p.Env.Network, servers, p.keys)
 	res := &Result{ExitCode: ExitOK, Servers: serverRefs(seen, nil), Warnings: seenWarnings(seen), Text: w.looked(seen)}
@@ -576,9 +584,14 @@ func (p *publishing) lookForOlder(ctx context.Context, servers []string) (*Resul
 		return nil, UsageError{Msg: "these answers make no plan: " + err.Error()}
 	}
 	res.EndPlan = endPlanRef(plan)
+	if p.FlagSet(flagSave) && len(plan.Add) > 0 {
+		if res.Saved, err = p.saveFound(plan); err != nil {
+			return nil, err
+		}
+	}
 	ways := p.waysOf(plan)
 	res.Text += w.plan(plan, ways)
-	if !ways.built(plan) {
+	if !ways.built() {
 		return nil, failed(res, "nothing was ended or added: a part of this plan is not built yet")
 	}
 	return res, nil

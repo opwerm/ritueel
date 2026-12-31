@@ -32,8 +32,8 @@ const (
 	EncryptionKey
 	// Renewal gives a later end to what ends soon under a person's published key.
 	Renewal
-	// CardRevocation is a saved plan of the revocation of a card, or of the end of named day-to-day keys. Such a plan is not
-	// run here: [Ceremony.Run] refuses it.
+	// CardRevocation is a saved plan of the revocation of a card, or of the addition and the end of named day-to-day keys. Such
+	// a plan is not run here: [Ceremony.Run] refuses it.
 	CardRevocation
 	// CardSetup sets up a day-to-day card.
 	CardSetup
@@ -176,7 +176,7 @@ func kindOfPlan(p *ceremony.PlanOut) Kind {
 		return Renewal
 	case p.MakesEncryptionKey():
 		return EncryptionKey
-	case p.RevokesSubkeys():
+	case p.ChangesSubkeys():
 		return CardRevocation
 	case p.Binds():
 		return Subkeys

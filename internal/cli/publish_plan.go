@@ -18,61 +18,86 @@ import (
 // planWay is what ritueel can do for one part of a plan: a command, or the words why there is none.
 type planWay struct {
 	command, words string
+	// needsFile is true when the command needs the file with the found keys, which this run did not write.
+	needsFile bool
 }
 
-// planWays are the ways of one plan: one for each main key with keys to end, in the order of the plan, and one for each stolen
-// main key, in the order of Plan.Stolen.
+// planWays are the ways of one plan: one for each main key with keys to add or to end, in the order of the plan, and one for
+// each stolen main key, in the order of Plan.Stolen.
 type planWays struct {
-	end, stolen []planWay
+	change, stolen []planWay
 }
 
-// built reports whether every part of the plan has a command.
-func (w planWays) built(p publish.Plan) bool {
-	none := func(w planWay) bool { return w.command == "" }
-	return len(p.Add) == 0 && !slices.ContainsFunc(w.end, none) && !slices.ContainsFunc(w.stolen, none)
+// built reports whether ritueel can carry out every part of the plan.
+func (w planWays) built() bool {
+	return !slices.ContainsFunc(slices.Concat(w.change, w.stolen), func(w planWay) bool { return w.command == "" && !w.needsFile })
 }
 
 func (p *publishing) waysOf(plan publish.Plan) planWays {
 	ways := planWays{stolen: p.stolenWays(plan.Stolen)}
 	var mains []*publish.Key
+	for _, f := range plan.Add {
+		mains = append(mains, f.Main)
+	}
 	for _, e := range plan.End {
-		if !slices.Contains(mains, e.Main) {
-			mains = append(mains, e.Main)
-			ways.end = append(ways.end, p.endWay(plan, e.Main))
+		mains = append(mains, e.Main)
+	}
+	for i, main := range mains {
+		if slices.Index(mains, main) == i {
+			ways.change = append(ways.change, p.changeWay(plan, main))
 		}
 	}
 	return ways
 }
 
-// endWay is the command that ends the keys of one main key, because one run signs with one main key. A key that the own copy
-// lacks is not in it: revoke ends only what the bundle holds.
-func (p *publishing) endWay(plan publish.Plan, main *publish.Key) planWay {
-	i := slices.IndexFunc(p.state.MainKeys, func(m personalstate.MainKey) bool { return m.Label == main.Label })
-	role := p.state.MainKeys[i].Role
-	if !p.state.SeveralKeys() || role != personalstate.RolePublished && role != personalstate.RoleAdopted {
-		return planWay{words: fmt.Sprintf("Ending a day-to-day key of the main key %s is not built yet: it needs a published key that was born on a card.", main.Label)}
+// changeWay is the command that adds and ends the keys of one main key, because one run changes the keys of one main key.
+func (p *publishing) changeWay(plan publish.Plan, main *publish.Key) planWay {
+	var args strings.Builder
+	what, adds, ends := "Ending", false, false
+	for _, f := range plan.Add {
+		if f.Main == main {
+			fmt.Fprintf(&args, " --%s %s", flagMine, f.Fingerprint)
+			what, adds = "Adding", true
+		}
 	}
-	var b strings.Builder
-	b.WriteString("ritueel revoke")
-	any := false
+	if adds {
+		args.WriteString(" --" + flagFound + " " + pathWord(p.FlagString(flagSave)))
+	}
 	for _, e := range plan.End {
-		if e.Main != main || slices.ContainsFunc(plan.Add, func(f publish.Found) bool { return f.Fingerprint == e.Fingerprint }) {
+		if e.Main != main {
 			continue
 		}
 		flag := flagUnused
 		if e.Reason == openpgp.Compromised {
 			flag = flagLost
 		}
-		fmt.Fprintf(&b, " --%s %s", flag, e.Fingerprint)
-		any = true
+		fmt.Fprintf(&args, " --%s %s", flag, e.Fingerprint)
+		ends = true
 	}
+	i := slices.IndexFunc(p.state.MainKeys, func(m personalstate.MainKey) bool { return m.Label == main.Label })
+	role := p.state.MainKeys[i].Role
 	switch {
-	case !any:
-		return planWay{words: "A key that your own copy lacks can be ended only after it is in your copy."}
-	case role == personalstate.RoleAdopted:
-		b.WriteString(" --" + flagKeyDir + " DIR")
+	case !p.state.SeveralKeys() || role != personalstate.RolePublished && role != personalstate.RoleAdopted:
+		return planWay{words: fmt.Sprintf("%s a day-to-day key of the main key %s is not built yet: it needs a published key that was born on a card.", what, main.Label)}
+	case adds && !p.FlagSet(flagSave):
+		return planWay{needsFile: true, words: "To add a key, ritueel needs it in a file. Give the same command again with --save FILE, a new file outside the bundle folder. " +
+			"It then shows the command that adds the key."}
+	case ends && role == personalstate.RoleAdopted: // only a signature needs the key file
+		args.WriteString(" --" + flagKeyDir + " DIR")
 	}
-	return planWay{command: b.String()}
+	return planWay{command: "ritueel revoke" + args.String()}
+}
+
+// pathWord is a path as it stands in a command that a person copies: the path, or the word FILE when a shell would read
+// something else in it.
+func pathWord(path string) string {
+	plain := func(r rune) bool {
+		return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+", r)
+	}
+	if path == "" || path[0] == '-' || strings.ContainsFunc(path, func(r rune) bool { return !plain(r) }) {
+		return "FILE"
+	}
+	return path
 }
 
 // stolenWays says for each main key that somebody else can use what ritueel can do about it today: the revocation that was
@@ -120,16 +145,16 @@ func (w publishWords) plan(p publish.Plan, ways planWays) string {
 	for _, f := range p.Open {
 		line("No answer yet about %s. It stays as it is.", w.withFingerprint(f.Fingerprint))
 	}
-	b.WriteString(w.nextCommands(p, ways, lostCard))
+	b.WriteString(nextCommands(ways, lostCard))
 	return b.String()
 }
 
 // nextCommands are the commands that carry out the plan, and what has none.
-func (w publishWords) nextCommands(p publish.Plan, ways planWays, lostCard bool) string {
+func nextCommands(ways planWays, lostCard bool) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, "  "+format+"\n", args...) }
 	commands := 0
-	for _, way := range slices.Concat(ways.end, ways.stolen) {
+	for _, way := range slices.Concat(ways.change, ways.stolen) {
 		if way.command == "" {
 			continue
 		}
@@ -142,7 +167,7 @@ func (w publishWords) nextCommands(p publish.Plan, ways planWays, lostCard bool)
 		}
 	}
 	if commands > 1 {
-		line("Run them one after the other: one run signs with one main key.")
+		line("Run them one after the other: one run changes the keys of one main key.")
 	}
 	if commands > 0 {
 		line("It shows its plan and asks for one yes. It talks to no server. Then ritueel keys publish sends the new public key.")
@@ -150,13 +175,12 @@ func (w publishWords) nextCommands(p publish.Plan, ways planWays, lostCard bool)
 	if lostCard && commands > 0 {
 		line("Is the whole card lost? Then ritueel revoke --card CARD --reason compromised ends all its keys to sign and to sign in.")
 	}
-	for _, way := range slices.Concat(ways.end, ways.stolen) {
-		if way.command == "" {
+	said := map[string]bool{} // the same words for two main keys are said once
+	for _, way := range slices.Concat(ways.change, ways.stolen) {
+		if way.command == "" && !said[way.words] {
+			said[way.words] = true
 			line("%s", way.words)
 		}
-	}
-	if len(p.Add) > 0 {
-		line("Adding a key to your public key is not built yet.")
 	}
 	return b.String()
 }

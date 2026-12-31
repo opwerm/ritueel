@@ -36,6 +36,8 @@ const (
 	CheckedChangeRootCard    = "the key on the root card, against the certificate of the bundle"
 	CheckedChangeSignatures  = "each signature, by a second library"
 	CheckedChangeCertificate = "the new certificate, which holds every packet of the old one in its order"
+	// CheckedFoundKeys stands in place of the check of a key and of signatures when the plan only adds keys.
+	CheckedFoundKeys = "each signature of the main key on the added keys"
 )
 
 // ChangeMade is what the make step of a change returns: the new certificate in its two forms and the signatures that were counted.
@@ -132,14 +134,16 @@ func (m *changeMaker) countBy(s changeSignature, key string, pkt []byte) error {
 }
 
 // makeChange is the make step of a change: the issuer over the opened key, the signatures of the operation, and the new certificate, which must hold
-// every packet of the old one in its order, read back as a later ceremony reads it, and be one key for a second library.
+// every packet of the old one in its order, read back as a later ceremony reads it, and be one key for a second library. key is nil for a plan that signs
+// nothing, and then there is no issuer that an operation could sign with.
 func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Signer) (*ChangeMade, error) {
 	k := m.plan.changeKey()
-	issuer, err := openpgp.NewAdoptedIssuer(op.key, key)
-	if err != nil {
-		return nil, ownErr(err, "the issuer of the adopted key was not made")
+	var err error
+	if !m.plan.SignsNothing() {
+		if m.issuer, err = openpgp.NewAdoptedIssuer(op.key, key); err != nil {
+			return nil, ownErr(err, "the issuer of the adopted key was not made")
+		}
 	}
-	m.issuer = issuer
 	if m.primary, err = libraryKey(m.old); err != nil {
 		return nil, ownErr(err, "the second library does not read the adopted key")
 	}
@@ -176,15 +180,18 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 	if err := armourReadsBack(armoured, cert); err != nil {
 		return nil, err
 	}
-	signer := CheckedChangeKeyFile
-	if m.plan.SignsOnRootCard() {
-		signer = CheckedChangeRootCard
+	checked := []string{CheckedChangeKeyFile, CheckedChangeSignatures, CheckedChangeCertificate}
+	switch {
+	case m.plan.SignsOnRootCard():
+		checked[0] = CheckedChangeRootCard
+	case m.plan.SignsNothing():
+		checked = []string{CheckedFoundKeys, CheckedChangeCertificate}
 	}
 	return &ChangeMade{
 		Label: k.label, Fingerprint: k.fingerprint,
 		Certificate: cert, Armoured: armoured, CertificateSHA256: digestHex(cert),
 		Signatures: slices.Clone(m.made), Journal: JournalRead{Lines: slices.Clone(m.lines)},
-		Checked: []string{signer, CheckedChangeSignatures, CheckedChangeCertificate},
+		Checked: checked,
 	}, nil
 }
 

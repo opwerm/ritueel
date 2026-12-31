@@ -18,11 +18,12 @@ import (
 
 // This file ends day-to-day keys that the person names one by one, each with its own reason: a key on a card, and also one
 // that no wanted file and no card names, such as an old subkey of the key that the person brought along (record 0021, rules
-// 11 and 12). A key is ended and never removed. Only the judgement, the plan's member and the words are here. The
-// signatures, the trust set, the journal and the record are those of the revocation of a lost card (card_revoke_plan.go).
+// 11 and 12). A key is ended and never removed. The same plan may add keys first (add_keys.go). Only the judgement, the
+// plan's member and the words are here. The signatures, the trust set, the journal and the record are those of the
+// revocation of a lost card (card_revoke_plan.go).
 //
-// One ceremony ends keys of one main key, because a run signs with one key. Keys of two main keys are two ceremonies, one
-// after the other.
+// One ceremony changes keys of one main key, because a run signs with one key. Keys of two main keys are two ceremonies,
+// one after the other.
 
 // Reason codes of the end of named keys (exit code 3).
 const (
@@ -44,39 +45,59 @@ type EndKey struct {
 	Reason      openpgp.Reason
 }
 
-// EndedKeys is what the judgement found out about the named keys, for the plan.
-type EndedKeys struct {
-	// Keys are the named keys in the order of the certificate, so that one set of answers makes one plan.
-	Keys []files.EndedKey
+// judgedKeys is what the judgement found out about the named keys, for the plan.
+type judgedKeys struct {
+	// Added are the keys that are added, in the order in which they go into the certificate, and found their packets.
+	Added []files.AddedKey
+	found []openpgp.FoundSubkey
+	// Ended are the keys that end, in the order of the certificate, so that one set of answers makes one plan.
+	Ended []files.EndedKey
 	// LeavesWithout are the capabilities for which the main key has no valid subkey after the ceremony.
 	LeavesWithout []string
 }
 
-// JudgeEndedKeys judges the end of the named keys at the time at. It writes nothing and signs nothing. The main key that
-// signs is By of the result: the published key, or the adopted one during the overlap.
-func JudgeEndedKeys(ctx context.Context, fsys fsx.FS, named []EndKey, at time.Time) (*CardRevocation, error) {
-	reasons, err := endReasons(named)
+// JudgeNamedKeys judges the addition and the end of the named keys at the time at. It writes nothing and signs nothing. The
+// main key that they belong to is By of the result: the published key, or the adopted one during the overlap.
+func JudgeNamedKeys(ctx context.Context, fsys fsx.FS, named NamedKeys, at time.Time) (*CardRevocation, error) {
+	reasons, err := named.reasons()
 	if err != nil {
 		return nil, err
 	}
-	st, err := revocableState(ctx, fsys, "the end of a day-to-day key", "the end of single day-to-day keys")
+	what, whatDoes := "the end of a day-to-day key", "the end of single day-to-day keys"
+	if len(named.Add) > 0 {
+		what, whatDoes = "the addition of a day-to-day key", "the addition of single day-to-day keys"
+	}
+	st, err := revocableState(ctx, fsys, what, whatDoes)
 	if err != nil {
 		return nil, err
 	}
 	at = at.UTC().Truncate(time.Second)
-	main, err := mainKeyOf(st, named)
+	keys := slices.Clone(st.MainKeys)
+	offers, err := named.offer(keys)
+	if err != nil {
+		return nil, err
+	}
+	main, err := mainKeyOf(keys, named.fingerprints())
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case main.Revoked:
-		return nil, refused(ReasonKeyRevoked, "the main key %s is revoked, and with it every day-to-day key of it is ended: nothing is left to end", main.Label)
+		return nil, refused(ReasonKeyRevoked, "the main key %s is revoked, and with it every day-to-day key of it is ended: nothing is left to change", main.Label)
 	case main.EndedAt(at):
-		return nil, refused(ReasonKeyExpired, "the main key %s has ended, and with it every day-to-day key of it: nothing is left to end", main.Label)
+		return nil, refused(ReasonKeyExpired, "the main key %s has ended, and with it every day-to-day key of it: nothing is left to change", main.Label)
 	case main.Role != personalstate.RolePublished && main.Role != personalstate.RoleAdopted:
-		return nil, refused(ReasonNoSuchKey, "the main key %s is neither your published key nor the key that you brought along, so no day-to-day key is ended with it", main.Label)
+		return nil, refused(ReasonNoSuchKey, "the main key %s is neither your published key nor the key that you brought along, so no day-to-day key of it is changed", main.Label)
 	}
-	out := &CardRevocation{At: at, By: *main, state: st, named: &EndedKeys{}}
+	over := func(s personalstate.Subkey) bool { return s.Revoked || s.HasEnd && !s.End.After(at) }
+	out := &CardRevocation{At: at, state: st, named: &judgedKeys{}}
+	if err := out.named.add(main, st.MainKeys, offers, func(s personalstate.Subkey) bool {
+		_, ends := reasons[s.Fingerprint]
+		return ends || over(s)
+	}); err != nil {
+		return nil, err
+	}
+	out.By = *main
 	bound := st.SubkeyDelegations()
 	var ended []string
 	for _, s := range main.Subkeys {
@@ -84,11 +105,11 @@ func JudgeEndedKeys(ctx context.Context, fsys fsx.FS, named []EndKey, at time.Ti
 		if !ok {
 			continue
 		}
-		if s.Revoked || s.HasEnd && !s.End.After(at) {
+		if over(s) {
 			return nil, refused(ReasonAlreadyEnded, "the key %s has ended already: leave it out", s.Fingerprint)
 		}
 		b := bound[s.Fingerprint]
-		out.named.Keys = append(out.named.Keys, files.EndedKey{
+		out.named.Ended = append(out.named.Ended, files.EndedKey{
 			Fingerprint: s.Fingerprint, Reason: reason.Text, Capabilities: slices.Clone(s.Capabilities), Delegation: b.Delegation, Card: b.Card,
 		})
 		out.Subkeys = append(out.Subkeys, personalstate.CardSubkey{
@@ -103,13 +124,13 @@ func JudgeEndedKeys(ctx context.Context, fsys fsx.FS, named []EndKey, at time.Ti
 	return out, nil
 }
 
-// endReasons gives the reason of each named key by its fingerprint.
-func endReasons(named []EndKey) (map[string]openpgp.Reason, error) {
-	if len(named) == 0 || len(named) > files.MaxEndedKeys {
-		return nil, fmt.Errorf("ceremony: one run ends 1 to %d day-to-day keys", files.MaxEndedKeys)
+// reasons gives the reason of each key to end by its fingerprint, and holds the number of the named keys to the limit.
+func (n NamedKeys) reasons() (map[string]openpgp.Reason, error) {
+	if n.none() || len(n.Add) > files.MaxNamedKeys || len(n.End) > files.MaxNamedKeys {
+		return nil, fmt.Errorf("ceremony: one run adds or ends 1 to %d day-to-day keys", files.MaxNamedKeys)
 	}
 	out := map[string]openpgp.Reason{}
-	for _, k := range named {
+	for _, k := range n.End {
 		if k.Reason != openpgp.Compromised && k.Reason != openpgp.Superseded {
 			return nil, refused(ReasonRevocationReason, "a day-to-day key is ended as compromised or superseded")
 		}
@@ -122,25 +143,25 @@ func endReasons(named []EndKey) (map[string]openpgp.Reason, error) {
 }
 
 // mainKeyOf is the one main key that all named keys belong to.
-func mainKeyOf(st *personalstate.State, named []EndKey) (*personalstate.MainKey, error) {
+func mainKeyOf(keys []personalstate.MainKey, named []string) (*personalstate.MainKey, error) {
 	var main *personalstate.MainKey
-	for _, n := range named {
+	for _, fp := range named {
 		found := false
-		for i := range st.MainKeys {
-			k := &st.MainKeys[i]
-			if !slices.ContainsFunc(k.Subkeys, func(s personalstate.Subkey) bool { return s.Fingerprint == n.Fingerprint }) {
+		for i := range keys {
+			k := &keys[i]
+			if !slices.ContainsFunc(k.Subkeys, func(s personalstate.Subkey) bool { return s.Fingerprint == fp }) {
 				continue
 			}
 			found = true
 			if main != nil && main != k {
-				return nil, refused(ReasonTwoMainKeys, "the named keys belong to the main keys %s and %s, and one run signs with one main key: "+
-					"end the keys of one of them, and then those of the other in a second run", main.Label, k.Label)
+				return nil, refused(ReasonTwoMainKeys, "the named keys belong to the main keys %s and %s, and one run changes the keys of one main key: "+
+					"name the keys of one of them, and then those of the other in a second run", main.Label, k.Label)
 			}
 			main = k
 		}
 		if !found {
 			return nil, refused(ReasonNoSuchKey, "no main key of the bundle has a day-to-day key with the fingerprint %s: "+
-				"ritueel keys publish --find-older shows the fingerprints; the fingerprint of a main key is not one of them", jsonset.EscapeExact(n.Fingerprint))
+				"ritueel keys publish --find-older shows the fingerprints; the fingerprint of a main key is not one of them", jsonset.EscapeExact(fp))
 		}
 	}
 	return main, nil
@@ -154,30 +175,34 @@ func reasonOfWord(word string) openpgp.Reason {
 	return openpgp.Compromised
 }
 
-// makeEndPlan judges the named keys and makes the plan at the time of env.
-func makeEndPlan(ctx context.Context, fsys fsx.FS, named []EndKey, env Env) (*cardPlan, error) {
+// makeNamedPlan judges the named keys and makes the plan at the time of env.
+func makeNamedPlan(ctx context.Context, fsys fsx.FS, named NamedKeys, env Env) (*cardPlan, error) {
 	now, err := env.now()
 	if err != nil {
 		return nil, err
 	}
-	c, err := JudgeEndedKeys(ctx, fsys, named, now)
+	c, err := JudgeNamedKeys(ctx, fsys, named, now)
 	if err != nil {
 		return nil, err
 	}
 	return planRevocation(ctx, fsys, c, env)
 }
 
-// EndsKeys reports whether the plan ends day-to-day keys that the person named.
-func (p *PlanOut) EndsKeys() bool { return p != nil && p.EndedKeys != nil }
+// NamesKeys reports whether the plan adds or ends day-to-day keys that the person named.
+func (p *PlanOut) NamesKeys() bool { return p != nil && p.SubkeyChanges != nil }
 
-// namedKeys are the keys that the plan ends, as the person named them.
-func (p *PlanOut) namedKeys() []EndKey {
-	if !p.EndsKeys() {
-		return nil
+// namedKeys are the keys that the plan adds and ends, as the person named them. found are the bytes that the plan was made
+// from: the plan holds only their digests.
+func (p *PlanOut) namedKeys(found []byte) NamedKeys {
+	var out NamedKeys
+	if !p.NamesKeys() {
+		return out
 	}
-	var out []EndKey
-	for _, k := range p.EndedKeys.Subkeys {
-		out = append(out, EndKey{Fingerprint: k.Fingerprint, Reason: reasonOfWord(k.Reason)})
+	for _, k := range p.SubkeyChanges.Added {
+		out.Add, out.Found = append(out.Add, k.Fingerprint), found
+	}
+	for _, k := range p.SubkeyChanges.Ended {
+		out.End = append(out.End, EndKey{Fingerprint: k.Fingerprint, Reason: reasonOfWord(k.Reason)})
 	}
 	return out
 }
@@ -198,31 +223,44 @@ func endReasonWords(reason string) string {
 	return "it is lost or stolen (compromised)"
 }
 
-// endedWords are the lines of the plan that a person reads before the confirmation.
-func (p *PlanOut) endedWords() []string {
-	r, esc := p.EndedKeys, jsonset.EscapeExact
-	signer := fmt.Sprintf("the key %s that you brought along signs with its key file", esc(r.Label))
-	if r.RootCard != nil {
-		signer = fmt.Sprintf("the published key %s signs on the root card %s, serial %s, with %s", esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
-	}
-	out := []string{
+// namedWords are the lines of the plan that a person reads before the confirmation.
+func (p *PlanOut) namedWords() []string {
+	r, esc := p.SubkeyChanges, jsonset.EscapeExact
+	out := append([]string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("ends %s of the main key %s; %s", plural(int64(len(r.Subkeys)), "day-to-day key", "day-to-day keys"), esc(r.Label), signer),
-	}
-	for _, s := range r.Subkeys {
-		out = append(out, "  "+capabilityWords(s.Capabilities)+endedPlace(s)+": key "+groupedFingerprint(s.Fingerprint)+": "+endReasonWords(s.Reason))
-	}
-	out = append(out, "a key is ended and never removed: once the new certificate is published, these keys stop being valid, and they stay in it, marked as ended. The main key and every other key stay as they are.")
-	out = append(out, p.endedConsequences()...)
+	}, p.addedWords()...)
+	out = append(out, p.endedWords()...)
 	if p.testKey() {
 		out = append(out, TestKeyWords)
 	}
 	out = append(out, "writes: "+esc(r.Writes[0])+", "+esc(r.Writes[1]))
-	limit := p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit)
-	if r.RootCard != nil {
-		limit = AcceptedRootCardLimit
+	switch { // without a signature no key is used, so no limit of a key is accepted
+	case r.RootCard != nil:
+		out = append(out, AcceptedRootCardLimit)
+	case p.SignsNothing():
+		out = append(out, "no key signs: no card and no key file is asked for")
+	default:
+		out = append(out, p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit))
 	}
-	return append(out, limit, "plan digest "+esc(p.SHA256))
+	return append(out, "plan digest "+esc(p.SHA256))
+}
+
+// endedWords are the lines of the plan about the keys that it ends.
+func (p *PlanOut) endedWords() []string {
+	r, esc := p.SubkeyChanges, jsonset.EscapeExact
+	if len(r.Ended) == 0 {
+		return nil
+	}
+	signer := fmt.Sprintf("the key %s that you brought along signs with its key file", esc(r.Label))
+	if r.RootCard != nil {
+		signer = fmt.Sprintf("the published key %s signs on the root card %s, serial %s, with %s", esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
+	}
+	out := []string{fmt.Sprintf("ends %s of the main key %s; %s", plural(int64(len(r.Ended)), "day-to-day key", "day-to-day keys"), esc(r.Label), signer)}
+	for _, s := range r.Ended {
+		out = append(out, "  "+capabilityWords(s.Capabilities)+endedPlace(s)+": key "+groupedFingerprint(s.Fingerprint)+": "+endReasonWords(s.Reason))
+	}
+	out = append(out, "a key is ended and never removed: once the new certificate is published, these keys stop being valid, and they stay in it, marked as ended. The main key and every other key stay as they are.")
+	return append(out, p.endedConsequences()...)
 }
 
 // endedPlace names what the bundle knows of the place of a key.
@@ -238,8 +276,8 @@ func endedPlace(s files.EndedKey) string {
 
 // endedConsequences says what follows from the end of these keys, one line for each thing that is so.
 func (p *PlanOut) endedConsequences() []string {
-	r := p.EndedKeys
-	has := func(is func(files.EndedKey) bool) bool { return slices.ContainsFunc(r.Subkeys, is) }
+	r := p.SubkeyChanges
+	has := func(is func(files.EndedKey) bool) bool { return slices.ContainsFunc(r.Ended, is) }
 	var out []string
 	if has(func(s files.EndedKey) bool { return s.Reason == files.CardReasonCompromised }) {
 		out = append(out, "a key that is ended as lost or stolen: its old signatures stop being believed too.")
@@ -262,9 +300,9 @@ func (p *PlanOut) endedConsequences() []string {
 var leftWithoutWords = map[string]string{"sign": "to sign with", "encrypt": "to get encrypted mail with", "authenticate": "to log in with"}
 
 // endedCards are the names of the cards that the ended keys were bound for, each once.
-func endedCards(r *files.EndedKeysPlan) []string {
+func endedCards(r *files.SubkeyChangesPlan) []string {
 	var out []string
-	for _, s := range r.Subkeys {
+	for _, s := range r.Ended {
 		if name := jsonset.EscapeExact(s.Card); s.Card != "" && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
@@ -275,9 +313,9 @@ func endedCards(r *files.EndedKeysPlan) []string {
 // endedWanted says what the person changes in want/, so that the next apply asks for no ended key again. A ceremony never
 // writes a wanted file (record 0005).
 func (p *PlanOut) endedWanted() []string {
-	r := p.EndedKeys
+	r := p.SubkeyChanges
 	var names []string
-	for _, s := range r.Subkeys {
+	for _, s := range r.Ended {
 		if s.Delegation != "" {
 			names = append(names, wanted.DelegationsDir+"/"+jsonset.EscapeExact(s.Delegation)+".yaml")
 		}
@@ -293,9 +331,12 @@ func (p *PlanOut) endedWanted() []string {
 	return out
 }
 
-// endedSummary says what the run did, after its record, and returns the last of the next steps.
-func (r *run) endedSummary() string {
-	for _, s := range r.plan.EndedKeys.Subkeys {
+// namedSummary says what the run did, after its record, and returns the last of the next steps.
+func (r *run) namedSummary() string {
+	for _, s := range r.plan.SubkeyChanges.Added {
+		r.console.Err("key %s: added, %s", s.Fingerprint, addedState(s))
+	}
+	for _, s := range r.plan.SubkeyChanges.Ended {
 		r.console.Err("key %s%s: ended as %s", s.Fingerprint, endedPlace(s), s.Reason)
 	}
 	return strings.Join(append(r.plan.endedWanted(), "Then run ritueel status, which says what is due."), " ")

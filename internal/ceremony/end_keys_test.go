@@ -37,7 +37,7 @@ func (w *crvW) judgeKeys(t *testing.T, at time.Time, keys ...ceremony.EndKey) (*
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = fsys.Close() })
-	return ceremony.JudgeEndedKeys(context.Background(), fsys, keys, at)
+	return ceremony.JudgeNamedKeys(context.Background(), fsys, ceremony.NamedKeys{End: keys}, at)
 }
 
 func TestTheEndKeysJudgementFindsTheMainKeyOfTheNamedKeys(t *testing.T) {
@@ -69,7 +69,7 @@ func TestTheEndKeysJudgementRefuses(t *testing.T) {
 	}
 	_, err := w.judgeKeys(t, crvAt)
 	no(err, "1 to 64")
-	_, err = w.judgeKeys(t, crvAt, slices.Repeat([]ceremony.EndKey{ekLost(w.sign)}, files.MaxEndedKeys+1)...)
+	_, err = w.judgeKeys(t, crvAt, slices.Repeat([]ceremony.EndKey{ekLost(w.sign)}, files.MaxNamedKeys+1)...)
 	no(err, "1 to 64")
 	_, err = w.judgeKeys(t, crvAt, ekLost(w.sign), ekUnused(w.sign))
 	no(err, "two reasons")
@@ -115,7 +115,7 @@ func TestTheEndKeysJudgementNeedsABornKey(t *testing.T) {
 func ekRun(w *cgW, ride func(*ceremony.RunIn), keys ...ceremony.EndKey) (*ceremony.Done, error) {
 	w.t.Helper()
 	return rvRun(w, "", func(in *ceremony.RunIn) {
-		in.RevokeCard, in.EndKeys = ceremony.RevokeCardIn{}, keys
+		in.RevokeCard, in.Keys = ceremony.RevokeCardIn{}, ceremony.NamedKeys{End: keys}
 		ride(in)
 	})
 }
@@ -226,8 +226,8 @@ func TestAnEndKeysRunGivesEachKeyItsOwnReason(t *testing.T) {
 	rvNoSecret(w.cgW, done.Ceremony, string(w.rootPIN))
 
 	p := evNewPlan(t, w.cgW, folders)
-	if !p.EndsKeys() || p.RevokesCard() || p.EndedKeys.Label != "B" || !slices.Equal(p.EndedKeys.LeavesWithout, []string{"sign", "authenticate"}) {
-		t.Errorf("the plan: %+v", p.EndedKeys)
+	if !p.NamesKeys() || p.RevokesCard() || p.SubkeyChanges.Label != "B" || !slices.Equal(p.SubkeyChanges.LeavesWithout, []string{"sign", "authenticate"}) {
+		t.Errorf("the plan: %+v", p.SubkeyChanges)
 	}
 	if strings.Contains(string(w.read("history/"+done.Ceremony+"/"+files.PlanFile)), suSerial) {
 		t.Error("the plan holds the serial of a day-to-day card")
@@ -406,7 +406,7 @@ func TestAnEndKeysRunThatWasRewrittenIsFoundByHistory(t *testing.T) {
 	}
 	for _, c := range []struct{ what, old, new, says string }{
 		{"a reason", `"reason":"superseded"`, `"reason":"compromised"`, "another reason than its plan says"},
-		{"the certificate that was held", `"certificate_sha256":"` + p.EndedKeys.CertificateSHA256, `"certificate_sha256":"` + strings.Repeat("0", 64), ""},
+		{"the certificate that was held", `"certificate_sha256":"` + p.SubkeyChanges.CertificateSHA256, `"certificate_sha256":"` + strings.Repeat("0", 64), ""},
 		{"both places of a key", sign, strings.Repeat("1", 40), "does not revoke the subkey"},
 	} {
 		plan := strings.ReplaceAll(orig[files.PlanFile], c.old, c.new)
@@ -448,9 +448,9 @@ func TestTheEndKeysPlanSaysWhatAnEndedEncryptionKeyStillOpens(t *testing.T) {
 	if c.By.Label != "B" || len(c.Subkeys) != 1 {
 		t.Errorf("%+v by %s", c.Subkeys, c.By.Label)
 	}
-	p := &ceremony.PlanOut{Name: "x", SHA256: strings.Repeat("0", 64), Plan: &files.Plan{Touches: 1}, EndedKeys: &files.EndedKeysPlan{
+	p := &ceremony.PlanOut{Name: "x", SHA256: strings.Repeat("0", 64), Plan: &files.Plan{Touches: 1}, SubkeyChanges: &files.SubkeyChangesPlan{
 		Label: "B", Fingerprint: c.By.Fingerprint, Published: c.By.Fingerprint, RootCard: &files.RootSigner{Card: "root-a", Serial: "101"},
-		Subkeys:       []files.EndedKey{{Fingerprint: key.Fingerprint, Reason: files.CardReasonSuperseded, Capabilities: []string{"encrypt"}}},
+		Ended:         []files.EndedKey{{Fingerprint: key.Fingerprint, Reason: files.CardReasonSuperseded, Capabilities: []string{"encrypt"}}},
 		LeavesWithout: []string{"encrypt"}, Writes: []string{"history/x/", "trust/2/"},
 	}}
 	words := strings.Join(p.Words(), "\n")

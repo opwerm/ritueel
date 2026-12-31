@@ -46,7 +46,7 @@ type RevokedSubkey struct {
 // cardRevocationPlan holds a plan with card_revocation: its changes and signatures are those of its subkeys, in order.
 func (c checker) cardRevocationPlan(data []byte, p *Plan) error {
 	r := p.CardRevocation
-	if err := c.subkeyRevocations(data, p, "card_revocation", "a revocation of a card", wanted.MaxPersonalDelegations); err != nil {
+	if err := c.subkeyRevocations(data, p, "card_revocation", "subkeys", "a revocation of a card", wanted.MaxPersonalDelegations); err != nil {
 		return err
 	}
 	if err := c.oneOf("card_revocation.reason", r.Reason, CardReasonCompromised, CardReasonSuperseded); err != nil {

@@ -219,7 +219,7 @@ Built. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25
 
 | Subject | Rule |
 |---|---|
-| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with one exception: the adopted primary revokes the subkeys of a lost old card, and [old subkeys that you name](/reference/cli/#end-day-to-day-keys-that-you-name). |
+| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with two exceptions. The adopted primary revokes the subkeys of a lost old card, and [old subkeys that you name](/reference/cli/#add-and-end-day-to-day-keys-that-you-name). An old subkey that only a server has can be added; that signs nothing. |
 | Old cards | ritueel writes nothing to them: no set-up, no new key, no load ([cards](/reference/cards/#the-cards-of-a-person-after-the-birth)). |
 | New cards | Their delegations have new names. A request made for the adopted primary is not used again ([the wanted files](/reference/bundle/#the-wanted-files-during-the-overlap)). |
 | Encryption key | It is a new one. You raise `encryption_generation`. A backup made under an earlier primary is never finished or loaded. |

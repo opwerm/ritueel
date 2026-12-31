@@ -50,16 +50,19 @@ type CardRevocation struct {
 	present MainSetIn
 	state   *personalstate.State
 	// named is what the plan says of keys that the person named one by one, nil for a lost card (end_keys.go).
-	named *EndedKeys
+	named *judgedKeys
 }
 
 // UnderAdopted reports whether the adopted key revokes: an old card during the overlap.
 func (c *CardRevocation) UnderAdopted() bool { return c.By.Role == personalstate.RoleAdopted }
 
+// SignsNothing reports whether keys are only added, so that no root card and no key file is needed.
+func (c *CardRevocation) SignsNothing() bool { return len(c.Subkeys) == 0 }
+
 // reasonOf is the reason for the subkey at the place i.
 func (c *CardRevocation) reasonOf(i int) openpgp.Reason {
 	if c.named != nil {
-		return reasonOfWord(c.named.Keys[i].Reason)
+		return reasonOfWord(c.named.Ended[i].Reason)
 	}
 	return c.Reason
 }

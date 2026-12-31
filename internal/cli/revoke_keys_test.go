@@ -11,6 +11,7 @@ import (
 
 	"atoom.id/common/harden"
 
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
@@ -30,6 +31,10 @@ func TestRevokeKeysRefusesAndWritesNothing(t *testing.T) {
 		return &harden.StepError{Step: harden.StepMemoryLock, Err: errors.New("it said no")}
 	}
 	lost := []string{"--lost", key}
+	mine, found := rkFound(t, b, "B")
+	junk := rvFile(t, []byte("no key"))
+	long := rvFile(t, make([]byte, openpgp.MaxServedBytes+10))
+	add := []string{"--mine", mine, "--found", found}
 	for name, tc := range map[string]struct {
 		args   []string
 		code   ExitCode
@@ -51,6 +56,21 @@ func TestRevokeKeysRefusesAndWritesNothing(t *testing.T) {
 		"a key of nobody":          {args: []string{"--lost", strings.Repeat("0", 40)}, code: ExitRefused, words: "no main key of the bundle has a day-to-day key"},
 		"a main key":               {args: []string{"--lost", b.Fingerprint("B")}, code: ExitRefused, words: "a main key is not one of them"},
 		"a computer with swap":     {args: lost, harden: swap, code: ExitFailure, words: nothingDone},
+
+		"to add, a main key too":      {args: append([]string{"B"}, add...), code: ExitUsage, words: revokeKeysAlone},
+		"to add, no file":             {args: []string{"--mine", mine}, code: ExitUsage, words: revokeMineFound},
+		"to add, an empty name":       {args: []string{"--mine", mine, "--found="}, code: ExitUsage, words: revokeMineFound},
+		"to add, no key":              {args: []string{"--found", found}, code: ExitUsage, words: revokeMineFound},
+		"to add, two files":           {args: append([]string{"--found", junk}, add...), code: ExitUsage, words: "--found is given once"},
+		"to add, no fingerprint":      {args: []string{"--mine", "day", "--found", found}, code: ExitUsage, words: "--mine needs the fingerprint"},
+		"to add, no terminal":         {args: add, noTerm: true, code: ExitUsage, words: revokeKeysNoTerminal},
+		"to add, a key directory":     {args: append([]string{"--key-dir", t.TempDir()}, add...), code: ExitUsage, words: revokeKeysNoSigning},
+		"to add, a file that is gone": {args: []string{"--mine", mine, "--found", found + ".gone"}, code: ExitRefused, words: "nothing was written"},
+		"to add, a folder":            {args: []string{"--mine", mine, "--found", t.TempDir()}, code: ExitRefused, words: revokeFoundUnread},
+		"to add, a file of no keys":   {args: []string{"--mine", mine, "--found", junk}, code: ExitRefused, words: "the file of found keys cannot be read"},
+		"to add, a file too long":     {args: []string{"--mine", mine, "--found", long}, code: ExitRefused, words: "the file of found keys cannot be read"},
+		"to add, a key of my copy":    {args: []string{"--mine", key, "--found", found}, code: ExitRefused, words: "in your own copy already"},
+		"to add, another key":         {args: []string{"--mine", strings.Repeat("0", 40), "--found", found}, code: ExitRefused, words: "nothing says that it is yours"},
 	} {
 		h := tc.harden
 		if h == nil {
@@ -64,6 +84,22 @@ func TestRevokeKeysRefusesAndWritesNothing(t *testing.T) {
 	rvUnchanged(t, b, before)
 }
 
+// rkFound makes a key under the main key with the label that the bundle lacks, and the file that keys publish saves for it.
+func rkFound(t *testing.T, b *severaltest.Bundle, label string) (fingerprint, file string) {
+	t.Helper()
+	b.AddSubkey(label, severaltest.Born.Add(4*time.Hour)) // in the memory of the bundle, and in no file of it
+	served, err := openpgp.ReadPublicCopy(b.Certificate(label))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprint = served.Subkeys[len(served.Subkeys)-1].Fingerprint
+	block, err := openpgp.FoundSubkeysBlock([]*openpgp.ServedKey{served}, []string{fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fingerprint, rvFile(t, block)
+}
+
 func TestRevokeKeysOfTheAdoptedKeyNeedsItsKeyDirectory(t *testing.T) {
 	b := severaltest.New(t)
 	b.Adopt()
@@ -74,7 +110,7 @@ func TestRevokeKeysOfTheAdoptedKeyNeedsItsKeyDirectory(t *testing.T) {
 	if r := lcRun(t, b, true, hardenOK, "--unused", old); r.code != ExitUsage || !strings.Contains(r.stderr, revokeKeysNeedKeyDir) {
 		t.Errorf("(%d, %q)", int(r.code), r.stderr)
 	}
-	if r := lcRun(t, b, true, hardenOK, "--unused", old, "--lost", born); r.code != ExitRefused || !strings.Contains(r.stderr, "one run signs with one main key") {
+	if r := lcRun(t, b, true, hardenOK, "--unused", old, "--lost", born); r.code != ExitRefused || !strings.Contains(r.stderr, "one run changes the keys of one main key") {
 		t.Errorf("keys of two main keys: (%d, %q)", int(r.code), r.stderr)
 	}
 	rvUnchanged(t, b, before)

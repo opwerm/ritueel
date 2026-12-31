@@ -376,6 +376,7 @@ func TestPublishTakesNoWrongFlags(t *testing.T) {
 		{"--older", publish.Ubuntu, "--leave-out", publish.Ubuntu}, {"--servers", "--key", "A"}, {"--key", "A", "--key", "A"}, {"--key", ""}, {"--key", "Z"},
 		{"--github", "a/b"}, {"--github", ""}, {"--older", "http://"}, {"--add-server", "localhost"}, {"--take-off", "a b"}, {"--take-off", "keys.example.org"},
 		{"--add-server", publish.Ubuntu}, {"--leave-out", "keys.example.org"}, {"--leave-out", "x"},
+		{"--find-older", "--save", "f"}, {"--older", publish.Ubuntu, "--save", "f", "--lost", strings.Repeat("1", 40)}, {"--save", "f", "--mine", strings.Repeat("1", 40)},
 	} {
 		if out := p.want(cli.ExitUsage, append([]string{"publish"}, args...)...); strings.Contains(out, "internal error") {
 			t.Errorf("%v: %s", args, out)

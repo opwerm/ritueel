@@ -258,7 +258,7 @@ func (p *PlanOut) signingCard() string {
 		c = p.Bindings.RootCard
 	case p.MakesEncryptionKey():
 		c = p.EncryptionKey.RootCard
-	case p.RevokesSubkeys():
+	case p.ChangesSubkeys():
 		c = p.revocations().RootCard
 	case p.Renews():
 		return cardFileName(p.Wanted)

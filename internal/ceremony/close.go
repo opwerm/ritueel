@@ -577,7 +577,7 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	}
 	f.adoption = len(f.plan.Adoption) > 0
 	// a renewal is a change: its run writes a trust set and nothing else
-	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.RevokesSubkeys() != nil || f.plan.Renewal != nil
+	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.ChangesSubkeys() != nil || f.plan.Renewal != nil
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, string, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)

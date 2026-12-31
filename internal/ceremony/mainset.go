@@ -62,6 +62,9 @@ type MainKeyChange struct {
 	Extension *openpgp.Extension
 	// Revocations are revocations of subkeys of the key, from [openpgp.RevokeAdoptedSubkey].
 	Revocations []*openpgp.SubkeyRevocation
+	// Found are subkeys that the key bound before and that its certificate lacks, from [openpgp.ServedKey.Found]. They
+	// go in before Revocations, so one of them may be revoked in the same change.
+	Found []openpgp.FoundSubkey
 }
 
 // MainSet is the next trust set.
@@ -191,7 +194,7 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		switch {
 		case !born:
 			return "", nil, noMainSet("the key that is revoked is not a key of the set that was born on a card")
-		case len(bindings) > 0 || len(revocations) > 0:
+		case len(bindings) > 0 || len(revocations) > 0 || len(in.Change.Found) > 0:
 			return "", nil, noMainSet("the revocation of a key is a change of its own")
 		case in.Change.Reason != openpgp.Compromised && in.Change.Reason != openpgp.Superseded:
 			return "", nil, noMainSet("a key on a card is revoked as compromised or superseded")
@@ -209,8 +212,19 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		return "", nil, noMainSet("the key that changes is neither the published key nor the adopted one")
 	case len(bindings) > 0 && len(revocations) > 0:
 		return "", nil, noMainSet("one change is bindings or revocations, not both")
+	case len(bindings) > 0 && len(in.Change.Found) > 0:
+		return "", nil, noMainSet("one change is new bindings or found subkeys, not both")
 	case len(bindings) > 0 && key != judged.Published:
 		return "", nil, noMainSet("only the published key binds new subkeys")
+	case len(in.Change.Found) > 0:
+		cert, err := addFound(judged.Certificates, key, in.Change.Found)
+		if err != nil || len(revocations) == 0 {
+			return key, cert, err
+		}
+		if cert, err = openpgp.MergeSubkeyRevocations(cert, revocations...); err != nil {
+			return "", nil, noMainSet("the revocations are not added: %w", err)
+		}
+		return key, cert, nil
 	case len(revocations) == 0:
 		old := judged.Certificates[key]
 		if ext := in.Change.Extension; ext != nil {
@@ -228,6 +242,44 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		return "", nil, noMainSet("the revocations are not added: %w", err)
 	}
 	return key, cert, nil
+}
+
+// addFound puts found subkeys at the end of the certificate of their main key. A key that any certificate of the set has
+// is refused, as one that is there already.
+func addFound(certs map[string][]byte, key string, found []openpgp.FoundSubkey) ([]byte, error) {
+	for _, f := range found {
+		holder, err := holderOf(certs, f)
+		if err != nil {
+			return nil, noMainSet("a key of the set or of a found subkey cannot be read: %w", err)
+		}
+		if holder != "" {
+			return nil, noMainSet("the found subkey is a key of the set already: the main key %s has it", holder)
+		}
+	}
+	cert, err := openpgp.MergeFoundSubkeys(certs[key], found...)
+	if err != nil {
+		return nil, noMainSet("the found subkeys are not added: %w", err)
+	}
+	return cert, nil
+}
+
+// holderOf is the fingerprint of the main key whose certificate has the key of a found subkey, under whatever fingerprint
+// and with whatever signatures, and "" when none has.
+func holderOf(certs map[string][]byte, f openpgp.FoundSubkey) (string, error) {
+	keys, err := openpgp.KeyMaterials(f.Packets)
+	if err != nil {
+		return "", err
+	}
+	for _, fp := range slices.Sorted(maps.Keys(certs)) {
+		have, err := openpgp.KeyMaterials(certs[fp])
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(have, k) }) {
+			return fp, nil
+		}
+	}
+	return "", nil
 }
 
 // addBindings puts the bindings at the end of the certificate of the published key, after its subkeys, so that every

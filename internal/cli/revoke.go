@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	ucli "github.com/urfave/cli/v3"
 
@@ -29,14 +30,15 @@ const flagCard = "card"
 // revoke KEY reads the bundle and the one file of --material, opens no card and no key file, asks for no passphrase,
 // and asks the person at a terminal. For a company's root key it reads the file of --removal too, and the other root card
 // signs with its PIN (revoke_company.go). revoke --card signs: it opens a root card with its PIN, or the key file of the
-// adopted key with its passphrase. revoke --lost and --unused do the same for keys that the person names (revoke_keys.go).
+// adopted key with its passphrase. revoke --lost and --unused do the same for keys that the person names, and revoke --mine
+// adds keys that only a server has, which signs nothing (revoke_keys.go).
 var revokeSpec = spec{
 	name: "revoke",
 	usage: "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); " +
 		"or a root key of a company, with its stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card; " +
-		"or, with --lost and --unused, end day-to-day keys that you name",
+		"or, with --lost and --unused, end day-to-day keys that you name; or, with --mine, add day-to-day keys that you made and that only a server has",
 	argsUsage: "KEY --reason compromised|superseded [--material FILE] [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR] | " +
-		"[--lost FINGERPRINT...] [--unused FINGERPRINT...] [--key-dir DIR]",
+		"[--mine FINGERPRINT... --found FILE] [--lost FINGERPRINT...] [--unused FINGERPRINT...] [--key-dir DIR]",
 	flags:   revokeFlags,
 	run:     runRevoke,
 	secrets: opensSecrets,
@@ -50,6 +52,8 @@ func revokeFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagCard, Usage: "the lost day card: the name of its `CARD` file (want/cards/CARD.yaml) or its serial; its signing and authentication subkeys are revoked"},
 		&ucli.StringSliceFlag{Name: flagLost, Usage: "end the day-to-day key with this `FINGERPRINT` as lost or stolen (compromised); can be given again"},
 		&ucli.StringSliceFlag{Name: flagUnused, Usage: "end the day-to-day key with this `FINGERPRINT`, which you do not use any more (superseded); can be given again"},
+		&ucli.StringSliceFlag{Name: flagMine, Usage: "you made the day-to-day key with this `FINGERPRINT`, and only a server has it: add it to your public key; needs --found; can be given again, and the same key can be named with --lost or --unused too"},
+		&ucli.StringFlag{Name: flagFound, Usage: "for --mine: the `FILE` with the found keys that ritueel keys publish --find-older --save wrote; it holds public keys only"},
 		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card or for day-to-day keys of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
 	}
 }
@@ -73,7 +77,7 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
 	}
-	if c.FlagSet(flagLost) || c.FlagSet(flagUnused) {
+	if slices.ContainsFunc(namedKeyFlags, c.FlagSet) {
 		return runRevokeKeys(ctx, c)
 	}
 	if c.FlagSet(flagCard) {
@@ -231,6 +235,9 @@ func runSubkeyRevocation(ctx context.Context, c *Call, s subkeyRevocation) (*Res
 	}()
 	keyDir := c.FlagString(flagKeyDir)
 	switch {
+	case judged.SignsNothing() && c.FlagSet(flagKeyDir):
+		return nil, UsageError{Msg: revokeKeysNoSigning}
+	case judged.SignsNothing():
 	case judged.UnderAdopted() && keyDir == "":
 		return nil, UsageError{Msg: s.needsKeys}
 	case !judged.UnderAdopted() && c.FlagSet(flagKeyDir):
@@ -252,10 +259,12 @@ func runSubkeyRevocation(ctx context.Context, c *Call, s subkeyRevocation) (*Res
 	in := s.in
 	in.Writer = w
 	in.Env = ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, InIsTerminal: c.Env.StdinIsTerminal, Out: console}
-	if judged.UnderAdopted() {
+	switch {
+	case judged.SignsNothing(): // nobody is asked for a PIN or a passphrase, and no key is opened
+	case judged.UnderAdopted():
 		in.KeyDir, in.BundleDir = keyDir, dir
 		in.Passphrases, in.PassphrasesAgain = src, true
-	} else {
+	default:
 		in.RootSign = ceremony.RootSignIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.RootSignOpener}
 	}
 	done, err := ceremony.Run(ctx, in)
@@ -291,6 +300,11 @@ func readMaterial(path string) ([]byte, error) {
 // signature file may have, so that a longer one is refused by its reader. Its error is words, and holds no name of the
 // file.
 func readStored(path, words string) ([]byte, error) {
+	return readStoredUpTo(path, words, openpgp.MaxSignatureFileBytes)
+}
+
+// readStoredUpTo is readStored for a file of another size: it reads at most one byte more than most.
+func readStoredUpTo(path, words string, most int64) ([]byte, error) {
 	unread := errors.New(words)
 	// looked at before it is opened: opening a FIFO would wait for a writer
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
@@ -301,7 +315,7 @@ func readStored(path, words string) ([]byte, error) {
 		return nil, unread
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, openpgp.MaxSignatureFileBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, most+1))
 	if err != nil {
 		return nil, unread
 	}

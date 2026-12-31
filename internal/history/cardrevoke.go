@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"maps"
 	"slices"
@@ -12,10 +13,11 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// This file holds a completed revocation of a card, and the end of day-to-day keys that the person named, to the
-// certificates: what the trust set adds to the set before is exactly the revocations that its plan names, and their digests
-// are those of the journal and of the record. A record with revoke-subkey whose plan has neither card_revocation nor
-// ended_keys is read as before: it is not held here.
+// This file holds a completed revocation of a card, and the change of day-to-day keys that the person named, to the
+// certificates: what the trust set adds to the set before is exactly the subkeys and the revocations that its plan names.
+// The digests of the revocations are those of the journal and of the record, and that of the packets of an added subkey is
+// in the plan. A record with revoke-subkey whose plan has neither card_revocation nor subkey_changes is read as before: it
+// is not held here. A record with add-subkey always is.
 
 // cardRevokeNote is one completed revocation of subkeys.
 type cardRevokeNote struct {
@@ -37,24 +39,30 @@ func (ck *checker) noteCardRevocation(folder string, rec *files.Record) error {
 		return nil
 	}
 	changes, err := rec.Changes()
-	if err != nil || !slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == files.ChangeRevokeSubkey }) {
+	holds := func(word string) bool {
+		return slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == word })
+	}
+	adds := holds(files.ChangeAddSubkey)
+	if err != nil || !adds && !holds(files.ChangeRevokeSubkey) {
 		return nil
 	}
 	p, why, err := ck.planOfRecord(folder, rec)
 	switch {
 	case err != nil:
 		return err
+	case why != "" && adds:
+		ck.cardRevokeFinding(folder, "it adds subkeys, and "+why)
+		return nil
 	case why != "":
 		ck.cardRevokeFinding(folder, "it revokes subkeys, and "+why)
 		return nil
-	case p == nil || p.RevokesSubkeys() == nil:
+	case (p == nil || p.ChangesSubkeys() == nil) && adds:
+		ck.cardRevokeFinding(folder, "it adds subkeys, and its plan names none")
+		return nil
+	case p == nil || p.ChangesSubkeys() == nil:
 		return nil
 	}
-	n := &cardRevokeNote{folder: folder, plan: p.RevokesSubkeys()}
-	want := make([]files.AppliedChange, len(n.plan.Subkeys))
-	for i := range want {
-		want[i] = files.AppliedChange{Change: files.ChangeRevokeSubkey, Object: files.MainKeyObjectPrefix + n.plan.Label}
-	}
+	n := &cardRevokeNote{folder: folder, plan: p.ChangesSubkeys()}
 	for _, a := range rec.Artifacts {
 		if name, ok := trustSetOf(a.Path); ok {
 			n.set = name
@@ -82,9 +90,11 @@ func (ck *checker) noteCardRevocation(folder string, rec *files.Record) error {
 		}
 	}
 	switch {
-	case !slices.Equal(changes, want):
+	case !slices.Equal(changes, n.plan.Changes()) && len(n.plan.Added) > 0:
+		ck.cardRevokeFinding(folder, "what it applied is not one add-subkey or revoke-subkey for each subkey of its plan")
+	case !slices.Equal(changes, n.plan.Changes()):
 		ck.cardRevokeFinding(folder, "what it applied is not one revoke-subkey for each subkey of its plan")
-	case rec.SignaturesSHA256 == "" || len(n.journaled) != len(want) || !slices.Equal(n.recorded, n.journaled):
+	case rec.SignaturesSHA256 == "" || len(n.journaled) != len(n.plan.Subkeys) || !slices.Equal(n.recorded, n.journaled):
 		ck.cardRevokeFinding(folder, "its journal of signatures and its signatures do not hold one revocation for each subkey of its plan")
 	default:
 		ck.cardRevokes = append(ck.cardRevokes, n)
@@ -125,7 +135,17 @@ func cardRevocationDiffers(n *cardRevokeNote, before, certs map[string][]byte, b
 	if !maps.EqualFunc(beforeVouches, vouches, sameVouch) {
 		return "its trust set changes the files of the certifications between the keys"
 	}
-	added, err := openpgp.AddedSubkeyRevocations(old, certs[p.Fingerprint])
+	now := certs[p.Fingerprint]
+	old, why := withAdded(old, now, p.Added)
+	switch {
+	case why != "":
+		return why
+	case len(p.Subkeys) == 0 && bytes.Equal(old, now):
+		return ""
+	case len(p.Subkeys) == 0:
+		return "its trust set changes more than the subkeys that its plan adds"
+	}
+	added, err := openpgp.AddedSubkeyRevocations(old, now)
 	if err != nil {
 		return "its trust set changes more than revocations of subkeys: " + err.Error()
 	}
@@ -148,6 +168,30 @@ func cardRevocationDiffers(n *cardRevokeNote, before, certs map[string][]byte, b
 		}
 	}
 	return ""
+}
+
+// withAdded is the certificate old with the subkeys that the plan adds, taken from the certificate now by the digests of
+// the plan. The certificate that results is read again, so each signature on them is verified. Else it says why not.
+func withAdded(old, now []byte, added []files.SubkeyAdded) (cert []byte, why string) {
+	if len(added) == 0 {
+		return old, ""
+	}
+	found := make([]openpgp.FoundSubkey, len(added))
+	for i, a := range added {
+		var digest [sha256.Size]byte
+		if _, err := hex.Decode(digest[:], []byte(a.PacketsSHA256)); err != nil {
+			return nil, "its plan has no digest of the subkey " + a.Fingerprint
+		}
+		var ok bool
+		if found[i], ok = openpgp.FoundSubkeyIn(now, a.Fingerprint, digest); !ok {
+			return nil, "its trust set does not hold the subkey " + a.Fingerprint + " with the bytes that its plan adds"
+		}
+	}
+	cert, err := openpgp.MergeFoundSubkeys(old, found...)
+	if err != nil {
+		return nil, "the subkeys that its plan adds do not go into the certificate of the set before it: " + err.Error()
+	}
+	return cert, ""
 }
 
 // unheldCardRevocations refuses a record of the revocation of a card whose set was never held to it.

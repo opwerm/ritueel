@@ -47,6 +47,9 @@ type ServedKey struct {
 	Photos int
 	// Unread counts the revocations that the main key claims and that the reader could not use.
 	Unread int
+
+	main  []byte            // the main key packet
+	found map[string][]byte // the packets of each of Subkeys as the reader writes them, for [ServedKey.Found]
 }
 
 // ServedKeys are the keys of one answer.
@@ -181,7 +184,7 @@ func judgeServed(packets []byte) (*ServedKey, error) {
 		return nil, fail(ErrServed, "it has more than MaxForeignClaimedSignatures (%d) signatures of one main key", MaxForeignClaimedSignatures)
 	}
 	out := &fkOutput{}
-	k := &ServedKey{Fingerprint: v.fpHex}
+	k := &ServedKey{Fingerprint: v.fpHex, main: w.primaryPacket, found: map[string][]byte{}}
 	_, _, _, k.Unread = v.keyLevel(w, out)
 	ids, _, _ := v.components(w, out)
 	subs := v.subkeys(w, out)
@@ -199,8 +202,9 @@ func judgeServed(packets []byte) (*ServedKey, error) {
 			k.UserIDs = append(k.UserIDs, u)
 		}
 	}
-	for _, s := range subs {
+	for i, s := range subs {
 		if s.InCertificate {
+			k.found[s.Fingerprint] = out.subs[i]
 			k.Subkeys = append(k.Subkeys, s)
 			k.Unread += s.UnreadableRevocations
 		}
