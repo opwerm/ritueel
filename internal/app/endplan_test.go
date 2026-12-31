@@ -5,6 +5,7 @@ package app
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -43,7 +44,13 @@ func TestAStoppedPlanCanBeEnded(t *testing.T) {
 		}
 		return !g.Open && stopped
 	})
-	cards := len(r.kept().Cards)
+	var names []string
+	for _, c := range r.kept().Cards {
+		names = append(names, c.Name)
+	}
+	if len(names) == 0 {
+		t.Fatal("no card was set up before the touches")
+	}
 	if err := r.do(`{"do":"end-plan"}`); err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +65,22 @@ func TestAStoppedPlanCanBeEnded(t *testing.T) {
 	if book.Plan != nil {
 		t.Errorf("the plan is still kept: %+v", book.Plan)
 	}
-	if len(book.Cards) != cards || cards == 0 {
-		t.Errorf("%d cards are known, want %d", len(book.Cards), cards)
+	// No key was finished on the cards of the plan: they are off the list, and the words say how to empty them.
+	if len(book.Cards) != 0 {
+		t.Errorf("%d cards are still known, want none", len(book.Cards))
+	}
+	said := strings.Join(v.Just.Ended.Notes, "\n")
+	for _, want := range append(names, "ykman piv reset") {
+		if !strings.Contains(said, want) {
+			t.Errorf("the words do not say %q: %s", want, said)
+		}
 	}
 	f, err := readFacts(t.Context(), book, book.Owners[0].Bundles[0])
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f.MainKeys() {
+		t.Error("main keys were finished, so their cards had to stay on the list")
 	}
 	if f.Open != "" {
 		t.Errorf("the ceremony %q is still open", f.Open)
