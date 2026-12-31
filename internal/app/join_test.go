@@ -3,6 +3,7 @@
 package app
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/window"
 )
 
 // What the parts of the app need from each other: an ended plan, practising, publishing and a lost card together.
@@ -68,6 +70,36 @@ func TestNothingIsPublishedWhilePractising(t *testing.T) {
 	r.mu.Unlock()
 	if tasks != 0 || len(r.world.Asked()) != 0 || len(r.world.Sent()) != 0 {
 		t.Errorf("practising reached the network: %d tasks, asked %v, sent %v", tasks, r.world.Asked(), r.world.Sent())
+	}
+}
+
+// Between the stop of a led goal and the end of its plan nothing can go on with it: an act that comes there is too late.
+func TestNothingGoesOnWhileThePracticeIsBeingEnded(t *testing.T) {
+	t.Parallel()
+	r, _ := practiseRig(t)
+	r.start()
+	r.walk(func(v View) bool { return v.Goal != nil && atStep("Make the two main keys")(v) })
+	r.s.mu.Lock()
+	r.s.lead(errStopped)
+	r.s.mu.Unlock()
+	r.walk(func(v View) bool { return v.Goal != nil && !v.Goal.Open })
+	set := func(on bool) {
+		r.s.mu.Lock()
+		defer r.s.mu.Unlock()
+		r.s.stopping = on
+	}
+	set(true)
+	for _, word := range []string{actContinue, actEndPlan, actStopPractising} {
+		if err := r.do(`{"do":"` + word + `"}`); !errors.Is(err, window.ErrNotNow) {
+			t.Errorf("%s: %v", word, err)
+		}
+	}
+	set(false)
+	if err := r.do(`{"do":"stop-practising"}`); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.walk(func(v View) bool { return v.Goal == nil }); v.Just == nil || v.Just.Ended == nil {
+		t.Errorf("the practice is not ended: %s", asJSON(t, v))
 	}
 }
 
