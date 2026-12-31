@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -154,9 +155,9 @@ func (j *renewJob) look(f *Facts) (out renewal, err error) {
 
 // ends are the new ends that the plan gives, each the first of its sort, and zero for a sort that the plan does not renew.
 type ends struct {
-	// below are the subkeys, main the main key or the certificate of the root, standby the certification of the standby, and list
-	// the list of roots.
-	below, main, standby, list time.Time
+	// below are the subkeys, main the main key or the certificate of the root, standby the certification of the standby, list
+	// the list of roots, and crl the list of revoked certificates of the key that signs.
+	below, main, standby, list, crl time.Time
 }
 
 // The rows of the renewal of an intermediate join the items here, and [renewJob.rows] then says them.
@@ -182,7 +183,26 @@ func newEnds(p *ceremony.PlanOut) (e ends) {
 			first(&e.below, t)
 		}
 	}
+	e.crl = newCRLEnd(p)
 	return e
+}
+
+// newCRLEnd is the next update of the CRL that the key of a company signs in the plan, or zero when it signs none. A CRL
+// is made new and is no item of the plan (docs/reference/ceremony-record.md).
+func newCRLEnd(p *ceremony.PlanOut) time.Time {
+	root := p.Plan.Root
+	if root == nil || !slices.ContainsFunc(p.Plan.Renewal.Writes, func(w string) bool { return strings.HasSuffix(w, "/crl-"+root.Label+".pem") }) {
+		return time.Time{}
+	}
+	at, err := time.Parse(time.RFC3339, p.Plan.CeremonyTime)
+	if err != nil {
+		return time.Time{}
+	}
+	end, err := pki.AddMonths(at, pki.CRLValidityMonths)
+	if err != nil {
+		return time.Time{}
+	}
+	return end
 }
 
 // lead says the new end dates, and keeps the first of them.
@@ -192,7 +212,14 @@ func (j *renewJob) lead(e ends) string {
 		j.until = dayText(e.main)
 		lead := "After this your root is valid until " + j.until
 		if !e.list.IsZero() {
-			lead += ", and its list of roots until " + dayText(e.list)
+			if e.crl.IsZero() {
+				lead += ", and its list of roots until " + dayText(e.list)
+			} else {
+				lead += ", its list of roots until " + dayText(e.list)
+			}
+		}
+		if !e.crl.IsZero() {
+			lead += ", and its list of revoked certificates until " + dayText(e.crl)
 		}
 		return lead + "."
 	case e.below.IsZero(): // the standby's own card extends its key, and nothing else
@@ -241,10 +268,15 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 	switch {
 	case r.plan != nil:
 	case r.due || r.kind != next.Nothing:
-		return p.cannot("Another step of this folder comes first, and this window does not do it. ritueel apply does it."), nil
+		return p.cannot("Another step of this folder comes first, and this window does not do it. ritueel apply does it." + j.dueServices(f)), nil
 	default:
+		why := "ritueel renews from " + dayText(j.renewsFrom(f)) + "."
+		if due := j.dueServices(f); due != "" {
+			p.Lead = "A certificate of a service is due."
+			return p.cannot(strings.TrimSpace(due) + " Your root itself is not due: " + why), nil
+		}
 		p.Lead = "Nothing is due yet."
-		return p.cannot("Nothing is due yet. ritueel renews from " + dayText(j.renewsFrom(f)) + "."), nil
+		return p.cannot("Nothing is due yet. " + why), nil
 	}
 	if f.Cards[r.signer].Kind != testCard && !f.realRootCards {
 		return p.cannot(realRefused), nil

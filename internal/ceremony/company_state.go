@@ -100,6 +100,8 @@ type CompanyStateKey struct {
 	Pin, Fingerprint string
 	// CertificateEnd and PrimaryEnd are their ends in the newest trust set. PrimaryEnd is zero for a certificate root.
 	CertificateEnd, PrimaryEnd time.Time
+	// CRLEnd is the next update of the CRL of the key in that set, zero for a key that has signed none.
+	CRLEnd time.Time
 	// SignedIn is the last completed ceremony that signed with the key.
 	SignedIn string
 }
@@ -147,8 +149,12 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 			return nil, ownf("the history names no ceremony that signed with a root key; nothing was written")
 		}
 		out.ListEnd, out.SignedAt = now.list, now.signed
+		crlEnd, err := companyCRLEnd(r.extras.crls[k.Label], now.root, k.Label)
+		if err != nil {
+			return nil, err
+		}
 		out.Keys = append(out.Keys, CompanyStateKey{Label: k.Label, Card: k.Card, Pin: now.pin, Fingerprint: now.fingerprint,
-			CertificateEnd: now.cert, PrimaryEnd: now.primary, SignedIn: st.Chain[signed].Folder})
+			CertificateEnd: now.cert, PrimaryEnd: now.primary, CRLEnd: crlEnd, SignedIn: st.Chain[signed].Folder})
 	}
 	slices.SortFunc(out.Keys, func(a, b CompanyStateKey) int { return strings.Compare(a.Label, b.Label) })
 	out.Year = cardOfTheYear(past.used)
