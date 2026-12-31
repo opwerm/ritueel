@@ -513,6 +513,8 @@ func checkCompanyCard(k files.CompanyKeyPlan, serial uint32, st rootcard.State) 
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s", name, jsonset.EscapeExact(k.Needs.Firmware))
 	}
 	switch tries := int(k.Needs.PINTries); {
+	case st.PIN.TriesLeft == 0:
+		return pinLocked(name, companyPrepNothing)
 	case st.PIN.TriesLeft < tries:
 		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PIN left, and ritueel sends a PIN only then: "+
 			"use the PIN once with the maker's tool (ykman), which gives the tries back", name, tries)

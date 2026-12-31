@@ -10,8 +10,8 @@
 // [Open] gives one [Card] for one card, one key of one row and one [Job]. The driver is told of that one key, so it
 // serves no other. It asks the rule of the job before every call that sets up the card, so an adoption can never
 // make or delete a key, and a birth can never change the PUK or the management key, or make, write or delete in
-// another slot. Only [JobSetPIN] changes the PIN, and it changes nothing else. No job unblocks the PIN, or sends a PIN
-// or a PUK on its last try. The caller defers [Card.Close].
+// another slot. Only [JobSetPIN] changes the PIN and only [JobUnblockPIN] unblocks it, and neither changes anything
+// else. No job sends a PIN or a PUK on its last try. The caller defers [Card.Close].
 //
 // No job replaces or removes a certificate: the rule refuses such a write, so a placeholder is written only where
 // nothing is. The one removal is the delete of a half-born key ([Card.DeleteHalfBorn]).
@@ -23,6 +23,12 @@
 // Every job above that sends a PIN needs three tries. [Card.CheckPIN] of [JobCheckPIN] is the way back: the PIN that
 // the person typed goes to a card with two tries or more, once, and a right one gives all tries again. It is not a
 // retry by the program (record 0002, rule 3).
+//
+// # A blocked PIN
+//
+// A PIN with no try left is blocked, and the card takes no PIN, the right one too. [Card.UnblockPIN] of [JobUnblockPIN]
+// sends the PUK and a new PIN, once, and only to such a card. The PUK is the one that the adoption sealed: the caller
+// opens the sealed file. It needs three tries of the PUK, so a wrong PUK is sent once and no later run sends another.
 //
 // # Outcomes
 //

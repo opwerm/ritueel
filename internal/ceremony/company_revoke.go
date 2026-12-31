@@ -568,6 +568,8 @@ func (s *revokeSigner) open(ctx context.Context) error {
 		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card", name, jsonset.EscapeExact(k.Serial))
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.p.draft.SignerSPKI()):
 		return refused(ReasonCardUnknown, "the slot of the X.509 root key in row %d of the root card %s does not hold the key of the newest trust set", k.Row, name)
+	case st.PIN.TriesLeft == 0:
+		return pinLocked(name, companyRevokeNothing)
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return s.cardRefusal(rootcard.ErrTriesLow)
 	}

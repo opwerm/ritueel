@@ -261,6 +261,8 @@ func (s *companyRenewRun) openChecked(ctx context.Context, purpose string) error
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.spki[purpose]):
 		return refused(ReasonCardUnknown, "the slot of the %s in row %d of the root card %s does not hold the key of the newest trust set; %s",
 			companyKind(purpose), s.due.row, name, s.left())
+	case st.PIN.TriesLeft == 0:
+		return pinLocked(name, s.left())
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return rootCardRefusal(name, serial, rootcard.ErrTriesLow, s.left())
 	}

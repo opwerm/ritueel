@@ -368,6 +368,8 @@ const line = members<TouchLine>({
     'renew-subkey': 1,
     'renew-encryption-key': 1,
     'revoke-subkey': 1,
+    'unlock-pin': 1,
+    'read-keys': 1,
     'set-up-card': 1,
     'sign-own-certificate': 1,
     'sign-root-list': 1,

@@ -32,6 +32,8 @@ type Readers struct {
 	DayPIN  func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINSession, error)
 	// RootCheck opens a root card to check a PIN after a wrong one. A nil one is the driver of the computer.
 	RootCheck func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error)
+	// RootUnlock opens a root card that is locked for a new PIN: [ceremony.PINUnlockIn.Open]. A nil one is the driver of the computer.
+	RootUnlock func(ctx context.Context, serial uint32, row int) (ceremony.PINUnlockCard, error)
 }
 
 // RootPINCard is a root card that is open for its PIN and for no other work: a [rootcard.Card].
