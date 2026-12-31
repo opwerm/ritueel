@@ -5,6 +5,7 @@ package ceremony_test
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
@@ -137,6 +138,7 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 	all := func(string) bool { return true }
 	const noKey, mayExist = "so no key was made unless that file was taken away since", "may exist in slot"
 	const hostWords = "to a host: a host that takes it holds the key C as a root key"
+	const crlWords = "/vouches/x509-C-by-A.pem is a signed certificate for the key C, which never became a root key: the next CRL of the key A lists it as revoked, until the certificate ends"
 	none := []string{"no revocation file and no removal authorisation of this run is there to be kept"}
 	for name, c := range map[string]struct {
 		keep func(string) bool
@@ -154,11 +156,15 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 		"in the signatures":    {keep: under("sealed/"), births: -1, signs: 6, says: []string{"proven to agree", "lists 6 of the", "after the last line may have been made too"}, not: []string{hostWords}},
 		"every signature":      {keep: under("sealed/"), births: -1, signs: -1, says: []string{".removal.jws", ".compromised.asc", ".superseded.asc", "keep them while this key is on its card"}, not: none},
 		"the attestations":     {keep: under("sealed/", "roots/C/attestation/"), births: -1, signs: -1, says: []string{"roots/C/attestation/card.pem"}},
-		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords}},
+		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords, crlWords}},
 		"the vouches alone": {keep: func(p string) bool { return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/") }, births: -1, signs: -1,
-			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords}},
+			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords, crlWords}},
+		"the OpenPGP vouch alone": {keep: func(p string) bool {
+			return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/openpgp-")
+		}, births: -1, signs: -1,
+			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords}, not: []string{crlWords}},
 		"the set without its list":  {keep: func(p string) bool { return !strings.Contains(p, "root-list") }, births: -1, signs: -1, says: []string{"keyring.gpg"}},
-		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, "publish trust/1-"}},
+		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, crlWords, "publish trust/1-"}},
 		"the sealed file is gone":   {keep: under("roots/", "trust/"), births: -1, signs: -1, says: []string{"no sealed file of this run for this card stands", "exists in slot"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -204,6 +210,44 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 			if _, _, err := saClose(t, b, add, nil); !errors.As(err, &refusal) || !slices.Equal(refusal.Reasons, []string{ceremony.ReasonAlreadyResolved}) {
 				t.Errorf("a second close: %v", err)
 			}
+		})
+	}
+}
+
+// A cross-certificate that was damaged after the stop is on no CRL, so close promises none and says what follows.
+func TestCloseOfAStoppedAddingSaysADamagedCertificate(t *testing.T) {
+	flipLast := func(t *testing.T, data []byte) []byte {
+		block, _ := pem.Decode(data)
+		if block == nil {
+			t.Fatal("no certificate")
+		}
+		block.Bytes[len(block.Bytes)-1] ^= 1
+		return pem.EncodeToMemory(block)
+	}
+	for name, damage := range map[string]func(b *companytest.Bundle, data []byte) []byte{
+		"no certificate":    func(*companytest.Bundle, []byte) []byte { return []byte("damaged\n") },
+		"another signature": func(_ *companytest.Bundle, data []byte) []byte { return flipLast(t, data) },
+		"one by the other key": func(b *companytest.Bundle, _ []byte) []byte {
+			return b.Files[b.SetDir(b.Ceremonies[0])+"/ca-bundle.pem"]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := saBundle(t)
+			by := map[bool]string{true: "B", false: "A"}[name == "one by the other key"] // the bundle starts with the certificate of A
+			add := b.Add("C", by, companytest.Addition{Reason: "a test"})
+			path := b.SetDir(add) + "/vouches/x509-C-by-" + by + ".pem"
+			b.Files[path] = damage(b, b.Files[path])
+			b.Stop(add, func(string) bool { return true })
+			done, shown, err := saClose(t, b, add, nil)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, shown)
+			}
+			if !slices.ContainsFunc(done.Artifacts, func(a files.FileRef) bool { return a.Path == path }) {
+				t.Error("the damaged file is not listed")
+			}
+			saSays(t, shown, path+" is damaged: it is not a certificate that the key "+by+" signed", "no CRL can list", "put that file back and close again")
+			saNotSaid(t, shown, "which never became a root key", "a system that checks no CRL accepts it")
+			saRootOfBefore(t, b, 1)
 		})
 	}
 }
@@ -324,6 +368,10 @@ func TestAfterAClosedAddingTheRootOfBeforeIsRenewed(t *testing.T) {
 	// the number of the dead set stays used, and the card of the year is the one that it was
 	if p := plan.Plan; p.TrustSequence == nil || *p.TrustSequence != 3 || !strings.HasPrefix(p.Renewal.PreviousSet, "trust/1-") || p.Root.Label != "A" || p.Renewal.Card != "root-1" {
 		t.Errorf("the plan of the renewal: %+v %+v", p, p.Renewal)
+	}
+	// A signs a CRL too: the first one, which revokes the certificate for C
+	if n := len(plan.Plan.Signatures); n != 4 {
+		t.Errorf("the plan of the renewal has %d signatures", n)
 	}
 
 	renewal := b.Renew("A", companytest.Renewal{})

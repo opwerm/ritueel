@@ -621,9 +621,15 @@ func TestCloudRenewal(t *testing.T) {
 			if rec.CloudRoot == nil || rec.Root.Store != files.StoreAWSKMS || slices.ContainsFunc(rec.CloudRoot.Keys, files.CloudRootKey.Changed) {
 				t.Errorf("the record: %+v", rec)
 			}
+			if plan, err := files.ReadPlan(w.read("history/" + done.Ceremony + "/" + files.PlanFile)); err != nil || plan.Touches != 0 {
+				t.Errorf("the plan of a renewal in the cloud has touches: %v", err)
+			}
 			// and the year after that
 			if _, err := w.run(now.AddDate(0, 10, 0), klRun{}); err != nil || w.clean() != 3 {
 				t.Errorf("the second renewal: %v", err)
+			}
+			if n := listSubjects(t, w.dir); n != 3 {
+				t.Errorf("%d root lists in the records of a birth and two renewals", n)
 			}
 		})
 	}

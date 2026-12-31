@@ -81,7 +81,7 @@ func (f *Found) SignsIntermediate() bool {
 
 // findCompanyIntermediate is Find for a company whose root is made and that has a request for an intermediate. It is nil when
 // there is none, when the wanted files ask for another company, and when the key that would sign, or the root list, has ended:
-// the renewal, which is next in the table, says what to do then.
+// the renewal, which is later in the table, says what to do then.
 func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	fsys := w.in.FS
 	if fsys == nil || w.s == nil {
@@ -127,7 +127,8 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	for _, name := range unknown {
 		left = append(left, LeftOut{Object: "requests/" + name, Reason: intermediateLeftNoDelegation})
 	}
-	if !w.asksForMade() {
+	added, same := w.asksForMade()
+	if !same {
 		return nil, nil
 	}
 	turn, err := companyTurnOf(w)
@@ -140,7 +141,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	}
 	r := found.company.renewal
 	if first, what := firstEnd(r.certEnd, r.primaryEnd, r.listEnd, w.past.whose(r.label, r.card)); !first.After(r.at) {
-		found, err := findCompanyRenewal(w.in, w.s, w.rf, w.cards, w.st, w.past)
+		found, err := findCompanyRenewal(w)
 		if found != nil {
 			found.Notes = append(found.Notes, fmt.Sprintf("the request %s waits: %s has ended, and a root that has ended signs no intermediate; run apply again after this renewal",
 				jsonset.EscapeExact(stem), what))
@@ -166,6 +167,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	if turn.due() {
 		found.Notes = []string{fmt.Sprintf("renewal: the renewal of the company's root is due too, since %s ends on %s: this ceremony renews the key that signs", r.firstWhat, timeText(r.first))}
 	}
+	found.Notes = append(found.Notes, newRootKeyWaits(added, "the request "+jsonset.EscapeExact(next.Name))...)
 	return found, nil
 }
 

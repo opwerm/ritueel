@@ -31,13 +31,9 @@ type CompanyRevokedKey struct {
 	Ceremony, SetDir, Signer string
 }
 
-// active are the keys of the birth, on cards or in the cloud key service, that no later record revoked, by label.
+// active are the keys that no later record revoked, by label.
 func (p companyPast) active() []files.CompanyKeyPlan {
-	made := p.root()
-	if made == nil {
-		return nil
-	}
-	out := slices.DeleteFunc(slices.Clone(made.Keys), func(k files.CompanyKeyPlan) bool {
+	out := slices.DeleteFunc(p.keys(), func(k files.CompanyKeyPlan) bool {
 		return slices.ContainsFunc(p.revoked, func(r CompanyRevokedKey) bool { return r.Label == k.Label })
 	})
 	slices.SortFunc(out, func(a, b files.CompanyKeyPlan) int { return strings.Compare(a.Label, b.Label) })
@@ -74,9 +70,18 @@ func (p *companyPast) takeRevoke(folder string, at int, rec *files.Record) bool 
 	return true
 }
 
+// keysOnCards names root keys with their cards: "A on the card root-a and C on the card root-c".
+func keysOnCards(keys []files.CompanyKeyPlan) string {
+	var out []string
+	for _, k := range keys {
+		out = append(out, k.Label+" on the card "+jsonset.EscapeExact(k.Card))
+	}
+	return strings.Join(out, " and ")
+}
+
 // describe says what the command would do, before the card is looked at and before the confirmation.
 func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
-	k, s, gpg := p.key, p.signer, !p.past.made.CertificateOnly
+	k, gpg := p.key, !p.past.made.CertificateOnly
 	esc := jsonset.EscapeExact
 	out.Err("revoke root key %s of this company, on the root card %s, serial %s, as %s", k.Label, esc(k.Card), esc(k.Serial), reason.Text)
 	out.Err("  its X.509 pin is %s", p.keyRoot.X509SPKISHA256)
@@ -86,17 +91,30 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	if p.test {
 		out.Err("this is a TEST root (TEST ONLY)")
 	}
-	if p.stands != nil {
-		out.Err("a run of this command stopped before its record: the trust set %s stands, signed with key %s, and only its record is written now; no card is needed", p.draft.SetDir(), s.Label)
-	} else {
-		what, touches := "the new root list", "one touch"
-		if p.draft.crl != nil {
+	labels := p.draft.Signers()
+	several := len(labels) > 1
+	switch {
+	case p.stands != nil && several:
+		out.Err("a run of this command stopped before its record: the trust set %s stands, signed with the keys %s, and only its record is written now; no card is needed", p.draft.SetDir(), strings.Join(labels, " and "))
+	case p.stands != nil:
+		out.Err("a run of this command stopped before its record: the trust set %s stands, signed with key %s, and only its record is written now; no card is needed", p.draft.SetDir(), labels[0])
+	case several:
+		out.Err("%d root cards sign, one after the other, because every root key that stays signs the new root list; one of them connected at a time is enough", len(labels))
+	}
+	for _, l := range labels {
+		if p.stands != nil {
+			break
+		}
+		s, what, touches := p.staying(l), "the new root list", "one touch"
+		if len(p.draft.Touches(l)) > 1 {
 			what, touches = "its next CRL and the new root list", "two touches"
 		}
-		out.Err("the root card %s, serial %s, signs %s with key %s: its PIN once and %s; the card %s is not needed", esc(s.Card), esc(s.Serial), what, s.Label, touches, esc(k.Card))
+		out.Err("the root card %s, serial %s, signs %s with key %s: its PIN once and %s; the card %s is not needed", esc(s.Card), esc(s.Serial), what, l, touches, esc(k.Card))
 	}
-	if n := p.draft.revoked(); n > 0 {
-		out.Err("key %s vouched for key %s with a cross-certificate: the new CRL of key %s revokes each one that has not ended, %d in all", s.Label, k.Label, s.Label, n)
+	for _, l := range labels {
+		if n := p.draft.revoked(l); n > 0 {
+			out.Err("key %s vouched for key %s with a cross-certificate: the new CRL of key %s revokes each one that has not ended, %d in all", l, k.Label, l, n)
+		}
 	}
 	out.Err("what stops being trusted, once a host or a user has the new files:")
 	out.Err("  the certificate of key %s, and everything that chains to key %s only", k.Label, k.Label)
@@ -106,7 +124,11 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	if gpg && reason == openpgp.Compromised {
 		out.Err("  every OpenPGP signature that it made, older ones too, for a program that reads the revocation")
 	}
-	out.Err("one root key is left, %s on the card %s: until a second one is made, losing that card ends this root", s.Label, esc(s.Card))
+	if several {
+		out.Err("the root keys that are left are %s", keysOnCards(p.stay))
+	} else {
+		out.Err("one root key is left, %s: until a second one is made, losing that card ends this root", keysOnCards(p.stay))
+	}
 	out.Err("the removal authorisation of key %s becomes public with the new root list; this is needed, so that a host that took a list from a thief takes this one", k.Label)
 	out.Err("this command publishes nothing: it writes the bundle only")
 	if gpg && reason == openpgp.Superseded { // the warning is about old signatures of an OpenPGP key
@@ -165,10 +187,20 @@ func companyRevokedSteps(out *Console, k CompanyRevokedKey, active []files.Compa
 		step("publish the revocation file of key %s, the %s one, beside the keyring and where the key was published: it is not in the bundle", k.Label, k.Reason)
 	}
 	step("a host that has only the pins of this root, and no list yet, still trusts key %s: give it new pins, without %s", k.Label, k.Pin)
-	step("everything that only key %s certified is no longer trusted: have it certified again by the key that is left", k.Label)
+	by := "by the key that is left"
+	if len(active) > 1 {
+		by = "by a key that is left"
+	}
+	step("everything that only key %s certified is no longer trusted: have it certified again %s", k.Label, by)
 	step("if the lost card holds keys of another bundle too, revoke them in that bundle")
-	for _, a := range active {
-		out.Err("root key %s, on the card %s, is the one that is left: keep it safe; a second root key cannot be added yet", a.Label, jsonset.EscapeExact(a.Card))
+	switch len(active) {
+	case 0:
+	case 1:
+		a := active[0]
+		out.Err("root key %s, on the card %s, is the one that is left: keep it safe, and add a new root key soon: in root_keys of ritueel.yaml write a new label in the place of %s, then run ritueel apply",
+			a.Label, jsonset.EscapeExact(a.Card), k.Label)
+	default:
+		out.Err("the root keys that are left are %s: keep the cards safe, in different places", keysOnCards(active))
 	}
 	if k.CertificateOnly {
 		out.Err("delete the working copy of the file that you gave; keep the stored copies")

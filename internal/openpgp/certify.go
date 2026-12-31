@@ -245,6 +245,23 @@ func (p *CertificationPlan) Certifications() []PlannedCertification {
 	return out
 }
 
+// SignedBytes are the bytes that each planned certification hashes, in the order of the parameters. The signer signs
+// their SHA-384 digest. As with [PrimarySelfSignedBytes], a run holds the digest that a card is asked for to them.
+func (p *CertificationPlan) SignedBytes() ([][]byte, error) {
+	if p == nil {
+		return nil, fail(ErrParams, "there is no plan")
+	}
+	var out [][]byte
+	for _, s := range p.steps {
+		tbs, err := sigTBS(s.spec, p.iss.pub.algo)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tbs)
+	}
+	return out, nil
+}
+
 // PlanCertification plans the certifications of user IDs of target by issuer, with no signer. It refuses with an
 // [ErrParams] a key that no reader made, a revoked key, a key that certifies itself, a test key with a real one, a ceremony time that is not in
 // whole seconds, is before either key or is at or after the end of either key, no user ID, a user ID that the target

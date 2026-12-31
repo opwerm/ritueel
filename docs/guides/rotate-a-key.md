@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-*Design phase: not built yet. This page is the plan that `ritueel apply` and `ritueel revoke` will follow (M4). Read [Rotate](/learn/rotate/) first for why and when.*
+*Mostly a plan: only the first two steps of [Rotate a root](#rotate-a-root) are built, for a company's root on root cards and with test keys only ([how to do them](/guides/company-root-on-two-cards/#add-a-root-key)). The rest is what `ritueel apply` and `ritueel revoke` will follow (M4). Read [Rotate](/learn/rotate/) first for why and when.*
 
 ## Before you start
 

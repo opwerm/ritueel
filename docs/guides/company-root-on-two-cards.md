@@ -5,7 +5,7 @@ sidebar:
   order: 9.6
 ---
 
-*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. Replacing a lost root card is not built.*
+*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. [Adding a root key](#add-a-root-key), also after a card was lost, is tested with simulated cards only and is in no release yet.*
 
 At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. With recovery keys, a third recovery pair is made in software, in one file outside the bundle. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
 
@@ -14,7 +14,7 @@ Read the whole page before you start. A run that stops is not resumed.
 **Know this too.**
 
 - After its birth the root has certified nothing. `ritueel apply` signs [an intermediate](../reference/ceremony-record.md#an-intermediate) from a request with a proof, or from [a plain request](../reference/hand-off-contract.md#plain-requests) when you allow one and set its limits. That is proven with simulated cards and test keys only, and no release has it yet.
-- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that adds a root key later. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
+- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 
 ## What to have ready
@@ -163,6 +163,30 @@ If the card of the year cannot be used, run `apply --with CARD --reason "<why>"`
 
 If the run stops, close it with `ritueel --dir DIR close NAME --reason "<why>"` and run `apply` again. It asks for all three touches again. Publish nothing from the stopped run.
 
+## Add a root key
+
+*Built, and tested with simulated cards only. No release has it yet.*
+
+Do this when one root key is left after a loss, when you want a third key, or when a new key is to replace an old one. The new key is made on a card of its own. The keys that you have stay as they are, and this ceremony ends none of them.
+
+You need **the card of every root key** and its PIN, the new card and its PIN, and a new empty folder outside the bundle. Call it `REV` again. When a root card is lost, [revoke its key](lost-root-card.md#steps-for-a-companys-root) first.
+
+1. **Ask for the key.** Add an entry to `root_keys` with a label that no root key of this company ever had, and write the file of its card. Take the entry of a revoked key out.
+
+   ```yaml
+   root_keys:
+     - {label: A, card: root-a}
+     - {label: C, card: root-c}
+   ```
+
+   To replace a key that still works, leave its entry there and say so in the new one: `{label: C, card: root-c, replaces: A, overlap_until: "2027-12-31"}`. Until that day both keys are to sign. Choose the time that your slowest host needs. Retiring the old key after it is not built yet.
+2. **Get the secrets of the new card,** as at the birth: run `ritueel --dir DIR apply`, let the bundle that adopted the card answer the request, and copy the answer back. A personal bundle adopts a card only when a main key of its own is on it: after a loss, make [your new standby](main-keys-on-cards.md#make-a-new-standby) on the new card first. In a [certificate root](#a-certificate-root-without-a-gpg-release-key) whose bundle prepares its own cards, `apply` adopts the new card instead.
+3. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Its first line names the cards that you need. It also says which old key vouches for the new one: the key on the card of the year. For another card, give `--with CARD --reason "<why>"`.
+4. **Run it.** Run `ritueel --dir DIR apply --revocation-dir REV`. The cards are used one after the other, and the screen names each. Each old card is asked for its PIN first. Then the new card makes its keys. Compare them and type `yes`. After that the old cards and the new one sign.
+5. **Keep and publish.** Store the files of `REV` in two places, apart from the cards. Copy the bundle. Publish the files that the last words name: every host that trusts the root needs the new root list.
+
+If the run stops, the old keys have lost nothing. Close it with `ritueel --dir DIR close NAME --reason "<why>"`, take a new label for the new key, and run `apply` again. Publish nothing from the stopped run.
+
 ## When it stops
 
 A birth is never resumed. Do not publish anything from a run that stopped.
@@ -179,10 +203,10 @@ A wrong PIN, a wrong PUK or a wrong management key spends a try of the card. Che
 - **Its recovery key is gone with it.** The other key's recovery key stays.
 - **Its key is ended with its files.** Fetch the revocation file and the removal authorisation of that label from one of your two copies. If the files and the card or its PIN are both lost, that key cannot be revoked. Nor can it leave the root list without its own signature.
 - **Revoke the key at once.** Follow [the steps for a company's root](lost-root-card.md#steps-for-a-companys-root). They need those two files, the other root card and its PIN. A certificate root has the removal authorisation only: leave `--material` out.
-- **One root key is left then.** The [yearly renewal](#renew-each-year) goes on with its card. `ritueel` has **no command** that adds a second root key yet, so keep that card safe: losing it too ends this root.
+- **One root key is left then.** The [yearly renewal](#renew-each-year) goes on with its card. Keep that card safe: losing it too ends this root. Then [add a root key](#add-a-root-key) on a new card, soon.
 
 ## Sources
 
 - The steps: the end-to-end tests of the command on simulated cards, [record 0003](../decisions/0003-root-cards.md) and [record 0007](../decisions/0007-changing-and-losing-a-root.md).
 
-Checked against the repository: 2026-12-27.
+Checked against the repository: 2026-12-30.

@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -16,17 +18,103 @@ import (
 
 // This file judges the CRL that a root key of a company signs at every ceremony in which it signs (record 0006, rules 24
 // and 55; docs/reference/crl.md), and the vouches that a revocation carries on. What a CRL must revoke is told by the
-// history: by the records of revoke, and by the cross-certificates in the trust sets that completed ceremonies listed
-// before them. It is told here with code that no ceremony uses.
+// history: by the records of revoke, and by the cross-certificates in the trust sets that ceremonies listed before them.
+// The set of a stopped ceremony counts too. It is not trust, but its cross-certificate is signed, and a client that trusts
+// the key that signed it trusts what it certifies. It is told here with code that no ceremony uses.
 
 // crlReasonOf are the reason codes of a CRL for the reasons of a record.
 var crlReasonOf = map[string]pki.CRLReason{files.ReasonCompromised: pki.CRLKeyCompromise, files.ReasonSuperseded: pki.CRLSuperseded}
 
+// closedCross is a cross-certificate that a closing record lists: the digest of the record before the closing one, the path
+// of the file and the label of the key that signed.
+type closedCross struct{ prev, path, by string }
+
+// noteClosedCrosses keeps the cross-certificates that the closing record lists, until the chain of records is known.
+func (ck *checker) noteClosedCrosses(rec *files.Record) {
+	for _, a := range rec.Artifacts {
+		set, ok := trustSetOf(a.Path)
+		name := strings.TrimPrefix(a.Path, "trust/"+set+"/")
+		if label, by, vouch := files.VouchLabels(name); ok && vouch {
+			if _, cross, _ := files.CompanyVouchFiles(label, by); name == cross {
+				ck.closedCrosses = append(ck.closedCrosses, closedCross{prev: rec.PrevRecordSHA256, path: a.Path, by: by})
+			}
+		}
+	}
+}
+
+// closedEntries are the entries for the cross-certificates of the key label in the trust sets that ceremonies closed before
+// the place left. gone are the entries of the revoked keys, by their pin, without a certificate: a certificate for such a
+// key is revoked with it. One for a key that never came on the root list of a company is revoked from its own first second.
+// One for a key that stands is not revoked.
+func (ck *checker) closedEntries(label string, place int, gone map[string]pki.CRLEntry) (entries []pki.CRLEntry, why string, err error) {
+	var signer *x509.Certificate
+	for _, c := range ck.closedCrosses {
+		if at, ok := ck.afterRecord(c.prev); c.by != label || !ok || at >= place {
+			continue
+		}
+		if signer == nil {
+			if signer, err = ck.certificateBefore(label, place); err != nil {
+				return nil, "", err
+			}
+			if signer == nil {
+				return nil, "the certificate of " + label + " before this ceremony cannot be read, so what its CRL must revoke cannot be known", nil
+			}
+		}
+		file, st, err := ck.rd.read(c.path)
+		if err != nil {
+			return nil, "", err
+		}
+		block, _ := pem.Decode(file)
+		if st.kind != standOK || block == nil {
+			continue
+		}
+		cert, cerr := x509.ParseCertificate(block.Bytes)
+		if cerr != nil || signer.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) != nil {
+			continue // what the key did not sign certifies nothing: the file was damaged when the attempt was closed
+		}
+		digest := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+		pin := hex.EncodeToString(digest[:])
+		entry, revoked := gone[pin]
+		if !revoked {
+			if slices.ContainsFunc(slices.Collect(maps.Values(ck.companyKeys)), func(k companyKey) bool { return k.pin == pin }) {
+				continue
+			}
+			entry = pki.CRLEntry{RevokedAt: cert.NotBefore, Reason: pki.CRLCessationOfOperation}
+		}
+		entry.Serial, entry.NotAfter = cert.SerialNumber, cert.NotAfter
+		entries = append(entries, entry)
+	}
+	return entries, "", nil
+}
+
+// certificateBefore is the certificate of the key label in the trust set that stands last before the place, or nil.
+func (ck *checker) certificateBefore(label string, place int) (*x509.Certificate, error) {
+	dir := "trust/" + ck.setBefore(place) + "/"
+	data, _, err := ck.rd.read(dir + "root-list.json")
+	if err != nil {
+		return nil, err
+	}
+	bundle, _, err := ck.rd.read(dir + "ca-bundle.pem")
+	if err != nil {
+		return nil, err
+	}
+	list, lerr := rootlist.ParseList(data)
+	if lerr != nil {
+		return nil, nil
+	}
+	certs, ok := bundleCerts(bundle, list)
+	at := rootAt(list, label)
+	if !ok || at < 0 {
+		return nil, nil
+	}
+	return certs[at], nil
+}
+
 // crlEntries are the certificates that a CRL of the key label must revoke when the key signs it at the place in the chain of
-// records: each cross-certificate that it made for a key that was revoked by then, also one that ended. why says what
-// cannot be read, or is "".
+// records: each cross-certificate that it made for a key that was revoked by then, or that never came to be a root key, also
+// one that ended. why says what cannot be read, or is "".
 func (ck *checker) crlEntries(label string, place int) (entries []pki.CRLEntry, why string, err error) {
-	seen := map[string]bool{}
+	seen, revoked := map[string]bool{}, map[string]pki.CRLEntry{}
 	for _, r := range ck.companyRevokes {
 		gone, ok := ck.afterRecord(r.prev)
 		if !ok || gone > place {
@@ -40,6 +128,7 @@ func (ck *checker) crlEntries(label string, place int) (entries []pki.CRLEntry, 
 		if st.kind != standOK || lerr != nil {
 			return nil, "the root list of the revocation of " + r.key.Label + " cannot be read, so what the CRL of " + label + " must revoke cannot be known", nil
 		}
+		revoked[r.key.X509SPKISHA256] = pki.CRLEntry{RevokedAt: list.SignedAt, Reason: crlReasonOf[r.key.Reason]}
 		for _, set := range slices.Sorted(maps.Keys(ck.listed)) {
 			w := ck.listed[set]
 			if at, ok := ck.afterRecord(w.prev); w.conflict || w.closes != "" || !ok || at >= gone {
@@ -54,6 +143,16 @@ func (ck *checker) crlEntries(label string, place int) (entries []pki.CRLEntry, 
 			}
 			seen[cross.Serial.Text(16)] = true
 			entries = append(entries, pki.CRLEntry{Serial: cross.Serial, RevokedAt: list.SignedAt, Reason: crlReasonOf[r.key.Reason], NotAfter: cross.NotAfter})
+		}
+	}
+	closed, why, err := ck.closedEntries(label, place, revoked)
+	if err != nil || why != "" {
+		return nil, why, err
+	}
+	for _, e := range closed {
+		if !seen[e.Serial.Text(16)] {
+			seen[e.Serial.Text(16)] = true
+			entries = append(entries, e)
 		}
 	}
 	slices.SortFunc(entries, func(a, b pki.CRLEntry) int { return a.Serial.Cmp(b.Serial) })
@@ -163,9 +262,9 @@ func (ck *checker) companyRevokeCRLs(n *companyRevoke, place int, base, set stri
 		must, digest := was[r.Label] != nil || len(entries) > 0, n.signed[at].CRL
 		switch {
 		case must && (is[r.Label] == nil || digest == ""):
-			return "the key " + r.Label + " has a CRL, or certified the revoked key, and did not sign its next CRL", nil
+			return "the key " + r.Label + " has a CRL, or must revoke a certificate, and did not sign its next CRL", nil
 		case !must && (is[r.Label] != nil || digest != ""):
-			return "its trust set has a CRL of " + r.Label + ", which had none and certified no revoked key", nil
+			return "its trust set has a CRL of " + r.Label + ", which had none and has no certificate to revoke", nil
 		case !must:
 			continue
 		}
@@ -181,8 +280,9 @@ func (ck *checker) companyRevokeCRLs(n *companyRevoke, place int, base, set stri
 }
 
 // carriedVouches holds the vouches of the keys that stay for one another to those of the set before: each pair that has not
-// ended is there byte for byte, and no other. One by or for the revoked key is not carried on.
-func (ck *checker) carriedVouches(base, set string, list *rootlist.List) (string, error) {
+// ended is there byte for byte, and no other. One by or for the revoked key is not carried on. A certificate root has the
+// cross-certificate alone.
+func (ck *checker) carriedVouches(base, set string, list *rootlist.List, certificateOnly bool) (string, error) {
 	for _, by := range list.Roots {
 		for _, of := range list.Roots {
 			if of.Label == by.Label {
@@ -192,8 +292,7 @@ func (ck *checker) carriedVouches(base, set string, list *rootlist.List) (string
 			if err != nil || why != "" {
 				return why, err
 			}
-			vouch, name, _ := files.CompanyVouchFiles(of.Label, by.Label)
-			for _, file := range []string{vouch, name} {
+			for _, file := range files.CompanyVouches(of.Label, by.Label, certificateOnly) {
 				was, _, err := ck.rd.read("trust/" + base + "/" + file)
 				if err != nil {
 					return "", err
@@ -212,10 +311,4 @@ func (ck *checker) carriedVouches(base, set string, list *rootlist.List) (string
 		}
 	}
 	return "", nil
-}
-
-// vouchedSet reports whether a completed ceremony listed a vouch in the trust set: one that added a root key, or a revocation
-// that carried the vouches of the keys that stay on.
-func (ck *checker) vouchedSet(set string) bool {
-	return ck.addedKeySet(set) || slices.ContainsFunc(ck.companyRevokes, func(n *companyRevoke) bool { return n.vouches && n.key.TrustSet == "trust/"+set })
 }

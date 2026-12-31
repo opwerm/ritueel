@@ -45,9 +45,10 @@ func (s *StoreRef) noARN(c checker) error {
 }
 
 // Vouches is the member vouches of a key that was vouched for: the digests of its vouch files as first made. A person's
-// key has no X.509 half, so it has only the OpenPGP one.
+// key has no X.509 half, so it has only the OpenPGP one. A key of a certificate root has no primary, so it has only the
+// X.509 one.
 type Vouches struct {
-	OpenPGPSHA256 string `json:"openpgp_sha256"`
+	OpenPGPSHA256 string `json:"openpgp_sha256,omitempty"`
 	X509SHA256    string `json:"x509_sha256,omitempty"`
 }
 
@@ -95,8 +96,8 @@ func (r *RootJSON) validateCompanyOnCard(c checker) error {
 	if !r.Added() {
 		return nil
 	}
-	if r.CertificateOnly {
-		return formatError(c.what, certificateOnlyMember, "is absent for an added root key: this version adds none to a certificate root")
+	if r.CertificateOnly && r.Vouches.OpenPGPSHA256 != "" {
+		return formatError(c.what, "vouches.openpgp_sha256", "is absent for a key of a certificate root, which has no OpenPGP primary")
 	}
 	if r.NoEarlierKey {
 		return formatError(c.what, noEarlierKeyMember, "is only in the file of a person's main key")
@@ -115,7 +116,7 @@ func (r *RootJSON) validateVouched(c checker) error {
 	if r.VouchedBy == r.Label {
 		return formatError(c.what, "vouched_by", "is the label of another key: a key does not vouch for itself")
 	}
-	if err := c.digest("vouches.openpgp_sha256", r.Vouches.OpenPGPSHA256, true); err != nil {
+	if err := c.digest("vouches.openpgp_sha256", r.Vouches.OpenPGPSHA256, !r.CertificateOnly); err != nil {
 		return err
 	}
 	return c.digest("vouches.x509_sha256", r.Vouches.X509SHA256, false)

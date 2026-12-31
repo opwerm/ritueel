@@ -11,8 +11,7 @@ import (
 
 // The formats of the ceremony that adds a root key to a company's root (record 0007, rules 5 to 9): the change
 // add-company-key and the member company_add of a plan (docs/reference/ceremony-record.md, "An added root key").
-// They make the plan, the record and the root.json of the new key version 2: see version2.go. No command makes such a ceremony yet: nothing
-// writes these. The history judges one.
+// They make the plan, the record and the root.json of the new key version 2: see version2.go.
 
 const (
 	// ChangeAddCompanyKey is the change that adds one root key beside those that a company has. Its object is the label
@@ -24,9 +23,13 @@ const (
 
 // CompanyAddPlan is the member company_add of a plan. It holds no secret.
 type CompanyAddPlan struct {
-	// Name, ReleaseAddress and Test are those of the certificates and the primaries that the company has.
+	// CertificateOnly is true when the root is a certificate root. Its new key has no GPG half, as at its birth, and the
+	// one vouch for it is the cross-certificate.
+	CertificateOnly bool `json:"certificate_only,omitempty"`
+	// Name, ReleaseAddress and Test are those of the certificates and the primaries that the company has. A certificate
+	// root has no release address.
 	Name           string `json:"name"`
-	ReleaseAddress string `json:"release_address"`
+	ReleaseAddress string `json:"release_address,omitempty"`
 	Test           bool   `json:"test"`
 	// Store is the key store in which the new key is made: piv, the only one yet.
 	Store string `json:"store"`
@@ -48,8 +51,10 @@ type CompanyAddPlan struct {
 	// wants that to be done. Nothing is ended by this ceremony. A key that is added and replaces none has neither.
 	Replaces     string `json:"replaces,omitempty"`
 	OverlapUntil string `json:"overlap_until,omitempty"`
-	// Reasons are the reasons of the revocations that are made for the new key.
-	Reasons []string `json:"reasons"`
+	// LeftBehind are the keys that closed ceremonies may have left on cards that this one does not use, as at the birth.
+	LeftBehind []LeftBehindKey `json:"left_behind,omitempty"`
+	// Reasons are the reasons of the revocations that are made for the new key. A key of a certificate root has none.
+	Reasons []string `json:"reasons,omitempty"`
 	// Writes are the files that the run writes into the bundle; a "*" stands for what the ceremony gives.
 	Writes []string `json:"writes"`
 	// OutsideFiles are the names of the files that go to a folder apart. A plan names no folder.
@@ -59,9 +64,10 @@ type CompanyAddPlan struct {
 // CompanyAddSigner is a root key that the company has, and the card that holds it.
 type CompanyAddSigner struct {
 	Label string `json:"label"`
-	// X509 and OpenPGP are the pin and the fingerprint of the key, which stay what they are.
+	// X509 and OpenPGP are the pin and the fingerprint of the key, which stay what they are. A key of a certificate root
+	// has no fingerprint.
 	X509    string `json:"x509"`
-	OpenPGP string `json:"openpgp"`
+	OpenPGP string `json:"openpgp,omitempty"`
 	Store   string `json:"store"`
 	// Card is the name of the card file, CardSerial the serial of the card and Row the row of the keys.
 	Card       string `json:"card"`
@@ -81,14 +87,30 @@ func CompanyAddLabel(changes []any) (label string, ok bool) {
 // CompanyVouchFiles are the names, below the folder of a trust set, of what the key by makes for the new key label: the
 // certification of its primary, its cross-certificate, and the CRL of the key by.
 func CompanyVouchFiles(label, by string) (vouch, cross, crl string) {
-	return "vouches/openpgp-" + label + "-by-" + by + ".pgp", "vouches/x509-" + label + "-by-" + by + ".pem", "crl-" + by + ".pem"
+	return "vouches/openpgp-" + label + "-by-" + by + ".pgp", "vouches/x509-" + label + "-by-" + by + ".pem", CRLFile(by)
 }
 
-// SetFiles are the names of the files that the run writes in its trust set. It has the keyring: a root key is not added to
-// a certificate root.
+// CompanyVouches are the first two names of [CompanyVouchFiles], or the cross-certificate alone for a certificate root,
+// whose keys have no primary that another key could certify.
+func CompanyVouches(label, by string, certificateOnly bool) []string {
+	vouch, cross, _ := CompanyVouchFiles(label, by)
+	if certificateOnly {
+		return []string{cross}
+	}
+	return []string{vouch, cross}
+}
+
+// SetFiles are the names of the files that the run writes in its trust set. The CRLs and the vouches that are carried on
+// from the set before are among the writes of the plan.
 func (a *CompanyAddPlan) SetFiles() []string {
-	vouch, cross, crl := CompanyVouchFiles(a.Key.Label, a.VouchedBy)
-	return append(CompanySetFiles(false), vouch, cross, crl)
+	names := append(CompanySetFiles(a.CertificateOnly), CompanyVouches(a.Key.Label, a.VouchedBy, a.CertificateOnly)...)
+	names = append(names, CRLFile(a.VouchedBy))
+	for _, name := range setExtras(a.Writes) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // RootFile reports whether the run writes a file at the path under roots/: those of the new key, as at a birth, but no
@@ -133,14 +155,19 @@ func (c checker) companyAddPlan(data []byte, p *Plan) error {
 			return err
 		}
 	}
+	if a.CertificateOnly {
+		if err := c.certificateHalf(memberCompanyAdd, "key", a.ReleaseAddress, a.Reasons, a.Key); err != nil {
+			return err
+		}
+	}
 	switch {
 	case a.Name == "":
 		return c.missing(at + "name")
-	case a.ReleaseAddress == "":
+	case a.ReleaseAddress == "" && !a.CertificateOnly:
 		return c.missing(at + "release_address")
 	case a.Store != StorePIV:
 		return bad(at+"store", "is not piv: this version makes a new root key on a card only")
-	case !slices.Equal(a.Reasons, companyReasons):
+	case !slices.Equal(a.Reasons, companyReasons) && !a.CertificateOnly:
 		return bad(at+"reasons", "is not compromised and superseded")
 	case !certificateSerial(a.CrossSerial) || a.CrossSerial == a.Key.CertificateSerial:
 		return bad(at+"cross_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros, other than that of the new root certificate")
@@ -149,7 +176,7 @@ func (c checker) companyAddPlan(data []byte, p *Plan) error {
 	case len(a.OutsideFiles) == 0:
 		return c.missing(at + "outside_files")
 	}
-	if err := c.companyKey(at+"key.", a.Key, false); err != nil {
+	if err := c.companyKey(at+"key.", a.Key, a.CertificateOnly); err != nil {
 		return err
 	}
 	if err := c.companyAddSigners(at+"signers", a); err != nil {
@@ -174,8 +201,11 @@ func (c checker) companyAddSigners(at string, a *CompanyAddPlan) error {
 				return err
 			}
 		}
+		first := companyFirstRowOf(a.CertificateOnly)
 		switch {
-		case !isHex(s.OpenPGP, 40):
+		case a.CertificateOnly && s.OpenPGP != "":
+			return bad(at+".openpgp", "is absent in the plan of a certificate root: it is of a GPG release key")
+		case !a.CertificateOnly && !isHex(s.OpenPGP, 40):
 			return bad(at+".openpgp", "is not an OpenPGP fingerprint of 40 lower-case hexadecimal characters")
 		case s.Label == a.Key.Label || i > 0 && s.Label <= a.Signers[i-1].Label:
 			return bad(at, "are not the root keys of the company in label order, each once and without the new key")
@@ -185,8 +215,8 @@ func (c checker) companyAddSigners(at string, a *CompanyAddPlan) error {
 			return bad(at+".card", "is not the name of a card file")
 		case !companySerial(s.CardSerial):
 			return bad(at+".card_serial", "is not a serial of 1 to %d digits without leading zeros, other than 0", wanted.MaxSerialDigits)
-		case s.Row < companyFirstRow || s.Row > lastKeyRow:
-			return bad(at+".row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
+		case s.Row < first || s.Row > lastKeyRow:
+			return bad(at+".row", "is not a row from %d to %d: row 2 is that of an adoption", first, lastKeyRow)
 		case slices.Contains(cards, s.Card) || slices.Contains(serials, s.CardSerial):
 			// The new key gets a card of its own, so no card that holds a root key is changed by its birth.
 			return bad(at, "name one card for two root keys")
@@ -233,16 +263,32 @@ func (c checker) day(member, s string) error {
 }
 
 // AddedKeyVoucher is the label of the key that vouches for the added key label in the record, as the names of the listed
-// files say it, and false when the record does not list the seven files of the trust set of such a ceremony.
+// files say it, and false when the record does not list the files of the trust set of such a ceremony: those of every
+// set, the vouches for the new key by one other key and the CRL of that key, and beside them only CRLs and vouches
+// of the keys that were there, which are carried on from the set before. The new key has vouched for none and has no CRL.
+// A certificate root has no certification of a primary among them.
 func AddedKeyVoucher(r *Record, label string) (by string, ok bool) {
-	for l := 'A'; l <= 'Z'; l++ {
-		by := string(l)
-		vouch, cross, crl := CompanyVouchFiles(label, by)
-		if by != label && companySetListed(r, vouch, cross, crl) {
-			return by, true
+	extras := r.SetExtras()
+	for _, name := range extras {
+		of, from, vouch := VouchLabels(name)
+		switch {
+		case name == CRLFile(label) || vouch && from == label || vouch && of == label && by != "" && by != from:
+			return "", false
+		case vouch && !slices.Contains(CompanyVouches(of, from, r.CertificateOnly), name):
+			return "", false
+		case vouch && of == label:
+			by = from
 		}
 	}
-	return "", false
+	for _, name := range append(CompanyVouches(label, by, r.CertificateOnly), CRLFile(by)) {
+		if !slices.Contains(extras, name) {
+			return "", false
+		}
+	}
+	if !companySetListed(r, extras...) {
+		return "", false
+	}
+	return by, true
 }
 
 // companyAddRecord holds a record with the change of an added root key to its form.
@@ -276,9 +322,13 @@ func (c checker) companyAddRecord(data []byte, r *Record) error {
 	case r.SignaturesSHA256 == "":
 		return c.missing("signatures_sha256")
 	case !set:
-		return bad("artifacts", "lists the seven files of one trust set with the vouches for the new key, of the number that trust_sequence says, and no other file under trust/")
+		return bad("artifacts", "lists the files of one trust set with the vouches for the new key and the CRL of the key that made them, of the number that trust_sequence says, and no other file under trust/")
 	case !companyRevoked(r, []string{label}):
-		return bad("revocations", "are not the two revocations and the removal authorisation of the new key")
+		material := "the two revocations and the removal authorisation"
+		if r.CertificateOnly {
+			material = "the removal authorisation alone"
+		}
+		return bad("revocations", "are not %s of the new key", material)
 	}
 	return c.refuseMembers(data, "is absent in the record of an added root key",
 		"root", "requests", "card_adoption", "card_secrets_answer", "revokes")

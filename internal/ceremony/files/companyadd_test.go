@@ -274,6 +274,8 @@ func TestTheRecordOfAnAddedRootKey(t *testing.T) {
 		"no recovery key":           dropFile("recovery.pub.pem", "recovery-pair.json"),
 		"no end of an overlap":      without("overlap_until"),
 		"a reason for another card": set("root_reason", "the card of the year is at the bank"),
+		"a CRL carried on":          addFile(addSet + "crl-B.pem"),
+		"a vouch carried on":        both(addFile(addSet+"vouches/openpgp-B-by-A.pgp"), addFile(addSet+"vouches/x509-B-by-A.pem")),
 	} {
 		if _, err := files.ReadRecord(encode(t, addRecordDoc(), edit)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -300,7 +302,10 @@ func TestTheRecordOfAnAddedRootKey(t *testing.T) {
 		"no root list":                {dropFile("root-list.jws"), "artifacts"},
 		"a vouch by itself":           {both(dropFile("openpgp-C-by-A.pgp"), addFile(addSet+"vouches/openpgp-C-by-C.pgp")), "artifacts"},
 		"the vouches of two keys":     {both(dropFile("openpgp-C-by-A.pgp"), addFile(addSet+"vouches/openpgp-C-by-B.pgp")), "artifacts"},
-		"a file more in the set":      {addFile(addSet + "crl-B.pem"), "artifacts"},
+		"a CRL of the new key":        {addFile(addSet + "crl-C.pem"), "artifacts"},
+		"a vouch by the new key":      {both(addFile(addSet+"vouches/openpgp-B-by-C.pgp"), addFile(addSet+"vouches/x509-B-by-C.pem")), "artifacts"},
+		"vouches for it by two keys":  {both(addFile(addSet+"vouches/openpgp-C-by-B.pgp"), addFile(addSet+"vouches/x509-C-by-B.pem"), addFile(addSet+"crl-B.pem")), "artifacts"},
+		"a file more in the set":      {addFile(addSet + "notes.txt"), "artifacts"},
 		"a file of another set":       {addFile("trust/1-bbbbbbbb/root-list.json"), "artifacts"},
 		"a set of another number":     {set("trust_sequence", 3), "artifacts"},
 		"number 1":                    {set("trust_sequence", 1), "trust_sequence"},
@@ -378,20 +383,160 @@ func TestTheRootFileOfAnAddedKey(t *testing.T) {
 	}
 }
 
-// This version adds no root key to a certificate root: no file of the ceremony can say that it did.
-func TestNoRootKeyIsAddedToACertificateRoot(t *testing.T) {
-	r := companyRoot()
-	r.Version, r.Label, r.VouchedBy, r.Vouches = 2, "C", "A", &files.Vouches{OpenPGPSHA256: dg('c'), X509SHA256: dg('f')}
-	r.CertificateOnly, r.OpenPGPFingerprint, r.OpenPGPCreated, r.Revocations = true, "", "", nil
-	_, err := r.Canonical()
-	wantWords(t, "root.json", err, "certificate_only: is absent for an added root key: this version adds none to a certificate root")
+// A key that is added to a certificate root has no GPG half: its plan, its record and its root.json say so with
+// certificate_only, and each refuses every part of the half that is missing or too much.
 
+// certificateAddPlanDoc is the plan of an added key of a certificate root whose cards came with an answer.
+func certificateAddPlanDoc() map[string]any {
+	m := addPlanDoc()
+	a := m["company_add"].(map[string]any)
+	a["certificate_only"] = true
+	without("release_address", "reasons")(a)
+	loseGPG(a["key"].(map[string]any))
+	for _, s := range a["signers"].([]any) {
+		delete(s.(map[string]any), "openpgp")
+	}
+	return m
+}
+
+func certificateAddRecordDoc() map[string]any {
+	m := addRecordDoc()
+	m["certificate_only"] = true
+	loseRecordGPG(m)
+	dropFile("openpgp-C-by-A.pgp")(m)
+	return m
+}
+
+func TestThePlanOfAKeyThatIsAddedToACertificateRoot(t *testing.T) {
+	inNew := func(member string, v any) func(map[string]any) {
+		return func(m map[string]any) {
+			m["company_add"].(map[string]any)["key"].(map[string]any)[member] = v
+		}
+	}
+	p, err := files.ReadPlan(encode(t, certificateAddPlanDoc(), nil))
+	if err != nil || !p.CompanyAdd.CertificateOnly {
+		t.Fatalf("%v", err)
+	}
+	again, err := p.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back, err := files.ReadPlan(again); err != nil || !reflect.DeepEqual(back, p) {
+		t.Errorf("read back: %v", err)
+	}
+	want := []string{"ca-bundle.pem", "root-list.json", "root-list.jws", "vouches/x509-C-by-A.pem", "crl-A.pem"}
+	if got := p.CompanyAdd.SetFiles(); !slices.Equal(got, want) {
+		t.Errorf("the files of the set are %v", got)
+	}
+	// Its cards may be those that the bundle prepared itself: they are in row 2, and the sealed file holds their secrets.
+	own := both(inSigner(0, "row", 2), inSigner(1, "row", 2), func(m map[string]any) {
+		k := ownPlanDoc()["company_birth"].(map[string]any)["keys"].([]any)[1].(map[string]any)
+		k["label"], k["card"], k["serial"], k["certificate_serial"] = "C", "root-3", "3333333", "3c"
+		k["sealed"] = ref("sealed/cards/root-3-55555555.age", '5')
+		m["company_add"].(map[string]any)["key"] = k
+	})
+	if p, err := files.ReadPlan(encode(t, certificateAddPlanDoc(), own)); err != nil || p.CompanyAdd.Key.Sealed == nil {
+		t.Errorf("a card of the bundle: %v", err)
+	}
+	for name, c := range map[string]struct {
+		edit  func(map[string]any)
+		words string
+	}{
+		"the marker says false":     {inAdd("certificate_only", false), "company_add.release_address"},
+		"no marker":                 {func(m map[string]any) { delete(m["company_add"].(map[string]any), "certificate_only") }, "company_add.release_address"},
+		"a release address":         {inAdd("release_address", "release@example.org"), "company_add.release_address: is absent"},
+		"an empty release address":  {inAdd("release_address", ""), "canonical form"},
+		"reasons":                   {inAdd("reasons", []any{"compromised", "superseded"}), "company_add.reasons: is absent"},
+		"no reasons, as a list":     {inAdd("reasons", []any{}), "company_add.reasons: is absent"},
+		"a user ID":                 {inNew("user_id", "Example"), "company_add.key.user_id: is absent"},
+		"a slot of a primary":       {inNew("slots", map[string]any{"x509_root": "86", "openpgp_primary": "87", "backup_recovery": "89"}), "company_add.key.slots"},
+		"the print of a signer":     {inSigner(1, "openpgp", strings.Repeat("b", 40)), "company_add.signers.openpgp: is absent"},
+		"a signer in row 1":         {inSigner(1, "row", 1), "company_add.signers.row: is not a row from 2"},
+		"the new key in row 2":      {inNew("row", 2), "company_add.key.row"},
+		"a sealed file of another":  {both(own, inNew("sealed", ref("sealed/cards/root-1-55555555.age", '5'))), "company_add.key.sealed"},
+		"an answer beside the file": {both(own, inNew("answer", ref("requests/card-secrets-root-3/card-secrets-root-3.card-secrets.age", '5'))), "company_add.key.sealed"},
+	} {
+		_, err := files.ReadPlan(encode(t, certificateAddPlanDoc(), c.edit))
+		wantWords(t, name, err, c.words)
+	}
+	// The plan of a company's root does not say that it is a certificate root, and takes no card of the bundle.
 	_, err = files.ReadPlan(encode(t, addPlanDoc(), inAdd("certificate_only", true)))
-	wantWords(t, "the plan", err, "certificate_only")
-	_, err = files.ReadRecord(encode(t, addRecordDoc(), set("certificate_only", true)))
-	wantWords(t, "the record", err, "certificate_only: is only in the record of a company's birth")
+	wantWords(t, "a GPG half with the marker", err, "company_add.release_address: is absent")
+	_, err = files.ReadPlan(encode(t, addPlanDoc(), both(inNew("sealed", ref("sealed/cards/root-3-55555555.age", '5')), func(m map[string]any) {
+		without("answer", "request")(m["company_add"].(map[string]any)["key"].(map[string]any))
+	})))
+	wantWords(t, "a sealed file with a GPG key", err, "company_add.key.sealed: is in the plan of a certificate root only")
+}
+
+func TestTheRecordOfAKeyThatIsAddedToACertificateRoot(t *testing.T) {
+	r, err := files.ReadRecord(encode(t, certificateAddRecordDoc(), nil))
+	if err != nil || !r.CertificateOnly {
+		t.Fatal(err)
+	}
+	if by, ok := files.AddedKeyVoucher(r, "C"); !ok || by != "A" {
+		t.Errorf("vouched by %q, %v", by, ok)
+	}
+	if _, err := files.ReadRecord(encode(t, certificateAddRecordDoc(), both(addFile(addSet+"crl-B.pem"), addFile(addSet+"vouches/x509-B-by-A.pem")))); err != nil {
+		t.Errorf("a vouch carried on: %v", err)
+	}
+	for name, c := range map[string]struct {
+		edit   func(map[string]any)
+		member string
+	}{
+		"the marker says false":           {set("certificate_only", false), "certificate_only"},
+		"no marker":                       {without("certificate_only"), "artifacts"},
+		"a keyring":                       {addFile(addSet + "keyring.gpg"), "artifacts"},
+		"a certification of a primary":    {addFile(addSet + "vouches/openpgp-C-by-A.pgp"), "artifacts"},
+		"a certification that is carried": {both(addFile(addSet+"vouches/openpgp-B-by-A.pgp"), addFile(addSet+"vouches/x509-B-by-A.pem")), "artifacts"},
+		"no cross-certificate":            {dropFile("x509-C-by-A.pem"), "artifacts"},
+		"no CRL":                          {dropFile("crl-A.pem"), "artifacts"},
+		"the revocations of a primary":    {set("revocations", addRecordDoc()["revocations"]), "revocations"},
+		"no removal":                      {without("revocations"), "revocations"},
+	} {
+		var fe *files.FormatError
+		if _, err := files.ReadRecord(encode(t, certificateAddRecordDoc(), c.edit)); !errors.As(err, &fe) || fe.Member != c.member {
+			t.Errorf("%s: err = %v, want a fault of %s", name, err, c.member)
+		}
+	}
+	// A company's root whose set lost its keyring is not taken for a certificate root.
 	_, err = files.ReadRecord(encode(t, addRecordDoc(), dropFile("keyring.gpg")))
 	wantWords(t, "a set without a keyring", err, "artifacts")
+	_, err = files.ReadRecord(encode(t, addRecordDoc(), set("certificate_only", true)))
+	wantWords(t, "a GPG half with the marker", err, "artifacts")
+}
+
+func TestTheRootFileOfAKeyThatIsAddedToACertificateRoot(t *testing.T) {
+	added := func() *files.RootJSON {
+		r := certificateRoot()
+		r.Label, r.VouchedBy, r.Vouches = "C", "A", &files.Vouches{X509SHA256: dg('f')}
+		return r
+	}
+	b, err := added().Canonical()
+	if err != nil || strings.Contains(string(b), "openpgp") {
+		t.Fatalf("Canonical = %s, %v", b, err)
+	}
+	r, err := files.ReadRootJSON(b)
+	if err != nil || !reflect.DeepEqual(r, added()) || !r.Added() || !r.CompanyOnCard() || r.Born() {
+		t.Fatalf("read back %+v, %v", r, err)
+	}
+	_, err = files.ReadRootJSON([]byte(strings.Replace(string(b), `"vouches":{`, `"vouches":{"openpgp_sha256":"",`, 1)))
+	wantWords(t, "an empty digest", err, "vouches.openpgp_sha256: is an empty text")
+	for name, c := range map[string]struct {
+		change func(r *files.RootJSON)
+		words  string
+	}{
+		"no marker":              {func(r *files.RootJSON) { r.CertificateOnly = false }, "openpgp"},
+		"an OpenPGP vouch":       {func(r *files.RootJSON) { r.Vouches.OpenPGPSHA256 = dg('c') }, "vouches.openpgp_sha256: is absent"},
+		"no vouch":               {func(r *files.RootJSON) { r.Vouches = &files.Vouches{} }, "is only in the file of a company's key on a card"},
+		"no key that vouched":    {func(r *files.RootJSON) { r.VouchedBy = "" }, "vouched_by"},
+		"a short digest":         {func(r *files.RootJSON) { r.Vouches.X509SHA256 = "ab" }, "vouches.x509_sha256"},
+		"the print of a primary": {func(r *files.RootJSON) { r.OpenPGPFingerprint = strings.Repeat("c", 40) }, "openpgp_fingerprint"},
+	} {
+		r := added()
+		c.change(r)
+		_, err := r.Canonical()
+		wantWords(t, name, err, c.words)
+	}
 }
 
 func TestTheRecoveryKeyOfAnAddedKeyIsProven(t *testing.T) {

@@ -59,7 +59,7 @@ func MakeCompanyIntermediatePlan(ctx context.Context, f *Found, in ChangeInputs,
 
 // judgeAsked holds the request to its checks at the time t, for the roots of the newest trust set.
 func (r *dueCompanyRenewal) judgeAsked(ctx context.Context, f *Found, in ChangeInputs, t time.Time) (*signableIntermediate, error) {
-	old, err := readCompanyOld(r.input())
+	old, err := readCompanyOld(r.oldInput(r.label))
 	if err != nil {
 		return nil, fmt.Errorf("the newest trust set cannot be read, and nothing was written: %w", err)
 	}
@@ -84,26 +84,9 @@ func planIntermediateAgain(ctx context.Context, f *Found, p *PlanOut, in ChangeI
 	return &plannedIntermediate{signableIntermediate: signable, serial: serial}, nil
 }
 
-// planExtras adds the bytes and the ends of the signatures that a renewal has only sometimes, by kind, and the members of the
-// plan that describe the intermediate.
-func (in CompanyRenewIn) planExtras(old *companyOld, doc *companyRenewalDoc, sign *plannedIntermediate, f *Found, signed map[string][]byte, ends map[string]string) error {
-	if err := in.checkCRLs(old); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(in.signatures(), func(s CompanySignature) bool { return s.Kind == kindCRL }) {
-		p, err := in.crlParams(old)
-		if err != nil {
-			return err
-		}
-		if signed[kindCRL], err = pki.CRLTBS(p); err != nil {
-			return refused(ReasonRenewalRefused, "the CRL of the key %s cannot be planned: %s", in.Label, errText(err))
-		}
-		end, err := pki.AddMonths(in.Time, pki.CRLValidityMonths)
-		if err != nil {
-			return ownErr(err, "the end of the CRL cannot be computed")
-		}
-		ends[kindCRL] = timeText(end)
-	}
+// planIntermediate adds the bytes and the end of the certificate of an intermediate, by its kind, and the members of the plan
+// that describe it. sign is nil when the renewal signs none.
+func (in CompanyRenewIn) planIntermediate(old *companyOld, doc *companyRenewalDoc, sign *plannedIntermediate, f *Found, signed map[string][]byte, ends map[string]string) error {
 	if sign == nil {
 		return nil
 	}
@@ -132,48 +115,30 @@ func (in CompanyRenewIn) planExtras(old *companyOld, doc *companyRenewalDoc, sig
 	return nil
 }
 
-// crlLabelsOf are the labels of the CRLs among the files that a plan writes into the trust set set, in the order of the labels.
-func crlLabelsOf(writes []string, set string) []string {
-	var labels []string
-	for _, w := range writes {
-		l, crl := strings.CutPrefix(w, set+"crl-")
-		if l, pem := strings.CutSuffix(l, ".pem"); crl && pem && isRootLabel(l) {
-			labels = append(labels, l)
-		}
-	}
-	slices.Sort(labels)
-	return slices.Compact(labels)
-}
-
-// checkIntermediate judges the members of the plan that only a ceremony with an intermediate has, and returns the ends of the
-// signatures that a renewal has only sometimes, by kind. files.ReadPlan judged the member intermediate and the inputs.
-func (d *companyRenewalDoc) checkIntermediate(t time.Time) (map[string]string, error) {
-	crlEnd, err := pki.AddMonths(t, pki.CRLValidityMonths)
-	if err != nil {
-		return nil, errors.New("the end of the CRL is outside the years 1 to 9999")
-	}
-	ends := map[string]string{kindCRL: timeText(crlEnd)}
+// checkIntermediate judges the members of the plan that only a ceremony with an intermediate has, and adds the end of its
+// certificate to ends, by its kind. files.ReadPlan judged the member intermediate and the inputs.
+func (d *companyRenewalDoc) checkIntermediate(t time.Time, ends map[string]string) error {
 	in := d.Intermediate
 	if in == nil {
 		if len(d.Inputs) != 0 || len(d.LeavesOut) != 0 {
-			return nil, errors.New("a renewal alone has no inputs and leaves nothing out")
+			return errors.New("a renewal alone has no inputs and leaves nothing out")
 		}
-		return ends, nil
+		return nil
 	}
 	end, err := pki.AddMonths(t, pki.IntermediateValidityMonths)
 	if err != nil {
-		return nil, errors.New("the end of the intermediate is outside the years 1 to 9999")
+		return errors.New("the end of the intermediate is outside the years 1 to 9999")
 	}
 	ends[kindIntermediate] = timeText(end)
 	switch {
 	case !handoff.ValidStem(in.Stem):
-		return nil, errors.New("intermediate.stem is not the name of a request")
+		return errors.New("intermediate.stem is not the name of a request")
 	case in.ValidUntil != timeText(end):
-		return nil, errors.New("intermediate.valid_until is not 13 months after the ceremony")
-	case in.CertificateSerial == d.Renewal.CertificateSerial:
-		return nil, errors.New("the two certificates of the plan have one serial")
+		return errors.New("intermediate.valid_until is not 13 months after the ceremony")
+	case in.CertificateSerial == d.Renewal.CertificateSerial || in.CertificateSerial == d.Renewal.CrossSerial:
+		return errors.New("two certificates of the plan have one serial")
 	case len(in.PermittedURIHosts)+len(in.PermittedDNSNames) == 0:
-		return nil, errors.New("intermediate has no limits")
+		return errors.New("intermediate has no limits")
 	}
 	// The delegation that is signed, and the folder of its request, are not left out. A renewal has two names for them.
 	signs := ""
@@ -186,10 +151,10 @@ func (d *companyRenewalDoc) checkIntermediate(t time.Time) (map[string]string, e
 			name, known = strings.CutPrefix(l.Object, "requests/")
 		}
 		if !known || l.Object == signs || l.Object == "requests/"+in.Stem || strings.Contains(name, "/") || fsx.CheckName(name) != nil || !slices.Contains(intermediateReasons, l.Reason) || slices.Contains(d.LeavesOut[:i], l) {
-			return nil, fmt.Errorf("leaves_out[%d] is not a delegation or a request with its reason", i+1)
+			return fmt.Errorf("leaves_out[%d] is not a delegation or a request with its reason", i+1)
 		}
 	}
-	return ends, nil
+	return nil
 }
 
 // intermediateWords are the lines of the plan about its intermediate.

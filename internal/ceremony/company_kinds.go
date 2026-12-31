@@ -30,8 +30,7 @@ type companyCeremony struct {
 	// leaves nothing else.
 	closed func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error
 	// due is Find for a company whose root is made: what this kind has to do now, or nil when that is nothing. It is nil
-	// for a birth, on cards or in the cloud, which makes the root, and for the adding of a root key, which no wanted file
-	// asks for yet.
+	// for a birth, on cards or in the cloud, which makes the root.
 	due func(w companyWanted) (*Found, error)
 	// run is apply of its plan.
 	run func(r *run) (*Done, error)
@@ -58,8 +57,9 @@ type companyWanted struct {
 }
 
 // companyCeremonies is the table. Once the root is made, the first kind with something to do is the next ceremony. The
-// renewal is last: it also answers when nothing is due, and it refuses wanted files that ask for more than the birth
-// made. The table is a function, because what a kind runs reads the table too.
+// renewal is last: it also answers when nothing is due, and it refuses wanted files that ask for another root than the one
+// that was made. So a new root key comes after all other work: its own kind leaves the turn to a renewal that is
+// due. The table is a function, because what a kind runs reads the table too.
 func companyCeremonies() []companyCeremony {
 	return []companyCeremony{
 		{
@@ -70,7 +70,7 @@ func companyCeremonies() []companyCeremony {
 				if past.made != nil || past.cloud != nil {
 					return false
 				}
-				past.made, past.madeIn = c.plan.CompanyBirth, c.folder
+				past.made, past.madeIn, past.handled = c.plan.CompanyBirth, c.folder, c.folder
 				for _, k := range past.made.Keys {
 					past.used[k.Label] = c.at
 				}
@@ -80,23 +80,6 @@ func companyCeremonies() []companyCeremony {
 				return keepClosedKeys(fsys, past, rec, p.CompanyBirth.Keys)
 			},
 			run: (*run).runCompanyBirth,
-		},
-		{
-			kind:    kindCompanyAdd,
-			planned: func(p *PlanOut) bool { return p != nil && p.Plan != nil && p.Plan.CompanyAdd != nil },
-			is:      func(p *files.Plan) bool { return p.CompanyAdd != nil },
-			// A renewal that this version makes would leave the vouches for the added key behind, so a bundle that has one is
-			// refused ([readCompanyPast]). A stopped and closed one changed nothing of the root.
-			completed: func(*companyPast, companyCompleted) bool { return false },
-			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
-				if past.made == nil {
-					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
-				}
-				return keepClosedKeys(fsys, past, rec, []files.CompanyKeyPlan{p.CompanyAdd.Key})
-			},
-			run: func(*run) (*Done, error) {
-				return nil, fmt.Errorf("%w: the adding of a root key; nothing was written", ErrNotBuilt)
-			},
 		},
 		{
 			kind:    kindCloudRoot,
@@ -130,6 +113,21 @@ func companyCeremonies() []companyCeremony {
 			run:   (*run).runCompanyIntermediate,
 		},
 		{
+			kind:      kindCompanyAdd,
+			planned:   (*PlanOut).AddsCompanyKey,
+			is:        func(p *files.Plan) bool { return p.CompanyAdd != nil },
+			completed: addedToCompany,
+			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
+				if past.made == nil {
+					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
+				}
+				return keepClosedKeys(fsys, past, rec, []files.CompanyKeyPlan{p.CompanyAdd.Key})
+			},
+			// it has nothing to do while a renewal is due: a change of the root keys runs alone (record 0007, rule 9)
+			due: findCompanyAdd,
+			run: (*run).runCompanyAdd,
+		},
+		{
 			kind:    kindCompanyRenewal,
 			planned: (*PlanOut).RenewsCompany,
 			is: func(p *files.Plan) bool {
@@ -137,10 +135,8 @@ func companyCeremonies() []companyCeremony {
 			},
 			completed: signedByCompanyRoot,
 			signs:     true,
-			due: func(w companyWanted) (*Found, error) {
-				return findCompanyRenewal(w.in, w.s, w.rf, w.cards, w.st, w.past)
-			},
-			run: (*run).runCompanyRenewal,
+			due:       findCompanyRenewal,
+			run:       (*run).runCompanyRenewal,
 		},
 	}
 }
@@ -175,6 +171,26 @@ func signedByCompanyRoot(past *companyPast, c companyCompleted) bool {
 		past.cloudKeys = c.rec.CloudRoot.Keys
 	}
 	past.used[c.rec.Root.Label] = c.at
+	return true
+}
+
+// addedToCompany is the member completed of the ceremony that adds a root key. Every key that was active signed the root
+// list in it, and the new key did, so it counts for all of them (record 0007, rule 16).
+func addedToCompany(past *companyPast, c companyCompleted) bool {
+	a := c.plan.CompanyAdd
+	if past.made == nil || slices.ContainsFunc(past.keys(), func(k files.CompanyKeyPlan) bool { return k.Label == a.Key.Label }) ||
+		len(a.Signers) != len(past.active()) {
+		return false
+	}
+	for _, s := range a.Signers {
+		if !past.isActive(s.Label) {
+			return false
+		}
+	}
+	past.added, past.handled = append(past.added, a), c.folder
+	for _, k := range past.active() {
+		past.used[k.Label] = c.at
+	}
 	return true
 }
 

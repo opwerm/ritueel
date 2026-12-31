@@ -163,8 +163,8 @@ type Record struct {
 	ForSoftware bool `json:"for_software,omitempty"`
 	// Revokes is only in the record of the command revoke.
 	Revokes *RevokedKey `json:"revokes,omitempty"`
-	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, and of a
-	// revoked key of one. It is a member of version 2.
+	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, of a key that
+	// is added to one, and of a revoked key of one. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
 	// CloudRoot is only in the record of a ceremony that signed with a company's root in the cloud key service. It is a
 	// member of version 2.

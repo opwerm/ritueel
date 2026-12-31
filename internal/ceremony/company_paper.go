@@ -45,8 +45,10 @@ const (
 	// paperNew is what the person types in the place of a line to throw the paper away.
 	paperNew = "new"
 
-	// sheetsWords are the last words of a run that stopped after a paper was shown, and of its close.
-	sheetsWords = "destroy the sheets of this run: they open nothing, and the next birth makes new ones"
+	// sheetsWords are the last words of a birth that stopped after a paper was shown, and of its close. The first part alone
+	// is for a stopped adding of a root key, after which no birth follows.
+	sheetsDeadWords = "destroy the sheets of this run: they open nothing"
+	sheetsWords     = sheetsDeadWords + ", and the next birth makes new ones"
 
 	// paperMinutes is an estimate of the time for the paper of one key.
 	paperMinutes = 10
@@ -66,7 +68,11 @@ func (s *companyRun) checkPaperScreen() error {
 		return nil
 	}
 	if err := guardPrompt(s.input.Prompts.CheckPaperScreen); err != nil {
-		return &UsageError{Msg: "this birth shows the paper of each recovery key on the alternate screen of a terminal, and this one cannot: " +
+		what := "birth"
+		if s.add != nil {
+			what = "ceremony"
+		}
+		return &UsageError{Msg: "this " + what + " shows the paper of each recovery key on the alternate screen of a terminal, and this one cannot: " +
 			jsonset.Escape(causeText(err)) + "; nothing was written"}
 	}
 	return nil
@@ -84,12 +90,16 @@ func (s *companyRun) makePapers() error {
 	s.seeds = map[string][]byte{}
 	// before the first paper: a pair in software that cannot be made costs no sheet
 	// A pair that is taken over was opened and tested with the passphrases.
-	if s.birth.TakesSoftwarePair() {
+	switch {
+	case s.add != nil: // a company has its pair from its birth
+	case s.birth.TakesSoftwarePair():
 		if s.soft = s.prep.taken; s.soft == nil {
 			return ownf("the pair in software that this birth takes over was not opened; nothing was written")
 		}
-	} else if err := guardMake("backup recovery pair in software", s.makeSoftwarePair); err != nil {
-		return err
+	default:
+		if err := guardMake("backup recovery pair in software", s.makeSoftwarePair); err != nil {
+			return err
+		}
 	}
 	for _, k := range s.birth.Keys {
 		if k.Slots.BackupRecovery == "" {

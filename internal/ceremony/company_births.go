@@ -259,8 +259,8 @@ func (s *companyPrep) confirmCompanyDeletes(named [][]byte, digests map[string]b
 	out := &CompanyDoomed{named: named, keys: map[string][]byte{}}
 	var asked []MainKeyHalfBorn
 	// the card of the second label is in the reader after both were proven
-	for _, i := range []int{1, 0} {
-		half := companyHalfBorn(s.birth.Keys[i])
+	for i, k := range slices.Backward(s.birth.Keys) {
+		half := companyHalfBorn(k)
 		if len(half) == 0 {
 			continue
 		}
@@ -330,7 +330,7 @@ func (s *companyPrep) makeCompanyKeys(in CompanyKeysIn) (*CompanyKeysMade, error
 	}
 	s.begun = true
 	err = guardMake("card or key", m.run)
-	for _, p := range s.proofs {
+	for _, p := range s.proofs[:len(s.birth.Keys)] {
 		clear(p.managementKey)
 		if err != nil {
 			clear(p.pin)
@@ -351,9 +351,9 @@ func (m *companyMaking) check() error {
 	switch {
 	case m.begun:
 		return ownf("the keys of this run were asked for already")
-	case m.proofs[0] == nil || m.proofs[1] == nil || len(m.sealed) != 2 ||
+	case slices.Contains(m.proofs[:len(m.birth.Keys)], nil) || len(m.sealed) != len(m.birth.Keys) ||
 		slices.ContainsFunc(m.sealed, func(f companySealed) bool { return f.file != written || f.misnamed }):
-		return ownf("both root cards are proven and sealed before a key is made")
+		return ownf("every root card that gets keys is proven and sealed before a key is made")
 	case !in.AttemptWritten || isNilValue(in.Trace) || in.About == nil || isNilValue(in.Prompts):
 		return ownf("the input of the making of the keys is not whole")
 	}

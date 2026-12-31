@@ -369,7 +369,7 @@ keyring:
 | `kind` | Optional. `personal` for a person's own OpenPGP key; absent for a company bundle. A personal bundle has `person` instead of `name` and `release_address`, refuses `aws_kms` and `keyring`, and has the stores `piv` (the primaries born on root cards), `openpgp-card` and `software` only. Its starter holds an example person, which is refused until the person replaces it ([personal OpenPGP](/reference/personal-openpgp/)). |
 | `person` | Only with `kind: personal`: `name` and `address` (one bare address). The name has 1 to 64 characters: letters, digits, spaces, periods, apostrophes and hyphens. It starts with a letter or a digit, has no space at the end and no two spaces in a row. The letters are Latin, Greek or Cyrillic, such as é or ж, and one name uses one script. Refused are a Greek or Cyrillic name made only of letters that look Latin, an accent that is a character of its own, and every other script and sign. |
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the roles ([the block](/reference/kms-root/#ritueelyaml)). |
-| `root_keys` | Optional, company bundle only. The two keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)). |
+| `root_keys` | Optional, company bundle only. The keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)), two at the birth. A third entry, or a new label in the place of a revoked key, asks for one more key ([adding a root key](/reference/transitions/#adding-a-root-key)). An entry that replaces another also has `replaces`, the label of that other entry, and `overlap_until`, the quoted day, in UTC, on which the holder wants that done. |
 | `certificate_only` | Optional, with `root_keys`: `true` asks for a certificate root, which has no GPG release key ([record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 1 to 3). `release_address` and `want/roots/openpgp.yaml` are then refused. Without this member a bundle with no `want/roots/openpgp.yaml` is refused: nothing that is missing makes a certificate root. The birth fixes the choice, and a later change of it is refused. |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
 | `software_recovery_pair` | Optional, with `backup_recovery: true`: the [label](/reference/recovery-software/#the-label) of a recovery pair in software that was made before. The birth takes that pair over and makes none ([the guide](../guides/company-root-on-two-cards.md)). |
@@ -456,7 +456,9 @@ The members of a company bundle that the schema does not list:
       "properties": {
         "label": { "type": "string", "pattern": "^[A-Z]$" },
         "card": { "type": "string" },
-        "store": { "enum": ["aws-kms"] }
+        "store": { "enum": ["aws-kms"] },
+        "replaces": { "type": "string", "pattern": "^[A-Z]$" },
+        "overlap_until": { "type": "string", "format": "date" }
       }
     }
   },
@@ -466,7 +468,7 @@ The members of a company bundle that the schema does not list:
 }
 ```
 
-`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, and the birth of a company's root takes two entries.
+`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, the birth of a company's root on cards takes two entries, and a root on cards takes two or three. `replaces` and `overlap_until` stand together, in one entry at most, and not at the birth.
 
 An entry of `root_keys` has `card` or `store`, and never both. `store: aws-kms` asks for the keys of [the cloud root](/reference/kms-root/). It is then the only entry. It needs the `aws_kms` block with its four roles and `aws-kms` in `policy.stores`, and it does not go with `backup_recovery`. Versions 0.1.0 and 0.2.0 refuse the member.
 
@@ -587,7 +589,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `no_earlier_key` | True for the published key of a person who had no key before, in place of `vouched_by` and `vouches`: no key certified it. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). |
 | `for_software` | True for each main key of [a key for software](#a-key-for-software): the published key, beside `no_earlier_key`, and its standby, beside `vouched_by` and `vouches`. Absent otherwise. |
 
-A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6 (2 to 6 in a certificate root, whose bundle may have prepared its own cards). It has `vouched_by` and `vouches` only when it was [added beside other root keys](/reference/ceremony-record/#an-added-root-key), which no command does yet. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
+A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6 (2 to 6 in a certificate root, whose bundle may have prepared its own cards). It has `vouched_by` and `vouches` only when it was [added beside other root keys](/reference/ceremony-record/#an-added-root-key). It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
 
 A company's root in AWS KMS has `store` `aws-kms`, one label, and in `store_ref` the ARN of each of its keys. It has no `ssh_arn` and neither `vouched_by` nor `vouches`. Its `attestation/` folder holds [the evidence files](/reference/kms-root/#evidence-files) of each key and `result.json`.
 

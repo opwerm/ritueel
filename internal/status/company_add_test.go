@@ -3,12 +3,132 @@
 package status_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/companytest"
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/status"
+	"ritueel.id/ritueel/internal/wanted"
 )
+
+// coWants writes a ritueel.yaml that the reader takes, with the keys A, B and C in root_keys and these members after the
+// card of C.
+func coWants(t *testing.T, b *companytest.Bundle, more string) {
+	t.Helper()
+	b.Files["ritueel.yaml"] = []byte(`version: 1
+name: Example Co
+release_address: release@example.com
+policy:
+  stores: [piv, openpgp-card, aws-kms]
+  min_firmware: 5.7.0
+  pin_policy: [once, always]
+  require_name_constraints: true
+  validity_months: 13
+root_keys:
+  - {label: A, card: root-1}
+  - {label: B, card: root-2}
+  - {label: C, card: added-c` + more + `}
+`)
+	b.Write()
+	fsys, err := fsx.OpenFS(b.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fsys.Close() }()
+	if _, err := wanted.LoadSettings(fsys); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// While two keys sign of which one replaces the other, status notes it until the day that the holder wrote, and warns from
+// that day on. Once the old key signs no more there is nothing to say.
+func TestACompanyWithARunningOverlap(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	b.Add("C", "A", companytest.Addition{Replaces: "A", Until: "2027-12-01"})
+	keys := func(add string) { coWants(t, b, add) }
+	day := time.Date(2027, 12, 1, 0, 0, 0, 0, time.UTC)
+	overlap := func(now time.Time) []string { return coFound(coRun(t, b.Dir, now), status.NameRootOverlap) }
+
+	keys(`, replaces: A, overlap_until: "2027-12-01"`)
+	r := coRun(t, b.Dir, day.Add(-time.Second))
+	if got := coFound(r, status.NameRootOverlap); !slices.Equal(got, []string{"notice root-overlap root-overlap A roots/A"}) {
+		t.Errorf("%v", got)
+	}
+	if o := r.Company.Overlap; o == nil || o.Old != "A" || o.New != "C" || !o.Until.Equal(day) {
+		t.Errorf("%+v", o)
+	}
+	if got := overlap(day); !slices.Equal(got, []string{"alert root-overlap root-overlap A roots/A"}) {
+		t.Errorf("%v", got)
+	}
+	// the holder gives another day, and the wanted file is what counts
+	keys(`, replaces: A, overlap_until: "2028-02-01"`)
+	if got := overlap(day); !slices.Equal(got, []string{"notice root-overlap root-overlap A roots/A"}) {
+		t.Errorf("%v", got)
+	}
+	// a wanted file that does not name the new key with its replaces says nothing of an overlap
+	keys("")
+	if got := overlap(day); got != nil {
+		t.Errorf("%v", got)
+	}
+}
+
+// A key that is wanted and not made yet overlaps with nothing.
+func TestAWantedRootKeyIsNoOverlapYet(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	coWants(t, b, `, replaces: A, overlap_until: "2027-12-01"`)
+	if r := coRun(t, b.Dir, companytest.Born.AddDate(0, 1, 0)); len(r.Findings) != 0 || r.Company.Overlap != nil {
+		t.Errorf("%v", coFound(r))
+	}
+}
+
+// status says that a root key of ritueel.yaml is not made yet, so that nobody waits for a key that no ceremony has made. It
+// says nothing of a key that is made, nor while an attempt is open: that is told, and apply plans nothing then.
+func TestAWantedRootKeyIsNotMadeYet(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	coWants(t, b, "")
+	now := companytest.Born.AddDate(0, 5, 0)
+	waits := func() (out []string) {
+		for _, i := range coRun(t, b.Dir, now).Info {
+			if i.Code == status.InfoRootKeyNotMade {
+				out = append(out, i.Object)
+			}
+		}
+		return out
+	}
+	if got := waits(); !slices.Equal(got, []string{"roots/C"}) {
+		t.Errorf("%q", got)
+	}
+	c := b.Add("C", "A", companytest.Addition{})
+	if got := waits(); got != nil {
+		t.Errorf("after the adding: %q", got)
+	}
+	b.Stop(c, func(string) bool { return false })
+	if got := waits(); got != nil {
+		t.Errorf("while the attempt is open: %q", got)
+	}
+}
+
+// A root key that is added after a revocation makes the set whole again.
+func TestAnAddedRootKeyEndsTheAlertOfARevocation(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	b.Revoke("A", files.ReasonCompromised)
+	now := companytest.Born.AddDate(0, 5, 0)
+	if got := coFound(coRun(t, b.Dir, now), status.NameRootSet); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+	b.Add("C", "B", companytest.Addition{})
+	if got := coFound(coRun(t, b.Dir, now), status.NameRootSet); got != nil {
+		t.Errorf("%v", got)
+	}
+}
 
 // A stopped adding of a root key is told until it is closed, and the root of before is shown again at once after that.
 func TestTheRootOfACompanyIsShownAgainAfterAClosedAdding(t *testing.T) {

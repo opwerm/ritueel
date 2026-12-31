@@ -172,8 +172,8 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 **The other root card of the company must sign, and ritueel cannot use it.**
 
-- **What is unchanged:** This stop revoked no key.
-- **What to do:** If you have the other root card, plug it in and run `ritueel revoke` again. If you have no root card left, no command can take the root away from its users. The message says what you do by hand.
+- **What is unchanged:** This stop revoked no key and added none.
+- **What to do:** If you have the other root card, plug it in and run the same command again. If you were adding a root key and the other card is lost, revoke the key of that card first with `ritueel revoke`. If you have no root card left, no command can take the root away from its users. The message says what you do by hand.
 - **Reason names:** `last-root`, `root-absent`
 
 ## revoke-finds-nothing
@@ -240,6 +240,14 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** Read the message. It names the card or the label, and what to write in the root file. Do not reset a card that holds a key you use.
 - **Reason names:** `birth-stopped`
 
+## root-key-returns
+
+**A root key that left the root, or the label of one, came back.**
+
+- **What is unchanged:** The root keys that you have are not touched. A key that left never comes back.
+- **What to do:** If you are adding a root key, give it a label that no root key had before, and let a card make it. If `ritueel check history` says this, do not edit or delete anything in the bundle, and compare it with another copy.
+- **Reason names:** `root-returns`
+
 ## plan-out-of-date
 
 **The plan no longer fits: something changed, or too much time passed.**
@@ -302,7 +310,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 - **What is unchanged:** This stop does not touch the keys on your cards. Whether a file is lost shows when you compare with another copy.
 - **What to do:** Do not edit or delete anything in the bundle. Run `ritueel check history`, and compare with an earlier commit or another copy.
-- **Reason names:** `anchor-unknown`, `attempt-damaged`, `backup-missing`, `backup-wrong`, `chain-broken`, `closing-name-taken`, `file-digest`, `file-missing`, `file-unlisted`, `files-stand`, `fork`, `history`, `key-state`, `personal-set-continuity`, `personal-set-invalid`, `record-invalid`, `record-not-canonical`, `record-off-chain`, `root-returns`, `sealed-secret-missing`, `sealed-secret-wrong`, `sealed-unlisted`, `set-stands`, `transcript-digest`, `trust-sequence`, `trust-set`, `trust-set-unlisted`, `unexpected-name`
+- **Reason names:** `anchor-unknown`, `attempt-damaged`, `backup-missing`, `backup-wrong`, `chain-broken`, `closing-name-taken`, `file-digest`, `file-missing`, `file-unlisted`, `files-stand`, `fork`, `history`, `key-state`, `personal-set-continuity`, `personal-set-invalid`, `record-invalid`, `record-not-canonical`, `record-off-chain`, `sealed-secret-missing`, `sealed-secret-wrong`, `sealed-unlisted`, `set-stands`, `transcript-digest`, `trust-sequence`, `trust-set`, `trust-set-unlisted`, `unexpected-name`
 
 ## not-your-bundle
 

@@ -255,9 +255,11 @@ var table = []Entry{
 	{
 		Code: "other-root-card",
 		What: "The other root card of the company must sign, and ritueel cannot use it.",
-		Kept: "This stop revoked no key.",
-		Do: "If you have the other root card, plug it in and run `ritueel revoke` again. If you have no " +
-			"root card left, no command can take the root away from its users. The message says what you do by hand.",
+		Kept: "This stop revoked no key and added none.",
+		Do: "If you have the other root card, plug it in and run the same command again. If you were adding a " +
+			"root key and the other card is lost, revoke the key of that card first with `ritueel revoke`. If you " +
+			"have no root card left, no command can take the root away from its users. The message says what you " +
+			"do by hand.",
 		Reasons: []string{"last-root", "root-absent"},
 	},
 	{
@@ -331,6 +333,15 @@ var table = []Entry{
 		Reasons: []string{"birth-stopped"},
 	},
 	{
+		Code: "root-key-returns",
+		What: "A root key that left the root, or the label of one, came back.",
+		Kept: "The root keys that you have are not touched. A key that left never comes back.",
+		Do: "If you are adding a root key, give it a label that no root key had before, and let a card make it. " +
+			"If `ritueel check history` says this, do not edit or delete anything in the bundle, and compare it " +
+			"with another copy.",
+		Reasons: []string{"root-returns"},
+	},
+	{
 		Code: "plan-out-of-date",
 		What: "The plan no longer fits: something changed, or too much time passed.",
 		Kept: "This stop made no signature. Your keys are as they were.",
@@ -402,9 +413,9 @@ var table = []Entry{
 			"anchor-unknown", "attempt-damaged", "backup-missing", "backup-wrong", "chain-broken",
 			"closing-name-taken", "file-digest", "file-missing", "file-unlisted", "files-stand", "fork",
 			"history", "key-state", "personal-set-continuity", "personal-set-invalid", "record-invalid",
-			"record-not-canonical", "record-off-chain", "root-returns", "sealed-secret-missing",
-			"sealed-secret-wrong", "sealed-unlisted", "set-stands", "transcript-digest", "trust-sequence",
-			"trust-set", "trust-set-unlisted", "unexpected-name",
+			"record-not-canonical", "record-off-chain", "sealed-secret-missing", "sealed-secret-wrong",
+			"sealed-unlisted", "set-stands", "transcript-digest", "trust-sequence", "trust-set",
+			"trust-set-unlisted", "unexpected-name",
 		},
 	},
 	{

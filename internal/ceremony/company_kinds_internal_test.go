@@ -8,8 +8,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 )
 
-// Every kind of the table is whole. The birth has nothing to say once the root is made, and no wanted file asks for an
-// added root key yet.
+// Every kind of the table is whole. The birth has nothing to say once the root is made.
 func TestCompanyKindsAreWhole(t *testing.T) {
 	seen := map[planKind]bool{}
 	for _, k := range companyCeremonies() {
@@ -20,7 +19,7 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 		if k.planned == nil || k.is == nil || k.completed == nil || k.run == nil {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
-		if (k.due == nil) != (k.kind == kindCompany || k.kind == kindCloudRoot || k.kind == kindCompanyAdd) {
+		if (k.due == nil) != (k.kind == kindCompany || k.kind == kindCloudRoot) {
 			t.Errorf("the kind %d: what it says once the root is made", k.kind)
 		}
 		if k.kind.company() == nil {
@@ -102,9 +101,20 @@ func TestCompanyKindsTakeCompletedCeremoniesInTheirPlace(t *testing.T) {
 	}
 }
 
-// The adding of a root key is judged and closed, and not run.
-func TestTheAddingOfARootKeyIsNotRun(t *testing.T) {
-	if done, err := kindCompanyAdd.company().run(&run{ctx: t.Context()}); done != nil || !errors.Is(err, ErrNotBuilt) {
+// The adding of a root key comes after every other kind but the renewal, which answers when nothing is due.
+func TestTheAddingOfARootKeyIsOfferedLast(t *testing.T) {
+	var order []planKind
+	for _, k := range companyCeremonies() {
+		order = append(order, k.kind)
+	}
+	if n := len(order); order[n-2] != kindCompanyAdd || order[n-1] != kindCompanyRenewal {
+		t.Errorf("the order of the kinds is %v", order)
+	}
+}
+
+// Without a bundle and without a person the adding of a root key is refused.
+func TestTheAddingOfARootKeyNeedsItsInputs(t *testing.T) {
+	if done, err := kindCompanyAdd.company().run(&run{ctx: t.Context()}); done != nil || err == nil {
 		t.Errorf("%v %v", done, err)
 	}
 }

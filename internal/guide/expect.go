@@ -641,19 +641,29 @@ func (l *list) lostGPGCard() {
 }
 
 // lostCompanyRootCard is a lost root card of a certificate root: its key is taken off the root list with the stored removal
-// authorisation and the other root card. A new root card in its place is not built, so the list ends there.
+// authorisation and the other root card, and that is published first. Then a new root key is made on an empty card, which the
+// folder of the root adopts itself, also when its first cards came from the folder of a GPG key (record 0019, rule 3).
 func (l *list) lostCompanyRootCard() {
 	a := l.a
 	left := a.Names.Root[0]
 	if a.Lost == left {
 		left = a.Names.Root[1]
 	}
-	ended := l.add(Step{
+	last := l.add(Step{
 		Kind: KindEndRootKey, At: AtCard, Change: files.ChangeRevokeCompanyKey, Card: a.Lost, Cards: with(PresenceIn, left),
 		After:   []string{l.you(KindFetchRevocationFile, "")},
 		Command: "ritueel revoke KEY --reason compromised --removal FILE",
 	})
-	l.finish(false, ended)
+	if !a.Test {
+		last = l.you(KindPublish, "", last)
+	}
+	ready := l.you(KindWriteWanted, "", l.you(KindPrepareCards, "", last))
+	made := l.add(Step{
+		Kind: KindMakeRootKey, At: AtCard, Change: files.ChangeAddCompanyKey, Card: a.Names.NewRoot,
+		After: []string{l.adoptRootCard(a.Names.NewRoot, ready)},
+		Cards: l.only(a.Names.NewRoot, left), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
+	})
+	l.finish(true, l.you(KindKeepRevocationFiles, "", made))
 }
 
 // lostDailyCard is a lost day-to-day card: its keys are ended and published first, then a new card takes its place.

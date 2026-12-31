@@ -46,15 +46,22 @@ type KeyRevocation struct {
 // signer signed each of them, and the record lists its digest, so no other file has to say a serial or an end a second
 // time. An older set counts too, because each yearly renewal during the overlap makes a new cross-certificate while the
 // one before it has not ended.
+//
+// The trust set of a stopped adding of a root key is not trust, but its cross-certificate is signed, and a client that
+// trusts signer trusts the key in it. So the cross-certificates that a closing record lists count too ([addClosedEntries]).
 func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevocation) ([]pki.CRLEntry, error) {
 	if st == nil {
 		return nil, errors.New("the history gave no state, and nothing was written")
 	}
-	if now == nil && !slices.ContainsFunc(st.Chain, func(c history.CeremonyInfo) bool { return c.Command == files.CommandRevoke }) {
+	if now == nil && !slices.ContainsFunc(st.Chain, func(c history.CeremonyInfo) bool {
+		return c.Command == files.CommandRevoke || c.Command == files.CommandClose
+	}) {
 		return nil, nil
 	}
 	var sets []listedSet
+	var closed []*x509.Certificate
 	var out []pki.CRLEntry
+	revoked := map[string]pki.CRLEntry{} // by the pin of the key, without a certificate
 	add := func(gone KeyRevocation) error {
 		reason, ok := crlReasons[gone.Reason]
 		if !ok {
@@ -72,8 +79,9 @@ func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevoc
 		return nil
 	}
 	for _, c := range st.Chain {
-		if c.Outcome != files.OutcomeCompleted {
-			continue // the set of a stopped ceremony is not trust
+		closes := c.Command == files.CommandClose
+		if c.Outcome != files.OutcomeCompleted && !closes {
+			continue
 		}
 		data, err := readListed(fsys, historyDir+"/"+c.Folder+"/"+files.RecordFile, c.SHA256)
 		if err != nil {
@@ -83,21 +91,129 @@ func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevoc
 		if err != nil {
 			return nil, fmt.Errorf("a record of the history cannot be read, and nothing was written: %w", err)
 		}
+		if closes {
+			crosses, err := closedCrosses(fsys, rec, signer)
+			if err != nil {
+				return nil, err
+			}
+			closed = append(closed, crosses...)
+			continue // the set of a stopped ceremony is not trust
+		}
 		set := listedSet{fsys: fsys, files: rec.Artifacts}
 		if rec.RevokesCompanyKey() {
 			list, err := set.list(rec.Revokes.TrustSet)
 			if err != nil {
 				return nil, err
 			}
-			if err := add(KeyRevocation{Label: rec.Revokes.Label, At: list.SignedAt, Reason: rec.Revokes.Reason}); err != nil {
+			gone := KeyRevocation{Label: rec.Revokes.Label, At: list.SignedAt, Reason: rec.Revokes.Reason}
+			if err := add(gone); err != nil {
 				return nil, err
 			}
+			revoked[rec.Revokes.X509SPKISHA256] = pki.CRLEntry{RevokedAt: gone.At, Reason: crlReasons[gone.Reason]}
 		}
 		sets = append(sets, set)
 	}
 	if now != nil {
 		if err := add(*now); err != nil {
 			return nil, err
+		}
+	}
+	if len(closed) == 0 {
+		return out, nil
+	}
+	return addClosedEntries(out, sets, closed, revoked, signer, now)
+}
+
+// closedCrosses reads the cross-certificates by the key signer that the closing record lists. A file that holds no
+// certificate was damaged when the attempt was closed, and revokes nothing.
+func closedCrosses(fsys fsx.FS, rec *files.Record, signer string) ([]*x509.Certificate, error) {
+	var out []*x509.Certificate
+	for _, a := range rec.Artifacts {
+		rest, inTrust := strings.CutPrefix(a.Path, trustDir+"/")
+		_, name, inSet := strings.Cut(rest, "/")
+		label, by, vouch := files.VouchLabels(name)
+		if !inTrust || !inSet || !vouch || by != signer {
+			continue
+		}
+		if _, cross, _ := files.CompanyVouchFiles(label, by); name != cross {
+			continue // the OpenPGP vouch: no CRL speaks of it
+		}
+		data, err := readListed(fsys, a.Path, a.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if cert := certificateOf(data); cert != nil {
+			out = append(out, cert)
+		}
+	}
+	return out, nil
+}
+
+// certificateOf is the first certificate of a file, or nil when the file holds none that can be read.
+func certificateOf(data []byte) *x509.Certificate {
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil
+	}
+	return cert
+}
+
+// signedByRoot says that the key of root signed cert. What it did not sign certifies nothing, and no CRL lists it.
+func signedByRoot(root, cert *x509.Certificate) bool {
+	return root.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
+}
+
+// addClosedEntries adds the entries of the cross-certificates of closed ceremonies that the key signer really signed. The
+// pin of the key in one decides: that of a revoked key is revoked with it, and that of a key that the company has, or had
+// until its end, is not revoked. A key that never came on a root list has neither, so the certificate is revoked from its
+// own first second: it never was to be trusted.
+func addClosedEntries(out []pki.CRLEntry, sets []listedSet, closed []*x509.Certificate, revoked map[string]pki.CRLEntry, signer string, now *KeyRevocation) ([]pki.CRLEntry, error) {
+	pins := map[string]bool{}
+	var root *x509.Certificate
+	for _, set := range sets {
+		dir := set.dir()
+		if dir == "" {
+			continue
+		}
+		list, certs, err := set.roots(dir)
+		if err != nil {
+			return nil, err
+		}
+		root = nil
+		for _, r := range list.Roots {
+			pins[r.X509SPKISHA256] = true
+			if now != nil && r.Label == now.Label {
+				revoked[r.X509SPKISHA256] = pki.CRLEntry{RevokedAt: now.At, Reason: crlReasons[now.Reason]}
+			}
+		}
+		if der := certs[signer]; der != nil {
+			if root, err = x509.ParseCertificate(der); err != nil {
+				return nil, ownf("the certificate of %s in %s cannot be read", jsonset.EscapeExact(signer), jsonset.EscapeExact(dir))
+			}
+		}
+	}
+	if root == nil {
+		return nil, ownf("the newest trust set of the history has no certificate of %s", jsonset.EscapeExact(signer))
+	}
+	for _, cert := range closed {
+		if !signedByRoot(root, cert) {
+			continue
+		}
+		pin := files.Digest(cert.RawSubjectPublicKeyInfo)
+		entry, gone := revoked[pin]
+		switch {
+		case !gone && pins[pin]:
+			continue
+		case !gone:
+			entry = pki.CRLEntry{RevokedAt: cert.NotBefore, Reason: pki.CRLCessationOfOperation}
+		}
+		entry.Serial, entry.NotAfter = cert.SerialNumber, cert.NotAfter
+		if !slices.ContainsFunc(out, func(e pki.CRLEntry) bool { return e.Serial.Cmp(entry.Serial) == 0 }) {
+			out = append(out, entry)
 		}
 	}
 	return out, nil
@@ -145,6 +261,37 @@ func (s listedSet) list(dir string) (*rootlist.List, error) {
 	return list, nil
 }
 
+// dir is the folder of the trust set, or "" when the ceremony listed no root list.
+func (s listedSet) dir() string {
+	for _, f := range s.files {
+		if dir, ok := strings.CutSuffix(f.Path, "/"+trustset.RootListFile); ok && strings.HasPrefix(dir, trustDir+"/") {
+			return dir
+		}
+	}
+	return ""
+}
+
+// roots are the root list of the set in the folder dir, and the DER certificate of each of its keys by its label.
+func (s listedSet) roots(dir string) (*rootlist.List, map[string][]byte, error) {
+	list, err := s.list(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	rest, err := s.read(dir + "/" + trustset.CABundleFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	certs := map[string][]byte{} // the history holds the bundle to the list: one certificate for each root, in its order
+	for _, r := range list.Roots {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			return nil, nil, ownf("a CA bundle of the history has fewer certificates than its root list has keys")
+		}
+		certs[r.Label] = block.Bytes
+	}
+	return list, certs, nil
+}
+
 // cross is the cross-certificate of the key label by the key by in the set, or nil when it holds none.
 func (s listedSet) cross(label, by string) (*pki.CrossCertificate, error) {
 	_, name, _ := files.CompanyVouchFiles(label, by)
@@ -158,21 +305,9 @@ func (s listedSet) cross(label, by string) (*pki.CrossCertificate, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.list(dir)
+	_, certs, err := s.roots(dir)
 	if err != nil {
 		return nil, err
-	}
-	rest, err := s.read(dir + "/" + trustset.CABundleFile)
-	if err != nil {
-		return nil, err
-	}
-	certs := map[string][]byte{} // the history holds the bundle to the list: one certificate for each root, in its order
-	for _, r := range list.Roots {
-		var block *pem.Block
-		if block, rest = pem.Decode(rest); block == nil {
-			return nil, ownf("a CA bundle of the history has fewer certificates than its root list has keys")
-		}
-		certs[r.Label] = block.Bytes
 	}
 	made, err := pki.ReadCross(file, certs[by], certs[label])
 	if err != nil {
@@ -246,7 +381,7 @@ func judgeSignedCRL(file, rootDER []byte, label string, sequence int64, at time.
 		return "", artifactErr("company root", crlFileName(label), format, args...)
 	}
 	block, rest := pem.Decode(file)
-	if block == nil || block.Type != "X509 CRL" || len(rest) != 0 {
+	if block == nil || block.Type != "X509 CRL" || len(rest) != 0 || !bytes.Equal(pem.EncodeToMemory(block), file) {
 		return bad("is not one X509 CRL block")
 	}
 	list, err := x509.ParseRevocationList(block.Bytes)

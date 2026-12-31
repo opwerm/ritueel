@@ -33,6 +33,9 @@ const (
 	coPassA = "company sealed words for the first card"
 	coPassB = "company sealed words for the second card"
 	coPassS = "company words for the pair in software"
+	// the card of a root key that is added after the birth
+	coHandC = "hand over words for the third card"
+	coPassC = "company sealed words for the third card"
 )
 
 // coRig is a company bundle that asks for its root, beside the personal bundle that adopted both cards and was born.
@@ -200,6 +203,9 @@ var (
 		{regexp.MustCompile(`hand-over passphrase of the answer for the root card root-b[^:]*[\s\S]*?\.card-secrets\.age: `), coHandB},
 		{regexp.MustCompile(`new passphrase for the sealed file of the root card root-a[\s\S]*?characters: `), coPassA},
 		{regexp.MustCompile(`new passphrase for the sealed file of the root card root-b[\s\S]*?characters: `), coPassB},
+		{regexp.MustCompile(`hand-over passphrase of the answer for the root card root-c[^:]*[\s\S]*?\.card-secrets\.age: `), coHandC},
+		{regexp.MustCompile(`new passphrase for the sealed file of the root card root-c[\s\S]*?characters: `), coPassC},
+		{regexp.MustCompile(`The PIN of the root card root-c[\s\S]*?three tries: `), mkbPINNew},
 		{regexp.MustCompile(`new passphrase for the file of the backup recovery pair in software[\s\S]*?characters: `), coPassS},
 		{regexp.MustCompile(`The PIN of the root card root-a[\s\S]*?three tries: `), rcaPIN},
 		{regexp.MustCompile(`The PIN of the root card root-b[\s\S]*?three tries: `), mkbPIN},
@@ -296,7 +302,7 @@ func (k *coRig) atTerminal(args ...string) (result, string) {
 func (k *coRig) noSecret(r result, revDirs ...string) {
 	t := k.m.k.c.t
 	t.Helper()
-	secrets := slices.Concat([]string{coHandA, coHandB, coPassA, coPassB, coPassS, rcaPass, rcaPIN, mkbPIN}, k.m.sealed)
+	secrets := slices.Concat([]string{coHandA, coHandB, coHandC, coPassA, coPassB, coPassC, coPassS, coPUKC, coKeyC, rcaPass, rcaPIN, mkbPIN, mkbPINNew}, k.m.sealed)
 	var paper []string
 	for _, l := range k.sheets {
 		paper = append(paper, l, strings.ReplaceAll(l, " ", ""))

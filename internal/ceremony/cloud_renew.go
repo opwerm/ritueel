@@ -59,7 +59,7 @@ func (p companyPast) whose(label, card string) string {
 // cloudRenewal is the end of [findCompanyRenewal] for a root in the cloud key service.
 func (c *companyTurn) cloudRenewal() (*Found, error) {
 	past, r, due := c.past, c.r, c.due()
-	if !c.asksForMade() {
+	if _, same := c.asksForMade(); !same {
 		msg := "the root of this company is made, in the ceremony history/" + jsonset.EscapeExact(past.madeIn) +
 			", and the wanted files ask for another: a renewal changes no name, address, test mark, label, account or Region, and no other ceremony of a company's root is built"
 		if due {

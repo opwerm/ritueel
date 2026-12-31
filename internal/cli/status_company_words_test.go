@@ -22,6 +22,11 @@ func TestTheFindingsOfACompanyNameTheCommand(t *testing.T) {
 	f := func(name, key string) status.Finding {
 		return status.Finding{Name: name, Key: key, ExpiresAt: "2029-11-27T10:00:00Z", DaysLeft: &days}
 	}
+	overlap := func(level status.Level) status.Finding {
+		out := f(status.NameRootOverlap, "B")
+		out.Level, out.Kind = level, status.KindRootOverlap
+		return out
+	}
 	for _, x := range []struct {
 		finding   status.Finding
 		due, open bool
@@ -36,9 +41,11 @@ func TestTheFindingsOfACompanyNameTheCommand(t *testing.T) {
 		{f(status.NameRootPrimaryEnds, "B"), true, false, []string{"the OpenPGP primary of the root key B (card root-b) ends on ", "only when this card signs: ritueel apply --plan-only --with root-b --reason TEXT"}},
 		{f(status.NameRootPrimaryEnded, "B"), false, false, []string{"treats the key as expired", "--with root-b --reason TEXT, from 2027-08-27T10:00:00Z"}},
 		{f(status.NameClockBeforeCeremony, ""), false, false, []string{"set the clock"}},
-		{status.Finding{Kind: status.KindRootSet, Name: status.NameRootSet, Key: "B"}, false, false, []string{"the root key B is revoked", "losing the card root-a ends this root", "cannot be added yet"}},
+		{status.Finding{Kind: status.KindRootSet, Name: status.NameRootSet, Key: "B"}, false, false, []string{"the root key B is revoked", "losing the card root-a ends this root", "write a key with a new label in its place in root_keys of ritueel.yaml, and ritueel apply adds it"}},
+		{overlap(status.Notice), false, false, []string{"the root key B still signs beside C, which replaces it, until 2029-11-27T10:00:00Z, 20 days left"}},
+		{overlap(status.Alert), false, false, []string{"the root key B still signs beside C", "their overlap ended on 2029-11-27T10:00:00Z", "cannot end a root key of a company in good order yet"}},
 	} {
-		got := companyFindingWords(x.finding, &status.Company{State: state(x.due), Open: x.open})
+		got := companyFindingWords(x.finding, &status.Company{State: state(x.due), Open: x.open, Overlap: &status.CompanyOverlap{Old: "B", New: "C"}})
 		for _, w := range x.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s %s: no %q in %q", x.finding.Name, x.finding.Key, w, got)
