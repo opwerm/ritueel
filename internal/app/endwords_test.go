@@ -3,6 +3,7 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -139,6 +140,24 @@ func TestEndingASignature(t *testing.T) {
 		says(t, words, "Nothing is signed.", "taken out")
 		if due := r.waiting(); due != next.Nothing {
 			t.Errorf("the files still wait for %v", due)
+		}
+	})
+	// after a new start ritueel does not know which files it wrote, so it removes none and says so
+	t.Run("the same, ended after a new start", func(t *testing.T) {
+		t.Parallel()
+		r, _ := aRoot(t)
+		r.files(requesttest.NewPlain(t, "mesh").Files())
+		r.sign = &signer{program: "openbao", file: "mesh.csr.pem"}
+		r.startSign()
+		r.walk(atStep("Sign the certificate"))
+		r.stop()
+		r.start()
+		if err := r.do(`{"do":"end-plan"}`); err != nil {
+			t.Fatal(err)
+		}
+		r.walk(func(v View) bool { return v.Goal == nil })
+		if !exists(filepath.Join(r.bundle(), "requests/mesh/mesh.csr.pem")) {
+			t.Error("a file that this run did not write is removed")
 		}
 	})
 	t.Run("a signed certificate", func(t *testing.T) {
