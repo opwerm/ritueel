@@ -23,6 +23,8 @@ type Plan struct {
 	Bundle string
 	// Answers are the answers that the plan is made from: the goal, the places in words, and the names of the cards.
 	Answers guide.Answers
+	// FoundKeys is only in the plan of the change from "Keys we found": see [FoundKeysAnswers].
+	FoundKeys []FoundKeys
 
 	seen string
 }
@@ -32,6 +34,7 @@ type planFile struct {
 	AgreedAt string        `json:"agreed_at"`
 	Bundle   string        `json:"bundle"`
 	Answers  guide.Answers `json:"answers"`
+	Found    []FoundKeys   `json:"found_keys,omitempty"`
 }
 
 // ReadPlan reads the plan of the owner that is not finished. The errors are those of [Store.Read].
@@ -59,7 +62,7 @@ func parsePlan(data []byte) (*Plan, error) {
 	if err != nil || f.AgreedAt != at.UTC().Format(time.RFC3339) {
 		return nil, &Damaged{Why: "it does not say when the plan was agreed"}
 	}
-	p := &Plan{AgreedAt: at.UTC(), Bundle: f.Bundle, Answers: f.Answers, seen: digest(data)}
+	p := &Plan{AgreedAt: at.UTC(), Bundle: f.Bundle, Answers: f.Answers, FoundKeys: f.Found, seen: digest(data)}
 	if err := p.check(); err != nil {
 		return nil, &Damaged{Why: err.Error(), Err: err}
 	}
@@ -76,7 +79,7 @@ func (s *Store) SavePlan(o Owner, p *Plan) error {
 	if err := p.check(); err != nil {
 		return fmt.Errorf("the plan was not written: %w", err)
 	}
-	data, err := canonjson.Marshal(planFile{Version: Version, AgreedAt: p.AgreedAt.UTC().Format(time.RFC3339), Bundle: p.Bundle, Answers: p.Answers})
+	data, err := canonjson.Marshal(planFile{Version: Version, AgreedAt: p.AgreedAt.UTC().Format(time.RFC3339), Bundle: p.Bundle, Answers: p.Answers, Found: p.FoundKeys})
 	if err != nil {
 		return err
 	}
@@ -154,7 +157,7 @@ func (p *Plan) check() error {
 	if _, err := guide.PlanOf(a); err != nil {
 		return fmt.Errorf("its answers make no plan: %w", err)
 	}
-	return nil
+	return checkFoundKeys(a.Goal, p.FoundKeys)
 }
 
 // minSerial is the fewest digits in a row that could be the serial number of a card. The names day-1 and root-2026 are fine.

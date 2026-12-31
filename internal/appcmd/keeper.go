@@ -43,6 +43,7 @@ const (
 	goalLostCard = "lost-card"
 	goalRenew    = "renew"
 	goalLostRoot = "lost-root"
+	goalFound    = "found-keys"
 )
 
 // answersOf are the answers that the plan file keeps of a plan (record 0028). The goal of a lost card names the card first in
@@ -225,6 +226,9 @@ func (k *keeper) plan(l *owners.List) *app.Plan {
 			continue
 		}
 		kept, ok := planOf(p.Answers)
+		if len(p.FoundKeys) > 0 { // the store holds them to the plan of that goal
+			kept, ok = app.Plan{Goal: goalFound, FoundKeys: p.FoundKeys}, true
+		}
 		i := slices.IndexFunc(o.Bundles, func(dir string) bool { return filepath.Base(dir) == p.Bundle })
 		if i < 0 || !ok || (newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
 			continue
@@ -383,7 +387,10 @@ func (k *keeper) KeepPlan(p app.Plan) error {
 		return err
 	}
 	file.AgreedAt, file.Bundle = p.AgreedAt, filepath.Base(p.Dir)
-	file.Answers = answersOf(p)
+	file.Answers, file.FoundKeys = answersOf(p), p.FoundKeys
+	if p.Goal == goalFound {
+		file.Answers = owners.FoundKeysAnswers()
+	}
 	if err := k.store.SavePlan(o, file); err != nil {
 		return err
 	}

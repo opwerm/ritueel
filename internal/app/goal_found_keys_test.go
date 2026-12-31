@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -185,6 +187,234 @@ func TestAKeyEndsOnTheRootCardAfterTheTypedName(t *testing.T) {
 	}
 	if len(sure) == 0 || !strings.Contains(sure[0], fp) || strings.Contains(strings.ToLower(strings.Join(sure, " ")), "remove") {
 		t.Errorf("the sentences before the name: %q", sure)
+	}
+}
+
+// twoMainKeys is a page that found one key of the brought key A and one of the published key B, both said to be made by the
+// person. Neither is in a file of the folder.
+func twoMainKeys(t *testing.T) (r *rig, b *severaltest.Bundle, keys []string) {
+	t.Helper()
+	var certs [][]byte
+	r, b = published(t, func(b *severaltest.Bundle) {
+		b.Birth()
+		for _, label := range []string{"A", "B"} {
+			b.AddSubkey(label, severaltest.Adopted.Add(1e9))
+			certs = append(certs, b.Certificate(label))
+		}
+	})
+	for _, cert := range certs {
+		r.world.At(ubuntu).Put(cert)
+	}
+	r.start()
+	r.must(openPage)
+	r.until(looked)
+	r.must(`{"do":"publish-older","id":"owner-1/main"}`)
+	p := r.until(func(p PublishFacts) bool { return p.Older != nil && p.Older.Found != nil })
+	for _, k := range p.Older.Found.Keys {
+		if !k.Own {
+			keys = append(keys, k.Key)
+		}
+	}
+	if len(keys) != 2 {
+		t.Fatalf("the keys that only the server has: %s", asJSON(t, p.Older))
+	}
+	for _, key := range keys {
+		r.sayMade(key, true)
+	}
+	return r, b, keys
+}
+
+// added are those of the keys that the folder has now.
+func added(t *testing.T, dir string, keys []string) (out []string) {
+	t.Helper()
+	have := subkeysOf(t, dir)
+	for _, key := range keys {
+		if slices.Contains(have, key) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+func TestKeysOfTwoMainKeysAreTwoStepsWithAYesEach(t *testing.T) {
+	t.Parallel()
+	r, b, keys := twoMainKeys(t)
+	p := r.preview(foundWish)
+	if !p.CanStart || len(p.Rows) != 3 {
+		t.Fatalf("the plan is %s", asJSON(t, p))
+	}
+	titles := []string{p.Rows[0].Title, p.Rows[1].Title}
+	slices.Sort(titles)
+	if want := []string{"Add keys to your public key, main key A", "Add keys to your public key, main key B"}; !slices.Equal(titles, want) {
+		t.Errorf("the rows are %q", titles)
+	}
+	r.wish(foundWish)
+	r.walk(r.over())
+	r.clean()
+	if slices.ContainsFunc(r.faults, func(f error) bool { return !strings.Contains(f.Error(), "the calendar:") }) {
+		t.Errorf("faults: %v", r.faults)
+	}
+	if got := added(t, b.Dir, keys); len(got) != 2 {
+		t.Errorf("added %v of %v", got, keys)
+	}
+	if len(r.person.asked) != 2 {
+		t.Errorf("the questions of the window: %q", r.person.asked)
+	}
+}
+
+func TestAStopBetweenTwoMainKeysKeepsOnlyTheFirstChange(t *testing.T) {
+	t.Parallel()
+	r, b, keys := twoMainKeys(t)
+	r.wish(foundWish)
+	r.walk(func(v View) bool {
+		return v.Goal != nil && v.Goal.At == 1 && v.Goal.Now.Phase == PhaseReady
+	})
+	r.stop()
+	if got := added(t, b.Dir, keys); len(got) != 1 {
+		t.Errorf("added %v of %v", got, keys)
+	}
+	if len(r.person.asked) != 1 {
+		t.Errorf("the questions of the window: %q", r.person.asked)
+	}
+	r.start()
+	if _, v := r.view(0); v.Goal == nil || v.Goal.At != 1 {
+		t.Fatalf("the goal is not at its second step: %s", asJSON(t, v.Goal))
+	}
+	r.walk(r.over())
+	if got := added(t, b.Dir, keys); len(got) != 2 {
+		t.Errorf("after the restart: added %v of %v", got, keys)
+	}
+	// only the second was asked
+	if len(r.person.asked) != 2 {
+		t.Errorf("the questions of the window: %q", r.person.asked)
+	}
+}
+
+func TestEndingThePlanAfterOneOfTwoMainKeysSaysBoth(t *testing.T) {
+	t.Parallel()
+	r, b, keys := twoMainKeys(t)
+	r.wish(foundWish)
+	r.walk(func(v View) bool {
+		return v.Goal != nil && v.Goal.At == 1 && v.Goal.Now.Phase == PhaseReady
+	})
+	r.stop()
+	r.start()
+	r.must(`{"do":"end-plan"}`)
+	v := r.walk(func(v View) bool { return v.Goal == nil })
+	if v.Just == nil || v.Just.Ended == nil {
+		t.Fatalf("the plan is not ended: %s", asJSON(t, v))
+	}
+	said := strings.Join(v.Just.Ended.Notes, "\n")
+	if !strings.Contains(said, "has the change of the main key") || !strings.Contains(said, "Nothing is changed under the main key") {
+		t.Errorf("the words are %q", said)
+	}
+	if r.kept().Plan != nil || len(added(t, b.Dir, keys)) != 1 {
+		t.Errorf("the plan %+v, added %v", r.kept().Plan, added(t, b.Dir, keys))
+	}
+}
+
+// openCeremony is the ceremony of the folder that is not closed, "" for none.
+func (r *rig) openCeremony(dir string) string {
+	r.t.Helper()
+	f, err := readFacts(r.t.Context(), r.kept(), dir)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return f.Open
+}
+
+// pulledInTheEnd is a rig whose goal ends one key, where the root card was pulled out at the touch, and the program was then
+// stopped and started again.
+func pulledInTheEnd(t *testing.T) (r *rig, dir, fp string) {
+	t.Helper()
+	r = made(t)
+	dir = r.keeper.book.Owners[0].Bundles[0]
+	label, fp := dailyKey(t, dir)
+	wish := r.foundToEnd(label, fp)
+	pulled := false
+	r.s.mu.Lock()
+	r.on = func(v View) { // the sitting is locked here
+		if g := v.Goal; !pulled && g != nil && g.Open && g.Now.Waits != nil {
+			pulled = true
+			r.roots[serials[g.Now.Waits.Name]].PullBefore(rootcardtest.Point{})
+			go r.unplug(g.Now.Waits.Name)
+		}
+	}
+	r.s.mu.Unlock()
+	r.wish(wish)
+	r.walk(func(v View) bool { return v.Goal != nil && v.Goal.Now.Phase == PhaseMissed })
+	r.stop()
+	r.on = nil
+	if got := endedKeys(t, dir); len(got) != 0 || r.openCeremony(dir) == "" {
+		t.Fatalf("ended %v, the open ceremony %q", got, r.openCeremony(dir))
+	}
+	r.start()
+	if _, v := r.view(0); v.Goal == nil || v.Goal.Open {
+		t.Fatalf("no stopped goal is there after the restart: %s", asJSON(t, v.Goal))
+	}
+	return r, dir, fp
+}
+
+func TestAKeyEndsOnceAfterAPulledCardAndARestart(t *testing.T) {
+	t.Parallel()
+	r, dir, fp := pulledInTheEnd(t)
+	from := len(r.states)
+	publishing := func(v View) bool {
+		return v.Goal != nil && v.Goal.Open && v.Goal.Steps[v.Goal.At].base().Kind == "publish"
+	}
+	r.walk(publishing)
+	// stopped once more, with the key ended and not published
+	r.stop()
+	r.start()
+	if _, v := r.view(0); v.Goal == nil || v.Goal.Steps[v.Goal.At].base().Kind != "publish" {
+		t.Fatalf("the goal does not go on with Publish: %s", asJSON(t, v.Goal))
+	}
+	r.walk(r.over())
+	if got := endedKeys(t, dir); !slices.Equal(got, []string{fp}) || r.openCeremony(dir) != "" {
+		t.Errorf("ended %v, the open ceremony %q", got, r.openCeremony(dir))
+	}
+	if n := r.doneRuns(from, RunChangeKeys); n != 1 {
+		t.Errorf("the ceremony ran %d times", n)
+	}
+}
+
+func TestAStoppedChangeOfFoundKeysCanBeEnded(t *testing.T) {
+	t.Parallel()
+	r, dir, fp := pulledInTheEnd(t)
+	r.must(`{"do":"end-plan"}`)
+	v := r.walk(func(v View) bool { return v.Goal == nil })
+	if v.Just == nil || v.Just.Ended == nil || !strings.Contains(strings.Join(v.Just.Ended.Notes, "\n"), "Nothing is changed under the main key B") {
+		t.Fatalf("the words are %s", asJSON(t, v.Just))
+	}
+	if r.kept().Plan != nil || r.openCeremony(dir) != "" || len(endedKeys(t, dir)) != 0 {
+		t.Errorf("the plan %+v, the open ceremony %q", r.kept().Plan, r.openCeremony(dir))
+	}
+	label, _ := dailyKey(t, dir)
+	if p := r.preview(r.foundToEnd(label, fp)); !p.CanStart {
+		t.Errorf("no new plan is possible: %s", asJSON(t, p))
+	}
+}
+
+// A plan file is not trusted: the ceremony judges what it names, and verifies its packets.
+func TestAPlanOfKeysThatTheFolderDoesNotKnowIsRefusedByTheCeremony(t *testing.T) {
+	t.Parallel()
+	unknown := strings.Repeat("ab", 20)
+	for name, kept := range map[string]owners.FoundKeys{
+		"a key to end that is not there": {Label: "B", End: []owners.FoundEnd{{Fingerprint: unknown, Reason: "superseded"}}},
+		"packets that are none":          {Label: "B", Add: []string{unknown}, Packets: "-----BEGIN PGP PUBLIC KEY BLOCK-----\nnot one\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, b := published(t, func(b *severaltest.Bundle) { b.Birth() })
+			had := len(subkeysOf(t, b.Dir))
+			r.keeper.book.Plan = &Plan{Goal: foundKeysID, Owner: "Quokka Tester", Dir: b.Dir, FoundKeys: []owners.FoundKeys{kept}}
+			r.start()
+			r.walk(func(v View) bool { return v.Goal != nil && v.Goal.Open && v.Goal.Now.Stop != nil })
+			r.stop()
+			if len(r.person.said) == 0 || len(subkeysOf(t, b.Dir)) != had || r.openCeremony(b.Dir) != "" {
+				t.Errorf("said %q, the open ceremony %q", r.person.said, r.openCeremony(b.Dir))
+			}
+		})
 	}
 }
 
