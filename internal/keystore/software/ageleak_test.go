@@ -216,7 +216,8 @@ func TestTheWriterOfAPassphraseRootSeesOnlyAgeCiphertextAndNeverTheSameBytesTwic
 		if c := ring.find(w.data); c != "" {
 			t.Errorf("%s holds a canary: %s", w.name, c)
 		}
-		for _, plain := range [][]byte{f.revoke, f.removal, []byte("TEST ONLY"), []byte("PRIVATE KEY"), []byte("PGP")} {
+		// long words only: ciphertext holds three given bytes by chance about once in some thousand runs
+		for _, plain := range [][]byte{f.revoke, f.removal, []byte("TEST ONLY"), []byte("PRIVATE KEY"), []byte("BEGIN PGP")} {
 			if bytes.Contains(w.data, plain) {
 				t.Errorf("%s holds the plain text %q", w.name, plain[:min(len(plain), 8)])
 			}
