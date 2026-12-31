@@ -392,7 +392,7 @@ func (s *Sitting) begin() {
 	go func() {
 		err := l.lead(ctx)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) && !errors.Is(err, errEnded) {
-			_ = l.Say(ctx, haltTitle, sentence(err)) // the goal ends at the next line, also when the window does
+			_ = l.halt(ctx, err) // the goal ends at the next line, also when the window does
 		}
 		why := context.Cause(ctx)
 		l.wipe()
@@ -430,7 +430,7 @@ func (l *Leader) drop(ctx context.Context) error {
 	if open := l.Facts().Open; open != "" {
 		if err := l.close(ctx, open); err != nil {
 			if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
-				_ = l.Say(ctx, haltTitle, sentence(err))
+				_ = l.halt(ctx, err)
 			}
 			return err
 		}

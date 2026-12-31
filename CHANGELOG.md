@@ -13,6 +13,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- When a step of `ritueel app` or of a goal in the terminal fails for a reason that it has no words for, the terminal now shows the error text, which can hold a path or a card serial number.
 - The app and the terminal can do the yearly renewal (`ritueel keys renew`), for a GPG key and for a certificate root. It says the new last day before the yes. Test keys on test cards only, tested on simulated cards.
 - The app and the terminal can add one more day-to-day card (`ritueel keys add`), and can end the keys of a lost day-to-day card and make a new one (`ritueel cards lost`). The keys of a lost card are revoked as compromised, after a page that says it cannot be taken back. Test keys on test cards only, tested on simulated cards. A lost root card is not built yet.
 - New command `ritueel files calendar`. It saves one calendar file of the dates to act on for all your owners: the days from which keys are renewed and the days on which they end. The file names no person, card or address. `ritueel app` offers the same file after it made or renewed keys, and saves it into your folder Documents. The ends of CRLs and of intermediates are not in it yet.
