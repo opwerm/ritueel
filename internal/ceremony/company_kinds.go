@@ -58,8 +58,8 @@ type companyWanted struct {
 
 // companyCeremonies is the table. Once the root is made, the first kind with something to do is the next ceremony. The
 // renewal is last: it also answers when nothing is due, and it refuses wanted files that ask for another root than the one
-// that was made. So a new root key comes after all other work: its own kind leaves the turn to a renewal that is
-// due. The table is a function, because what a kind runs reads the table too.
+// that was made. So a new root key comes after all other work, and the end of one after that: both kinds leave the turn
+// to a renewal that is due. The table is a function, because what a kind runs reads the table too.
 func companyCeremonies() []companyCeremony {
 	return []companyCeremony{
 		{
@@ -126,6 +126,15 @@ func companyCeremonies() []companyCeremony {
 			// it has nothing to do while a renewal is due: a change of the root keys runs alone (record 0007, rule 9)
 			due: findCompanyAdd,
 			run: (*run).runCompanyAdd,
+		},
+		{
+			// it runs alone as well, and only when nothing depends on the key any more (record 0007, rules 8 and 9)
+			kind:      kindCompanyRetire,
+			planned:   (*PlanOut).RetiresCompanyKey,
+			is:        func(p *files.Plan) bool { return p.CompanyRetire != nil },
+			completed: retiredFromCompany,
+			due:       findCompanyRetire,
+			run:       (*run).runCompanyRetire,
 		},
 		{
 			kind:    kindCompanyRenewal,

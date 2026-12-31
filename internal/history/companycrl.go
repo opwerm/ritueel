@@ -18,7 +18,8 @@ import (
 
 // This file judges the CRL that a root key of a company signs at every ceremony in which it signs (record 0006, rules 24
 // and 55; docs/reference/crl.md), and the vouches that a revocation carries on. What a CRL must revoke is told by the
-// history: by the records of revoke, and by the cross-certificates in the trust sets that ceremonies listed before them.
+// history: by the records of revoke and of the end of a root key, and by the cross-certificates in the trust sets that
+// ceremonies listed before them.
 // The set of a stopped ceremony counts too. It is not trust, but its cross-certificate is signed, and a client that trusts
 // the key that signed it trusts what it certifies. It is told here with code that no ceremony uses.
 
@@ -43,8 +44,8 @@ func (ck *checker) noteClosedCrosses(rec *files.Record) {
 }
 
 // closedEntries are the entries for the cross-certificates of the key label in the trust sets that ceremonies closed before
-// the place left. gone are the entries of the revoked keys, by their pin, without a certificate: a certificate for such a
-// key is revoked with it. One for a key that never came on the root list of a company is revoked from its own first second.
+// the place left. gone are the entries of the revoked and the ended keys, by their pin, without a certificate: a certificate
+// for such a key is revoked with it. One for a key that never came on the root list of a company is revoked from its own first second.
 // One for a key that stands is not revoked.
 func (ck *checker) closedEntries(label string, place int, gone map[string]pki.CRLEntry) (entries []pki.CRLEntry, why string, err error) {
 	var signer *x509.Certificate
@@ -110,31 +111,56 @@ func (ck *checker) certificateBefore(label string, place int) (*x509.Certificate
 	return certs[at], nil
 }
 
+// goneKey is a root key that left the root list: the digest of the record before the ceremony, the trust set that this
+// ceremony listed, with "trust/" before it, the label and the pin of the key, and the reason code of its certificates.
+type goneKey struct {
+	prev, set, label, pin string
+	reason                pki.CRLReason
+}
+
+// goneKeys are the root keys that were revoked, and those that ended in good order. An ended key is not a revoked key, but
+// a certificate for it vouches for a retired root (record 0007), so it is revoked as one that is used no more.
+func (ck *checker) goneKeys() (out []goneKey) {
+	for _, r := range ck.companyRevokes {
+		out = append(out, goneKey{prev: r.prev, set: r.key.TrustSet, label: r.key.Label, pin: r.key.X509SPKISHA256, reason: crlReasonOf[r.key.Reason]})
+	}
+	for _, n := range ck.companyRetirements {
+		k := goneKey{prev: n.prev, set: "trust/" + n.set, label: n.label, reason: pki.CRLCessationOfOperation}
+		for _, s := range n.plan.Signers { // held to the root list before it, like the label
+			if s.Label == n.label {
+				k.pin = s.X509
+			}
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
 // crlEntries are the certificates that a CRL of the key label must revoke when the key signs it at the place in the chain of
-// records: each cross-certificate that it made for a key that was revoked by then, or that never came to be a root key, also
-// one that ended. why says what cannot be read, or is "".
+// records: each cross-certificate that it made for a key that was revoked by then or that ended, or that never came to be a
+// root key, also one whose own time is over. why says what cannot be read, or is "".
 func (ck *checker) crlEntries(label string, place int) (entries []pki.CRLEntry, why string, err error) {
 	seen, revoked := map[string]bool{}, map[string]pki.CRLEntry{}
-	for _, r := range ck.companyRevokes {
+	for _, r := range ck.goneKeys() {
 		gone, ok := ck.afterRecord(r.prev)
 		if !ok || gone > place {
 			continue
 		}
-		data, st, err := ck.rd.read(r.key.TrustSet + "/root-list.json")
+		data, st, err := ck.rd.read(r.set + "/root-list.json")
 		if err != nil {
 			return nil, "", err
 		}
 		list, lerr := rootlist.ParseList(data)
 		if st.kind != standOK || lerr != nil {
-			return nil, "the root list of the revocation of " + r.key.Label + " cannot be read, so what the CRL of " + label + " must revoke cannot be known", nil
+			return nil, "the root list with which " + r.label + " left cannot be read, so what the CRL of " + label + " must revoke cannot be known", nil
 		}
-		revoked[r.key.X509SPKISHA256] = pki.CRLEntry{RevokedAt: list.SignedAt, Reason: crlReasonOf[r.key.Reason]}
+		revoked[r.pin] = pki.CRLEntry{RevokedAt: list.SignedAt, Reason: r.reason}
 		for _, set := range slices.Sorted(maps.Keys(ck.listed)) {
 			w := ck.listed[set]
 			if at, ok := ck.afterRecord(w.prev); w.conflict || w.closes != "" || !ok || at >= gone {
 				continue
 			}
-			cross, why, err := ck.crossIn(set, r.key.Label, label)
+			cross, why, err := ck.crossIn(set, r.label, label)
 			if err != nil || why != "" {
 				return nil, why, err
 			}
@@ -142,7 +168,7 @@ func (ck *checker) crlEntries(label string, place int) (entries []pki.CRLEntry, 
 				continue
 			}
 			seen[cross.Serial.Text(16)] = true
-			entries = append(entries, pki.CRLEntry{Serial: cross.Serial, RevokedAt: list.SignedAt, Reason: crlReasonOf[r.key.Reason], NotAfter: cross.NotAfter})
+			entries = append(entries, pki.CRLEntry{Serial: cross.Serial, RevokedAt: list.SignedAt, Reason: r.reason, NotAfter: cross.NotAfter})
 		}
 	}
 	closed, why, err := ck.closedEntries(label, place, revoked)
@@ -215,7 +241,7 @@ func signedCRL(file []byte, root *x509.Certificate, whose string, sequence int64
 	case !slices.EqualFunc(crl.Entries, want, func(is, want pki.CRLEntry) bool {
 		return is.Serial.Cmp(want.Serial) == 0 && is.RevokedAt.Equal(want.RevokedAt) && is.Reason == want.Reason
 	}):
-		return signature, "the CRL of " + whose + " does not revoke the cross-certificates of the revoked keys that have not ended, and no other certificate"
+		return signature, "the CRL of " + whose + " does not revoke the cross-certificates that are still valid for the keys that were revoked or that ended, and no other certificate"
 	}
 	list, err := x509.ParseRevocationList(crl.DER)
 	if err != nil {

@@ -20,7 +20,7 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
 	}
-	if !seen[CompanyBirth] || !seen[CloudRoot] || !seen[CompanyIntermediate] || !seen[CompanyAdd] || !seen[CompanyRenewal] || TestRoot.company() != nil {
+	if !seen[CompanyBirth] || !seen[CloudRoot] || !seen[CompanyIntermediate] || !seen[CompanyAdd] || !seen[CompanyRetire] || !seen[CompanyRenewal] || TestRoot.company() != nil {
 		t.Errorf("the kinds of a company are %v", seen)
 	}
 }
@@ -60,11 +60,13 @@ func TestASavedPlanOfACompanyIsOfOneKind(t *testing.T) {
 	signs := &ceremony.PlanOut{Plan: &files.Plan{Renewal: renewal.Plan.Renewal, Intermediate: &files.IntermediatePlan{Stem: "mesh"}}}
 	adds := &ceremony.PlanOut{Plan: &files.Plan{CompanyAdd: &files.CompanyAddPlan{Key: files.CompanyKeyPlan{Card: "root-c", Serial: "303"},
 		Signers: []files.CompanyAddSigner{{Label: "A", Card: "root-a", CardSerial: "101"}, {Label: "B", Card: "root-b", CardSerial: "202"}}}}}
+	ends := &ceremony.PlanOut{Plan: &files.Plan{CompanyRetire: &files.CompanyRetirePlan{Label: "A",
+		Signers: []files.CompanyRetireSigner{{Label: "A", Card: "root-a", CardSerial: "101"}, {Label: "B", Card: "root-b", CardSerial: "202"}}}}}
 	for _, c := range []struct {
 		plan  *ceremony.PlanOut
 		want  Kind
 		cards int
-	}{{birth, CompanyBirth, 2}, {adds, CompanyAdd, 3}, {renewal, CompanyRenewal, 1}, {signs, CompanyIntermediate, 1}} {
+	}{{birth, CompanyBirth, 2}, {adds, CompanyAdd, 3}, {ends, CompanyRetire, 2}, {renewal, CompanyRenewal, 1}, {signs, CompanyIntermediate, 1}} {
 		taken := 0
 		for _, k := range companyCeremonies {
 			if k.planned(c.plan) {

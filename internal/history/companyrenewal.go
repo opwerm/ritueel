@@ -70,7 +70,7 @@ func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChan
 	if label, cloud := files.CloudKeyLabel(rec.Applied); cloud {
 		labels, ok = []string{label}, true
 	}
-	if companyAddRecord(rec) { // every root key signs, the new one too
+	if companyAddRecord(rec) || companyRetireRecord(rec) { // every root key signs, the new one and the one that ends too
 		for _, e := range rec.Signatures {
 			if l, named := files.SignerLabel(e); named {
 				labels = append(labels, l)

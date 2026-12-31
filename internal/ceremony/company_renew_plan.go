@@ -331,7 +331,7 @@ func planCompanyRenewal(ctx context.Context, f *Found, env Env, judge func(t tim
 	if err != nil {
 		return nil, ownErr(err, "the newest root list cannot be read")
 	}
-	out.roots, out.inCRL = len(list.Roots), len(currentEntries(r.entries[r.label], t))
+	out.roots, out.inCRL, out.endDay = len(list.Roots), len(currentEntries(r.entries[r.label], t)), r.endDay
 	return out, nil
 }
 
@@ -352,7 +352,8 @@ func checkCompanyRenewalStale(ctx context.Context, fsys fsx.FS, env Env, plan *P
 		return nil, stale
 	}
 	in := FindInput{FS: fsys, Now: env.Now}
-	if p.Plan.RootReason != "" {
+	// The card of a request is not always the card of the year, so the card is named also when the plan has no reason.
+	if p.Plan.RootReason != "" || p.SignsIntermediate() && p.Plan.Renewal.Cloud == nil {
 		in.With, in.Reason = p.Plan.Renewal.Card, p.Plan.RootReason
 	}
 	in.WithoutRequest = p.Plan.WithoutRequests
@@ -570,6 +571,10 @@ func (p *PlanOut) companyRenewalWords() []string {
 		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
 	}
 	lines = append(lines, p.intermediateWords()...)
+	if in := p.Plan.Intermediate; in != nil && p.endDay != "" {
+		lines = append(lines, fmt.Sprintf("THIS KEEPS THE ROOT KEY %s, whose end day is %s: it does not end before %s, when the new certificate ends, unless another root key signs over the same key before that",
+			esc(root.Label), esc(p.endDay), esc(in.ValidUntil)))
+	}
 	for _, name := range p.Plan.WithoutRequests {
 		lines = append(lines, fmt.Sprintf("goes on without a new request for the intermediate of %s: nothing is signed for it, its certificate ends on its own day, and the record holds this", esc(name)))
 	}

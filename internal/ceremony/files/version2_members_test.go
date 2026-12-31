@@ -7,11 +7,12 @@ import (
 )
 
 // Each member that only version 2 knows asks for version 2 on its own: those of a root in the cloud key service, of an added
-// root key, of an intermediate and of a renewal that leaves a request out.
+// root key and of one that ends, of an intermediate and of a renewal that leaves a request out.
 func TestEveryMemberOfVersion2AsksForIt(t *testing.T) {
 	plans := map[string]files.Plan{
 		"cloud_birth":            {CloudBirth: &files.CloudBirthPlan{}},
 		"company_add":            {CompanyAdd: &files.CompanyAddPlan{}},
+		"company_retire":         {CompanyRetire: &files.CompanyRetirePlan{}},
 		"intermediate":           {Intermediate: &files.IntermediatePlan{}},
 		"a certificate root":     {CompanyBirth: &files.CompanyBirthPlan{CertificateOnly: true}},
 		"its renewal":            {Renewal: &files.RenewalPlan{CertificateOnly: true}},
@@ -32,6 +33,7 @@ func TestEveryMemberOfVersion2AsksForIt(t *testing.T) {
 		"for_software":     {ForSoftware: true},
 		"cloud_root":       {CloudRoot: &files.CloudRoot{}},
 		"an added key":     {Applied: []any{map[string]any{"change": files.ChangeAddCompanyKey, "object": "C"}}},
+		"a key that ends":  {Applied: []any{map[string]any{"change": files.ChangeRetireCompanyKey, "object": "A"}}},
 		"without_requests": {WithoutRequests: []string{"mesh"}},
 	}
 	for name, r := range records {

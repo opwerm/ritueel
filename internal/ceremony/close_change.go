@@ -44,7 +44,7 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	if len(st.Unlisted) == 0 {
 		return nil, nil
 	}
-	if f.plan.TrustSequence == nil || f.plan.Root == nil {
+	if f.plan.TrustSequence == nil || f.plan.Root == nil && f.plan.CompanyRetire == nil {
 		return nil, odd("the plan of the ceremony names no trust set")
 	}
 	want := *f.plan.TrustSequence
@@ -58,8 +58,11 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	}
 	name := st.Unlisted[0].Name
 	dir := trustDir + "/" + name
+	if r := f.plan.CompanyRetire; r != nil {
+		return standingCompanySet(fsys, name, f, r.SetFiles(), r.CertificateOnly)
+	}
 	if f.renewsCompany() {
-		return standingCompanySet(fsys, name, f)
+		return standingCompanySet(fsys, name, f, f.plan.Renewal.SetFiles(), f.plan.Renewal.CertificateOnly)
 	}
 	if f.severalKeys() {
 		if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
@@ -131,9 +134,9 @@ func (f *closeFacts) renewsCompany() bool {
 	return f.plan.Renewal != nil && f.plan.Renewal.CertificateSerial != ""
 }
 
-// standingCompanySet is [standingSet] for the renewal of a company's root: the one folder is listed when it holds the files of the trust set that the
-// plan writes and nothing else, and the journal shows every signature of the plan, which is written before the set.
-func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, error) {
+// standingCompanySet is [standingSet] for the renewal of a company's root and for the end of a root key: the one folder is listed when it holds the files
+// want of the trust set that the plan writes and nothing else, and the journal shows every signature of the plan, which is written before the set.
+func standingCompanySet(fsys fsx.FS, name string, f *closeFacts, want []string, certificateOnly bool) (*closedSet, error) {
 	shown := jsonset.EscapeExact(name)
 	odd := func(what string) error {
 		return refused(ReasonSetStands, "a trust set stands that no record lists, and close does not list it: %s; ritueel check history says what stands", what)
@@ -146,11 +149,11 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	if err != nil {
 		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
 	}
-	want, what := f.plan.Renewal.SetFiles(), "the four files of a trust set of a company"
+	want, what := slices.Clone(want), "the four files of a trust set of a company"
 	switch {
-	case len(want) > len(companySetNames(f.plan.Renewal.CertificateOnly)):
+	case len(want) > len(companySetNames(certificateOnly)):
 		what = "the files that the plan names"
-	case f.plan.Renewal.CertificateOnly:
+	case certificateOnly:
 		what = "the three files of a trust set of a company"
 	}
 	slices.Sort(want)
@@ -202,7 +205,7 @@ func (f *closeFacts) changeWords() []string {
 		return nil
 	}
 	const keep = "it is not trust, no ceremony follows it, and its certificate is not to be imported into any OpenPGP program or published"
-	if f.renewsCompany() {
+	if f.renewsCompany() || f.plan.CompanyRetire != nil {
 		return f.companyRenewalCloseWords()
 	}
 	var lines []string
@@ -237,7 +240,7 @@ func (f *closeFacts) changeWords() []string {
 	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
 }
 
-// companyRenewalCloseWords is [closeFacts.changeWords] for the renewal of a company's root.
+// companyRenewalCloseWords is [closeFacts.changeWords] for the renewal of a company's root and for the end of a root key.
 func (f *closeFacts) companyRenewalCloseWords() []string {
 	var lines []string
 	switch {
@@ -254,6 +257,11 @@ func (f *closeFacts) companyRenewalCloseWords() []string {
 		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it")
 	default:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature that the journal lists")
+	}
+	if r := f.plan.CompanyRetire; r != nil {
+		return append(lines, "the stopped run was the end of the root key "+jsonset.EscapeExact(r.Label)+": it made no key, and nothing on a card changed",
+			"the root key "+jsonset.EscapeExact(r.Label)+" did not end: it is as active as before",
+			"the newest completed trust set stays the trust of the company")
 	}
 	lines = append(lines, leftAnswerWords(f.answer)...)
 	what := "a renewal"
@@ -387,6 +395,9 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	}
 	if f.plan.SubkeyChanges != nil { // apply does not make this plan: the person names the keys
 		return append(lines, "to try again, run ritueel revoke again in this bundle with the same words as before: it makes a new plan; "+hands)
+	}
+	if f.renewsCompany() || f.plan.CompanyRetire != nil { // what [inTheWay] knows is of a person's bundle
+		return append(lines, "to try again, run ritueel apply again in this bundle: it makes a new plan; "+hands)
 	}
 	with := " with the same key directory"
 	if f.underRoot() {

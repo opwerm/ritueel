@@ -217,8 +217,8 @@ func engineTexts() []StepText {
 		},
 		{
 			Kind: KindMakeRootKey, Title: "Make a new root key",
-			Does:    "The new root card makes a root key of its own, with a label that no root key had before. The other root key signs for it. Both sign the new root list.",
-			After:   "Two root keys stand again, and you have a folder with the file that can end the new one.",
+			Does:    "The new root card makes a root key of its own, with a label that no root key had before. A root key that you have signs for it. Every root key signs the new root list.",
+			After:   "The new root key stands beside the others, and you have a folder with the file that can end the new one.",
 			Stopped: "Publish nothing from the stopped run, and destroy the papers that you wrote in it. Unplug the cards, run ritueel status and then ritueel close. Write another label for the new key. Then run the step again with an empty folder. It deletes the key that was left on the new card when you confirm.",
 			Learn:   "guides/company-root-on-two-cards",
 		},

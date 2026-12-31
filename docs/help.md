@@ -248,6 +248,13 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** If you are adding a root key, give it a label that no root key had before, and let a card make it. If `ritueel check history` says this, do not edit or delete anything in the bundle, and compare it with another copy.
 - **Reason names:** `root-returns`
 
+## root-key-stays
+
+**The day of an old root key is over, and ritueel does not end the key.**
+
+- **What is unchanged:** Every root key counts as before, the old one too. Your yearly renewal goes on.
+- **What to do:** Run `ritueel status`. It names each service that still depends on the old key alone. Bring a new request of that service over the same key and run `ritueel apply`. Another root key must sign it: when the plan names the old one, name the other card with `--with CARD` and a reason. Take out the wanted file of a service that is gone. Then run `ritueel apply` with the card of every root key at hand, the old one too. When its card is lost, revoke the key instead.
+
 ## plan-out-of-date
 
 **The plan no longer fits: something changed, or too much time passed.**

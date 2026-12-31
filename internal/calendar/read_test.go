@@ -106,6 +106,30 @@ func TestReadTakesTheDatesOfStatus(t *testing.T) {
 	}
 }
 
+// The first day on which a replaced root key can end is in the file, the day after the one that ritueel.yaml names, until
+// it has passed: from then on status says it.
+func TestTheDayOnWhichARootKeyEndsIsInTheFile(t *testing.T) {
+	b := companytest.New(t)
+	b.Files["ritueel.yaml"] = []byte("version: 1\nname: Example Co\nrelease_address: release@example.com\npolicy:\n  stores: [piv]\n  min_firmware: 5.7.0\n" +
+		"  pin_policy: [once]\n  require_name_constraints: true\n  validity_months: 13\nroot_keys:\n  - {label: A, card: root-1}\n  - {label: B, card: root-2}\n" +
+		"  - {label: C, card: added-c, replaces: A, overlap_until: \"2027-12-01\"}\n")
+	b.Birth("A", "B")
+	b.Add("C", "A", companytest.Addition{Replaces: "A", Until: "2027-12-01"})
+	for at, want := range map[string]bool{"2027-11-01": true, "2027-12-02": true, "2027-12-03": false} {
+		now, err := time.Parse(time.DateOnly, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dates, unread, err := calendar.Read(context.Background(), []string{b.Dir}, now)
+		if err != nil || len(unread) != 0 {
+			t.Fatalf("Read: %v, not read %+v", err, unread)
+		}
+		if got := days(t, dates); slices.Contains(got, "end 2027-12-02") != want || slices.Contains(got, "end 2027-12-01") {
+			t.Errorf("on %s: %q", at, got)
+		}
+	}
+}
+
 func TestReadNamesAFolderThatCannotBeRead(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
 	damaged := person(t).Dir

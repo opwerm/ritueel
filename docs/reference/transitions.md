@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Partly built. For a company's root on root cards, `apply` [adds a root key](#adding-a-root-key) and [`revoke` takes one off](#revoking-a-root-key). Both are tested on simulated cards only, and no release adds a key yet. No command retires a root key. Nothing here is built for a root in a cloud. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Partly built. For a company's root on root cards, `apply` [adds a root key](#adding-a-root-key) and [ends one in good order](#retiring-a-root-key), and [`revoke` takes one off](#revoking-a-root-key). All three are tested on simulated cards only, and no release adds or ends a key yet. Nothing here is built for a root in a cloud: it has one key. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 
@@ -29,6 +29,8 @@ The number of active root keys the holder wants is the **target**: the number of
 | More than the target, until the overlap ends | `root-overlap`: the date the overlap ends, and the root keys involved. | notice (10) |
 | More than the target, after that date | `root-overlap`: the overlap is overdue. | alert (11) |
 
+A key that has a day of its end does not count for the target. During an overlap, `still-needed` names each thing that depends on the old key alone. It is a notice before the day and an alert after it, so there is time to bring the new requests.
+
 A key added with no key to replace grows the set, and a retirement with no replacement shrinks it. Neither is done by accident: the target is the number of keys in the wanted root file.
 
 ## The commands
@@ -38,7 +40,7 @@ An X.509 root key is not renamed: its name is inside the certificate and every i
 | Change | What you do | Needs | Writes |
 |---|---|---|---|
 | Add a root key | Write the key in the wanted root file. To replace a key, name it and give the day the overlap ends. Then run `ritueel apply`. | The card, or the KMS roles, of the new key, and the card or role of every active root key. A root key that cannot come is revoked first. | The new root key; its vouches; the next trust files. |
-| Retire a root key | Write the retirement date in the wanted root file. Then run `ritueel apply`. | The card or role of every active root key, the retired key included. | A ceremony record, and the next trust files without the key. |
+| Retire a root key | Nothing, when the key that replaces it named the day. For another day, or for a set that gets smaller, write the retirement date and a reason at the key. When that day is over, run `ritueel apply`. | The card or role of every active root key, the retired key included. | A ceremony record, and the next trust files without the key. |
 | Revoke a root key | Run `ritueel revoke KEY...` ([Commands](/reference/cli/)). | The card or role of every other active root key, the stored revocation signature, and the stored removal authorisation of the key, also when the key can sign (when it is lost and the key can sign, the key signs the list itself and `revoke` warns). | The next trust files without the key. |
 
 Changing the root keys requires every current root key, or a root key's stored removal authorisation ([the root list](/reference/root-list/#who-signs)). When a key is added or retired, each root key signs the new root list in the same ceremony, with a touch on a card, and the plan counts them. With two cards, adding and retiring a root key are two-card ceremonies; the yearly ceremony stays a one-card ceremony, because its list has the same root keys. `revoke` is no ceremony and reads no plan: the other root keys sign the new root list, which carries the removal authorisation of the revoked key ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 11 and 12).
@@ -49,7 +51,7 @@ The end of the overlap is a wanted end date, a day in UTC, with no default: how 
 
 *Built for a company's root on root cards ([the plan, the record and the checks](/reference/ceremony-record/#an-added-root-key)). A key in a cloud and the SSH CA key are not built.*
 
-You write one more entry in `root_keys` of [`ritueel.yaml`](/reference/bundle/#ritueelyaml) and the file of its card. To replace a key, the entry also has `replaces` and `overlap_until`. `apply` adds one key in one ceremony, and it does so last: a waiting request for an intermediate and a renewal that is due come first. The first line of the plan names every card that you need, and they are used one after the other. This ceremony ends no key: the key that is replaced signs on until it is retired.
+You write one more entry in `root_keys` of [`ritueel.yaml`](/reference/bundle/#ritueelyaml) and the file of its card. To replace a key, the entry also has `replaces` and `overlap_until`. `apply` adds one key in one ceremony, and it does so last: a waiting request for an intermediate and a renewal that is due come first. The first line of the plan names every card that you need, and they are used one after the other. This ceremony ends no key: the key that is replaced signs on until [it is retired](#retiring-a-root-key).
 
 Refused with `root-absent` unless every active root key can sign the next root list, and with `root-returns` when the pin of the new key, or its OpenPGP fingerprint under another pin, is one that an earlier root list of the bundle held ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54): a key that left never returns, so a holder who wants its place makes a new key with a new label.
 
@@ -59,6 +61,16 @@ Refused with `root-absent` unless every active root key can sign the next root l
 4. Every active root key and the new root key sign the next root list, which holds them all; the vouching root key signs the next CRL; the CA bundle, the SSH CA key list and the keyring are built with the new root key.
 
 ### Retiring a root key
+
+*Built for a company's root on root cards ([the plan, the record and the checks](/reference/ceremony-record/#the-end-of-a-root-key)), and tested on simulated cards only.*
+
+The day comes from the wanted files. It is `overlap_until` of the key that replaces this one, or `retire_on` at the entry of the key itself, with `retire_reason` ([`root_keys`](/reference/bundle/#ritueelyaml)). The key ends once that day is over in UTC, and only by a ceremony: until then it signs as before. `apply` plans the end of one key, alone, after a waiting request, a new root key and a renewal that is due. When two keys are due, the first by label ends first, and the next `apply` ends the other. A key that is held stops no other work: the plan of a renewal goes on and says what holds the key.
+
+**What another entry says.** `replaces` and `overlap_until` of a key that is made are those that its ceremony recorded, or a later day. When they were taken away or changed, the key does not end (`target-required` or `overlap-open`) and no root key is added until the entry is right again. A renewal and a request go on, with a note. `status` and the calendar keep the day that was recorded.
+
+**Who signs until then.** A key that has an end day signs no request by itself while another active key without one can sign: a new certificate would keep it. The key that signed longest ago signs in its place, and the reason is recorded as `root_reason`. A person may still name the key with `--with`, and the plan then says until when that keeps it. The yearly renewal and the vouch for a new key stay with the card of the year ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 16). The plan of such a renewal has a note.
+
+**The card of every root key is needed, the old one too** ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 18): a host that holds the old list takes the new one because every key of the old list signed it. The plan is judged again after the yes. No removal authorisation is used, and nothing on the old card changes.
 
 The plan leaves the retirement out, with the reason, unless all of these hold:
 
@@ -70,7 +82,9 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 | The overlap has ended (the wanted end date has passed). A key is retired earlier only when the holder moves the date and records a reason. | `overlap-open` |
 | Nothing depends on this root key alone: every declared delegation has a certificate, or a binding, from another active root key over the same key, valid for at least 30 more days. For a person's primary: each capability (sign, authenticate, encrypt) has a live binding under the new primary. | `still-needed` |
 
-`still-needed` lists what is missing. The fix is the next `apply`, with a fresh request for each delegation over its same key, which an OpenPGP subkey also needs when a new primary joined after the subkey's request ([the contract](/reference/hand-off-contract/#the-request-1): a request back-signs for every active primary). The retired root key's certificate is no longer in the CA bundle, its CRL is no longer written, and its primary leaves the keyring package. The list that retires the key is signed by the retired key too and carries no removal authorisation for it and names no key, so it is not a way back for a host that took a thief's list. A retired root key is no longer on the list, so no list can remove it again; a host that is behind and took a thief's list signed with a copy of it needs the operator's way back ([the root list](/reference/root-list/#how-a-host-reads-it)).
+What cannot be known holds the key: a declared delegation with no certificate, a file of the trust set that this program does not know, and a certificate of the old key that is still valid, also when no wanted file declares it any more. A delegation of an OpenPGP subkey or of an SSH CA key holds it too, because no other root key can carry one yet. Two certificates of the key for one delegation are one line, which says how many there are and when the last one ends. For a delegation that no wanted file declares, write its wanted file again first: `apply` signs no request without one.
+
+`still-needed` lists what is missing. The fix is the next `apply`, with a fresh request for each delegation over its same key, which an OpenPGP subkey also needs when a new primary joined after the subkey's request ([the contract](/reference/hand-off-contract/#the-request-1): a request back-signs for every active primary). The retired root key's certificate is no longer in the CA bundle, its CRL is no longer written, and its primary leaves the keyring package. Each [cross-certificate](#the-x509-cross-certificate) for it that has not ended is [revoked](/reference/crl/#when-a-root-key-signs-its-crl) by the key that signed it, in the same ceremony. The list that retires the key is signed by the retired key too and carries no removal authorisation for it and names no key, so it is not a way back for a host that took a thief's list. A retired root key is no longer on the list, so no list can remove it again; a host that is behind and took a thief's list signed with a copy of it needs the operator's way back ([the root list](/reference/root-list/#how-a-host-reads-it)).
 
 ### Revoking a root key
 
@@ -137,7 +151,7 @@ A published primary on a card that is lost, broken or stolen is revoked with `co
 | Keyring package | The primary and its bindings. | Not in it. | Not in it; its revocation signature is beside it. |
 | CRL | One for the root key. | No more. | No more. |
 | SSH CA key list | Its break-glass key. | Not listed. | Not listed. |
-| `vouches/` | While `replaces` or the overlap holds. | Not made again. | Each vouch by or for the key is taken out. |
+| `vouches/` | While `replaces` or the overlap holds. | Each vouch by or for the key is taken out. | Each vouch by or for the key is taken out. |
 
 ## In `root.json`
 

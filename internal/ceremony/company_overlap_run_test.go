@@ -77,6 +77,9 @@ func (w *ovW) spki(label, purpose string) []byte {
 func (c ovCard) Look(context.Context) (rootcard.State, error) {
 	st := rootcard.State{Serial: c.serial, Firmware: "5.7.4", PIN: rootcard.Secret{Factory: rootcard.No, TriesLeft: files.MainKeyPINTries}}
 	for _, p := range []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary} {
+		if c.w.b.CertificateOnly && p == port.PurposeOpenPGPPrimary {
+			continue
+		}
 		st.Slots = append(st.Slots, rootcard.SlotState{Row: companytest.Row, Column: p, Key: rootcard.Yes, SPKI: c.w.spki(c.label, p)})
 	}
 	return st, nil

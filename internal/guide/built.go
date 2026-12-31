@@ -69,6 +69,12 @@ func builtToday() []working {
 			steps: (*list).intermediate,
 		},
 		{
+			goal: GoalReplace, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
+			limit: "One root key at a time, on a new card, and proven with test keys only. The old key ends after the day that you name.",
+			part:  true,
+			steps: (*list).replaceRootKey,
+		},
+		{
 			goal: GoalLostCard, key: KeyGPG, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
 			limit: "Only with the main keys on two cards.",
 			steps: (*list).lostGPGCard,

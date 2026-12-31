@@ -39,6 +39,8 @@ type CompanyState struct {
 	Keys []CompanyStateKey
 	// Revoked are the root keys that a later record revoked, the oldest first.
 	Revoked []CompanyRevokedKey
+	// Retired are the root keys that a later ceremony ended in good order, the oldest first.
+	Retired []CompanyRetiredKey
 	// Intermediates are the intermediates that stand, one for each delegation, in the order of the names.
 	Intermediates []CompanyIntermediate
 	// Year is the label of the card of the year and YearCard its card file.
@@ -60,14 +62,15 @@ type CompanyClosed struct{ Ceremony, Reason, Set string }
 type CompanyIntermediate struct {
 	Delegation string
 	End        time.Time
-	// RevokedOnly is true when only root keys that are revoked since signed that key. End is then of those certificates.
+	// RevokedOnly is true when only root keys that were revoked, or that ended, since signed that key. End is then of those
+	// certificates.
 	RevokedOnly bool
 	// NoRequest is true when no new request stands in requests/ for the delegation (see [CompanyIntermediate.Missing]).
 	NoRequest bool
 }
 
 // companyIntermediates are the intermediates of the signed requests, one for each delegation (record 0007, rules 11 and
-// 18). active says of the label of a root key whether that key is not revoked.
+// 18). active says of the label of a root key whether that key still signs for the company.
 func companyIntermediates(signed []pastIntermediate, active func(label string) bool) []CompanyIntermediate {
 	last := map[string]string{} // the key that was signed last for a delegation
 	for _, q := range signed {
@@ -106,6 +109,16 @@ type CompanyStateKey struct {
 	SignedIn string
 }
 
+// listedOnly is the state without the trust set of an open attempt: no record lists it and it is not trust, so it is not
+// looked at.
+func listedOnly(st *history.State) *history.State {
+	listed := *st
+	listed.Lists = slices.DeleteFunc(slices.Clone(st.Lists), func(l history.RootList) bool {
+		return slices.ContainsFunc(st.Unlisted, func(u history.SetInfo) bool { return u.Name == l.Name })
+	})
+	return &listed
+}
+
 // ReadCompanyState reads what the bundle holds of a company's root at the time at. st is the state of a clean history.
 // A history that is not that of a company's root made by ritueel, on two root cards or in the cloud key service, and not
 // on the way to one, is an error that wraps [ErrNotFirst].
@@ -113,12 +126,7 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	if st == nil {
 		return nil, errors.New("the history gave no state, and nothing was written")
 	}
-	// The set of an open attempt is listed by no record and is not trust: it is not looked at.
-	listed := *st
-	listed.Lists = slices.DeleteFunc(slices.Clone(st.Lists), func(l history.RootList) bool {
-		return slices.ContainsFunc(st.Unlisted, func(u history.SetInfo) bool { return u.Name == l.Name })
-	})
-	past, err := readCompanyPast(fsys, &listed)
+	past, err := readCompanyPast(fsys, listedOnly(st))
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +142,7 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	}
 	out.Made, out.Name, out.Test, out.CertificateOnly = true, made.Name, made.Test, made.CertificateOnly
 	out.SetDir, out.Sequence = r.setDir, st.NewestListed.Number
-	out.Revoked = past.revoked
+	out.Revoked, out.Retired = past.revoked, past.retired
 	out.Intermediates = companyIntermediates(past.signed, func(label string) bool { _, ok := past.used[label]; return ok })
 	if err := markRequests(fsys, out.Intermediates, past.signed); err != nil {
 		return nil, err

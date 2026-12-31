@@ -48,6 +48,7 @@ func TestCompanyKindTakesItsOwnPlan(t *testing.T) {
 		"a renewal":          {&PlanOut{Plan: renewal("1f", files.RenewRootList)}, renewal("1f", files.RenewRootList), kindCompanyRenewal},
 		"an intermediate":    {&PlanOut{Plan: signs}, signs, kindCompanyIntermediate},
 		"an added root key":  {&PlanOut{Plan: &files.Plan{CompanyAdd: &files.CompanyAddPlan{}}}, &files.Plan{CompanyAdd: &files.CompanyAddPlan{}}, kindCompanyAdd},
+		"an ended root key":  {&PlanOut{Plan: &files.Plan{CompanyRetire: &files.CompanyRetirePlan{}}}, &files.Plan{CompanyRetire: &files.CompanyRetirePlan{}}, kindCompanyRetire},
 		"a person's renewal": {&PlanOut{Plan: renewal("", "vouches/x.asc")}, renewal("", "vouches/x.asc"), kindChange},
 		"no plan":            {nil, nil, kindFirstApply},
 	} {
@@ -101,21 +102,24 @@ func TestCompanyKindsTakeCompletedCeremoniesInTheirPlace(t *testing.T) {
 	}
 }
 
-// The adding of a root key comes after every other kind but the renewal, which answers when nothing is due.
+// A change of the root keys comes after every other kind but the renewal, which answers when nothing is due: first a new
+// key, then the end of one.
 func TestTheAddingOfARootKeyIsOfferedLast(t *testing.T) {
 	var order []planKind
 	for _, k := range companyCeremonies() {
 		order = append(order, k.kind)
 	}
-	if n := len(order); order[n-2] != kindCompanyAdd || order[n-1] != kindCompanyRenewal {
+	if n := len(order); order[n-3] != kindCompanyAdd || order[n-2] != kindCompanyRetire || order[n-1] != kindCompanyRenewal {
 		t.Errorf("the order of the kinds is %v", order)
 	}
 }
 
-// Without a bundle and without a person the adding of a root key is refused.
+// Without a bundle and without a person the adding of a root key is refused, and so is the end of one.
 func TestTheAddingOfARootKeyNeedsItsInputs(t *testing.T) {
-	if done, err := kindCompanyAdd.company().run(&run{ctx: t.Context()}); done != nil || err == nil {
-		t.Errorf("%v %v", done, err)
+	for _, kind := range []planKind{kindCompanyAdd, kindCompanyRetire} {
+		if done, err := kind.company().run(&run{ctx: t.Context()}); done != nil || err == nil {
+			t.Errorf("%d: %v %v", kind, done, err)
+		}
 	}
 }
 

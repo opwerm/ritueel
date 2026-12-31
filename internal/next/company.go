@@ -82,6 +82,22 @@ var companyCeremonies = []companyCeremony{
 		},
 	},
 	{
+		kind:    CompanyRetire,
+		found:   (*ceremony.Found).RetiresCompanyKey,
+		planned: (*ceremony.PlanOut).RetiresCompanyKey,
+		plan: func(_ context.Context, f *ceremony.Found, in PlanInputs) (*ceremony.PlanOut, error) {
+			return ceremony.MakeCompanyRetirePlan(f, in.Env)
+		},
+		needs: func(n *Needs, p *ceremony.PlanOut) {
+			for _, s := range p.Plan.CompanyRetire.Signers { // every active key signs, the one that ends too
+				n.signer(s.Card, s.CardSerial)
+			}
+		},
+		inputs: func(run *ceremony.RunIn, _ *ceremony.PlanOut, in Inputs) {
+			run.CompanyRetire = ceremony.CompanyRetireRunIn{Prompts: in.Ask.RootSigner(), Open: in.Cards.CompanyRenew, Swap: in.Swap}
+		},
+	},
+	{
 		kind:    CompanyRenewal,
 		found:   (*ceremony.Found).RenewsCompany,
 		planned: (*ceremony.PlanOut).RenewsCompany,

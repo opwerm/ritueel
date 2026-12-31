@@ -21,9 +21,9 @@ type Unread struct{ Path, Why string }
 // not stop the others. The only error is that of a run that was stopped.
 //
 // The dates are: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, of
-// the day-to-day keys, of the root certificates, of the OpenPGP primaries of a company and of its root list. Of a
-// company also the ends of its CRLs and of the intermediates that are wanted still, with the day from which each is
-// made again.
+// the day-to-day keys, of the root certificates, of the OpenPGP primaries of a company and of its root list, and the first
+// day on which a root key that another one replaced can end. Of a company also the ends of its CRLs and of the
+// intermediates that are wanted still, with the day from which each is made again.
 func Read(ctx context.Context, folders []string, now time.Time) ([]Date, []Unread, error) {
 	var dates []Date
 	var unread []Unread
@@ -81,6 +81,9 @@ func datesOf(res *status.Result, now time.Time) (dates []Date, why string) {
 		for _, k := range c.Keys {
 			end(k.CertificateEnd)
 			end(k.PrimaryEnd)
+		}
+		for _, k := range res.Company.Ends {
+			end(k.Day.AddDate(0, 0, 1)) // the named day has to be over before ritueel apply ends the key
 		}
 		dates = append(dates, Date{Kind: Renewal, At: c.RenewalFrom, Files: c.First})
 		dates = append(dates, signedRenewals(res.Company, today, end)...)

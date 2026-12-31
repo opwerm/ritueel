@@ -241,7 +241,7 @@ func spelled(ranges []string) []string {
 func (p *PlanOut) crlWords() []string {
 	for _, s := range p.CompanyRenewal {
 		if s.Kind == kindCRL && p.inCRL > 0 {
-			return []string{fmt.Sprintf("the CRL of the key %s: it still revokes the cross-certificates of revoked root keys that have not ended, %d in all, the next one is due before %s",
+			return []string{fmt.Sprintf("the CRL of the key %s: it still revokes the cross-certificates for root keys that were revoked or that ended, as long as those are valid, %d in all, the next one is due before %s",
 				jsonset.EscapeExact(s.Subject), p.inCRL, jsonset.EscapeExact(s.NotAfter))}
 		}
 		if s.Kind == kindCRL {

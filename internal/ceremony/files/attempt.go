@@ -99,8 +99,10 @@ type Plan struct {
 	Renewal *RenewalPlan `json:"renewal,omitempty"`
 	// Intermediate is only in the plan of a ceremony that signs an intermediate.
 	Intermediate *IntermediatePlan `json:"intermediate,omitempty"`
-	// CompanyAdd is only in the plan of an added root key, which no command makes yet: see [CompanyAddPlan].
+	// CompanyAdd is only in the plan of an added root key: see [CompanyAddPlan].
 	CompanyAdd *CompanyAddPlan `json:"company_add,omitempty"`
+	// CompanyRetire is only in the plan of a root key that ends: see [CompanyRetirePlan].
+	CompanyRetire *CompanyRetirePlan `json:"company_retire,omitempty"`
 	// WithoutRequests is only in the plan of a renewal of a company's root: see [memberWithoutRequests].
 	WithoutRequests []string `json:"without_requests,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
@@ -112,7 +114,8 @@ type Plan struct {
 func ReadPlan(data []byte) (*Plan, error) {
 	var p Plan
 	if err := readUpTo(ExtendedVersion, data, "plan", &p, "made_at", "ceremony_time", "last_record_sha256", "root_reason",
-		memberCompanyAdd+".replaces", memberCompanyAdd+".overlap_until"); err != nil {
+		memberCompanyAdd+".replaces", memberCompanyAdd+".overlap_until", memberCompanyRetire+".crl_ends", memberCompanyRetire+".replaced_by",
+		memberCompanyRetire+".overlap_until", memberCompanyRetire+".retire_on", memberCompanyRetire+".retire_reason"); err != nil {
 		return nil, err
 	}
 	c := checker{what: "plan"}
@@ -137,11 +140,14 @@ func ReadPlan(data []byte) (*Plan, error) {
 	}
 	var shape func([]byte, *Plan) error
 	switch {
-	// The birth of a cloud root refuses the member of every other kind, the renewal's too, and so does an added root key.
+	// The birth of a cloud root refuses the member of every other kind, the renewal's too, and so do an added root key and the
+	// end of one.
 	case p.CloudBirth != nil || holdsChange(p.Applies, ChangeMakeCloudKey):
 		shape = c.cloudPlan
 	case p.CompanyAdd != nil || holdsChange(p.Applies, ChangeAddCompanyKey):
 		shape = c.companyAddPlan
+	case p.CompanyRetire != nil || holdsChange(p.Applies, ChangeRetireCompanyKey):
+		shape = c.companyRetirePlan
 	// An intermediate comes before the renewal of the key that signs it, and holds that renewal to its rules.
 	case p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate):
 		shape = c.intermediatePlan
@@ -202,6 +208,7 @@ func (c checker) oneKind(p *Plan) error {
 		{"card_secrets_answer", p.CardSecretsAnswer != nil}, {"main_key_birth", p.MainKeyBirth != nil}, {"company_birth", p.CompanyBirth != nil},
 		{"cloud_birth", p.CloudBirth != nil}, {"card_revocation", p.CardRevocation != nil}, {"renewal", p.Renewal != nil},
 		{memberIntermediate, p.Intermediate != nil}, {"subkey_changes", p.SubkeyChanges != nil},
+		{memberCompanyAdd, p.CompanyAdd != nil}, {memberCompanyRetire, p.CompanyRetire != nil},
 	} {
 		if m.there {
 			has = append(has, m.name)

@@ -31,10 +31,11 @@ type CompanyRevokedKey struct {
 	Ceremony, SetDir, Signer string
 }
 
-// active are the keys that no later record revoked, by label.
+// active are the keys that no later record revoked or ended, by label.
 func (p companyPast) active() []files.CompanyKeyPlan {
 	out := slices.DeleteFunc(p.keys(), func(k files.CompanyKeyPlan) bool {
-		return slices.ContainsFunc(p.revoked, func(r CompanyRevokedKey) bool { return r.Label == k.Label })
+		return slices.ContainsFunc(p.revoked, func(r CompanyRevokedKey) bool { return r.Label == k.Label }) ||
+			slices.ContainsFunc(p.retired, func(r CompanyRetiredKey) bool { return r.Label == k.Label })
 	})
 	slices.SortFunc(out, func(a, b files.CompanyKeyPlan) int { return strings.Compare(a.Label, b.Label) })
 	return out

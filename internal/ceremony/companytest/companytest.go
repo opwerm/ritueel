@@ -1,7 +1,8 @@
 // Package companytest writes company bundles for tests: the birth of a company's root on two root cards, completed or
-// stopped and closed, its renewals, an added root key and the revocation of a key. The artifacts are those of
-// [ceremony.MakeCompany], [ceremony.RenewCompany], [ceremony.AddCompanyKey] and [ceremony.DraftCompanyRevocation] from software keys; the plan, the journals
-// and the record are made by hand, and the attestation and sealed files hold no real content. It is for tests only.
+// stopped and closed, its renewals, an added root key, the end of a key and the revocation of one. The artifacts are those
+// of [ceremony.MakeCompany], [ceremony.RenewCompany], [ceremony.AddCompanyKey], [ceremony.RetireCompanyKey] and
+// [ceremony.DraftCompanyRevocation] from software keys; the plan, the journals and the record are made by hand, and the
+// attestation and sealed files hold no real content. It is for tests only.
 package companytest
 
 import (

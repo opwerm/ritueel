@@ -228,6 +228,8 @@ func (r *applyRun) prepare(ctx context.Context) error {
 	switch r.k.Kind() {
 	case next.CompanyRenewal:
 		return r.flagsThenPlan(ctx, companyRenewRunIn)
+	case next.CompanyRetire:
+		return r.flagsThenPlan(ctx, companyRetireRunIn)
 	case next.CompanyIntermediate:
 		r.in.Change = changeInputs(r.c)
 		return r.flagsThenPlan(ctx, companyRenewRunIn)
@@ -440,6 +442,10 @@ func judgePlanFlags(c *Call, k *next.Ceremony) error {
 		return UsageError{Msg: renewKeyDir}
 	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && imports:
 		return UsageError{Msg: companyImport}
+	case kind == next.CompanyRetire && keyDir:
+		return UsageError{Msg: retireKeyDir}
+	case kind == next.CompanyRetire && imports:
+		return UsageError{Msg: retireImport}
 	case kind == next.CompanyAdd && keyDir:
 		return UsageError{Msg: companyAddWords.keyDir}
 	case kind == next.CompanyAdd && imports:

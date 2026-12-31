@@ -65,8 +65,18 @@ func TestACompanyRootThroughTheCommandGetsAnotherKey(t *testing.T) {
 	k.third()
 
 	// the wanted files ask for it, and the secrets of its card come first
-	coEdit(t, k.dir, "ritueel.yaml", "  - {label: B, card: root-b}\n", "  - {label: B, card: root-b}\n  - {label: C, card: root-c}\n")
+	coEdit(t, k.dir, "ritueel.yaml", "  - {label: B, card: root-b}\n", "  - {label: B, card: root-b}\n  - {label: C, card: root-c, replaces: A, overlap_until: \""+
+		k.m.k.c.now.AddDate(0, 0, 40).Format(time.DateOnly)+"\"}\n")
 	coEdit(t, k.dir, "want/cards/root-c.yaml", "", "version: 1\nserial: \"303\"\nkind: root\napplications: [piv]\nother_rows: [2]\n")
+	// a card is named for a signature, and the request signs nothing
+	for _, args := range [][]string{{"apply", "--plan-only", "--with", "root-b", "--reason", "why"}, {"apply", "--with", "root-b", "--reason", "why"}, {"apply", "--reason", "why"}} {
+		if r := k.do(nil, args...); r.code != ExitUsage || !strings.Contains(r.stderr, "--with") || !strings.Contains(r.stderr, "--reason") {
+			t.Errorf("%v before the answer: (%d, %q, %q)", args, int(r.code), r.stdout, r.stderr)
+		}
+		if _, err := os.Stat(filepath.Join(k.dir, coRequestC)); !os.IsNotExist(err) {
+			t.Fatalf("%v wrote the request: %v", args, err)
+		}
+	}
 	for _, x := range []struct {
 		args []string
 		want string
@@ -148,4 +158,5 @@ func TestACompanyRootThroughTheCommandGetsAnotherKey(t *testing.T) {
 	if h := k.do(nil, "status"); !strings.Contains(h.stdout, "root key C, on the card root-c") {
 		t.Errorf("status: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
+	k.endsA()
 }

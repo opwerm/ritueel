@@ -159,7 +159,7 @@ func (ck *checker) judgeAddedKey(folder string, rec *files.Record, p *files.Plan
 		bad("%s", err)
 		return nil
 	}
-	ck.noteCompanyKey(label, companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint}, bad)
+	ck.noteCompanyKey(label, companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint, card: a.Key.Card}, bad)
 
 	roots := []*files.RootJSON{r}
 	ck.companyRevocations(rec, roots, bad)

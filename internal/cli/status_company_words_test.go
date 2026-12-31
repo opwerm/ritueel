@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/keyend"
 	"ritueel.id/ritueel/internal/status"
 )
 
@@ -22,10 +23,41 @@ func TestTheFindingsOfACompanyNameTheCommand(t *testing.T) {
 	f := func(name, key string) status.Finding {
 		return status.Finding{Name: name, Key: key, ExpiresAt: "2029-11-27T10:00:00Z", DaysLeft: &days}
 	}
-	overlap := func(level status.Level) status.Finding {
-		out := f(status.NameRootOverlap, "B")
-		out.Level, out.Kind = level, status.KindRootOverlap
+	kind := func(name, object string) status.Finding {
+		out := f(name, "B")
+		out.Kind, out.Object = status.KindRootOverlap, object
 		return out
+	}
+	overlap := kind(status.NameRootOverlap, "roots/B")
+	needs := []keyend.Obstacle{{Code: keyend.StillNeeded, Kind: keyend.NeedIntermediate, Object: "delegations/mesh", Why: "Mesh waits.", Do: "Bring a request."},
+		{Code: keyend.RootAbsent, Why: "C cannot sign.", Do: "Renew C."}}
+	end := func(over bool, holds ...keyend.Obstacle) []ceremony.CompanyKeyEnd {
+		return []ceremony.CompanyKeyEnd{{Label: "B", ReplacedBy: "C", Day: time.Date(2029, 11, 27, 0, 0, 0, 0, time.UTC), Over: over, Obstacles: holds}}
+	}
+	for _, x := range []struct {
+		finding status.Finding
+		open    bool
+		ends    []ceremony.CompanyKeyEnd
+		want    []string
+	}{
+		{overlap, false, end(false), []string{"the root key B still signs beside C, which replaces it, until 2029-11-27, 20 days left", "ritueel apply ends it"}},
+		{overlap, false, end(true), []string{"the root key B still signs beside C", "its day is over: 2029-11-27", "ritueel apply ends it", "the card of every active root key"}},
+		{overlap, true, end(true), []string{"its day is over", "close the open attempt first with ritueel close"}},
+		{overlap, false, end(true, needs...), []string{"does not end while something holds it", "root-absent: C cannot sign. Renew C.", "still-needed says what depends on it"}},
+		{overlap, false, end(false, needs...), []string{"until 2029-11-27, 20 days left; it does not end after it while something holds it; root-absent: C cannot sign. Renew C.", "still-needed says what depends on it"}},
+		{overlap, false, end(false, needs[0]), []string{"it does not end after it while something holds it; still-needed says what depends on it"}},
+		{kind(status.NameStillNeeded, "delegations/mesh"), false, end(true, needs...), []string{"the root key B does not end on its day while this is so: Mesh waits. Bring a request."}},
+		{overlap, false, []ceremony.CompanyKeyEnd{{Label: "B", Moved: true, Reason: "one card is enough"}}, []string{"the root key B still signs, until "}},
+	} {
+		got := companyFindingWords(x.finding, &status.Company{State: state(false), Open: x.open, Ends: x.ends})
+		for _, w := range x.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: no %q in %q", x.finding.Name, w, got)
+			}
+		}
+		if strings.Contains(got, "ritueel apply ends it") && (x.open || len(x.ends[0].Obstacles) > 0) {
+			t.Errorf("an end that cannot come is promised: %q", got)
+		}
 	}
 	for _, x := range []struct {
 		finding   status.Finding
@@ -46,10 +78,8 @@ func TestTheFindingsOfACompanyNameTheCommand(t *testing.T) {
 		{f(status.NameRootPrimaryEnded, "B"), false, false, []string{"treats the key as expired", "--with root-b --reason TEXT, from 2027-08-27T10:00:00Z"}},
 		{f(status.NameClockBeforeCeremony, ""), false, false, []string{"set the clock"}},
 		{status.Finding{Kind: status.KindRootSet, Name: status.NameRootSet, Key: "B"}, false, false, []string{"the root key B is revoked", "losing the card root-a ends this root", "write a key with a new label in its place in root_keys of ritueel.yaml, and ritueel apply adds it"}},
-		{overlap(status.Notice), false, false, []string{"the root key B still signs beside C, which replaces it, until 2029-11-27T10:00:00Z, 20 days left"}},
-		{overlap(status.Alert), false, false, []string{"the root key B still signs beside C", "their overlap ended on 2029-11-27T10:00:00Z", "cannot end a root key of a company in good order yet"}},
 	} {
-		got := companyFindingWords(x.finding, &status.Company{State: state(x.due), Open: x.open, Overlap: &status.CompanyOverlap{Old: "B", New: "C"}})
+		got := companyFindingWords(x.finding, &status.Company{State: state(x.due), Open: x.open})
 		for _, w := range x.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s %s: no %q in %q", x.finding.Name, x.finding.Key, w, got)

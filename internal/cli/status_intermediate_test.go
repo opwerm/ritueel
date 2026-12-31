@@ -41,6 +41,6 @@ func TestAnIntermediateThatEndsIsSaidWithItsService(t *testing.T) {
 
 	r.now = companytest.Born.AddDate(1, 1, 0)
 	b.Revoke("A", files.ReasonCompromised)
-	says(status, "critical: ", "only a revoked root key signed the intermediate of the service mesh, which ends on ")
-	says(nil, "Only a revoked root key signed the intermediate of mesh, which ends on ")
+	says(status, "critical: ", "only a root key that is revoked or ended signed the intermediate of the service mesh, which ends on ")
+	says(nil, "Only a root key that is revoked or ended signed the intermediate of mesh, which ends on ")
 }

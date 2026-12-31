@@ -67,8 +67,8 @@ func parseSetName(name string) (TrustSet, bool) {
 // is ignored, and so is a leftover temporary name; two sets with one number are an error; no set is an error
 // that wraps [ErrNoTrustSet]. The newest set is never replaced by an older one: when its files are bad the
 // error says so, and no older set is read. A newest set of a closed or open birth of a company's root is an error too,
-// and so is one of the open adding of a root key. The one set that is passed over is that of a closed adding of a root
-// key: the set before it is still the root. A set with the vouch for a new root key is read only when a completed ceremony
+// and so is one of the open adding of a root key, or of the open end of one. The one set that is passed over is that of
+// a closed adding or a closed end of a root key: the set before it is still the root. A set with the vouch for a new root key is read only when a completed ceremony
 // lists it.
 //
 // The list is read by the strict reader of package rootlist, its sequence must be the number of the folder, and the CA
@@ -129,8 +129,8 @@ func (b *Bundle) readNewest() (*newestSet, error) {
 	}
 	slices.SortFunc(sets, func(x, y TrustSet) int { return cmp.Compare(y.Number, x.Number) })
 	recs := b.records()
-	closed := b.closedAdditions(recs)
-	at := slices.IndexFunc(sets, func(set TrustSet) bool { return !b.leftByClosedAddition(set, recs, closed) })
+	closed := b.closedChanges(recs)
+	at := slices.IndexFunc(sets, func(set TrustSet) bool { return !b.leftByClosedChange(set, recs, closed) })
 	if at < 0 {
 		return nil, ErrNoTrustSet
 	}
@@ -154,10 +154,10 @@ func (b *Bundle) readNewest() (*newestSet, error) {
 	return &newestSet{set: newest, list: list, roots: refs}, nil
 }
 
-// closedAdditions are the stopped ceremonies that were to add a root key and that a closing record settles: the number
-// of the trust set that each planned, by the name of its folder. A closing record that does not name the bytes of the
-// attempt, and an attempt that does not name those of the plan, settle nothing here.
-func (b *Bundle) closedAdditions(recs []*files.Record) map[string]int64 {
+// closedChanges are the stopped ceremonies that were to add a root key or to end one and that a closing record settles:
+// the number of the trust set that each planned, by the name of its folder. A closing record that does not name the bytes
+// of the attempt, and an attempt that does not name those of the plan, settle nothing here.
+func (b *Bundle) closedChanges(recs []*files.Record) map[string]int64 {
 	out := map[string]int64{}
 	for _, rec := range recs {
 		if rec.Command != files.CommandClose || rec.Closes == nil {
@@ -175,7 +175,7 @@ func (b *Bundle) closedAdditions(recs []*files.Record) map[string]int64 {
 		if data, err = fsx.ReadFile(b.fsys, dir+files.PlanFile); err != nil || files.Digest(data) != attempt.PlanSHA256 {
 			continue
 		}
-		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyAdd != nil && plan.TrustSequence != nil {
+		if plan, err := files.ReadPlan(data); err == nil && changesOneKey(plan) && plan.TrustSequence != nil {
 			out[rec.Closes.Ceremony] = *plan.TrustSequence
 		}
 	}
@@ -205,11 +205,11 @@ func (b *Bundle) records() []*files.Record {
 	return out
 }
 
-// leftByClosedAddition reports whether the set is what a stopped adding of a root key left, once that is closed: its
-// closing record lists a file of the set, or the set has the number of the plan and no finished file, which no record
-// can list. Such a set is passed over, and the set before it is the root again: every host holds that one, and no key
-// on it signed itself away. A set that a completed ceremony lists is never passed over.
-func (b *Bundle) leftByClosedAddition(set TrustSet, recs []*files.Record, closed map[string]int64) bool {
+// leftByClosedChange reports whether the set is what a stopped adding or a stopped end of a root key left, once that is
+// closed: its closing record lists a file of the set, or the set has the number of the plan and no finished file, which no
+// record can list. Such a set is passed over, and the set before it is the root again: every host holds that one, because
+// ritueel close says to publish nothing of the other. A set that a completed ceremony lists is never passed over.
+func (b *Bundle) leftByClosedChange(set TrustSet, recs []*files.Record, closed map[string]int64) bool {
 	at := TrustDir + "/" + set.Name
 	listed := false
 	for _, rec := range recs {
@@ -288,9 +288,9 @@ func (b *Bundle) refusePersonal(set TrustSet) error {
 	return fmt.Errorf("the newest trust set %s has the two files of a personal set and no root list: %w", jsonset.EscapeExact(set.Name), ErrPersonalSet)
 }
 
-// refuseClosedBirth returns an error for a trust set of a birth of a company's root, or of the adding of a root key, that
+// refuseClosedBirth returns an error for a trust set of a birth of a company's root, or of the adding or the end of a root key, that
 // was closed: a closing record lists a file of the set, and the plan of the ceremony that it closed is that one. Such a set is not trust, and no
-// older set is read in its place: a closed adding of a root key comes here only when its records do not agree, else [Bundle.leftByClosedAddition]
+// older set is read in its place: a closed adding or end of a root key comes here only when its records do not agree, else [Bundle.leftByClosedChange]
 // passed it over. A record of a version that is not known may be such a closing record, so it is refused.
 // Any other record or plan that cannot be read says nothing here: check history finds it.
 func (b *Bundle) refuseClosedBirth(set TrustSet) error {
@@ -320,30 +320,35 @@ func (b *Bundle) refuseClosedBirth(set TrustSet) error {
 		if err != nil {
 			continue
 		}
-		if plan, err := files.ReadPlan(data); err == nil && makesRootKey(plan) != "" {
-			return fmt.Errorf("bundle: the newest trust set %s is of %s that was closed (history/%s): it is not trust, and no root is read from it", set.Name, makesRootKey(plan), rec.Closes.Ceremony)
+		if plan, err := files.ReadPlan(data); err == nil && changesRootKeys(plan) != "" {
+			return fmt.Errorf("bundle: the newest trust set %s is of %s that was closed (history/%s): it is not trust, and no root is read from it", set.Name, changesRootKeys(plan), rec.Closes.Ceremony)
 		}
 	}
 	return nil
 }
 
-// makesRootKey is what the ceremony of the plan is, when it brings a new root key of a company into a trust set, or "".
-// The set of a run that did not complete holds a key that is not trust.
-func makesRootKey(plan *files.Plan) string {
+// changesRootKeys is what the ceremony of the plan is, when it brings a new root key of a company into a trust set or ends
+// one in good order, or "". The set of a run that did not complete holds a key that is not trust, or lacks one that is.
+func changesRootKeys(plan *files.Plan) string {
 	switch {
 	case plan.CompanyBirth != nil, plan.CloudBirth != nil:
 		return "a birth of a company's root"
 	case plan.CompanyAdd != nil:
 		return "the adding of a root key"
+	case plan.CompanyRetire != nil:
+		return "the end of a root key"
 	}
 	return ""
 }
 
-// refuseOpenBirth returns an error for a trust set of a birth of a company's root, or of the adding of a root key, whose
+// changesOneKey reports whether the plan adds a root key to a root that stands, or ends one of its keys.
+func changesOneKey(plan *files.Plan) bool { return plan.CompanyAdd != nil || plan.CompanyRetire != nil }
+
+// refuseOpenBirth returns an error for a trust set of a birth of a company's root, or of the adding or the end of a root key, whose
 // attempt is open: the plan of a ceremony with an attempt is that one and names the number of the set, and no record lists a file of the set. Such a
 // set is not trust yet, and no older set is read in its place. A bundle with no ceremony folder is read as before. A
-// file that cannot be read says nothing here: check history finds it. closed are the addings that a closing record
-// settles: their attempts are not open.
+// file that cannot be read says nothing here: check history finds it. closed are the addings and ends of
+// a root key that a closing record settles: their attempts are not open.
 func (b *Bundle) refuseOpenBirth(set TrustSet, closed map[string]int64) error {
 	ents, err := fsx.ReadDir(b.fsys, historyDir)
 	if err != nil {
@@ -373,8 +378,8 @@ func (b *Bundle) refuseOpenBirth(set TrustSet, closed map[string]int64) error {
 		if data, err = fsx.ReadFile(b.fsys, dir+files.PlanFile); err != nil {
 			continue
 		}
-		if plan, err := files.ReadPlan(data); err == nil && makesRootKey(plan) != "" && plan.TrustSequence != nil && *plan.TrustSequence == set.Number {
-			if open, what, way = e.Name(), makesRootKey(plan), ""; plan.CompanyAdd != nil {
+		if plan, err := files.ReadPlan(data); err == nil && changesRootKeys(plan) != "" && plan.TrustSequence != nil && *plan.TrustSequence == set.Number {
+			if open, what, way = e.Name(), changesRootKeys(plan), ""; changesOneKey(plan) {
 				way = "; finish or close it: after ritueel close the set before it is read again"
 			}
 		}

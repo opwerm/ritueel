@@ -180,7 +180,7 @@ func (m *mapping) keyEntry(e *yaml.Node, at string) (Key, error) {
 	if err := km.adopted(&k, at); err != nil {
 		return Key{}, err
 	}
-	if err := km.retirement(&k, at); err != nil {
+	if err := km.retirement(&k.RetireOn, &k.RetireReason, at); err != nil {
 		return Key{}, err
 	}
 	return k, nil

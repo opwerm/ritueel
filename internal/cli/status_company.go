@@ -75,6 +75,14 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
 		fmt.Fprintf(b, "  revoked as %s %s\n", k.Reason, signedIn(k.Ceremony))
 	}
+	for _, k := range c.Retired {
+		instead := ""
+		if k.ReplacedBy != "" {
+			instead = ", and " + jsonset.EscapeExact(k.ReplacedBy) + " is in its place"
+		}
+		fmt.Fprintf(b, "ended root key %s, on the card %s%s: it ended in good order %s\n",
+			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), instead, signedIn(k.Ceremony))
+	}
 	fmt.Fprintf(b, "root list: sequence %d, trust set %s, ends %s\n", c.Sequence, jsonset.EscapeExact(c.SetDir), c.ListEnd.UTC().Format(time.RFC3339))
 	if c.Cloud {
 		b.WriteString("the bundle says where the keys are; status asks AWS KMS nothing\n")
@@ -107,12 +115,80 @@ func intermediateWords(f status.Finding, on string, open bool) string {
 	}
 	switch f.Name {
 	case status.NameIntermediateRootRevoked:
-		return "only a revoked root key signed the intermediate of the service " + service + ", which ends on " + on +
+		return "only a root key that is revoked or ended signed the intermediate of the service " + service + ", which ends on " + on +
 			": a host that takes the new root list refuses it; " + next
 	case status.NameIntermediateEnded:
 		return "the intermediate of the service " + service + " ended on " + on + ": a program that checks dates refuses what it signed; " + next
 	}
 	return "the intermediate of the service " + service + " ends on " + on + "; " + next
+}
+
+// keyEndOf is the end of the root key that the finding is about, or nil.
+func keyEndOf(f status.Finding, company *status.Company) *ceremony.CompanyKeyEnd {
+	for i, k := range company.Ends {
+		if jsonset.EscapeExact(k.Label) == f.Key {
+			return &company.Ends[i]
+		}
+	}
+	return nil
+}
+
+// overlapWords says a root key that is to end on a day, or that still signs after it.
+func overlapWords(f status.Finding, company *status.Company) string {
+	k := keyEndOf(f, company)
+	if k == nil {
+		return ""
+	}
+	day := k.Day.UTC().Format(time.DateOnly) + daysWords(f)
+	says := "the root key " + f.Key + " still signs"
+	if k.ReplacedBy != "" {
+		says += " beside " + jsonset.EscapeExact(k.ReplacedBy) + ", which replaces it"
+	}
+	if !k.Over {
+		if says += ", until " + day; len(k.Obstacles) > 0 {
+			return says + "; it does not end after it while something holds it" + heldWords(k)
+		}
+		return says + "; once that day is over in UTC, ritueel apply ends it, and the card of every active root key signs"
+	}
+	says += ", and its day is over: " + day
+	if company.Open {
+		return says + "; close the open attempt first with ritueel close, then run ritueel apply"
+	}
+	if len(k.Obstacles) == 0 {
+		return says + "; ritueel apply ends it, after a request, a new root key and a renewal that are due, and the card of every active root key signs"
+	}
+	return says + "; it does not end while something holds it" + heldWords(k)
+}
+
+// heldWords say what holds the end of the key. What depends on it has a finding of its own.
+func heldWords(k *ceremony.CompanyKeyEnd) (held string) {
+	needed := false
+	for _, o := range k.Obstacles {
+		if o.Code == status.NameStillNeeded {
+			needed = true
+			continue
+		}
+		held += "; " + o.Code + ": " + jsonset.Escape(o.Why) + " " + o.Do
+	}
+	if needed {
+		held += "; still-needed says what depends on it"
+	}
+	return held
+}
+
+// stillNeededWords says one thing that depends on a root key alone, and what to do.
+func stillNeededWords(f status.Finding, company *status.Company) string {
+	k := keyEndOf(f, company)
+	if k == nil {
+		return ""
+	}
+	var says []string
+	for _, o := range k.Obstacles {
+		if o.Code == status.NameStillNeeded && jsonset.EscapeExact(o.Object) == f.Object {
+			says = append(says, jsonset.Escape(o.Why)+" "+o.Do)
+		}
+	}
+	return "the root key " + f.Key + " does not end on its day while this is so: " + strings.Join(says, " ")
 }
 
 // companyFindingWords says a finding of a company's bundle in fixed words, with the command that helps; "" for a finding
@@ -137,16 +213,9 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 		return "the root key " + f.Key + " is revoked and no key is in its place, so this company has one root key: losing the card " +
 			jsonset.EscapeExact(c.YearCard) + " ends this root; write a key with a new label in its place in root_keys of ritueel.yaml, and ritueel apply adds it"
 	case status.NameRootOverlap:
-		o := company.Overlap
-		if o == nil {
-			return ""
-		}
-		both := "the root key " + f.Key + " still signs beside " + jsonset.EscapeExact(o.New) + ", which replaces it"
-		if f.Level == status.Notice {
-			return both + ", until " + on
-		}
-		return both + ", and their overlap ended on " + on + ": this version cannot end a root key of a company in good order yet; " +
-			"write a later day at overlap_until in ritueel.yaml if both are to sign longer"
+		return overlapWords(f, company)
+	case status.NameStillNeeded:
+		return stillNeededWords(f, company)
 	case status.NameRootListEnds:
 		if f.Key != "" {
 			return "the root list and the CRL of the root key " + f.Key + " end on " + on +

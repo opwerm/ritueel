@@ -26,12 +26,17 @@ import (
 // 24, and docs/reference/crl.md): what the next one must revoke, how it is planned and signed, and how it is judged. A
 // key that has no CRL and certified nothing signs none (record 0006, rule 55).
 //
-// What a CRL revokes is a cross-certificate: when a root key is revoked, a client that trusts only the key that vouched
-// for it would go on to trust it through that certificate, for up to 13 months. An entry is in every later CRL of the
-// key until the certificate has ended. The CRL itself does not say that end, so it is read from the certificates.
+// What a CRL revokes is a cross-certificate: when a root key is revoked, or ends in good order, a client that trusts only
+// the key that vouched for it would go on to trust it through that certificate, for up to 13 months. An entry is in every
+// later CRL of the key until the certificate has ended. The CRL itself does not say that end, so it is read from the
+// certificates.
 
-// KeyRevocation is a root key that the present ceremony revokes, at the time of its root list. Reason is that of the
-// record: compromised or superseded.
+// ReasonCessation is the reason of a root key that ended in good order. The key is not revoked, but a certificate for it
+// vouches for a retired root (record 0007, the road not taken with a cross-certificate that outlives the overlap).
+const ReasonCessation = "cessation"
+
+// KeyRevocation is a root key that leaves the root list in the present ceremony, at the time of its root list. Reason is
+// that of the record of a revocation, compromised or superseded, or [ReasonCessation] for a key that ends.
 type KeyRevocation struct {
 	Label  string
 	At     time.Time
@@ -40,9 +45,9 @@ type KeyRevocation struct {
 
 // NextCRLEntries are the entries that the next CRL of the root key signer must have, also those of a certificate that has
 // ended, which [pki.CRLTBS] leaves out. st is the state of a history that holds, and now a key that the present ceremony
-// revokes, or nil.
+// revokes or ends, or nil.
 //
-// They are read from the cross-certificates of every trust set that a completed ceremony listed before the revocation:
+// They are read from the cross-certificates of every trust set that a completed ceremony listed before the key left:
 // signer signed each of them, and the record lists its digest, so no other file has to say a serial or an end a second
 // time. An older set counts too, because each yearly renewal during the overlap makes a new cross-certificate while the
 // one before it has not ended.
@@ -53,10 +58,10 @@ func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevoc
 	if st == nil {
 		return nil, errors.New("the history gave no state, and nothing was written")
 	}
-	if now == nil && !slices.ContainsFunc(st.Chain, func(c history.CeremonyInfo) bool {
+	if now == nil && !keyLeft(st.Lists) && !slices.ContainsFunc(st.Chain, func(c history.CeremonyInfo) bool {
 		return c.Command == files.CommandRevoke || c.Command == files.CommandClose
 	}) {
-		return nil, nil
+		return nil, nil // no record has to be read
 	}
 	var sets []listedSet
 	var closed []*x509.Certificate
@@ -111,6 +116,21 @@ func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevoc
 			}
 			revoked[rec.Revokes.X509SPKISHA256] = pki.CRLEntry{RevokedAt: gone.At, Reason: crlReasons[gone.Reason]}
 		}
+		if label, ok := files.CompanyRetireLabel(rec.Applied); ok {
+			list, err := set.list(set.dir())
+			if err != nil {
+				return nil, err
+			}
+			gone := KeyRevocation{Label: label, At: list.SignedAt, Reason: ReasonCessation}
+			if err := add(gone); err != nil {
+				return nil, err
+			}
+			pin, err := pinBefore(sets, label)
+			if err != nil {
+				return nil, err
+			}
+			revoked[pin] = pki.CRLEntry{RevokedAt: gone.At, Reason: crlReasons[gone.Reason]}
+		}
 		sets = append(sets, set)
 	}
 	if now != nil {
@@ -122,6 +142,37 @@ func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevoc
 		return out, nil
 	}
 	return addClosedEntries(out, sets, closed, revoked, signer, now)
+}
+
+// keyLeft reports whether a key of one of the root lists is not on the list after it: it was revoked, or it ended.
+func keyLeft(lists []history.RootList) bool {
+	for i, l := range lists[:max(len(lists)-1, 0)] {
+		if slices.ContainsFunc(l.Keys, func(k history.RootKey) bool {
+			return !slices.ContainsFunc(lists[i+1].Keys, func(next history.RootKey) bool { return next.Pin == k.Pin })
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// pinBefore is the pin of the key of the label on the newest root list of the sets.
+func pinBefore(sets []listedSet, label string) (string, error) {
+	for _, set := range slices.Backward(sets) {
+		dir := set.dir()
+		if dir == "" {
+			continue
+		}
+		list, err := set.list(dir)
+		if err != nil {
+			return "", err
+		}
+		if i := slices.IndexFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == label }); i >= 0 {
+			return list.Roots[i].X509SPKISHA256, nil
+		}
+		break
+	}
+	return "", ownf("the root key %s ended, and the root list before that does not hold it", jsonset.EscapeExact(label))
 }
 
 // closedCrosses reads the cross-certificates by the key signer that the closing record lists. A file that holds no
@@ -168,8 +219,8 @@ func signedByRoot(root, cert *x509.Certificate) bool {
 }
 
 // addClosedEntries adds the entries of the cross-certificates of closed ceremonies that the key signer really signed. The
-// pin of the key in one decides: that of a revoked key is revoked with it, and that of a key that the company has, or had
-// until its end, is not revoked. A key that never came on a root list has neither, so the certificate is revoked from its
+// pin of the key in one decides: that of a key that was revoked, or that ended, is revoked with it, and that of a key that
+// still signs for the company is not. A key that never came on a root list has neither, so the certificate is revoked from its
 // own first second: it never was to be trusted.
 func addClosedEntries(out []pki.CRLEntry, sets []listedSet, closed []*x509.Certificate, revoked map[string]pki.CRLEntry, signer string, now *KeyRevocation) ([]pki.CRLEntry, error) {
 	pins := map[string]bool{}
@@ -219,8 +270,9 @@ func addClosedEntries(out []pki.CRLEntry, sets []listedSet, closed []*x509.Certi
 	return out, nil
 }
 
-// crlReasons are the reason codes of a CRL for the reasons of revoke (docs/reference/crl.md, the profile).
-var crlReasons = map[string]pki.CRLReason{files.ReasonCompromised: pki.CRLKeyCompromise, files.ReasonSuperseded: pki.CRLSuperseded}
+// crlReasons are the reason codes of a CRL for the reason why a root key left (docs/reference/crl.md, the profile).
+var crlReasons = map[string]pki.CRLReason{files.ReasonCompromised: pki.CRLKeyCompromise, files.ReasonSuperseded: pki.CRLSuperseded,
+	ReasonCessation: pki.CRLCessationOfOperation}
 
 // readListed reads a file that the history names with its digest.
 func readListed(fsys fsx.FS, name, digest string) ([]byte, error) {
