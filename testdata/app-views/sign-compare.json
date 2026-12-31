@@ -175,7 +175,8 @@
             "summary": "One plain request file.",
             "plain": true,
             "note": "ritueel cannot check where this key lives.",
-            "notTried": true,
+            "notTried": false,
+            "tried": "Tried with OpenBao 2.7.3 on 30 December 2026, with test keys and simulated cards.",
             "have": "I have the file"
           },
           "service": "mesh",

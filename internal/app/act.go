@@ -101,11 +101,11 @@ type act struct {
 	at    int
 	place string
 	way   []string
-	// id is a program, names and use are limits, and same says that two keys are one.
-	id    guide.RequestID
-	names []string
-	use   string
-	same  bool
+	// id is a program, names, ranges and use are limits, and same says that two keys are one.
+	id            guide.RequestID
+	names, ranges []string
+	use           string
+	same          bool
 	// name and address are what the person typed for their keys.
 	name, address string
 	// yes is the answer of a "card-now" or a "card-is-back".
@@ -143,12 +143,13 @@ func readAct(m window.Message) (act, error) {
 		}{}) // names alone, and the person chooses the file
 	case actSignLimits:
 		var in struct {
-			Do    string   `json:"do"`
-			Names []string `json:"names"`
-			Use   string   `json:"use"`
+			Do     string   `json:"do"`
+			Names  []string `json:"names"`
+			Ranges []string `json:"ranges"`
+			Use    string   `json:"use"`
 		}
 		err := m.Read(&in)
-		a.names, a.use = in.Names, in.Use
+		a.names, a.ranges, a.use = in.Names, in.Ranges, in.Use
 		return a, err
 	case actSignCompared:
 		var in struct {

@@ -34,16 +34,16 @@ import (
 
 // This file is the goal "sign an intermediate": the certificate root on two cards signs the request of a service, once for each key of
 // a service (record 0024). The request is judged by the ceremony that signs, and nothing of it is written into the bundle before
-// the person compared its key with what the service shows. The renewal of an intermediate is not built.
+// the person compared its key with what the service shows. This goal does not renew an intermediate: `ritueel apply` does.
 
 type signGoal struct{}
 
 const (
 	signID = "sign-intermediate"
 
-	// renewalNotBuilt is what a person reads about a service that has a certificate already. It is the one place to change when the
-	// renewal is built.
-	renewalNotBuilt = "This service has a certificate already. A new one for the same service is not built yet."
+	// renewalElsewhere is what a person reads about a service that has a certificate already. It is the one place to change when this
+	// goal renews.
+	renewalElsewhere = "This service has a certificate already, and this step does not renew it. Put a new request for the same key into a new folder under requests/ of your root, and run ritueel apply."
 	// cloudNotBuilt is what a person reads about a root whose keys are in a cloud key service.
 	cloudNotBuilt = "This root keeps its keys in a cloud key service. Signing with it is not built yet."
 	signTestOnly  = "This version signs with test keys on test cards only."
@@ -173,7 +173,9 @@ type SignLives struct {
 // SignLimits are the limits of a plain request, as the person set them.
 type SignLimits struct {
 	Names []string `json:"names"`
-	Which string   `json:"which"`
+	// Ranges are the ranges of IP addresses. With none it signs for no IP address.
+	Ranges []string `json:"ranges,omitempty"`
+	Which  string   `json:"which"`
 }
 
 // SignRefused says why a chosen request is not taken.
@@ -297,7 +299,7 @@ func (j *signJob) Preview(f *Facts) (any, error) {
 		p.Why = cloudNotBuilt
 		return p, nil
 	case j.service != "":
-		p.Why = renewalNotBuilt
+		p.Why = renewalElsewhere
 		return p, nil
 	}
 	j.dir, j.cards = root.Dir, slices.Clone(root.Root.Cards)
@@ -453,14 +455,21 @@ func (j *signJob) covers() []string {
 	if r.plain() {
 		if j.limits != nil {
 			which := map[string]string{"servers": "servers", "clients": "clients", "both": "servers and clients"}[j.limits.Which]
-			sure = append(sure, fmt.Sprintf("The certificate allows %s to sign for %s, for %s.", r.stem, strings.Join(j.limits.Names, ", "), which))
+			all := slices.Clone(j.limits.Names)
+			for _, a := range j.limits.Ranges {
+				all = append(all, "the addresses "+a)
+			}
+			sure = append(sure, fmt.Sprintf("The certificate allows %s to sign for %s, for %s.", r.stem, strings.Join(all, ", "), which))
 		}
 	} else {
 		all := slices.Concat(r.names, r.uris, r.ips)
 		sure = append(sure, fmt.Sprintf("The certificate allows %s to sign for names that end in %s.", r.stem, strings.Join(all, ", ")))
 	}
 	more := "No further intermediate below it. Valid for 13 months."
-	if len(r.ips) == 0 && (j.limits == nil || !slices.ContainsFunc(j.limits.Names, isRange)) {
+	switch {
+	case j.limits != nil && len(j.limits.Ranges) > 0:
+		more += " No other IP address."
+	case len(r.ips) == 0:
 		more += " No IP addresses."
 	}
 	sure = append(sure, more)
@@ -625,7 +634,7 @@ func (j *signJob) open(ctx context.Context, l *Leader) error {
 		}
 		if j.chosen != nil && j.answeredFor(j.chosen.stem) {
 			j.chosen = nil
-			if err := l.Say(ctx, "Not built yet", renewalNotBuilt); err != nil {
+			if err := l.Say(ctx, "Renew it in another way", renewalElsewhere); err != nil {
 				return err
 			}
 		}
@@ -780,7 +789,7 @@ func (j *signJob) setLimits(ctx context.Context, l *Leader) error {
 		if err != nil {
 			return err
 		}
-		limits := &SignLimits{Names: a.names, Which: a.use}
+		limits := limitsOf(a.names, a.ranges, a.use)
 		if why := j.fits(limits); why != "" {
 			if err := l.Say(ctx, "These limits do not fit the request", why); err != nil {
 				return err
@@ -792,19 +801,34 @@ func (j *signJob) setLimits(ctx context.Context, l *Leader) error {
 	}
 }
 
+// limitsOf are the limits that the person typed. The page gives the ranges of addresses apart; at a terminal they stand
+// between the names.
+func limitsOf(typed, ranges []string, which string) *SignLimits {
+	limits := &SignLimits{Which: which}
+	for _, n := range typed {
+		if isRange(n) {
+			limits.Ranges = append(limits.Ranges, n)
+		} else {
+			limits.Names = append(limits.Names, n)
+		}
+	}
+	limits.Ranges = append(limits.Ranges, ranges...)
+	return limits
+}
+
 // fits says why the limits cannot be those of the certificate, "" when they can.
 func (j *signJob) fits(limits *SignLimits) string {
 	use := limits.Which
 	if use != "servers" && use != "clients" && use != "both" {
 		return "Say whether it is for servers, clients or both."
 	}
-	pl := pki.PlainLimits{Servers: use != "clients", Clients: use != "servers"}
-	for _, n := range limits.Names {
-		if p, err := netip.ParsePrefix(n); err == nil {
-			pl.IP = append(pl.IP, p)
-		} else {
-			pl.DNS = append(pl.DNS, n)
+	pl := pki.PlainLimits{DNS: limits.Names, Servers: use != "clients", Clients: use != "servers"}
+	for _, a := range limits.Ranges {
+		p, ok := pki.ParseIPRange(a)
+		if !ok {
+			return "Type a range like 192.0.2.0/24: the first address of the range, a slash and a number."
 		}
+		pl.IP = append(pl.IP, p)
 	}
 	if len(pl.DNS) == 0 {
 		return "Give at least one name, such as mesh.example.org."
@@ -870,14 +894,7 @@ func (j *signJob) delegationText() string {
 	r := j.req
 	dns, uris, ips, plain := r.names, r.uris, r.ips, ""
 	if r.plain() {
-		dns, ips = nil, nil
-		for _, n := range j.limits.Names {
-			if isRange(n) {
-				ips = append(ips, n)
-			} else {
-				dns = append(dns, n)
-			}
-		}
+		dns, ips = j.limits.Names, j.limits.Ranges
 		plain = "plain_request: true\ncertificates_for: " + j.limits.Which + "\n"
 	}
 	return "version: 1\ntype: x509-intermediate\nroot: x509\n" + list("permitted_dns_names", dns) + list("permitted_uri_hosts", uris) +
@@ -984,7 +1001,7 @@ func readKept(dir, stem string) (*request, *SignLimits, error) {
 	}
 	limits := &SignLimits{Names: slices.Clone(d.PermittedDNSNames), Which: d.CertificatesFor}
 	for _, ip := range d.PermittedIPRanges {
-		limits.Names = append(limits.Names, ip.String())
+		limits.Ranges = append(limits.Ranges, ip.String())
 	}
 	return r, limits, nil
 }
@@ -996,6 +1013,11 @@ func (j *signJob) sign(ctx context.Context, l *Leader, step *TouchStep) error {
 	if j.req == nil {
 		return errors.New("app: there is no request")
 	}
+	// the step was made with the steps of the goal, before the person said the limits that the yes covers
+	with := *step
+	with.Sure = j.covers()
+	step = &with
+	l.Change(step)
 	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
