@@ -405,6 +405,9 @@ func pattern(tests []string) string {
 
 var resultLine = regexp.MustCompile(`^--- (PASS|FAIL|SKIP): ([^\s/]+) \(([0-9.]+)s\)`)
 
+// testLine says which test the output after it belongs to. The name is empty when it is of no test.
+var testLine = regexp.MustCompile(`^=== (RUN|CONT|NAME) +([^\s/]*)(/.*)?$`)
+
 // read returns the results of the top-level tests in the output, and whether the binary printed its
 // final PASS.
 func read(output []byte) (map[string]*outcome, bool) {
@@ -471,9 +474,10 @@ func failureOutput(output []byte, results map[string]*outcome) string {
 	open := map[string]bool{}
 	for _, segment := range segments {
 		line, _, _ := strings.Cut(segment, "\n")
-		if rest, ok := strings.CutPrefix(line, "=== RUN "); ok {
-			if name := strings.TrimSpace(rest); !strings.Contains(name, "/") {
-				current, open[name] = name, true
+		if m := testLine.FindStringSubmatch(line); m != nil { // parallel tests take turns, and each turn names its test
+			current = m[2]
+			if m[1] == "RUN" && m[3] == "" {
+				open[current] = true
 			}
 		}
 		if m := resultLine.FindStringSubmatch(line); m != nil {
