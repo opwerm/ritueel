@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/window/browser"
+	"ritueel.id/ritueel/internal/window/devtools"
 	"ritueel.id/ritueel/internal/window/question"
 )
 
@@ -115,6 +117,20 @@ func (k *kit) try(script string) (string, error) {
 		err = fmt.Errorf("%s", out.Exception)
 	}
 	return fmt.Sprint(out.Result.Value), err
+}
+
+// leaveBy runs a script that leaves the page. The new page can be there before the script answered, and the browser says
+// so in place of the answer: the way has started then. The caller waits for the page that it wants.
+func (k *kit) leaveBy(script string) {
+	k.t.Helper()
+	_, err := k.try(script)
+	var refused *devtools.CallError
+	if errors.As(err, &refused) && refused.Code == -32000 && refused.Message == "Inspected target navigated or closed" {
+		return
+	}
+	if err != nil {
+		k.t.Fatalf("%s: %v", script, err)
+	}
 }
 
 // until waits for a condition, which a script or Go code answers.
