@@ -31,7 +31,7 @@ func applyOptions(c *Call) next.Options {
 	if len(c.Args) == 1 {
 		return next.Options{SavedPlan: c.Args[0]}
 	}
-	return next.Options{With: c.FlagString(flagWith), Reason: c.FlagString(flagReason)}
+	return next.Options{With: c.FlagString(flagWith), Reason: c.FlagString(flagReason), WithoutRequest: c.FlagStrings(flagAllowMissing)}
 }
 
 // runIn is apply and apply PLAN on the bundle folder dir. The folder is opened once and held alone, with one writer:

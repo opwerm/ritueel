@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -29,7 +30,8 @@ type companyCeremony struct {
 	// leaves nothing else.
 	closed func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error
 	// due is Find for a company whose root is made: what this kind has to do now, or nil when that is nothing. It is nil
-	// for a birth, on cards or in the cloud, which makes the root.
+	// for a birth, on cards or in the cloud, which makes the root, and for the adding of a root key, which no wanted file
+	// asks for yet.
 	due func(w companyWanted) (*Found, error)
 	// run is apply of its plan.
 	run func(r *run) (*Done, error)
@@ -74,8 +76,27 @@ func companyCeremonies() []companyCeremony {
 				}
 				return true
 			},
-			closed: closedCompanyBirth,
-			run:    (*run).runCompanyBirth,
+			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
+				return keepClosedKeys(fsys, past, rec, p.CompanyBirth.Keys)
+			},
+			run: (*run).runCompanyBirth,
+		},
+		{
+			kind:    kindCompanyAdd,
+			planned: func(p *PlanOut) bool { return p != nil && p.Plan != nil && p.Plan.CompanyAdd != nil },
+			is:      func(p *files.Plan) bool { return p.CompanyAdd != nil },
+			// A renewal that this version makes would leave the vouches for the added key behind, so a bundle that has one is
+			// refused ([readCompanyPast]). A stopped and closed one changed nothing of the root.
+			completed: func(*companyPast, companyCompleted) bool { return false },
+			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
+				if past.made == nil {
+					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
+				}
+				return keepClosedKeys(fsys, past, rec, []files.CompanyKeyPlan{p.CompanyAdd.Key})
+			},
+			run: func(*run) (*Done, error) {
+				return nil, fmt.Errorf("%w: the adding of a root key; nothing was written", ErrNotBuilt)
+			},
 		},
 		{
 			kind:    kindCloudRoot,
@@ -100,8 +121,9 @@ func companyCeremonies() []companyCeremony {
 				if !signedByCompanyRoot(past, c) {
 					return false
 				}
-				past.signed = append(past.signed, c.rec.Requests...)
-				return true
+				signed, ok := pastIntermediates(c.rec, c.plan)
+				past.signed = append(past.signed, signed...)
+				return ok
 			},
 			signs: true,
 			due:   findCompanyIntermediate,
@@ -156,14 +178,15 @@ func signedByCompanyRoot(past *companyPast, c companyCompleted) bool {
 	return true
 }
 
-// closedCompanyBirth keeps the labels of a closed birth, and the keys that it may have left on the cards.
-func closedCompanyBirth(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
-	left, err := companyLeftBy(fsys, rec, p.CompanyBirth, past.halfBorn)
+// keepClosedKeys keeps the labels of the keys that a closed ceremony was to make, and what it may have left of them on
+// the cards.
+func keepClosedKeys(fsys fsx.FS, past *companyPast, rec *files.Record, keys []files.CompanyKeyPlan) error {
+	left, err := companyLeftBy(fsys, rec, keys, past.halfBorn)
 	if err != nil {
 		return err
 	}
 	past.halfBorn = left
-	for _, k := range p.CompanyBirth.Keys {
+	for _, k := range keys {
 		past.labels = append(past.labels, k.Label)
 	}
 	return nil
@@ -176,6 +199,10 @@ func findCompanyNext(w companyWanted) (*Found, error) {
 			continue
 		}
 		if found, err := k.due(w); found != nil || err != nil {
+			// a ceremony that is no renewal of the root would drop --allow-missing without a word
+			if err == nil && len(w.in.WithoutRequest) != 0 && (found.company == nil || found.company.renewal == nil) {
+				return nil, &UsageError{Msg: noCompanyRenewalWithout}
+			}
 			return found, err
 		}
 	}

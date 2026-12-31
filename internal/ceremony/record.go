@@ -392,6 +392,7 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 		Arguments:        p.Arguments,
 		Applied:          p.Applies,
 		LeftOut:          p.LeavesOut,
+		WithoutRequests:  p.WithoutRequests,
 	}
 	// in is the copy that Record made, so the record takes its pointers as they are.
 	rec.Root = in.Root

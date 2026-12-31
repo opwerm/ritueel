@@ -34,8 +34,8 @@ type companyKey struct {
 
 // The kinds of signature of a company's keys on cards, by the key that makes them.
 var (
-	companyX509Kinds    = []string{"root-certificate", "root-removal", "root-list", kindIntermediate, kindCRL}
-	companyOpenPGPKinds = []string{"primary-self-signature", "primary-revocation"}
+	companyX509Kinds    = []string{"root-certificate", "root-removal", "root-list", files.KindCrossCertificate, kindIntermediate, kindCRL}
+	companyOpenPGPKinds = []string{"primary-self-signature", "primary-revocation", files.KindOpenPGPVouch}
 )
 
 // companySetFiles are the files of the trust set of a company. A certificate root, which a plan names and nothing that is
@@ -149,7 +149,7 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 		case rerr != nil:
 			bad("the root.json of %s cannot be read: %s", label, rerr)
 			return nil
-		case r.Label != label || !r.CompanyOnCard():
+		case r.Label != label || !r.CompanyOnCard() || r.Added():
 			bad("the root.json of %s is not that of a company's key of this label on a card", label)
 			return nil
 		case r.CertificateOnly != p.CompanyBirth.CertificateOnly:
@@ -296,9 +296,10 @@ func (ck *checker) companySealed(plan []files.CompanyKeyPlan, artifacts []files.
 	}
 }
 
-// companyBirths holds the journal of births to the keys of the two labels.
+// companyBirths holds the journal of births to the keys that the plan makes: those of the two labels of a birth, or
+// those of an added root key. roots are their root.json files, in the order of the plan.
 func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record, roots []*files.RootJSON, bad func(string, ...any)) error {
-	plan := p.CompanyBirth.Keys
+	plan := companyCeremonyOfPlan(p).companyKeysOf(p)
 	data, err := ck.listedBytes(files.FileRef{Path: "history/" + folder + "/" + files.BirthsFile, SHA256: rec.BirthsSHA256})
 	if err != nil || data == nil {
 		return err
@@ -364,7 +365,7 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 			bad("the recovery file of %s is not the key that the journal of births names", r.Label)
 		}
 	}
-	if err := ck.softwarePairRecord(rec, p.CompanyBirth.SoftwarePairPath(), bad); err != nil {
+	if err := ck.softwarePairRecord(rec, files.SoftwarePairPath(plan[0].Label), bad); err != nil {
 		return err
 	}
 	if len(digests) != born || len(lines) != born+proven {
@@ -653,7 +654,7 @@ func (ck *checker) closedCompanySets() error {
 			ck.col.add(RecordInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed ceremony names")
 		}
 		for _, p := range ck.closedPaths[name] {
-			if !slices.Contains(companySetFiles(cp.certificateOnly), strings.TrimPrefix(p, set+"/")) && !cp.writesCRL(p) {
+			if !slices.Contains(cp.companySet, strings.TrimPrefix(p, set+"/")) && !cp.writesCRL(p) {
 				ck.col.add(RecordInvalid, p, "a closing record lists it, and the closed ceremony writes no file of this name")
 			}
 		}

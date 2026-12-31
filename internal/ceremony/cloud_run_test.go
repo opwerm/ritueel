@@ -68,6 +68,8 @@ type klW struct {
 	connect error
 	// asked runs when a session is taken.
 	asked func(who string)
+	// allow are the names of --allow-missing.
+	allow []string
 }
 
 func klNew(t *testing.T, certificateOnly bool) *klW {
@@ -114,7 +116,7 @@ func (w *klW) env(now time.Time) ceremony.Env {
 func (w *klW) plan(now time.Time) (*ceremony.PlanOut, *ceremony.Found, error) {
 	w.t.Helper()
 	env := w.env(now)
-	found, err := ceremony.Find(context.Background(), ceremony.FindInput{FS: pfOpen(w.t, w.dir), Now: env.Now})
+	found, err := ceremony.Find(context.Background(), ceremony.FindInput{FS: pfOpen(w.t, w.dir), Now: env.Now, WithoutRequest: w.allow})
 	if err != nil {
 		return nil, nil, err
 	}

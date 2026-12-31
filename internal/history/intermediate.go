@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -68,8 +67,9 @@ func (ck *checker) companyCRLs(set string, roots []rootlist.Root) (crls map[stri
 }
 
 // crlsDiffer says what is wrong with the CRLs of the trust set of n beside those of the set before it, or "". root is the
-// new certificate of the key that signs, and made takes the digest of the signature of its CRL.
-func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.Certificate, signedAt time.Time, made map[string][sha256.Size]byte) string {
+// new certificate of the key that signs, entries what its CRL must revoke, and made takes the digest of the signature of its
+// CRL.
+func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.Certificate, signedAt time.Time, entries []pki.CRLEntry, made map[string][sha256.Size]byte) string {
 	for l, file := range before {
 		if l != n.label && !bytes.Equal(file, after[l]) {
 			return "its trust set changes or loses the CRL of another key than its root"
@@ -91,33 +91,9 @@ func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.
 	case was == nil && n.sign == nil:
 		return "its trust set has a CRL of its root, the set before it has none, and it signs no intermediate"
 	}
-	crl, err := pki.ReadCRL(file, root.Raw)
-	if err != nil {
-		return "the CRL of its root is not one that its root signed: " + err.Error()
-	}
-	var entries []pki.CRLEntry
-	if was != nil {
-		old, err := pki.ReadCRL(was, root.Raw)
-		if err != nil {
-			return "the CRL of its root in the set before it cannot be read"
-		}
-		entries = old.Entries
-	}
-	end, err := pki.AddMonths(signedAt, pki.CRLValidityMonths)
-	switch {
-	case crl.Number != n.trustSequence:
-		return "the number of the CRL of its root is not its trust_sequence"
-	case err != nil || !crl.ThisUpdate.Equal(signedAt) || !crl.NextUpdate.Equal(end):
-		return "the CRL of its root does not start at the ceremony time and end 25 months later"
-	case len(crl.Entries) != len(entries) || len(entries) > 0 && !reflect.DeepEqual(crl.Entries, entries):
-		return "the CRL of its root revokes other certificates than the one before it, and the record names no such change"
-	}
-	list, err := x509.ParseRevocationList(crl.DER)
-	if err != nil {
-		return "the CRL of its root cannot be read"
-	}
-	made[kindCRL] = sha256.Sum256(list.Signature)
-	return ""
+	signature, why := signedCRL(file, root, "its root", n.trustSequence, signedAt, entries)
+	made[kindCRL] = signature
+	return why
 }
 
 // signedRequest is the intermediate of a completed ceremony, as its record and its plan say it.
@@ -256,17 +232,39 @@ func sameRanges(have []*net.IPNet, want []string) bool {
 	return slices.EqualFunc(have, want, func(n *net.IPNet, w string) bool { return n.String() == w })
 }
 
-// signedTwice finds a key that two completed ceremonies signed: a key is signed once.
+// signedTwice holds a key that more than one completed ceremony signed. Signing it again renews its intermediate (record
+// 0007, rule 17), also with another root key after a revocation (rule 11): under the same delegation only, and a key that
+// can be copied until three years after its first certificate (record 0002, rule 15; record 0024, rule 11). A request
+// whose folder has another name than its delegation is such a renewal and nothing else.
 func (ck *checker) signedTwice() {
-	first := map[string]string{} // the key of an intermediate, and the ceremony that signed it
-	for _, n := range ck.companyRenewals {
-		if n.sign == nil {
+	type firstSigned struct {
+		folder, delegation string
+		at                 time.Time
+		copyable           bool
+	}
+	signing := slices.DeleteFunc(slices.Clone(ck.companyRenewals), func(n *companyRenewal) bool { return n.sign == nil })
+	// The times are all in one form, so their order as text is their order.
+	slices.SortStableFunc(signing, func(a, b *companyRenewal) int { return strings.Compare(a.ceremonyTime, b.ceremonyTime) })
+	first := map[string]*firstSigned{} // by the key of an intermediate
+	for _, n := range signing {
+		q := n.sign.request
+		canCopy := q.Plain || q.Store == files.StoreSoftware
+		// A time that does not read has its own finding with the record.
+		at, _ := time.Parse(time.RFC3339, n.ceremonyTime)
+		was, again := first[n.sign.plan.Key]
+		if !again {
+			first[n.sign.plan.Key] = &firstSigned{folder: n.folder, delegation: q.DelegationName(), at: at, copyable: canCopy}
+			if q.DelegationName() != q.Stem {
+				ck.renewalFinding(n.folder, "its request has another name than its delegation, and no earlier ceremony signed its key for that delegation")
+			}
 			continue
 		}
-		if was, ok := first[n.sign.plan.Key]; ok {
-			ck.renewalFinding(n.folder, "it signs a key that history/"+was+" signed already")
-			continue
+		was.copyable = was.copyable || canCopy
+		switch last, err := pki.AddMonths(was.at, pki.PlainSpanMonths); {
+		case q.DelegationName() != was.delegation:
+			ck.renewalFinding(n.folder, "it signs a key that history/"+was.folder+" signed already, under another name")
+		case was.copyable && (err != nil || at.After(last)):
+			ck.renewalFinding(n.folder, "it signs a key that can be copied more than three years after history/"+was.folder+" signed it first")
 		}
-		first[n.sign.plan.Key] = n.folder
 	}
 }

@@ -8,14 +8,14 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 )
 
-// The slots of root cards that may hold a key of a closed birth of a company's root.
+// The slots of root cards that may hold a key of a closed birth of a company's root, or of a closed adding of a root key.
 
-// CompanyHalfBorn is the list of slots after one more closed birth of a company's root, by the rule of [halfBornAfter]:
-// rec is the closing record and birth the plan of the birth that it closed. Every planned slot of both cards is listed,
-// also with no line in the journal and whatever files the record lists: a file or a line may be lost, and only the card
-// says whether a slot is empty. A slot has NoEvidence when the birth has no line in its journal and its record lists
-// fewer than two sealed files: the run writes both before it changes a key.
-func CompanyHalfBorn(fsys fsx.FS, rec *files.Record, birth *files.CompanyBirthPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
+// CompanyHalfBorn is the list of slots after one more such closed ceremony, by the rule of [halfBornAfter]: rec is the
+// closing record and keys are those that the plan of the closed ceremony makes, one on a card. Every planned slot of
+// each card is listed, also with no line in the journal and whatever files the record lists: a file or a line may be
+// lost, and only the card says whether a slot is empty. A slot has NoEvidence when the ceremony has no line in its
+// journal and its record lists fewer sealed files than cards: the run writes all of them before it changes a key.
+func CompanyHalfBorn(fsys fsx.FS, rec *files.Record, keys []files.CompanyKeyPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
 	journal, err := closedBirthLines(fsys, rec.Closes)
 	if err != nil {
 		return nil, err
@@ -26,8 +26,8 @@ func CompanyHalfBorn(fsys fsx.FS, rec *files.Record, birth *files.CompanyBirthPl
 			sealed++
 		}
 	}
-	none := !journal.written && sealed < 2
-	for _, k := range birth.Keys {
+	none := !journal.written && sealed < len(keys)
+	for _, k := range keys {
 		for _, slot := range []string{k.Slots.X509Root, k.Slots.OpenPGPPrimary, k.Slots.BackupRecovery} {
 			if slot == "" || slices.Index(files.RootCardSlots(k.Row), slot) < 0 {
 				continue

@@ -355,6 +355,15 @@ var table = []Entry{
 		Reasons: []string{"answer-stands"},
 	},
 	{
+		Code: "request-missing",
+		What: "A service has not brought its new request, and its certificate is due for renewal.",
+		Kept: "This stop made no signature. The certificate of the service stays valid until its own end.",
+		Do: "Ask each service that the message names for a new request for the same key, and put it into a " +
+			"new folder under requests/. To go on without one, run `ritueel apply` with `--allow-missing` " +
+			"and the name, as the message says.",
+		Reasons: []string{"request-missing"},
+	},
+	{
 		Code: "bundle-damaged",
 		What: "A file of your bundle is missing, changed, or does not fit the others.",
 		Kept: "This stop does not touch the keys on your cards. Whether a file is lost shows when you " +

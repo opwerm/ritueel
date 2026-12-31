@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,13 @@ func TestCloudRootSignsAnIntermediateAndItsCRL(t *testing.T) {
 				t.Errorf("after it: %+v, %v", again, err)
 			}
 
-			// from now on every renewal signs the CRL again
+			// from now on every renewal signs the CRL again. The intermediate is due then too, and no new request of its service is there, so
+			// the renewal goes on only without its name (record 0007, rule 19).
 			signed = w.world.Count("Sign")
+			if _, _, err := w.plan(now.AddDate(0, 10, 0)); !slices.Equal(ciReasons(err), []string{ceremony.ReasonRequestMissing}) || w.world.Count("Sign") != signed {
+				t.Fatalf("a renewal without the request: %v", err)
+			}
+			w.allow = []string{ciStem}
 			next, err := w.run(now.AddDate(0, 10, 0), klRun{})
 			if err != nil {
 				t.Fatal(err)
@@ -98,10 +104,55 @@ func TestCloudRootSignsAnIntermediateAndItsCRL(t *testing.T) {
 			if n := w.world.Count("Sign") - signed; n != renewal+1 || bytes.Equal(w.read(next.TrustSet+"/crl-A.pem"), crl) || w.clean() != 3 {
 				t.Errorf("the renewal after it: %d signatures", n)
 			}
+			if rec := w.record(next.Ceremony); len(rec.WithoutRequests) != 1 || rec.CloudRoot == nil {
+				t.Errorf("the record of a renewal without the request: %+v", rec)
+			}
 			if r, _, findings := csRun(t, w.dir, now.AddDate(0, 10, 1)); r.Company == nil || !r.Company.State.Cloud || len(findings) != 0 {
 				t.Errorf("status: %+v %q", r.Company, findings)
 			}
 		})
+	}
+}
+
+// The renewal of an intermediate under a root in the cloud key service: the service brings a new request over the same key.
+func TestCloudRootRenewsAnIntermediate(t *testing.T) {
+	w, request, now := klAsked(t, true)
+	if _, err := w.run(now, klRun{}); err != nil {
+		t.Fatal(err)
+	}
+	old := slices.Clone(w.read(ciCert))
+
+	// the name of --allow-missing is for a renewal that is planned
+	w.allow = []string{ciStem}
+	var usage *ceremony.UsageError
+	if _, _, err := w.plan(now.Add(time.Hour)); !errors.As(err, &usage) {
+		t.Errorf("--allow-missing where nothing is due: %v", err)
+	}
+	w.allow = nil
+
+	later := now.AddDate(0, 10, 0)
+	cbWrite(t, w.dir, "requests/"+ciNext+"/"+ciNext+".csr.pem", string(request.CSR))
+	cbWrite(t, w.dir, "requests/"+ciNext+"/"+ciNext+".proof.json", string(request.Proof))
+	plan, found, err := w.plan(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if words := strings.Join(plan.Words(), "\n"); !plan.SignsInCloud() || !plan.SignsIntermediate() || !strings.Contains(words, "this renews an intermediate") {
+		t.Errorf("the plan:\n%s", words)
+	}
+	signed := w.world.Count("Sign")
+	done, err := w.apply(later, plan, found.Wanted, klRun{})
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	if n := w.world.Count("Sign") - signed; n != 4 || w.clean() != 3 || !bytes.Equal(old, w.read(ciCert)) {
+		t.Errorf("%d signatures, want 4, and the certificate of before stays", n)
+	}
+	for name, takes := range map[string]bool{"a." + ciName: true, "a.example.net": false} {
+		err := request.OpenSSLTakesLeaf(t, name, w.read(ciNextCert), w.read(done.TrustSet+"/ca-bundle.pem"), w.read(done.TrustSet+"/crl-A.pem"), later.Add(time.Hour))
+		if (err == nil) != takes {
+			t.Errorf("a leaf for %s: %v", name, err)
+		}
 	}
 }
 
@@ -169,6 +220,7 @@ func TestCloudRootSignsAPlainRequest(t *testing.T) {
 	if err != nil || !again.Nothing() {
 		t.Errorf("the same request again: %+v, %v", again, err)
 	}
+	w.allow = []string{ciStem}
 	if _, err := w.run(now.AddDate(0, 10, 0), klRun{}); err != nil || w.clean() != 3 {
 		t.Errorf("the renewal after it: %v", err)
 	}

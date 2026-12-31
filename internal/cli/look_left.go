@@ -58,7 +58,9 @@ func (b *bundleLook) whatIsLeft(ctx context.Context, fsys fsx.FS, now time.Time)
 		settled = settled && f.Kind != status.KindAttempt && f.Kind != status.KindHistory && f.Name != status.NameKeyUnverified && f.Name != status.NameKeyNotJudged
 		out = append(out, b.finding(f, renews))
 	}
-	out = append(out, b.information(len(out) > 0)...)
+	// The end of an intermediate says nothing of the root's own ends, so the line that says a renewal is due stays.
+	ownEnd := slices.ContainsFunc(r.Findings, func(f status.Finding) bool { return r.Company == nil || f.Kind != status.KindIntermediate })
+	out = append(out, b.information(ownEnd)...)
 	out = append(out, b.dueKeys()...)
 	out = append(out, b.dueCards()...)
 	if !settled || slices.ContainsFunc(out, func(t thing) bool { return strings.HasPrefix(t.next, "apply") }) {
@@ -87,6 +89,18 @@ func (b *bundleLook) finding(f status.Finding, renews bool) thing {
 		return t
 	case f.Kind == status.KindHistory && f.Name != status.NameHistoryTooLong:
 		t.words, t.next = "The records of this folder do not hold, so nothing of its keys is shown.", "check history"
+		return t
+	case f.Kind == status.KindIntermediate && b.res.Company != nil:
+		service := strings.TrimPrefix(f.Object, "delegations/")
+		says := "The intermediate of " + service + " ends soon, on "
+		switch f.Name {
+		case status.NameIntermediateEnded:
+			says = "The intermediate of " + service + " ended on "
+		case status.NameIntermediateRootRevoked:
+			says = "Only a revoked root key signed the intermediate of " + service + ", which ends on "
+		}
+		t.words = says + dayOf(f.ExpiresAt) + ". Bring a new request of that service into a new folder under requests/."
+		t.next = nextPlan
 		return t
 	}
 	if what := b.whatEnds(f); what != "" && f.ExpiresAt != "" {
@@ -173,6 +187,11 @@ func (b *bundleLook) information(ends bool) []thing {
 			if b.res.NoEarlierKey { // there is nothing to import: the keys are born on the root cards
 				t.next = nextPlan
 			}
+		case status.InfoRequestMissing:
+			if slices.ContainsFunc(b.res.Findings, func(f status.Finding) bool { return f.Object == i.Object }) {
+				continue // the end of this intermediate is said, with the request to bring
+			}
+			t.words = sentence(ceremony.MissingRequestWords(strings.TrimPrefix(i.Object, "delegations/")))
 		case status.InfoCompanyRootNotMade:
 			t.words = "Your certificate root is not made yet."
 		case status.InfoCompanyCardSecrets:

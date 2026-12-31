@@ -264,6 +264,14 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** Read the message. It says what is there now and how to end the plan. Do not delete files unless it says that you may.
 - **Reason names:** `answer-stands`
 
+## request-missing
+
+**A service has not brought its new request, and its certificate is due for renewal.**
+
+- **What is unchanged:** This stop made no signature. The certificate of the service stays valid until its own end.
+- **What to do:** Ask each service that the message names for a new request for the same key, and put it into a new folder under requests/. To go on without one, run `ritueel apply` with `--allow-missing` and the name, as the message says.
+- **Reason names:** `request-missing`
+
 ## bundle-damaged
 
 **A file of your bundle is missing, changed, or does not fit the others.**

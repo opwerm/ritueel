@@ -14,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/trustset"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -27,6 +28,10 @@ import (
 // noCompanyRenewalWith is the usage error of --with where no renewal of a company's root is planned.
 const noCompanyRenewalWith = "--with and --reason name the card that signs a renewal of a company's root in place of the card of the year, " +
 	"and no such renewal is due in this bundle: leave them out"
+
+// noCompanyRenewalWithout is the usage error of --allow-missing where no renewal of a company's root is planned.
+const noCompanyRenewalWithout = "--allow-missing lets a renewal of a company's root go on without the new request of a service, " +
+	"and no such renewal is planned in this bundle: leave it out"
 
 // dueCompanyRenewal is a renewal of a company's root as Find judged it.
 type dueCompanyRenewal struct {
@@ -48,8 +53,13 @@ type dueCompanyRenewal struct {
 	dead                    []int64
 	// crls are the CRLs of the set, by the label of the key: from the first intermediate on, a key has one.
 	crls map[string][]byte
+	// entries are the entries that the next CRL of such a key must have, by the label of the key ([NextCRLEntries]).
+	entries map[string][]pki.CRLEntry
 	// asked is the request for an intermediate that this ceremony signs too, or nil.
 	asked *askedIntermediate
+	// intermediates are those of the wanted delegations, and without the names of --allow-missing, sorted.
+	intermediates []CompanyIntermediate
+	without       []string
 	// the ends before the renewal: of the certificate and the primary of the key that renews, and of the root list
 	certEnd, primaryEnd, listEnd time.Time
 	// first is the first end of what is due, firstWhat what it is of, and at the clock of Find.
@@ -68,7 +78,7 @@ func (f *Found) RenewsCompany() bool {
 // input is what the trust set of the renewal is made from, without the ceremony time and the serials.
 func (r *dueCompanyRenewal) input() CompanyRenewIn {
 	in := r.oldInput(r.label)
-	in.PreviousCRLs = r.crls
+	in.PreviousCRLs, in.Entries = r.crls, r.entries[r.label]
 	return in
 }
 
@@ -125,9 +135,12 @@ func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.Sta
 			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), name, err)
 		}
 		if r.crls == nil {
-			r.crls = map[string][]byte{}
+			r.crls, r.entries = map[string][]byte{}, map[string][]pki.CRLEntry{}
 		}
 		r.crls[k.Label] = data
+		if r.entries[k.Label], err = NextCRLEntries(fsys, st, k.Label, nil); err != nil {
+			return nil, err
+		}
 	}
 	return r, nil
 }
@@ -247,6 +260,9 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 		if in.With != "" || in.Reason != "" {
 			return nil, &UsageError{Msg: noCompanyRenewalWith}
 		}
+		if len(in.WithoutRequest) != 0 {
+			return nil, &UsageError{Msg: noCompanyRenewalWithout}
+		}
 		found := &Found{Settings: s, State: st, company: &dueCompany{made: true}}
 		found.Notes = []string{fmt.Sprintf("the root of this company is made, in the ceremony history/%s: check the records with ritueel check history; "+
 			"the next renewal is due from %s, %d months before %s ends on %s, and the card of the year is %s (key %s)",
@@ -265,12 +281,22 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 // sign says which card signs, the card of the year or the one of --with, and what its renewal applies. The one key of a
 // root in the cloud key service signs every time.
 func (c *companyTurn) sign() (*Found, error) {
+	// the names that the renewal goes on without, and the intermediates that they are judged by (record 0007, rule 19):
+	// of a root on cards and of one in the cloud alike
+	c.r.without = slices.Clone(c.in.WithoutRequest)
+	slices.Sort(c.r.without)
+	c.r.without = slices.Compact(c.r.without)
+	used := c.past.used
+	active := func(label string) bool { _, ok := used[label]; return ok }
+	var err error
+	if c.r.intermediates, err = wantedIntermediatesOf(c.in.FS, c.past.signed, active); err != nil {
+		return nil, err
+	}
 	if c.past.cloud != nil {
 		return c.signInCloud()
 	}
 	in, past, made, r, year := c.in, c.past, c.past.made, c.r, c.year
 	found := &Found{Settings: c.s, State: c.st, company: &dueCompany{made: true, renewal: r}}
-	var err error
 	signer := year
 	if in.With != "" {
 		active := past.active()

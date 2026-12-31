@@ -37,7 +37,8 @@ import (
 // finished_at and in confirmation.at of the record.
 //
 // For a set-up of a card the closing record lists the sealed file of the stopped run, when one stands (close_setup.go). For a birth of main keys it
-// lists the files that the run left (close_birth.go). For a birth of a company's root it lists both (close_company.go).
+// lists the files that the run left (close_birth.go). For a birth of a company's root, and for the adding of a root key, it lists both
+// (close_company.go).
 //
 // THE LOCK IS THE CALLER'S, AND THERE IS A LOOK. The caller holds the bundle alone (package next), which keeps out every other command on the same
 // computer that asks for the lock. The look is for the rest. close judges the bundle, waits for the person at the confirmation, and then, right before it writes the closing folder, reads the
@@ -175,7 +176,8 @@ type closeFacts struct {
 	backup *sealedState
 	// left is what the look at roots/ and trust/ found for a birth of main keys ([standingBirth]), nil for any other plan.
 	left *birthLeft
-	// company is what the stopped run of the birth of a company's root left ([standingCompany]), nil for any other plan.
+	// company is what the stopped run of the birth of a company's root, or of the adding of a root key, left ([standingCompany]), nil for any other
+	// plan.
 	company *companyLeft
 	// answer is what the stopped signature of an intermediate left beside the request ([leftAnswer]), nil for any other plan. No
 	// closing record lists it.
@@ -242,7 +244,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 			return nil, err
 		}
 	}
-	if facts.plan.CompanyBirth != nil {
+	if companyMadeBy(facts.plan) != nil {
 		if facts.company, err = standingCompany(fsys, st, insp.Report, facts.plan); err != nil {
 			return nil, err
 		}
@@ -438,7 +440,7 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 // other plan.
 func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *closeFacts) bool {
 	if was.company != nil {
-		if again == nil || again.State == nil || again.Report == nil || plan.CompanyBirth == nil {
+		if again == nil || again.State == nil || again.Report == nil || companyMadeBy(plan) == nil {
 			return false
 		}
 		company, err := standingCompany(fsys, again.State, again.Report, plan)
@@ -618,7 +620,7 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 // listed by the closing record ([standingSet], which is kept in f), so only a state that [standingSet] does not cover is refused here, as the refusal that it gives.
 func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	const words = "the stopped run left %s standing, and closing that case is not built yet; ritueel check history says what stands"
-	if f.plan.CompanyBirth != nil {
+	if companyMadeBy(f.plan) != nil {
 		return nil // whatever it left is listed by the closing record, or is refused ([standingCompany])
 	}
 	if f.plan.MainKeyBirth != nil || f.plan.CloudBirth != nil {

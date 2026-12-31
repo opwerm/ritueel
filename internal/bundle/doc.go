@@ -8,7 +8,8 @@
 // asks for: Open reads ritueel.yaml, a delegation is read when a checker for it is made, a request when it
 // is asked for, and the trust folder when the roots are. The newest trust set is read once for a checker: its
 // root list and CA bundle give the roots, and its keyring file, read by package openpgp with the entries of the
-// root list, gives the primaries ([Bundle.Primaries]). The newest set is never replaced by an older one, and a
+// root list, gives the primaries ([Bundle.Primaries]). The newest set is never replaced by an older one,
+// but the set of a closed adding of a root key counts as not there ([Bundle.Roots]). A
 // keyring file that cannot be read or is refused stops the check: it never goes on with no primaries. Every fault
 // of the primaries (a list that pins too many or gives one fingerprint to two entries, a missing keyring file, a
 // refused one) is an error of the kind [ErrPrimaries]. The

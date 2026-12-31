@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jws"
@@ -15,27 +16,40 @@ import (
 // This file judges the revocation of a company's root key (docs/reference/ceremony-record.md, "The revocation of a
 // company's root key"). The record has no plan and no attempt. Its trust set is held to the one before it in the chain
 // of records: the root list without the one key, with the removal authorisation that the birth of the key named,
-// signed by the other key, and the certificate, the primary and the CRL of that other key as they were. A certificate root
-// has no primary, so its record has no fingerprint and its trust set no keyring.
+// signed by the other key, and the certificate and the primary of that other key as they were. The CRL of that key is a new
+// one, when it has one (companycrl.go). A certificate root has no primary, so its record has no fingerprint and its trust
+// set no keyring.
 
 // companyRevoke is one record of revoke of a company's root key.
 type companyRevoke struct {
 	folder, prev  string
 	trustSequence int64
 	key           files.RevokedKey
-	root          files.PlanRoot
+	// root is the key that stays and signed. It is empty when two or more keys stay.
+	root files.PlanRoot
 	// certificateOnly is the marker of the record. Its keys then have no fingerprint, which holds it to the root.json files.
 	certificateOnly bool
-	// signature is the digest of the signature of the root list that the record names.
-	signature string
+	// signed are the digests that the record names, for each key that stays: of its root list, and of its CRL when it signed one.
+	signed []files.ListSignature
+	// vouches is true when the record lists vouches of the keys that stay for one another.
+	vouches bool
 }
 
-// noteCompanyRevoke keeps the record until the chain of records and every trust set are known. The key that signed
+// noteCompanyRevoke keeps the record until the chain of records and every trust set are known. Each key that signed
 // counts for the card of the year.
 func (ck *checker) noteCompanyRevoke(folder string, rec *files.Record) {
-	ck.companyRevokes = append(ck.companyRevokes, &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
-		key: *rec.Revokes, root: *rec.Root, certificateOnly: rec.CertificateOnly, signature: rec.RootListSignature()})
-	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: []string{rec.Root.Label}})
+	n := &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
+		key: *rec.Revokes, certificateOnly: rec.CertificateOnly, signed: rec.RootListSignatures(),
+		vouches: slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, rec.Revokes.TrustSet+"/vouches/") })}
+	if rec.Root != nil {
+		n.root = *rec.Root
+	}
+	var labels []string
+	for _, s := range n.signed {
+		labels = append(labels, s.Label)
+	}
+	ck.companyRevokes = append(ck.companyRevokes, n)
+	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: labels})
 }
 
 // companyRevokesHeld holds each record of revoke of a company's root key to the chain of records.
@@ -54,6 +68,9 @@ func (ck *checker) companyRevokesHeld() error {
 
 // companyRevokeDiffers says what is wrong with a record of revoke of a company's root key and its trust set, or "".
 func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
+	if len(n.signed) > 1 {
+		return ck.companyRevokeBySeveralDiffers(n)
+	}
 	k, r := n.key, n.root
 	if own, ok := ck.companyKeys[k.Label]; !ok || own.pin != k.X509SPKISHA256 || own.print != k.Fingerprint {
 		return "revokes does not name the two keys of a company's label on a card", nil
@@ -93,32 +110,7 @@ func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
 	if why := companyRevokeSet(n, set, before, after); why != "" {
 		return why, nil
 	}
-	return ck.companyRevokeCRLs(n, base, set)
-}
-
-// companyRevokeCRLs holds the CRLs of the set to those of the one before it (docs/reference/crl.md): the key that stays
-// keeps its CRL as it was, and the revoked key has none any more.
-func (ck *checker) companyRevokeCRLs(n *companyRevoke, base, set string) (string, error) {
-	labels := []rootlist.Root{{Label: n.root.Label}, {Label: n.key.Label}}
-	before, ok1, err := ck.companyCRLs(base, labels)
-	if err != nil {
-		return "", err
-	}
-	after, ok2, err := ck.companyCRLs(set, labels)
-	if err != nil {
-		return "", err
-	}
-	was, had := before[n.root.Label]
-	is, has := after[n.root.Label]
-	switch _, gone := after[n.key.Label]; {
-	case !ok1 || !ok2:
-		return "a CRL of its trust set, or of the one before it, is not a file", nil
-	case gone:
-		return "its trust set has a CRL of the key that it revokes", nil
-	case had != has || !bytes.Equal(was, is):
-		return "its trust set changes, adds or loses the CRL of " + n.root.Label + ", and a revocation signs none", nil
-	}
-	return "", nil
+	return ck.companyRevokeCRLs(n, place, base, set, before, after)
 }
 
 // companyRevokeMaterial holds the two digests of the record to those that the root.json of the key names, and the test
@@ -204,7 +196,7 @@ func companyRevokeSet(n *companyRevoke, set string, before, after map[string][]b
 	if err != nil || len(g.Signatures) != 1 || g.Signatures[0].Header.Kid != r.X509 || g.Signatures[0].Cert == nil || !bytes.Equal(g.Signatures[0].Cert.Raw, signer.Raw) {
 		return "its root list is not signed by its root alone, with the certificate that the key has"
 	}
-	if d := sha256.Sum256(g.Signatures[0].Sig); hex.EncodeToString(d[:]) != n.signature {
+	if d := sha256.Sum256(g.Signatures[0].Sig); len(n.signed) != 1 || hex.EncodeToString(d[:]) != n.signed[0].SHA256 {
 		return "the root-list of its trust set is not the signature that its record names"
 	}
 	return ""

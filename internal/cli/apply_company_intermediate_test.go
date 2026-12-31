@@ -11,6 +11,56 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/requesttest"
 )
 
+// The renewal through the command stops while the new request of a service is missing, status says it with the same words,
+// and --allow-missing goes on and is recorded (record 0007, rule 19).
+func TestARenewalThroughTheCommandStopsForAMissingRequest(t *testing.T) {
+	k := coNew(t)
+	path, digest := k.plan()
+	if r, shown := k.atTerminal("apply", path, "--confirm", digest, "--revocation-dir", k.revDir); r.code != ExitOK {
+		t.Fatalf("the birth: (%d, %q, %q)", int(r.code), shown, r.stdout)
+	}
+	k.m.k.c.now = k.m.k.c.now.AddDate(0, 3, 0)
+	coEdit(t, k.dir, "ritueel.yaml", "stores: [piv,", "stores: [software, piv,")
+	requesttest.New(t, "mesh", "mesh.example.org").Write(t, k.dir, "x509", "mesh.example.org")
+	saved, sum := k.plan()
+	if r := k.do(crTerm(rcaPIN), "apply", saved, "--confirm", sum); r.code != ExitOK {
+		t.Fatalf("the intermediate: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+
+	k.m.k.c.now = k.m.k.c.now.AddDate(0, 10, 0)
+	says := func(code ExitCode, args []string, parts ...string) {
+		t.Helper()
+		r := k.do(nil, args...)
+		out := r.stdout + r.stderr
+		if r.code != code {
+			t.Errorf("%v: %d, want %d: %s", args, int(r.code), int(code), out)
+		}
+		for _, p := range parts {
+			if !strings.Contains(out, p) {
+				t.Errorf("%v: no %q in:\n%s", args, p, out)
+			}
+		}
+	}
+	missing := "no new request for the intermediate of the service mesh stands in requests/"
+	says(ExitRefused, []string{"apply", "--plan-only"}, missing, "--allow-missing mesh")
+	says(ExitUsage, []string{"apply", "--plan-only", "--allow-missing", "mail"}, "mail")
+	says(ExitOK, []string{"status"}, missing, "until --allow-missing mesh says to go on")
+	p := k.do(nil, "--output", "json", "apply", "--plan-only", "--allow-missing", "mesh")
+	if p.code != ExitOK {
+		t.Fatalf("the plan: (%d, %q)", int(p.code), p.stderr)
+	}
+	plan := apObject(t, p.stdout)["plan"].(map[string]any)
+	saved, sum = plan["path"].(string), plan["sha256"].(string)
+	says(ExitUsage, []string{"apply", saved, "--allow-missing", "mesh"}, "a saved plan names them already")
+	// the card of this year is the other one
+	r := k.do(crTerm(mkbPIN), "apply", saved, "--confirm", sum)
+	if r.code != ExitOK || !strings.Contains(r.stderr, "without a new request for the intermediate of mesh") {
+		t.Fatalf("the renewal: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+	k.m.k.c.now = k.m.k.c.now.Add(1e9)
+	says(ExitOK, []string{"check", "history"})
+}
+
 // A plain request through the command: the words of the plan name what the person compares, and a proof that comes after the plan stops the run
 // before a touch.
 func TestACompanyRootThroughTheCommandSignsAPlainRequest(t *testing.T) {

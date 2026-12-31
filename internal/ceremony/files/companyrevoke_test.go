@@ -2,6 +2,7 @@ package files_test
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,8 +40,9 @@ func TestTheRecordOfARevokedCompanyKeyIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.RevokesCompanyKey() || r.Revokes.X509SPKISHA256 != dg('a') || r.Revokes.RemovalSHA256 != dg('d') || r.RootListSignature() != dg('9') {
-		t.Errorf("%+v", r.Revokes)
+	if !r.RevokesCompanyKey() || r.Revokes.X509SPKISHA256 != dg('a') || r.Revokes.RemovalSHA256 != dg('d') ||
+		!slices.Equal(r.RootListSignatures(), []files.ListSignature{{Label: "B", SHA256: dg('9')}}) {
+		t.Errorf("%+v, %v", r.Revokes, r.RootListSignatures())
 	}
 	out, err := r.Canonical()
 	if err != nil {
@@ -49,7 +51,7 @@ func TestTheRecordOfARevokedCompanyKeyIsRead(t *testing.T) {
 	if want, err := canonjson.Canonicalize(in); err != nil || !bytes.Equal(out, want) {
 		t.Errorf("it is written again as %s (%v)", out, err)
 	}
-	if p, err := files.ReadRecord(encode(t, revokeDoc(), nil)); err != nil || p.RevokesCompanyKey() || p.RootListSignature() != "" {
+	if p, err := files.ReadRecord(encode(t, revokeDoc(), nil)); err != nil || p.RevokesCompanyKey() || p.RootListSignatures() != nil {
 		t.Errorf("the record of a person's key: %v", err)
 	}
 }
@@ -177,22 +179,154 @@ func TestTheRecordOfARevokedKeyOfACertificateRoot(t *testing.T) {
 	}
 }
 
-// The CRL of the key that signs is copied into the new set, for both kinds of a root. That of the revoked key has no place there.
-func TestTheRecordOfARevokedCompanyKeyListsTheCRLOfTheOther(t *testing.T) {
-	const set = "trust/3-3fa9c1d2/"
-	with := func(file string) func(map[string]any) {
-		return func(m map[string]any) {
-			arts := m["artifacts"].([]any)
-			m["artifacts"] = append([]any{arts[0], ref(set+file, '4')}, arts[1:]...)
+// revokeLists adds files to the new trust set of the record, in the order of the paths.
+func revokeLists(names ...string) func(map[string]any) {
+	return func(m map[string]any) {
+		for _, name := range names {
+			m["artifacts"] = append(m["artifacts"].([]any), ref("trust/3-3fa9c1d2/"+name, '4'))
+		}
+		slices.SortFunc(m["artifacts"].([]any), func(a, b any) int {
+			return strings.Compare(a.(map[string]any)["path"].(string), b.(map[string]any)["path"].(string))
+		})
+	}
+}
+
+func revokeSigns(made ...files.ListSignature) func(map[string]any) {
+	return func(m map[string]any) { m["signatures"] = files.CompanyRevokeSignatures(made...) }
+}
+
+// A key that has a CRL signs the next one before the root list, for both kinds of a root: the signature and the file stand together, and the CRL of the
+// revoked key has no place there.
+func TestTheRecordOfARevokedCompanyKeyHoldsTheCRLOfTheOther(t *testing.T) {
+	signed := revokeSigns(files.ListSignature{Label: "B", SHA256: dg('9'), CRL: dg('8')})
+	entry := func(i int, name string, v any) func(map[string]any) {
+		return func(m map[string]any) { m["signatures"].([]any)[i].(map[string]any)[name] = v }
+	}
+	for kind, doc := range map[string]func() map[string]any{"a GPG half": companyRevokeDoc, "a certificate root": certificateRevokeDoc} {
+		in := encode(t, doc(), both(signed, revokeLists("crl-B.pem")))
+		if want := `"signatures":[{"kind":"crl","n":1,"signature_sha256":"` + dg('8') + `","subject":"B"},{"kind":"root-list","n":2,"signature_sha256":"` +
+			dg('9') + `","subject":"root-list"}]`; !strings.Contains(string(in), want) {
+			t.Errorf("%s: no %s in %s", kind, want, in)
+		}
+		r, err := files.ReadRecord(in)
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if got := r.RootListSignatures(); !slices.Equal(got, []files.ListSignature{{Label: "B", SHA256: dg('9'), CRL: dg('8')}}) {
+			t.Errorf("%s: %v", kind, got)
+		}
+		for name, c := range map[string]struct {
+			change func(map[string]any)
+			member string
+		}{
+			"a CRL that nobody signed":      {revokeLists("crl-B.pem"), "artifacts"},
+			"a signature without its CRL":   {signed, "artifacts"},
+			"the CRL of the revoked key":    {both(signed, revokeLists("crl-A.pem", "crl-B.pem")), "artifacts"},
+			"only that of the revoked key":  {both(signed, revokeLists("crl-A.pem")), "artifacts"},
+			"a vouch":                       {revokeLists("vouches/openpgp-B-by-A.pgp", "vouches/x509-B-by-A.pem"), "artifacts"},
+			"the CRL after the list":        {both(signed, func(m map[string]any) { slices.Reverse(m["signatures"].([]any)) }), "signatures"},
+			"the CRL after it, in its turn": {both(signed, both(entry(0, "kind", "root-list"), entry(1, "kind", "crl"))), "signatures"},
+			"the CRL alone":                 {both(signed, func(m map[string]any) { m["signatures"] = m["signatures"].([]any)[:1] }), "signatures"},
+			"the CRL twice": {both(signed, func(m map[string]any) {
+				all := m["signatures"].([]any)
+				m["signatures"] = []any{all[0], all[0], all[1]}
+			}), "signatures"},
+			"the CRL of another subject": {both(signed, entry(0, "subject", "A")), "signatures"},
+			"no digest of the CRL":       {both(signed, entry(0, "signature_sha256", "")), "signatures"},
+		} {
+			_, err := files.ReadRecord(encode(t, doc(), c.change))
+			if err == nil {
+				t.Errorf("%s, %s: read", kind, name)
+				continue
+			}
+			t.Run(kind+", "+name, func(t *testing.T) { fault(t, err, c.member) })
 		}
 	}
-	for name, doc := range map[string]func() map[string]any{"a GPG half": companyRevokeDoc, "a certificate root": certificateRevokeDoc} {
-		if _, err := files.ReadRecord(encode(t, doc(), with("crl-B.pem"))); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		_, err := files.ReadRecord(encode(t, doc(), with("crl-A.pem")))
-		fault(t, err, "artifacts")
+}
+
+// The vouches of the keys that stay for one another are carried on, always the two of a pair. A vouch by or for the revoked key is not.
+func TestTheRecordOfARevokedCompanyKeyThatTwoKeysSignListsTheirVouches(t *testing.T) {
+	two := func(m map[string]any) {
+		delete(m, "root")
+		revokeSigns(files.ListSignature{Label: "B", SHA256: dg('8'), CRL: dg('7')}, files.ListSignature{Label: "C", SHA256: dg('9')})(m)
 	}
+	in := encode(t, companyRevokeDoc(), both(two, revokeLists("crl-B.pem", "vouches/openpgp-C-by-B.pgp", "vouches/x509-C-by-B.pem")))
+	if want := `{"key":"B","kind":"crl","n":1,"signature_sha256":"` + dg('7') + `","subject":"B"}`; !strings.Contains(string(in), want) {
+		t.Errorf("no %s in %s", want, in)
+	}
+	r, err := files.ReadRecord(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.RootListSignatures(); !slices.Equal(got, []files.ListSignature{{Label: "B", SHA256: dg('8'), CRL: dg('7')}, {Label: "C", SHA256: dg('9')}}) {
+		t.Errorf("the signatures are %v", got)
+	}
+	for name, more := range map[string][]string{
+		"half a pair":                  {"crl-B.pem", "vouches/x509-C-by-B.pem"},
+		"the other half":               {"crl-B.pem", "vouches/openpgp-C-by-B.pgp"},
+		"a vouch by the revoked key":   {"crl-B.pem", "vouches/openpgp-C-by-A.pgp", "vouches/x509-C-by-A.pem"},
+		"a vouch for the revoked key":  {"crl-B.pem", "vouches/openpgp-A-by-B.pgp", "vouches/x509-A-by-B.pem"},
+		"a vouch of a key for itself":  {"crl-B.pem", "vouches/openpgp-B-by-B.pgp", "vouches/x509-B-by-B.pem"},
+		"the CRL of the key with none": {"crl-B.pem", "crl-C.pem"},
+	} {
+		_, err := files.ReadRecord(encode(t, companyRevokeDoc(), both(two, revokeLists(more...))))
+		if err == nil {
+			t.Errorf("%s: read", name)
+			continue
+		}
+		t.Run(name, func(t *testing.T) { fault(t, err, "artifacts") })
+	}
+	// One key that signed a CRL and the list has the form with a root only.
+	_, err = files.ReadRecord(encode(t, companyRevokeDoc(), func(m map[string]any) {
+		two(m)
+		m["signatures"] = m["signatures"].([]any)[:2]
+	}))
+	fault(t, err, "signatures")
+}
+
+// With an added key two keys stay: each signs the root list, and the record names each by its label in place of a root.
+func TestTheRecordOfARevokedCompanyKeyThatTwoKeysSign(t *testing.T) {
+	two := func(m map[string]any) {
+		delete(m, "root")
+		revokeSigns(files.ListSignature{Label: "B", SHA256: dg('8')}, files.ListSignature{Label: "C", SHA256: dg('9')})(m)
+	}
+	in := encode(t, companyRevokeDoc(), two)
+	if !bytes.Contains(in, []byte(`"key":"C"`)) || !bytes.Contains(in, []byte(`"n":2`)) {
+		t.Errorf("the signatures do not name their keys: %s", in)
+	}
+	r, err := files.ReadRecord(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.RootListSignatures(); len(got) != 2 || got[0] != (files.ListSignature{Label: "B", SHA256: dg('8')}) || got[1].Label != "C" {
+		t.Errorf("the signatures are %v", got)
+	}
+	sign := func(i int, name string, v any) func(map[string]any) {
+		return func(m map[string]any) { m["signatures"].([]any)[i].(map[string]any)[name] = v }
+	}
+	for name, change := range map[string]func(map[string]any){
+		"the revoked key signs": sign(0, "key", "A"),
+		"one key twice":         sign(0, "key", "C"),
+		"not in label order":    both(sign(0, "key", "C"), sign(1, "key", "B")),
+		"no key at one":         func(m map[string]any) { delete(m["signatures"].([]any)[1].(map[string]any), "key") },
+		"a pin for a label":     sign(1, "key", dg('c')),
+		"another number":        sign(1, "n", 3),
+		"another kind":          sign(1, "kind", "crl"),
+		"no digest":             sign(1, "signature_sha256", ""),
+		"beside a root":         func(m map[string]any) { m["root"] = companyRevokeDoc()["root"] },
+	} {
+		_, err := files.ReadRecord(encode(t, companyRevokeDoc(), both(two, change)))
+		if err == nil {
+			t.Errorf("%s: read", name)
+			continue
+		}
+		t.Run(name, func(t *testing.T) { fault(t, err, "signatures") })
+	}
+	_, err = files.ReadRecord(encode(t, certificateRevokeDoc(), two))
+	fault(t, err, "certificate_only")
+	// One key that stays has one form: with root, and no key in its signature.
+	_, err = files.ReadRecord(encode(t, companyRevokeDoc(), both(two, func(m map[string]any) { m["signatures"] = m["signatures"].([]any)[:1] })))
+	fault(t, err, "root")
 }
 
 // What version 1 can hold stays in version 1, and a person's record takes no member of a company's.

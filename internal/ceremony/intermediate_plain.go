@@ -53,7 +53,7 @@ type plainIntermediate struct {
 // load reads the request of the delegation. A request without a proof is plain only when the wanted file takes one. When a proof
 // stands there, or a file that may be one, the request goes the way of the contract, whatever the proof is worth.
 func (a *askedIntermediate) load(fsys fsx.FS) error {
-	stem := a.delegation.Name
+	stem := a.stem
 	name, dir := jsonset.EscapeExact(stem), "requests/"+stem
 	var beside error
 	if a.delegation.PlainRequest {
@@ -79,7 +79,7 @@ func (a *askedIntermediate) load(fsys fsx.FS) error {
 			"put the proof back, or take that file out of the bundle", name, errText(beside), name, handoff.FileProof)
 	}
 	return refused(ReasonRequestRefused, "the request requests/%s has no proof %s.%s beside it, and a request without a proof is signed only when want/delegations/%s.yaml says plain_request: true",
-		name, name, handoff.FileProof, name)
+		name, name, handoff.FileProof, jsonset.EscapeExact(a.delegation.Name))
 }
 
 // limitsOf are the limits of a delegation that takes a plain request.
@@ -94,7 +94,7 @@ func limitsOf(d *wanted.Delegation) pki.PlainLimits {
 // judgePlain holds a plain request to the rules of record 0024 at the time t, and to what the history says of its key. The name
 // and the key of a root are refused when the bytes to sign are made.
 func (a *askedIntermediate) judgePlain(s *wanted.Settings, t time.Time) (*signableIntermediate, error) {
-	d, stem := a.delegation, a.delegation.Name
+	d, stem := a.delegation, a.stem
 	name := jsonset.EscapeExact("requests/" + stem)
 	no := func(err error) error {
 		return refused(ReasonRequestRefused, "the plain request %s is refused: %s", name, errText(err))
@@ -112,7 +112,8 @@ func (a *askedIntermediate) judgePlain(s *wanted.Settings, t time.Time) (*signab
 	if err != nil {
 		return nil, no(err)
 	}
-	if err := a.signedBefore(key); err != nil {
+	first, err := a.signedBefore(key, true, t)
+	if err != nil {
 		return nil, err
 	}
 	keyID, err := pki.ShownKeyIdentifier(csr.PublicKey())
@@ -123,27 +124,19 @@ func (a *askedIntermediate) judgePlain(s *wanted.Settings, t time.Time) (*signab
 	if err != nil {
 		return nil, err
 	}
-	plain := &plainIntermediate{PlainIntermediateIn: PlainIntermediateIn{Limits: limits, FirstSigned: t}, keyID: keyID, purposes: d.CertificatesFor}
+	plain := &plainIntermediate{PlainIntermediateIn: PlainIntermediateIn{Limits: limits, FirstSigned: first}, keyID: keyID, purposes: d.CertificatesFor}
 	for _, x := range csr.Asks() {
 		plain.asked = append(plain.asked, files.AskedExtension{ID: x.ID.String(), Critical: x.Critical, Says: x.Texts})
 	}
-	out := &signableIntermediate{stem: stem, request: file, key: key, subject: subject, plain: plain,
+	out := &signableIntermediate{stem: stem, delegation: d.Name, request: file, key: key, subject: subject, plain: plain,
 		uriHosts: slices.Clone(limits.URI), dnsNames: slices.Clone(limits.DNS), ipRanges: prefixTexts(limits.IP), excludesEveryIP: len(limits.IP) == 0}
 	out.recorded = files.RecordRequest{
 		Stem: stem, Type: files.RequestTypeX509Intermediate, RequestSHA256: files.Digest(file), Key: key,
 		Plain: true, NotRun: files.PlainChecksNotRun(), Policy: appliedPolicy(s, d), Outcome: files.RequestIssued,
+		Delegation: a.recordedDelegation(),
 	}
 	out.inputs = out.recorded.Inputs()
 	return out, nil
-}
-
-// signedBefore refuses a key that an earlier ceremony signed: a key is signed once, whichever kind of request brought it.
-func (a *askedIntermediate) signedBefore(key string) error {
-	if i := slices.IndexFunc(a.signed, func(q files.RecordRequest) bool { return q.Key == key }); i >= 0 {
-		return refused(ReasonRequestRefused, "the request %s is for a key that this root signed already, for %s: a key is signed once under one name; make the request with a new key",
-			jsonset.EscapeExact("requests/"+a.delegation.Name), jsonset.EscapeExact("requests/"+a.signed[i].Stem))
-	}
-	return nil
 }
 
 // oidExtendedKeyUsage is the extension that says what the certificates below may be used for (RFC 5280, section 4.2.1.12), and the

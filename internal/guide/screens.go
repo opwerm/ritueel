@@ -139,7 +139,7 @@ func screenTexts() []StepText {
 		},
 		{
 			Kind: KindGetRequest, Title: "Get the request file",
-			Does:    "The service makes its own key and writes a request. You bring the request to ritueel. ritueel never makes the key of a service.",
+			Does:    "The service makes its own key and writes a request. You bring the request to ritueel. ritueel never makes the key of a service. To renew an intermediate that ritueel signed, ask for a request for the same key.",
 			After:   "You have the request.",
 			Stopped: "Ask the service for the request again.",
 			Learn:   "reference/hand-off-contract",

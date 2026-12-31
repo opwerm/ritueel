@@ -97,6 +97,8 @@ type Options struct {
 	// With is the name of the card file of a root card, and Reason why it signs in place of the card of the year (see
 	// [ceremony.FindInput]).
 	With, Reason string
+	// WithoutRequest names the delegations that a renewal goes on without (see [ceremony.FindInput]).
+	WithoutRequest []string
 }
 
 // Next says which ceremony is next at the time of the clock now. It writes nothing.
@@ -111,7 +113,7 @@ func (b *Bundle) Next(ctx context.Context, now func() time.Time, o Options) (*Ce
 		c.onRootCard, c.cardMakes = plan.SignsOnRootCard(), plan.MakesKeys()
 		return c, nil
 	}
-	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: b.w.FS, Now: now, With: o.With, Reason: o.Reason})
+	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: b.w.FS, Now: now, With: o.With, Reason: o.Reason, WithoutRequest: o.WithoutRequest})
 	if err != nil {
 		return nil, err
 	}

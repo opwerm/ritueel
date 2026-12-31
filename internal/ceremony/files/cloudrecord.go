@@ -158,7 +158,7 @@ func (c checker) cloudRecord(data []byte, r *Record) error {
 		return c.missing("signatures_sha256")
 	case !companySetListed(r):
 		return formatError(c.what, "artifacts", "lists the files of one trust set, of the number that trust_sequence says, and no other file under trust/")
-	case !revokedOnce(r, []string{label}):
+	case !companyRevoked(r, []string{label}):
 		return formatError(c.what, "revocations", "are not the removal authorisation of the label and, unless it is a certificate root, its two revocations")
 	}
 	if err := c.refuseMembers(data, "is absent in the record of the birth of a cloud root",

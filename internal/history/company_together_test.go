@@ -55,8 +55,10 @@ func TestARevokedKeyBesideACRLIsClean(t *testing.T) {
 			crl := b.Files[b.SetDir(signed)+"/crl-A.pem"]
 			c := b.Revoke(x.gone, files.ReasonCompromised)
 			coClean(t, b)
-			if got := b.Files[b.SetDir(c)+"/crl-A.pem"]; x.stays == "A" && !bytes.Equal(got, crl) || x.stays == "B" && got != nil {
-				t.Errorf("certificate only %v, without %s: the CRL of A is wrong", certificateOnly, x.gone)
+			// A has a CRL, so A signs the next one when it stays. B certified nothing, so B has none.
+			signatures := map[string]int{"A": 2, "B": 1}[x.stays]
+			if got := b.Files[b.SetDir(c)+"/crl-A.pem"]; (got != nil) != (x.stays == "A") || bytes.Equal(got, crl) || len(c.Record.Signatures) != signatures || b.Files[b.SetDir(c)+"/crl-B.pem"] != nil {
+				t.Errorf("certificate only %v, without %s: the CRL of A is wrong, or %d signatures", certificateOnly, x.gone, len(c.Record.Signatures))
 			}
 			b.Renew(x.stays, companytest.Renewal{Request: requesttest.New(t, "mail", "mail.example.org"), Names: []string{"mail.example.org"}})
 			coClean(t, b)
@@ -69,19 +71,26 @@ func TestARevokedKeyBesideACRLIsClean(t *testing.T) {
 func TestAChangedRevocationBesideACRLIsFound(t *testing.T) {
 	theirs, theirCeremony := cjSigned(t, true)
 	other := theirs.Files[theirs.SetDir(theirCeremony)+"/crl-A.pem"]
-	const changes = "changes, adds or loses the CRL of A"
 	for name, x := range map[string]struct {
 		gone, want string
 		change     func(b *companytest.Bundle, signed, c *companytest.Ceremony)
 	}{
-		"the CRL is lost": {"B", changes, func(b *companytest.Bundle, _, c *companytest.Ceremony) { coDrop(b, c, "/crl-A.pem") }},
-		"another CRL": {"B", changes, func(b *companytest.Bundle, _, c *companytest.Ceremony) {
+		"the CRL is lost": {"B", "did not sign its next CRL", func(b *companytest.Bundle, _, c *companytest.Ceremony) {
+			cqNoCRL(b, c, "A")
+		}},
+		"the CRL as it was": {"B", "the number of the CRL of A is not its trust_sequence", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
+			b.Files[b.SetDir(c)+"/crl-A.pem"] = b.Files[b.SetDir(signed)+"/crl-A.pem"]
+		}},
+		"another CRL": {"B", "the CRL of A is not one that A signed", func(b *companytest.Bundle, _, c *companytest.Ceremony) {
 			b.Files[b.SetDir(c)+"/crl-A.pem"] = other
 		}},
 		"the CRL of the revoked key": {"A", "has a CRL of the key that it revokes", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
 			b.Files[b.SetDir(c)+"/crl-A.pem"] = b.Files[b.SetDir(signed)+"/crl-A.pem"]
 		}},
-		"a CRL that the set before has not": {"A", "adds or loses the CRL of B", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
+		"a CRL that the set before has not": {"A", "has a CRL of B, which had none and certified no revoked key", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
+			list := c.Record.RootListSignatures()[0]
+			list.CRL = files.Digest(other)
+			c.Record.Signatures = files.CompanyRevokeSignatures(list)
 			path := b.SetDir(c) + "/crl-B.pem"
 			b.Files[path] = other
 			c.Record.Artifacts = append(c.Record.Artifacts, files.FileRef{Path: path})

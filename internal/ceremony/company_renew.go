@@ -80,6 +80,8 @@ type CompanyRenewIn struct {
 	// intermediate that the key signs beside its renewal, or nil (intermediate_make.go).
 	PreviousCRLs map[string][]byte
 	Intermediate *CompanyIntermediateIn
+	// Entries are the entries that the CRL of Label must have, when it signs one: those of [NextCRLEntries].
+	Entries []pki.CRLEntry
 	// Signer, Before and After are as in [CompanyMakeIn]. Signer is asked for the keys of Label only.
 	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
 	Before func(CompanySignature) error

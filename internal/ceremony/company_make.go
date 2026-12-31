@@ -261,7 +261,19 @@ func (m *companyMaker) check() error {
 	if len(in.Attested) != len(labels)*len(purposes) || (len(in.Recovery) != 0 && len(in.Recovery) != 2) || len(in.Serials) != len(labels) {
 		return ownf("the keys, the serials or the recovery files are not those of the two labels")
 	}
-	seen := map[string]bool{}
+	if err := m.checkKeys(labels, purposes, map[string]bool{}); err != nil {
+		return err
+	}
+	if !in.OneLabel && in.Serials[a].Cmp(in.Serials[b]) == 0 {
+		return ownf("the two certificates have one serial")
+	}
+	return nil
+}
+
+// checkKeys holds the names, the serials, the attested keys and the recovery files of the labels to their form, and
+// takes the public keys from them. seen are the keys, as DER, that none of them may be.
+func (m *companyMaker) checkKeys(labels, purposes []string, seen map[string]bool) error {
+	in := m.in
 	for _, l := range labels {
 		if _, _, err := companyTexts(in.CertificateOnly, in.Name, in.Address, l, in.Test); err != nil {
 			return ownErr(err, "the name, the label or the release address is refused")
@@ -292,9 +304,6 @@ func (m *companyMaker) check() error {
 				return ownErr(err, "the recovery file of the key %s is not the public file of its attested recovery key", l)
 			}
 		}
-	}
-	if !in.OneLabel && in.Serials[a].Cmp(in.Serials[b]) == 0 {
-		return ownf("the two certificates have one serial")
 	}
 	return nil
 }

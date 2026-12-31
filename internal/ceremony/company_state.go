@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -17,7 +18,8 @@ import (
 type CompanyState struct {
 	// Made is true once a birth completed. Every member below but HalfBorn is of a root that is made.
 	Made bool
-	// HalfBorn is how many slots of root cards the closed births may have left a key in.
+	// HalfBorn is how many slots of root cards the closed births, and the closed addings of a root key, may have left a
+	// key in.
 	HalfBorn int
 	// Closed are the stopped ceremonies that a closing record settled, the oldest first.
 	Closed []CompanyClosed
@@ -37,6 +39,8 @@ type CompanyState struct {
 	Keys []CompanyStateKey
 	// Revoked are the root keys that a later record revoked, the oldest first.
 	Revoked []CompanyRevokedKey
+	// Intermediates are the intermediates that stand, one for each delegation, in the order of the names.
+	Intermediates []CompanyIntermediate
 	// Year is the label of the card of the year and YearCard its card file.
 	Year, YearCard string
 	// First is the first end of what the next renewal is for, FirstWhat what it is of, and RenewalFrom the day from which
@@ -49,6 +53,45 @@ type CompanyState struct {
 // CompanyClosed is one stopped ceremony that was closed: the reason that the person gave, and the folder, without
 // trust/, of a trust set that the closing record lists, or "". All are bytes of the bundle.
 type CompanyClosed struct{ Ceremony, Reason, Set string }
+
+// CompanyIntermediate is what stands of the intermediate of one delegation: the key that was signed last for it, with
+// the certificate of that key that lasts longest among those of root keys that are active. Delegation is a word of the
+// bundle.
+type CompanyIntermediate struct {
+	Delegation string
+	End        time.Time
+	// RevokedOnly is true when only root keys that are revoked since signed that key. End is then of those certificates.
+	RevokedOnly bool
+	// NoRequest is true when no new request stands in requests/ for the delegation (see [CompanyIntermediate.Missing]).
+	NoRequest bool
+}
+
+// companyIntermediates are the intermediates of the signed requests, one for each delegation (record 0007, rules 11 and
+// 18). active says of the label of a root key whether that key is not revoked.
+func companyIntermediates(signed []pastIntermediate, active func(label string) bool) []CompanyIntermediate {
+	last := map[string]string{} // the key that was signed last for a delegation
+	for _, q := range signed {
+		last[q.DelegationName()] = q.Key
+	}
+	var out []CompanyIntermediate
+	for _, name := range slices.Sorted(maps.Keys(last)) {
+		one := CompanyIntermediate{Delegation: name, RevokedOnly: true}
+		for _, q := range signed {
+			if q.DelegationName() != name || q.Key != last[name] {
+				continue
+			}
+			live := active(q.label)
+			switch {
+			case live && one.RevokedOnly:
+				one.End, one.RevokedOnly = q.end, false
+			case live == !one.RevokedOnly && q.end.After(one.End):
+				one.End = q.end
+			}
+		}
+		out = append(out, one)
+	}
+	return out
+}
 
 // CompanyStateKey is one root key of a company.
 type CompanyStateKey struct {
@@ -90,6 +133,10 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	out.Made, out.Name, out.Test, out.CertificateOnly = true, made.Name, made.Test, made.CertificateOnly
 	out.SetDir, out.Sequence = r.setDir, st.NewestListed.Number
 	out.Revoked = past.revoked
+	out.Intermediates = companyIntermediates(past.signed, func(label string) bool { _, ok := past.used[label]; return ok })
+	if err := markRequests(fsys, out.Intermediates, past.signed); err != nil {
+		return nil, err
+	}
 	for _, k := range past.active() {
 		now, err := readCompanyKey(r, k.Label)
 		if err != nil {

@@ -298,8 +298,9 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 
 // The words of the engine are read from its source, so that a new one without a step fails here.
 func TestEveryChangeOfTheEngineHasAStep(t *testing.T) {
-	// no command of this version writes the change identity: a change of the names of a key is not built
-	noStep := []string{"identity"}
+	// no command of this version writes the change identity: a change of the names of a key is not built. None adds a root
+	// key, so add-company-key has no step
+	noStep := []string{"identity", "add-company-key"}
 
 	changes := constants(t, filepath.Join("..", "ceremony", "files"), "Change")
 	for name, word := range constants(t, filepath.Join("..", "ceremony"), "change") {

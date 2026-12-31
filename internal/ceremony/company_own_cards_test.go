@@ -15,6 +15,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/ceremony/requesttest"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/rootcard"
@@ -275,4 +276,47 @@ func TestCompanyOwnCardsAfterAStoppedAdoption(t *testing.T) {
 		t.Fatalf("the birth: %v\n%s", err, w.console.String())
 	}
 	w.history(4)
+}
+
+// A certificate root on its own cards signs an intermediate, a renewal stops for the missing new request of its service, and the renewal of the
+// intermediate over the same key goes through.
+func TestCompanyOwnCardsSignAndRenewAnIntermediate(t *testing.T) {
+	co := coNew(t)
+	co.both()
+	if _, err := co.birth(); err != nil {
+		t.Fatalf("the birth: %v\n%s", err, co.console.String())
+	}
+	co.born = co.now
+	co.plugged = map[string]bool{"101": true, "202": true}
+	w := &ciW{cwW: co.cwW, request: requesttest.New(t, ciStem, ciName), now: co.now.AddDate(0, 3, 0)}
+	w.edit("ritueel.yaml", "stores: [piv,", "stores: [software, piv,")
+	w.request.Write(t, w.dir, "x509", ciName)
+	if _, err := w.sign(w.now, nil); err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	w.clean(4)
+
+	later := w.now.AddDate(0, 10, 0)
+	if _, _, err := w.without(later); !slices.Equal(ciReasons(err), []string{ceremony.ReasonRequestMissing}) {
+		t.Fatalf("a renewal without the request: %v", err)
+	}
+	w.again(ciNext, w.request)
+	plan, found, err := w.try(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := w.runPlan(plan, found, later, false, nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	w.clean(5)
+	// the card of the later year is the other one, so the CRL is that of the key that signed
+	if issuer := w.certAt(ciNextCert).Issuer.CommonName; !strings.Contains(issuer, "Root B") {
+		t.Errorf("signed by %s, want the key of the other card", issuer)
+	}
+	err = w.request.OpenSSLTakesLeaf(t, "a."+ciName, w.read(ciNextCert), w.read(done.TrustSet+"/ca-bundle.pem"), w.read(done.TrustSet+"/crl-B.pem"), later.Add(time.Hour))
+	if err != nil {
+		t.Errorf("a leaf of the renewed intermediate: %v", err)
+	}
+	ceNoGPG(t, w.cwW)
 }
