@@ -169,7 +169,8 @@ const (
 	pinRefusedBeforeNote = "The card has refused a PIN before, so type it once more. If you typed it wrong just now, type the right one. " +
 		"If you are sure that it is right, type the same PIN again."
 	oneTryWords = "The card did not take the PIN, and it has one try left. ritueel sends no PIN to it now. " +
-		"If you know its right PIN, give it once in GnuPG (gpg --card-edit, then verify): that brings all tries back, and you can go on here. " +
+		"If you know its right PIN, give it once in GnuPG (gpg --card-edit, then verify): that brings all tries back. " +
+		"Then press “Stop for now” here, and after that “Continue with” this card. " +
 		"A card that never got a PIN of yours has the factory PIN of its maker. If you do not know it, take another new card."
 )
 

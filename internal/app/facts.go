@@ -119,8 +119,11 @@ type Facts struct {
 	// Dir is the bundle folder, and Prints are the fingerprints of the main keys by the names of their cards.
 	Dir    string
 	Prints map[string]string
-	// certificate is the public certificate of the published key.
+	// certificate is the public certificate of the published key, and trustSet the folder of the newest set of public files.
 	certificate []byte
+	trustSet    string
+	// bornFiles are the names of the files that can end a key, of the birth that made the standby key.
+	bornFiles []string
 
 	// what a plan of a goal is judged with
 	now           func() time.Time
@@ -253,6 +256,12 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return nil, err
 	}
 	f.keys(st)
+	f.trustSet = st.SetDir
+	for _, e := range done.BornBeside(f.labelOf(f.Standby)) {
+		if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Label == e.Label }); i >= 0 {
+			f.bornFiles = append(f.bornFiles, st.MainKeys[i].Fingerprint+"."+e.Reason+".asc")
+		}
+	}
 	return f, nil
 }
 

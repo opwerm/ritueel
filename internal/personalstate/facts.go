@@ -315,6 +315,17 @@ type completedRecord struct {
 	closedBefore int64
 }
 
+// BornBeside are the revocations that the record of the birth of the main key with the label lists, of every key that
+// the birth made: each is one file that the birth wrote outside the bundle. It is nil when no birth made such a key.
+func (f *Facts) BornBeside(label string) []files.RevocationEntry {
+	for _, c := range slices.Backward(f.completed) {
+		if c.info.Kind == KindBirth && slices.ContainsFunc(c.rec.Revocations, func(e files.RevocationEntry) bool { return e.Label == label }) {
+			return slices.Clone(c.rec.Revocations)
+		}
+	}
+	return nil
+}
+
 // NextSequence is the trust sequence that the next change of the key takes: the next number that no set uses, the highest of every set that a record lists,
 // completed or closed, and one more. The sequence of the newest completed set stays the base that the change is made on ([Facts.TrustSequence]). With no closed
 // set it is the base plus one.

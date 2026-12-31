@@ -430,31 +430,28 @@ func noticeName(n int) string {
 	return noticeFolderName + "-" + strconv.Itoa(n)
 }
 
-// noticeKeys are what the files that can end the keys just made are named after: the fingerprint of the new standby key,
-// or, for a certificate root, whose two keys are made together, the names of both.
-func (f *Facts) noticeKeys() []string {
-	var names []string
-	if f.Company != nil {
-		for _, k := range f.Company.Keys {
-			names = append(names, k.Pin, k.Fingerprint)
-		}
-	} else {
-		names = append(names, f.Prints[f.Standby])
+// noticeFiles are the names of the files that can end the keys just made: those of the birth of the new standby key, or,
+// for a certificate root, whose two keys are made together, those of both.
+func (f *Facts) noticeFiles() []string {
+	if f.Company == nil {
+		return f.bornFiles
 	}
-	return slices.DeleteFunc(names, func(name string) bool { return name == "" })
+	var names []string
+	for _, k := range f.Company.Keys {
+		names = append(names, k.Pin+".removal.jws")
+		if k.Fingerprint != "" { // a company's key: these two revocations are always made
+			names = append(names, k.Fingerprint+"."+openpgp.Compromised.Text+".asc", k.Fingerprint+"."+openpgp.Superseded.Text+".asc")
+		}
+	}
+	return names
 }
 
-// savedNotices is the name of the folder in a place with a file that can end one of the keys, and "" when the place has
-// none. A try that stopped left files of other keys, in folders of their own.
-func (l *Leader) savedNotices(p Spot, keys ...string) string {
-	for n := mostFolders; n > 0; n-- {
-		ents, err := os.ReadDir(l.in(p, noticeName(n)))
-		if err != nil {
-			continue
-		}
-		if slices.ContainsFunc(ents, func(e os.DirEntry) bool {
-			return slices.ContainsFunc(keys, func(key string) bool { return strings.HasPrefix(e.Name(), key+".") })
-		}) {
+// savedNotices is the name of the folder in a place with every one of the files, and "" when the place has no such folder.
+// A try that stopped left files of other keys, and a copy that stopped a part of the files: neither is the first copy.
+func (l *Leader) savedNotices(p Spot, files ...string) string {
+	for n := mostFolders; n > 0 && len(files) > 0; n-- {
+		dir := l.in(p, noticeName(n))
+		if !slices.ContainsFunc(files, func(name string) bool { return !exists(filepath.Join(dir, name)) }) {
 			return noticeName(n)
 		}
 	}
@@ -469,12 +466,12 @@ func (l *Leader) SaveNotices(ctx context.Context) error {
 			return err
 		}
 		// every birth makes a standby key, so its files are those of the keys that were just made
-		keys := l.Facts().noticeKeys()
+		files := l.Facts().noticeFiles()
 		from, to := l.places[0], l.places[1]
-		name := l.savedNotices(from, keys...)
+		name := l.savedNotices(from, files...)
 		if name == "" { // the places can stand the other way round after a restart
 			from, to = to, from
-			name = l.savedNotices(from, keys...)
+			name = l.savedNotices(from, files...)
 		}
 		if name == "" {
 			// the person chose it, and after a restart no place is known any more

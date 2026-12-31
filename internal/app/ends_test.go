@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/fsx"
@@ -274,6 +275,52 @@ func TestALostPublishedRootCardGoesOnAfterAnEndOfTheProgram(t *testing.T) {
 	endInTheNewStandby(t, setUpLostRoot("root-a", "root-b"))
 }
 
+// The program ends after the record of the end of the lost key and before the file of the main keys leaves it out. No
+// attempt is open then. The goal goes on, and says again that the new files are to be published.
+//
+// The wanted file is not written through the hook for the changes of files, so its folder is closed for writing: the
+// record is made, the change of the file is not, and the program is closed there.
+func endBeforeTheTakeOver(t *testing.T, lost, other, label string) {
+	t.Helper()
+	r, done := setUpLostRoot(lost, other)(t)
+	wantedDir := filepath.Join(r.bundle(), filepath.FromSlash(filepath.Dir(openpgpRootPath)))
+	named := func() bool { return namesKey(r.bundle(), label) }
+	if err := os.Chmod(wantedDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(wantedDir, 0o700) })
+	r.walk(func(View) bool { return len(r.saidNow()) > 0 }) // the step failed
+	r.stop()
+	if len(r.glob("history/*-revoke/record.json")) != 1 || !named() {
+		t.Fatal("the program did not end between the record and the file of the main keys")
+	}
+	if err := os.Chmod(wantedDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	r.walk(done)
+	if named() {
+		t.Errorf("the file of the main keys still names %s", label)
+	}
+	if f := r.factsNow(); f.Published != other || f.Standby != "root-c" || f.Ended[lost] != label {
+		t.Errorf("published %s, standby %s, ended %v", f.Published, f.Standby, f.Ended)
+	}
+	if said := r.saidNow(); !slices.ContainsFunc(said, func(s string) bool {
+		return strings.HasPrefix(s, "Publish the new files now") && strings.Contains(s, "in your bundle, in trust/")
+	}) {
+		t.Errorf("said %q", said)
+	}
+	r.clean()
+}
+
+func TestALostStandbyRootCardGoesOnAfterAnEndBeforeTheTakeOver(t *testing.T) {
+	endBeforeTheTakeOver(t, "root-b", "root-a", "C")
+}
+
+func TestALostPublishedRootCardGoesOnAfterAnEndBeforeTheTakeOver(t *testing.T) {
+	endBeforeTheTakeOver(t, "root-a", "root-b", "B")
+}
+
 func TestALostDayCardGoesOnAfterAnEndOfTheProgram(t *testing.T) { endOnce(t, setUpLostDayCard, 1, 1) }
 
 func TestAChangeOfFoundKeysGoesOnAfterAnEndOfTheProgram(t *testing.T) {
@@ -408,7 +455,7 @@ func TestManyStoppedTriesLeaveRoomForTheNextOne(t *testing.T) {
 			}
 		}
 	}
-	if got := l.savedNotices(l.places[0], "0123"); got != noticeName(100) {
+	if got := l.savedNotices(l.places[0], "0123.compromised.asc"); got != noticeName(100) {
 		t.Errorf("the newest folder of the files: %q", got)
 	}
 }
