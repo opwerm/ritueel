@@ -120,6 +120,10 @@ type PlanOut struct {
 	// pairLabel is the label of the pair in software that the birth of a company's root takes over, for the words of the
 	// plan. It is of ritueel.yaml and stands in no member of plan.json, so a plan that was only read has none.
 	pairLabel string
+	// onlyRoot is a company with one root key left, and inCRL the number of certificates that the CRL of a renewal revokes.
+	// Both are of the trust set and the history, for the words of the plan, so a plan that was only read has neither.
+	onlyRoot bool
+	inCRL    int
 	// Signatures are the signatures of the ceremony, in the order of n.
 	Signatures []PlanSignature
 	// Adoption is the member adoption of the plan of an adoption, and AdoptSignatures its signatures, in the

@@ -75,6 +75,9 @@ type FindInput struct {
 	// year, and Reason why (record 0007, rule 16). In a person's bundle With names the card file of the standby's root
 	// card, and Find then finds its one visit (record 0008, rule 39), with no Reason. Both are empty in every other case.
 	With, Reason string
+	// WithoutRequest names the delegations of intermediates that are due, have no new request, and that a renewal of a
+	// company's root goes on without (record 0007, rule 19). It is empty in every other case.
+	WithoutRequest []string
 }
 
 // Change is one change that a plan applies: the word and the object it applies to, for example
@@ -193,6 +196,8 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		return nil, &UsageError{Msg: standbyReasonWords}
 	case (in.With != "" || in.Reason != "") && !settings.Personal && len(settings.RootKeys()) == 0:
 		return nil, &UsageError{Msg: noCompanyRenewalWith}
+	case len(in.WithoutRequest) != 0 && (settings.Personal || len(settings.RootKeys()) == 0):
+		return nil, &UsageError{Msg: noCompanyRenewalWithout}
 	}
 	insp, err := inspect(ctx, in.FS)
 	if err != nil {
@@ -470,7 +475,7 @@ func refuseWhileOpen(st *history.State) error {
 }
 
 // refuseWhileOpenBundle is [refuseWhileOpen] for a bundle that is not personal, which holds its words to the kind of each open attempt, read
-// from its plan. The birth of a company's root is closed whatever its run left ([refuseWhileOpenCompany]). The first apply that leaves a root
+// from its plan. The birth of a company's root and the adding of a root key are closed whatever their run left ([refuseWhileOpenCompany]). The first apply that leaves a root
 // file or a trust set is not ([setStands]), so it keeps the exception. Where a plan cannot be read, the kinds differ or are another one, or there
 // are more than [maxOpenLooked] attempts, the words promise neither.
 func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
@@ -482,7 +487,7 @@ func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
 		f, err := readCloseFacts(fsys, name)
 		switch {
 		case err != nil:
-		case f.plan.CompanyBirth != nil || f.plan.CloudBirth != nil:
+		case f.plan.CompanyBirth != nil || f.plan.CloudBirth != nil || f.plan.CompanyAdd != nil:
 			company++
 		case f.plan.MainKeyBirth == nil && !f.change && f.plan.TrustSequence != nil:
 			first++

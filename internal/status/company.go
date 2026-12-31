@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"slices"
 	"time"
 
@@ -40,6 +41,12 @@ const (
 	NameRootSet = "root-set"
 	// NameClockBeforeCeremony is a clock that stands before the root list of the bundle was signed.
 	NameClockBeforeCeremony = "clock-before-ceremony"
+	// The findings of an intermediate have the kind intermediate and "delegations/<name>" in [Finding.Object]. They warn
+	// at 60, 30 and 14 days (record 0007, rule 18). NameIntermediateRootRevoked is one that only a revoked root key
+	// signed (record 0007, rule 11).
+	NameIntermediateEnds        = "intermediate-ends"
+	NameIntermediateEnded       = "intermediate-ended"
+	NameIntermediateRootRevoked = "intermediate-root-revoked"
 )
 
 // The codes of the information of a company's root that is not made.
@@ -48,6 +55,9 @@ const (
 	InfoCompanyRootNotMade = "company-root-not-made"
 	// InfoCompanyCloudNotMade is the same for a root that is asked for in the cloud key service.
 	InfoCompanyCloudNotMade = "company-cloud-root-not-made"
+	// InfoRequestMissing: an intermediate is due and has no new request, so the renewal stops (record 0007, rule 19). Object
+	// is "delegations/<name>" and At the end of the intermediate.
+	InfoRequestMissing = "intermediate-request-missing"
 	// InfoCompanyCardSecrets: the birth waits for the secrets of the root cards.
 	InfoCompanyCardSecrets = "company-card-secrets-needed"
 	// InfoCompanyNotJudged: the wanted files do not let apply plan the birth now.
@@ -105,6 +115,7 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	if made {
 		res.judgeCompanySet(state)
 		err = res.judgeCompanyEnds(state, now)
+		res.judgeIntermediates(wantedIntermediates(fsys, state.Intermediates), state.SignedAt, now)
 	} else {
 		_, cloud := settings.CloudRoot()
 		err = res.judgeUnborn(ctx, fsys, state, now, cloud)
@@ -119,9 +130,41 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	return res, nil
 }
 
+// wantedIntermediates are the intermediates whose delegation has its wanted file still: one that a person took out is not
+// to be renewed. A file that is there and cannot be read keeps its intermediate judged.
+func wantedIntermediates(fsys fsx.FS, all []ceremony.CompanyIntermediate) []ceremony.CompanyIntermediate {
+	return slices.DeleteFunc(slices.Clone(all), func(i ceremony.CompanyIntermediate) bool {
+		_, err := fsx.ReadFile(fsys, wanted.DelegationsDir+"/"+i.Delegation+".yaml")
+		return errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+// judgeIntermediates adds the findings of the intermediates. signedAt is the date of the root list: a clock before it
+// judges no date, which the finding of the clock says already.
+func (r *Result) judgeIntermediates(list []ceremony.CompanyIntermediate, signedAt, now time.Time) {
+	if now.Before(signedAt.Add(-ClockSkewTolerance)) {
+		return
+	}
+	for _, i := range list {
+		object := "delegations/" + i.Delegation
+		if i.Missing(now) {
+			r.Info = append(r.Info, Info{Code: InfoRequestMissing, Object: jsonset.EscapeExact(object), At: i.End.UTC().Format(time.RFC3339)})
+		}
+		n := len(r.Findings)
+		if i.RevokedOnly && i.End.After(now) {
+			r.add(Critical, KindIntermediate, NameIntermediateRootRevoked, daysUntil(now, i.End), i.End)
+			r.Findings[n].Object = jsonset.EscapeExact(object)
+			continue
+		}
+		r.addEnd(KindIntermediate, NameIntermediateEnds, NameIntermediateEnded, object, "", i.End, now)
+		if len(r.Findings) > n {
+			r.Findings[n].Published = false
+		}
+	}
+}
+
 // judgeCompanySet adds the finding of a set of root keys that is short after a revocation (record 0007, rule 6). What only
-// the revoked key had certified is critical by the same rule; no ceremony certifies an intermediate with a root on cards
-// yet, so there is nothing to find. The finding of those belongs here, once one does.
+// the revoked key had certified is critical by the same rule: [Result.judgeIntermediates] says it.
 func (r *Result) judgeCompanySet(c *ceremony.CompanyState) {
 	for _, k := range c.Revoked {
 		r.add(Alert, KindRootSet, NameRootSet, nil, time.Time{})

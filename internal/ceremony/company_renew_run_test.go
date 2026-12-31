@@ -34,6 +34,8 @@ type cwW struct {
 	// noTouch is the number of the signature whose touch nobody gives, 0 for none; opens the cards that were opened.
 	noTouch, touch int
 	opens          []string
+	// allow are the names of --allow-missing of every renewal that is planned.
+	allow []string
 }
 
 func cwBorn(t *testing.T) *cwW {
@@ -90,7 +92,7 @@ func cwEnv(now time.Time) ceremony.Env {
 }
 
 func (w *cwW) find(now time.Time, with, reason string) (*ceremony.Found, error) {
-	return ceremony.Find(context.Background(), ceremony.FindInput{FS: pfOpen(w.t, w.dir), Now: cwEnv(now).Now, With: with, Reason: reason})
+	return ceremony.Find(context.Background(), ceremony.FindInput{FS: pfOpen(w.t, w.dir), Now: cwEnv(now).Now, With: with, Reason: reason, WithoutRequest: w.allow})
 }
 
 func (w *cwW) plan(now time.Time, with, reason string) (*ceremony.PlanOut, *ceremony.Found) {

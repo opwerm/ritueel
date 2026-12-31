@@ -85,7 +85,8 @@ func TestAPlanThatSignsAnIntermediateIsHeldToItsShape(t *testing.T) {
 		"another kind beside":       {top("bindings", map[string]any{}), "bindings"},
 		"no change":                 {func(doc, _ map[string]any) { doc["applies"] = doc["applies"].([]any)[1:] }, "applies"},
 		"the change is not first":   {func(doc, _ map[string]any) { l := doc["applies"].([]any); l[0], l[1] = l[1], l[0] }, "applies"},
-		"a stem of another":         {in("stem", "other"), "intermediate.stem"},
+		"a stem of another":         {in("stem", "other"), "inputs"}, // a renewal has another stem, and its inputs with it
+		"a stem that is none":       {in("stem", "A b"), "intermediate.stem"},
 		"no input":                  {func(doc, _ map[string]any) { delete(doc, "inputs") }, "inputs"},
 		"an input of another":       {top("inputs", []any{ref("requests/a/a.csr.pem", '1'), ref("requests/mesh/mesh.proof.json", '2')}), "inputs"},
 		"an unknown store":          {in("store", "paper"), "intermediate.store"},
@@ -156,7 +157,7 @@ func TestARecordThatSignedAnIntermediateIsHeldToItsShape(t *testing.T) {
 	}{
 		"no request":           {func(m, _ map[string]any) { delete(m, "requests") }, "requests"},
 		"a request of another": {func(_, r map[string]any) { r["stem"] = "other" }, "requests"},
-		"a member delegation":  {func(_, r map[string]any) { r["delegation"] = "other" }, "requests.delegation"},
+		"a member delegation":  {func(_, r map[string]any) { r["delegation"] = "other" }, "requests"},
 		"a subkey":             {func(_, r map[string]any) { r["type"], r["key"] = "openpgp-subkey", strings.Repeat("a", 40) }, "requests[0].policy.delegation"},
 		"a key of 40":          {func(_, r map[string]any) { r["key"] = strings.Repeat("a", 40) }, "requests[0].key"},
 		"no answer":            {func(_, r map[string]any) { r["artifacts"] = []any{} }, "requests[0].artifacts"},

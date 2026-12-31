@@ -157,7 +157,7 @@ func (r RecordRequest) DelegationName() string {
 func CheckRequestsFit(changes []AppliedChange, requests []RecordRequest) error {
 	if slices.ContainsFunc(changes, func(c AppliedChange) bool { return c.Change == ChangeSignIntermediate }) {
 		// [ReadRecord] holds the one request to its delegation
-		if len(requests) != 1 || changes[0] != (AppliedChange{ChangeSignIntermediate, bindObjectPrefix + requests[0].Stem}) {
+		if len(requests) != 1 || changes[0] != (AppliedChange{ChangeSignIntermediate, bindObjectPrefix + requests[0].DelegationName()}) {
 			return formatError("ceremony record", "requests", "is not the one request of the intermediate, with the name of its delegation")
 		}
 		return nil

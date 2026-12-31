@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,11 @@ func TestCeACertificateRootSignsAnIntermediate(t *testing.T) {
 	at := w.now
 	for i, touches := range []int{2, 3} {
 		at = at.AddDate(0, 10, 0)
+		// At the first of them the intermediate is due with no new request (0007 rule 19); at the second it has ended.
+		w.allow = nil
+		if i == 0 {
+			w.allow = []string{"mesh"}
+		}
 		done, err := w.renew(at, "", "")
 		if err != nil {
 			t.Fatalf("renewal %d: %v", i+1, err)
@@ -146,8 +152,19 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%v\n%s", err, w.console.String())
 				}
-				if w.touch != 1 || !slices.Equal(w.asked, []string{x.serial}) {
+				// a key that has a CRL signs the next one too, and one that certified nothing has none
+				touches, plan := []string{"touch 1 of 1: touch the root card"}, "signs the new root list with key "+x.stays+": its PIN once and one touch"
+				if x.crl {
+					touches = []string{"for the CRL of key A", "for the root list without key B"}
+					plan = "signs its next CRL and the new root list with key A: its PIN once and two touches"
+				}
+				if w.touch != len(touches) || !slices.Equal(w.asked, []string{x.serial}) {
 					t.Errorf("%d touches, asked %v", w.touch, w.asked)
+				}
+				for _, want := range append(touches, plan, "touch "+strconv.Itoa(len(touches))+" of "+strconv.Itoa(len(touches))+": ") {
+					if !strings.Contains(w.console.String(), want) {
+						t.Errorf("no %q in\n%s", want, w.console.String())
+					}
 				}
 				set := path.Dir(done.Artifacts[0].Path)
 				want := []string{"ca-bundle.pem", "root-list.json", "root-list.jws"}
@@ -156,8 +173,8 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 				}
 				if x.crl {
 					want = append(want, "crl-A.pem")
-					if string(w.read(set+"/crl-A.pem")) != crl {
-						t.Error("the CRL of the key that stays changed")
+					if string(w.read(set+"/crl-A.pem")) == crl {
+						t.Error("the CRL of the key that stays was not signed again")
 					}
 				}
 				slices.Sort(want)
@@ -165,7 +182,7 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 					t.Errorf("the set is %q, want %q", got, want)
 				}
 				out := w.console.String()
-				if strings.Contains(out, "crl-A.pem (the CRL of key A") != x.crl {
+				if strings.Contains(out, "crl-A.pem (the next CRL of key A") != x.crl {
 					t.Errorf("the words about the CRL:\n%s", out)
 				}
 				for _, word := range []string{"OpenPGP", "keyring", "revocation file"} {
@@ -185,6 +202,13 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 				// the key that is left signs an intermediate for another service, with its CRL, and renews alone from then on
 				w.ask("gate", "gate.example.org")
 				at = at.AddDate(0, 1, 0)
+				alone, _, err := w.try(at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if words := strings.Join(alone.Words(), "\n"); strings.Contains(words, "the other root") || !strings.Contains(words, "no certificate is revoked in it") {
+					t.Errorf("the plan of the key that is left:\n%s", words)
+				}
 				next, err := w.sign(at, nil)
 				if err != nil {
 					t.Fatalf("%v\n%s", err, w.console.String())
@@ -198,6 +222,11 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 				if was == crl {
 					t.Error("the CRL was not signed again")
 				}
+				// no service brought a new request (0007 rule 19); mesh stops nothing when only the revoked key signed it
+				w.allow = []string{"gate"}
+				if x.crl {
+					w.allow = append(w.allow, "mesh")
+				}
 				renewed, err := w.renew(at.AddDate(0, 10, 0), "", "")
 				if err != nil {
 					t.Fatal(err)
@@ -209,6 +238,60 @@ func TestCiAnIntermediateAndARevokedKey(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A card that is not touched, at either touch, leaves nothing. A stop before the record leaves the set with the new CRL, and
+// the same command writes the record without a card. A changed CRL in that set is not taken.
+func TestCiARevocationWithACRLThatStops(t *testing.T) {
+	base := cjBorn(t)
+	if _, err := base.sign(base.now, nil); err != nil {
+		t.Fatal(err)
+	}
+	at := base.now.AddDate(0, 1, 0)
+	for n := 1; n <= 2; n++ {
+		w := base.copied(t)
+		before := w.all()
+		w.noTouch = n
+		_, err := w.revoke(cvIn{label: "B", at: at})
+		if err == nil || !strings.Contains(err.Error(), "did not sign the new root list") || strings.Contains(err.Error(), "the CRL of A was not signed") != (n == 1) || w.touch != n {
+			t.Errorf("no touch %d: %d touches, %v", n, w.touch, err)
+		}
+		w.cards["101"].Touch() // the person is back at the card, which each copy shares
+		if !slices.Equal(before, w.all()) {
+			t.Errorf("no touch %d: a file was written", n)
+		}
+	}
+	w := base.copied(t)
+	done, err := w.revoke(cvIn{label: "B", at: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(w.dir, "history", done.Ceremony)); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(w.dir, filepath.FromSlash(path.Dir(done.Artifacts[0].Path)), "crl-A.pem")
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := slices.Clone(good)
+	bad[len(bad)/2] ^= 1
+	for _, x := range []struct {
+		data []byte
+		ok   bool
+	}{{bad, false}, {good, true}} {
+		if err := os.WriteFile(file, x.data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		again, err := w.revoke(cvIn{label: "B", at: at.Add(time.Hour)})
+		if (err == nil) != x.ok || w.touch != 0 {
+			t.Fatalf("the set that stands, %v: %d touches, %v", x.ok, w.touch, err)
+		}
+		if x.ok && len(w.record(again.Ceremony).Signatures) != 2 {
+			t.Errorf("the record %+v", w.record(again.Ceremony))
+		}
+	}
+	w.clean(3)
 }
 
 func TestCeARevokedKeyOfACertificateRoot(t *testing.T) {

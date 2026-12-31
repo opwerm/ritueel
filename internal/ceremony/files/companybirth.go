@@ -364,7 +364,7 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "company_birth.reasons", "is not compromised and superseded")
 	}
 	for _, k := range b.Keys {
-		if err := c.companyKey(k, b.CertificateOnly); err != nil {
+		if err := c.companyKey("company_birth.keys.", k, b.CertificateOnly); err != nil {
 			return err
 		}
 	}
@@ -396,9 +396,9 @@ func certificateSerial(s string) bool {
 	return s != "" && len(s) <= 40 && s[0] != '0' && strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// companyKey checks what a plan says of one label. certificateOnly is that of the plan.
-func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
-	const at = "company_birth.keys."
+// companyKey checks what a plan says of one label. at is the place of its members in the plan, with a period at the end, and
+// certificateOnly is that of the plan.
+func (c checker) companyKey(at string, k CompanyKeyPlan, certificateOnly bool) error {
 	switch {
 	case wanted.ValidName(k.Card) != nil:
 		return formatError(c.what, at+"card", "is not the name of a card file")
@@ -550,7 +550,7 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		return c.missing("signatures_sha256")
 	case !companySetListed(r):
 		return formatError(c.what, "artifacts", "lists the %s files of one trust set, of the number that trust_sequence says, and no other file under trust/", count)
-	case !companyRevoked(r):
+	case !companyRevoked(r, labels):
 		return formatError(c.what, "revocations", "are not %s of each of the two labels", material)
 	case lists(r.Artifacts, SoftwarePairPath(labels[0])) != lists(r.Artifacts, companyRecovery(labels[0])) ||
 		lists(r.Artifacts, SoftwarePairPath(labels[1])):
@@ -562,8 +562,10 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 }
 
 // companySetListed reports whether the files under trust/ that the record lists are those of one trust set of a
-// company, in a folder of the number that the record says.
-func companySetListed(r *Record) bool { return listsSet(r, CompanySetFiles(r.CertificateOnly)) }
+// company, in a folder of the number that the record says: the files of every set, and the files more.
+func companySetListed(r *Record, more ...string) bool {
+	return listsSet(r, append(CompanySetFiles(r.CertificateOnly), more...))
+}
 
 // listsSet is [companySetListed] for a trust set of the files with these names.
 func listsSet(r *Record, names []string) bool {
@@ -583,16 +585,10 @@ func listsSet(r *Record, names []string) bool {
 	return ok && n == r.TrustSequence && slices.EqualFunc(listed, names, func(at, name string) bool { return at == dir+"/"+name })
 }
 
-// companyRevoked reports whether the record holds, for each label, both revocations and the removal authorisation, and
+// companyRevoked reports whether the record holds, for each of the labels, both revocations and the removal authorisation, and
 // nothing else: for a certificate root the removal authorisation alone. The reader of the list refused a label and a reason
 // that stand twice.
-func companyRevoked(r *Record) bool {
-	labels, _ := CompanyKeyLabels(r.Applied)
-	return revokedOnce(r, labels)
-}
-
-// revokedOnce is [companyRevoked] for the labels of a birth of either store.
-func revokedOnce(r *Record, labels []string) bool {
+func companyRevoked(r *Record, labels []string) bool {
 	list, reasons := r.Revocations, []string{KindRootRemoval}
 	if !r.CertificateOnly {
 		reasons = append(reasons, companyReasons...)
@@ -607,27 +603,35 @@ func revokedOnce(r *Record, labels []string) bool {
 	return len(list) == len(labels)*len(reasons)
 }
 
-// CheckCompanyProven holds the record of a company's birth to its plan and its journal of births. A label for which the
+// CheckCompanyProven holds the record of a company's birth, or of an added root key, to its plan and its journal of births. A label for which the
 // plan has a recovery key has its file in the record, and in the journal the line of the key and, after it, the line
 // that says that this key was proven. A label without one has neither. The two agree on whether the root is a certificate
 // root, and then the journal has no OpenPGP primary. A record of another kind is not judged.
 func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
-	labels, ok := CompanyKeyLabels(r.Applied)
-	if !ok {
+	labels, born := CompanyKeyLabels(r.Applied)
+	label, added := CompanyAddLabel(r.Applied)
+	var keys []CompanyKeyPlan
+	switch {
+	case added && (p == nil || p.CompanyAdd == nil):
+		return formatError("ceremony record", "plan_sha256", "names a plan that is not of an added root key")
+	case added:
+		labels, keys = []string{label}, []CompanyKeyPlan{p.CompanyAdd.Key}
+	case !born:
 		return nil
-	}
-	if p == nil || p.CompanyBirth == nil {
+	case p == nil || p.CompanyBirth == nil:
 		return formatError("ceremony record", "plan_sha256", "names a plan that is not of a company's birth")
+	default:
+		keys = p.CompanyBirth.Keys
 	}
-	if p.CompanyBirth.CertificateOnly != r.CertificateOnly {
+	if born && p.CompanyBirth.CertificateOnly != r.CertificateOnly {
 		return formatError("ceremony record", certificateOnlyMember, "does not agree with the plan: one of the two is of a certificate root and the other is not")
 	}
 	for _, label := range labels {
-		i := slices.IndexFunc(p.CompanyBirth.Keys, func(k CompanyKeyPlan) bool { return k.Label == label })
+		i := slices.IndexFunc(keys, func(k CompanyKeyPlan) bool { return k.Label == label })
 		if i < 0 {
 			return formatError("ceremony record", "applied", "names the label %s, and the plan does not", label)
 		}
-		planned := p.CompanyBirth.Keys[i].Slots.BackupRecovery != ""
+		planned := keys[i].Slots.BackupRecovery != ""
 		var key *BirthLine
 		proven := false
 		for _, l := range births {

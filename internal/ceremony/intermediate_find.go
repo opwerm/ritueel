@@ -34,7 +34,7 @@ const ReasonAnswerStands = "answer-stands"
 // The reasons that the plan gives in leaves_out.
 const (
 	intermediateLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is nothing to sign"
-	intermediateLeftSigned       = "an earlier ceremony signed the intermediate of this delegation; its renewal is built by a later version of ritueel"
+	intermediateLeftSigned       = "an earlier ceremony signed the intermediate of this delegation, and no new request to renew it stands in requests/"
 	intermediateLeftNext         = "one ceremony signs one intermediate: run apply again after it"
 	intermediateLeftType         = "no ceremony of this version signs a delegation of this type in a company bundle"
 	intermediateLeftNoDelegation = "no wanted delegation has the name of this request"
@@ -46,18 +46,20 @@ var intermediateReasons = []string{intermediateLeftNoRequest, intermediateLeftSi
 // askedIntermediate is the delegation that the next ceremony signs an intermediate for, with its request as it was read.
 type askedIntermediate struct {
 	delegation *wanted.Delegation
+	// stem is the name of the folder of the request: the name of the delegation, and another one for a renewal.
+	stem string
 	// request is a request with its proof, and nil when plain is true: then plainFile is the file of a request that has none
 	// (intermediate_plain.go).
 	request   *handoff.Request
 	plain     bool
 	plainFile []byte
-	// signed are the requests that earlier ceremonies signed: a key is signed once.
-	signed []files.RecordRequest
+	// signed are the intermediates that earlier ceremonies signed: a key is signed under one delegation only.
+	signed []pastIntermediate
 }
 
 // signableIntermediate is a request that passed every check, at one ceremony time.
 type signableIntermediate struct {
-	stem string
+	stem, delegation string
 	// request is the file <stem>.csr.pem as it was checked, and inputs all files of the request.
 	request []byte
 	inputs  []files.FileRef
@@ -94,32 +96,36 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 		return nil, err
 	}
 	slices.SortFunc(delegations, func(a, b *wanted.Delegation) int { return strings.Compare(a.Name, b.Name) })
+	pending, unknown := pendingRequests(fsys, delegations, requests, w.past.signed)
 	var next *wanted.Delegation
+	var stem string
 	var left []LeftOut
 	for _, d := range delegations {
 		leave := func(reason string) {
 			left = append(left, LeftOut{Object: leftOutDelegationPrefix + d.Name, Reason: reason})
 		}
+		stems := pending[d.Name]
 		switch {
 		case d.Type != wanted.TypeX509Intermediate:
 			leave(intermediateLeftType)
-		case slices.ContainsFunc(w.past.signed, func(q files.RecordRequest) bool { return q.Stem == d.Name }):
+		case len(stems) == 0 && slices.ContainsFunc(w.past.signed, func(q pastIntermediate) bool { return q.DelegationName() == d.Name }):
 			leave(intermediateLeftSigned)
-		case !slices.Contains(requests, d.Name):
+		case len(stems) == 0:
 			leave(intermediateLeftNoRequest)
 		case next != nil:
 			leave(intermediateLeftNext)
 		default:
-			next = d
+			next, stem = d, stems[0]
+			for _, more := range stems[1:] {
+				left = append(left, LeftOut{Object: "requests/" + more, Reason: intermediateLeftNext})
+			}
 		}
 	}
 	if next == nil {
 		return nil, nil
 	}
-	for _, name := range requests {
-		if !slices.ContainsFunc(delegations, func(d *wanted.Delegation) bool { return d.Name == name }) {
-			left = append(left, LeftOut{Object: "requests/" + name, Reason: intermediateLeftNoDelegation})
-		}
+	for _, name := range unknown {
+		left = append(left, LeftOut{Object: "requests/" + name, Reason: intermediateLeftNoDelegation})
 	}
 	if !w.asksForMade() {
 		return nil, nil
@@ -137,20 +143,20 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 		found, err := findCompanyRenewal(w.in, w.s, w.rf, w.cards, w.st, w.past)
 		if found != nil {
 			found.Notes = append(found.Notes, fmt.Sprintf("the request %s waits: %s has ended, and a root that has ended signs no intermediate; run apply again after this renewal",
-				jsonset.EscapeExact(next.Name), what))
+				jsonset.EscapeExact(stem), what))
 		}
 		return found, err
 	}
 	if w.s.Policy.ValidityMonths != pki.IntermediateValidityMonths {
-		return nil, r.renewalWaits(next.Name, companyFileRefused(&wanted.Error{Path: wanted.SettingsPath, Msg: fmt.Sprintf(
+		return nil, r.renewalWaits(stem, companyFileRefused(&wanted.Error{Path: wanted.SettingsPath, Msg: fmt.Sprintf(
 			"policy.validity_months is %d, and an intermediate is signed for %d months: write %d", w.s.Policy.ValidityMonths, pki.IntermediateValidityMonths, pki.IntermediateValidityMonths)}))
 	}
-	if err := noAnswerStands(fsys, next.Name); err != nil {
-		return nil, r.renewalWaits(next.Name, err)
+	if err := noAnswerStands(fsys, stem); err != nil {
+		return nil, r.renewalWaits(stem, err)
 	}
-	asked := &askedIntermediate{delegation: next, signed: w.past.signed}
+	asked := &askedIntermediate{delegation: next, stem: stem, signed: w.past.signed}
 	if err := asked.load(fsys); err != nil {
-		return nil, r.renewalWaits(next.Name, err)
+		return nil, r.renewalWaits(stem, err)
 	}
 	r.asked = asked
 	found.Wanted = append(found.Wanted, next.File)
@@ -246,7 +252,7 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 	if err != nil {
 		return nil, ownErr(err, "the key of a request that was accepted cannot be read; nothing was written")
 	}
-	if err := a.signedBefore(key); err != nil {
+	if _, err := a.signedBefore(key, string(proof.Store) == files.StoreSoftware, t); err != nil {
 		return nil, err
 	}
 	if err := purposesFit(d, csr.Extensions()); err != nil {
@@ -257,7 +263,7 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 		return nil, err
 	}
 	limits := csr.NameConstraints()
-	out := &signableIntermediate{stem: stem, request: csrFile, store: string(proof.Store), key: key, subject: subject,
+	out := &signableIntermediate{stem: stem, delegation: d.Name, request: csrFile, store: string(proof.Store), key: key, subject: subject,
 		uriHosts: slices.Clone(limits.PermittedURI), dnsNames: slices.Clone(limits.PermittedDNS), ipRanges: prefixTexts(limits.PermittedIP),
 		excludesEveryIP: limits.ExcludesAllIP}
 	for _, suffix := range []string{handoff.FileCSR, handoff.FileProof} {
@@ -266,8 +272,19 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 	out.recorded = files.RecordRequest{
 		Stem: stem, Type: files.RequestTypeX509Intermediate, RequestSHA256: out.inputs[0].SHA256, ProofSHA256: out.inputs[1].SHA256,
 		Store: out.store, Key: key, Evidence: recordedEvidence(verdict.Evidence), Policy: appliedPolicy(s, d), Outcome: files.RequestIssued,
+		Delegation: a.recordedDelegation(),
 	}
 	return out, nil
+}
+
+// recordedDelegation is the member delegation of the request in the record: only a renewal has it, whose folder has another
+// name than its delegation.
+func (a *askedIntermediate) recordedDelegation() *string {
+	if a.stem == a.delegation.Name {
+		return nil
+	}
+	name := a.delegation.Name
+	return &name
 }
 
 // appliedPolicy is the copy of the policy and of the delegation that a record keeps with a request.

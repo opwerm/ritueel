@@ -254,11 +254,11 @@ func pairFits(public, record []byte) bool {
 
 // refuseOtherPair refuses a label whose two files of the recovery key both stand and do not hold one key. One of the two
 // alone is what a stop between the two writes leaves, and it is listed as it is.
-func refuseOtherPair(fsys fsx.FS, b *files.CompanyBirthPlan, left []files.FileRef) error {
+func refuseOtherPair(fsys fsx.FS, keys []files.CompanyKeyPlan, left []files.FileRef) error {
 	stands := func(path string) bool {
 		return slices.ContainsFunc(left, func(a files.FileRef) bool { return a.Path == path })
 	}
-	for _, k := range b.Keys {
+	for _, k := range keys {
 		public, record := recoveryPath(k.Label), files.RecoveryPairPath(k.Label)
 		if !stands(public) || !stands(record) {
 			continue

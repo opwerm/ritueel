@@ -71,6 +71,9 @@ func (c *companyTurn) cloudRenewal() (*Found, error) {
 		if _, err := c.cloudPlace(); err != nil {
 			return nil, err
 		}
+		if len(c.in.WithoutRequest) != 0 {
+			return nil, &UsageError{Msg: noCompanyRenewalWithout}
+		}
 		found := &Found{Settings: c.s, State: c.st, company: &dueCompany{made: true, cloud: past.cloud}}
 		found.Notes = []string{fmt.Sprintf("the root of this company is made, in the ceremony history/%s: check the records with ritueel check history; "+
 			"the next renewal is due from %s, %d months before %s ends on %s", jsonset.EscapeExact(past.madeIn),

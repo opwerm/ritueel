@@ -42,6 +42,7 @@ export const HELP_CODES = [
   'bundle-busy',
   'plan-open',
   'plan-stopped',
+  'request-missing',
   'bundle-damaged',
   'not-your-bundle',
   'check-incomplete',

@@ -152,8 +152,8 @@ type Record struct {
 	CardAdoption *CardAdoption `json:"card_adoption,omitempty"`
 	// CardSecretsAnswer is only in the record of a completed answer to a request for card secrets.
 	CardSecretsAnswer *CardSecretsAnswer `json:"card_secrets_answer,omitempty"`
-	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
-	// holds it.
+	// OverlapUntil is only in the record of a birth of main keys, or of an added root key: the day the overlap of the two
+	// keys ends, as the plan holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
 	// NoEarlierKey is true only in the record of the birth of the first two main keys of a person who had no key before (record 0027).
 	// It is a member of version 2.
@@ -169,6 +169,9 @@ type Record struct {
 	// CloudRoot is only in the record of a ceremony that signed with a company's root in the cloud key service. It is a
 	// member of version 2.
 	CloudRoot *CloudRoot `json:"cloud_root,omitempty"`
+	// WithoutRequests is only in the record of a renewal of a company's root: see [memberWithoutRequests]. It is a member of
+	// version 2.
+	WithoutRequests []string `json:"without_requests,omitempty"`
 }
 
 // The words of the member change of an applied entry that a reader of the history knows.
@@ -234,6 +237,9 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := c.requestForms(data); err != nil {
 		return nil, err
 	}
+	if err := c.withoutRequests(data, r.WithoutRequests, r.Applied); err != nil {
+		return nil, err
+	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
@@ -250,7 +256,7 @@ func ReadRecord(data []byte) (*Record, error) {
 		if err := c.renewalRecord(data, &r, r.Applied); err != nil {
 			return nil, err
 		}
-	} else if slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Delegation != nil }) {
+	} else if !signs && slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Delegation != nil }) {
 		return nil, formatError(c.what, "requests.delegation", "is only in the record of a renewal: the stem of a request that binds a subkey is the name of its delegation")
 	}
 	if r.CardSecretsAnswer != nil || holdsChange(r.Applied, ChangeAnswerCardSecrets) {
@@ -276,6 +282,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	if err := c.cloudRecord(data, &r); err != nil {
+		return nil, err
+	}
+	if err := c.companyAddRecord(data, &r); err != nil {
 		return nil, err
 	}
 	for _, kind := range []struct {
