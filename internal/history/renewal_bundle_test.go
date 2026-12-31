@@ -220,6 +220,40 @@ func TestARenewalThatBreaksARuleIsAFinding(t *testing.T) {
 	}
 }
 
+// A key file renews a brought-along key only, before there is a published key on a card: with no touch and with no
+// certification of a standby.
+func TestARecordOfARenewalByAKeyFileThatDoesNotHaveItsShapeIsAFinding(t *testing.T) {
+	// before the births, a set of one key
+	one := func(spoil func(*files.Plan)) string {
+		b := severaltest.New(t)
+		b.Adopt()
+		sign := b.BindCard("A", "sign", "work", rnCard, false, severaltest.Adopted.Add(time.Hour))
+		b.Renew(severaltest.Renewal{By: "A", At: rnAt, Subkeys: []severaltest.RenewedItem{{Object: "delegations/work", Key: sign}}, Plan: spoil})
+		return rvFindings(t, b)
+	}
+	if got := one(nil); got != "" {
+		t.Fatalf("a true record: %s", got)
+	}
+	if got := one(func(p *files.Plan) { p.Touches = 1 }); !strings.Contains(got, "a key file is asked for no touch") {
+		t.Errorf("a touch: %s", got)
+	}
+	got := one(func(p *files.Plan) {
+		p.Renewal.Items = append(p.Renewal.Items, files.RenewalItem{Object: "vouches/vouch-C-by-A.openpgp.pgp", Key: strings.Repeat("ab", 20),
+			EndsBefore: "2027-04-01T13:00:00Z", Ends: "2028-04-01T10:00:00Z"})
+		rnApplies(p)
+	})
+	if !strings.Contains(got, "a key file certifies no standby") {
+		t.Errorf("a certification: %s", got)
+	}
+
+	// after the births the published key is on a card
+	w := rnBorn(t)
+	w.b.Renew(severaltest.Renewal{By: "A", At: rnAt, Self: true})
+	if got := rvFindings(t, w.b); !strings.Contains(got, "with no published key on a card yet") {
+		t.Errorf("after the births: %s", got)
+	}
+}
+
 // A run on the card of a standby signs the self-signatures of that standby and nothing else: a set that it names beside
 // that is not that of the published key.
 func TestAStandbyRenewsItsOwnSelfSignaturesOnly(t *testing.T) {

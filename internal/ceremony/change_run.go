@@ -572,6 +572,8 @@ func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phas
 	if r.plan.underAdopted() && st != nil {
 		st = st.AdoptedState()
 	}
+	// the published key may be renewed alone, which the plan does not tell from a visit of the standby
+	r.plan.ofPublished = st != nil && st.Label == k.label && st.Fingerprint == k.fingerprint
 	visit := r.plan.renewsStandby()
 	switch {
 	case !phase.HoldsKey() || st == nil:

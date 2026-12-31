@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/wanted"
@@ -136,14 +137,29 @@ func (r *dueRenewal) visitAt(t time.Time) (*openpgp.ForeignKey, []renewalThing, 
 	return fk, left, nil
 }
 
-// standbyOnly reports whether a plan of a renewal signs the key itself that signs and nothing else. Only a visit of the
-// standby is planned so: the renewal under the published key extends its key with the signatures that need it, never alone.
+// standbyOnly reports whether a plan of a renewal signs the key itself that signs and nothing else. A visit of the
+// standby is planned so, and so is a renewal of the published key or of a key file when only the end of the key itself is
+// due: which of them it is, the root of the plan says ([visitsStandby]).
 func standbyOnly(r *files.RenewalPlan, root *files.PlanRoot) bool {
 	return r != nil && root != nil && len(r.Items) == 1 && r.Items[0].Object == renewalRootPrefix+root.Label
 }
 
+// visitsStandby reports whether the plan of the stopped run was the visit of a standby: it signs one key on a root card,
+// and that key is not the published key of the set that the renewal started from, whose name ends in the first eight
+// characters of the digest of the published certificate.
+func visitsStandby(fsys fsx.FS, r *files.RenewalPlan, root *files.PlanRoot) bool {
+	if !standbyOnly(r, root) || root.Store == storeSoftware {
+		return false
+	}
+	cert, err := fsx.ReadFile(fsys, r.PreviousSet+"/"+root.OpenPGP+personalset.CertificateExt)
+	_, eight, ok := strings.Cut(r.PreviousSet, "-")
+	return err != nil || !ok || eight == "" || !strings.HasPrefix(digestHex(cert), eight)
+}
+
 // renewsStandby reports whether the plan is the plan of a visit of the standby.
-func (p *PlanOut) renewsStandby() bool { return p.Renews() && standbyOnly(p.Plan.Renewal, p.Plan.Root) }
+func (p *PlanOut) renewsStandby() bool {
+	return p.Renews() && !p.renewsByFile() && !p.ofPublished && standbyOnly(p.Plan.Renewal, p.Plan.Root)
+}
 
 // cardFileName is the name of the one card file among the wanted files of a plan, or "".
 func cardFileName(refs []files.FileRef) string {

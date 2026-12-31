@@ -75,8 +75,15 @@ func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstat
 	subkeys := p.Subkeys
 	if keyFile { // a subkey that the key had when it was brought along ends as it is, and ritueel renews none of them
 		subkeys = slices.DeleteFunc(slices.Clone(subkeys), func(s personalstate.Subkey) bool { return !s.BoundAt.After(st.AdoptedAt) })
+		// with none that ritueel made, only the key itself can be due: its day is known without another read of the bundle
 		if len(subkeys) == 0 {
-			return nil
+			if !p.HasEnd {
+				return nil
+			}
+			if from := ceremony.RenewalFrom(p.End); now.Before(from) {
+				r.RenewFrom = append(r.RenewFrom, from)
+				return nil
+			}
 		}
 		findings, infos := len(r.Findings), len(r.Info)
 		defer func() { // what is said here is of the adopted key
@@ -107,15 +114,18 @@ func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstat
 		return cmp.Or(a.End.Compare(b.End), strings.Compare(a.Object, b.Object), strings.Compare(a.Key, b.Key))
 	})
 	// one renewal takes what ends soon after the first end with it, so the first that apply renews gives the day
+	var first ceremony.RenewalEnd
 	if i := slices.IndexFunc(ends, func(e ceremony.RenewalEnd) bool { return e.NotRenewed == "" }); i >= 0 {
-		r.RenewFrom = append(r.RenewFrom, ceremony.RenewalFrom(ends[i].End))
+		first = ends[i]
 	}
-	if found.RenewalDue() {
-		for _, e := range ends {
-			if e.NotRenewed == "" {
-				r.Info = append(r.Info, Info{Code: InfoRenewalDue, Object: e.Object, At: e.End.Format(time.RFC3339)})
-				break
-			}
+	// the key itself is renewed too, and may be all that is
+	if object, end, ok := found.KeyEnd(); ok && (first.Object == "" || end.Before(first.End)) {
+		first = ceremony.RenewalEnd{Object: object, End: end}
+	}
+	if first.Object != "" {
+		r.RenewFrom = append(r.RenewFrom, ceremony.RenewalFrom(first.End))
+		if found.RenewalDue() {
+			r.Info = append(r.Info, Info{Code: InfoRenewalDue, Object: first.Object, At: first.End.Format(time.RFC3339)})
 		}
 	}
 	for _, e := range ends {

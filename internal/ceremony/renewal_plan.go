@@ -179,14 +179,16 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 
 	// the key itself first, when a new binding would end after it or it has ended (record 0008, rule 30)
 	keyEnd := fk.SigningBasis().ExpiryEarliest
-	subkeys := slices.ContainsFunc(things, func(x renewalThing) bool { return x.standby == nil })
+	subkeys := slices.ContainsFunc(things, func(x renewalThing) bool { return x.standby == nil && !x.self })
+	// the end of the key itself is due like the others
+	selfDue := slices.ContainsFunc(things, func(x renewalThing) bool { return x.self })
 	var extension *openpgp.AdoptionPlan
 	var extensionParams openpgp.AdoptionParams
 	var extendedEnd time.Time
 	planned := &renewalPlanned{key: fk, signer: signer, ends: ends, own: r.own}
 	// a software key may have no subkey for years, and its certification of the standby is what it signs then
 	outlives := (subkeys || SoftwareKey(f.Key)) && ends.After(keyEnd)
-	extends := r.visit != nil || !keyEnd.IsZero() && (outlives || !keyEnd.After(t))
+	extends := r.visit != nil || !keyEnd.IsZero() && (selfDue || outlives || !keyEnd.After(t))
 	if r.byFile { // the end that the root file asks for, or the shortest that is long enough, as for a new subkey
 		x, err := planExtension(f.Key, fk, f.Root, f.wantedEnd, ends, t)
 		if err != nil {
@@ -228,7 +230,7 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 
 	var fingerprints []string
 	for _, x := range things {
-		if x.standby == nil {
+		if x.standby == nil && !x.self {
 			fingerprints = append(fingerprints, x.key)
 		}
 	}
@@ -238,7 +240,7 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	}
 	wantedFiles := slices.Clone(r.wanted)
 	for _, x := range things {
-		if x.standby != nil {
+		if x.standby != nil || x.self {
 			continue
 		}
 		add(files.RenewalItem{Object: x.object, Key: x.key, EndsBefore: timeText(x.end), Ends: timeText(ends)})
@@ -299,6 +301,7 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	if planned.out, err = ReadPlanOut(raw); err != nil {
 		return nil, err
 	}
+	planned.out.ofPublished = r.visit == nil && !r.byFile
 	if extension != nil {
 		planned.extend = &extensionPlan{params: extensionParams, planned: extension.Signatures, sigs: slices.Clone(doc.Signatures[:len(extension.Signatures)])}
 	}

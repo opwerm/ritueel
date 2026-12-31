@@ -10,6 +10,10 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
+// otherProgramWords are said when a key file signs the key itself again.
+const otherProgramWords = "ritueel does not know changes that you made to this key in another program since you brought it in, " +
+	"such as a later end or a revoked name. This signature is newer and replaces them."
+
 // renewalWords returns the plan of a renewal in words, one string a line, printable ASCII: the ceremony; the key and the
 // card; each thing with its old and new end; the signatures and touches; what a stop leaves; the files; the limit; and
 // last the plan digest. Every text that is not fixed words is escaped.
@@ -49,6 +53,9 @@ func (p *PlanOut) renewalWords() []string {
 				return !strings.HasPrefix(o.Object, renewalRootPrefix) && !strings.HasPrefix(o.Object, renewalVouchPrefix)
 			}) {
 				what = "your key " + esc(label) + " itself, because its new certification of the standby would end after it"
+				if len(r.Items) == 1 {
+					what = "your key " + esc(label) + " itself, because its end is near"
+				}
 			}
 			if i.EndsBefore <= timeText(p.Time) {
 				what = "your key " + esc(label) + " itself, which has ended"
@@ -67,6 +74,9 @@ func (p *PlanOut) renewalWords() []string {
 			}
 		}
 		lines = append(lines, fmt.Sprintf("renews %s: %s %s, then ends %s", what, verb, esc(i.EndsBefore), esc(i.Ends)))
+	}
+	if byFile && slices.ContainsFunc(r.Items, func(i files.RenewalItem) bool { return strings.HasPrefix(i.Object, renewalRootPrefix) }) {
+		lines = append(lines, otherProgramWords)
 	}
 	lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
 	lines = append(lines, signatureWords(p.BindSignatures)...)

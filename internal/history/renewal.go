@@ -108,6 +108,9 @@ func (ck *checker) noteRenewal(folder string, rec *files.Record) error {
 	return nil
 }
 
+// byKeyFile reports whether a key file signs a renewal of a key that is no test root: a test root may stand in files.
+func byKeyFile(root files.PlanRoot) bool { return root.Store == files.StoreSoftware && !root.Test }
+
 // ownKeyOnly reports whether a renewal signs the self-signatures of the key with the label and nothing else.
 func ownKeyOnly(r *files.RenewalPlan, label string) bool {
 	return !slices.ContainsFunc(r.Items, func(i files.RenewalItem) bool { return i.Object != "roots/"+label })
@@ -129,6 +132,14 @@ func (ck *checker) renewalRecordDiffers(n *renewalNote, rec *files.Record, p *fi
 		return "its trust_sequence is not that of its plan", nil
 	}
 	n.plan, n.root = p.Renewal, *rec.Root
+	if byKeyFile(n.root) {
+		switch {
+		case p.Touches != 0:
+			return "its root is a key file, and a key file is asked for no touch", nil
+		case slices.ContainsFunc(n.plan.Items, func(i files.RenewalItem) bool { return strings.HasPrefix(i.Object, "vouches/") }):
+			return "its root is a key file, and a key file certifies no standby", nil
+		}
+	}
 	for _, a := range rec.Artifacts {
 		name, ok := trustSetOf(a.Path)
 		if !ok || (n.set != "" && name != n.set) {
@@ -308,6 +319,10 @@ func (ck *checker) renewalDiffers(n *renewalNote, s renewalSets) (string, error)
 		added: map[string][]openpgp.PlacedSignature{}, used: map[[sha256.Size]byte]string{}, vouchesDone: map[string]bool{}}
 	if r.published == "" {
 		r.published = signer // a set of one key
+	}
+	// the published key of a set is another than the adopted one only once it stands on a root card
+	if byKeyFile(n.root) && (!k.Adopted || signer != r.published) {
+		return "its root is a key file, which renews only a key that was brought along, with no published key on a card yet", nil
 	}
 	if !k.Adopted && signer != r.published && !ownKeyOnly(n.plan, n.root.Label) {
 		return "a standby key renews its own self-signatures only", nil

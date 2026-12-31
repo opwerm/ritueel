@@ -504,7 +504,7 @@ func infoWords(i status.Info) string {
 		if i.KeyFile {
 			run = "run ritueel apply --key-dir DIR with the key file of the adopted key"
 		}
-		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; " + run + " (ritueel apply --plan-only shows what it takes)"
+		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; " + run + " (ritueel apply --plan-only shows what it takes; until the last month, a card step that needs no root card goes first)"
 	case status.InfoStandbyVisit:
 		return "only its own card can extend your standby key, whose end is " + i.At + ": bring the standby's card home once and run ritueel apply --with " +
 			jsonset.EscapeExact(i.Object) + " (record 0008, rule 39)"

@@ -66,6 +66,9 @@ type renewalThing struct {
 	file *wanted.File
 	// standby is set for the certification of the standby.
 	standby *renewalStandby
+	// self is set for the end of the main key itself, where that end is due like the others and the extension of the key
+	// renews it: a key for software, and a key that was brought along and signs with its key file.
+	self bool
 }
 
 type renewalStandby struct {
@@ -230,6 +233,11 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	if err := r.readStandby(fsys, key, p); err != nil {
 		return err
 	}
+	// A person's published key on a root card is extended only when a new subkey needs it (record 0007, rule 15;
+	// record 0008, rule 30). A key for software is extended at each use (record 0009, rule 1).
+	if end := k.SigningBasis().ExpiryEarliest; !end.IsZero() && (byFile || SoftwareKey(key)) {
+		r.things = append(r.things, renewalThing{object: renewalRootPrefix + p.Label, key: p.Fingerprint, end: end, self: true})
+	}
 	if s := liveStandby(key); s != nil && s.HasEnd {
 		if i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.SerialKey() == s.CardSerial }); i >= 0 {
 			found.standbyCard, found.standbyEnd = pf.cards[i].Name, s.End.UTC()
@@ -258,6 +266,12 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 		}
 	}
 	found.renewal = r
+	// With the key alone due, a ceremony that binds or makes a key goes first: it extends the main key itself. A card
+	// step goes first as before anything else that is due, until the last month.
+	selfAlone := len(due) > 0 && !slices.ContainsFunc(due, func(t renewalThing) bool { return !t.self })
+	if selfAlone && (len(found.binds) > 0 || found.encryption != nil) {
+		return nil
+	}
 	soon := mustMonths(at, renewalUrgentMonths)
 	renewalGoesFirst(found, slices.ContainsFunc(due, func(t renewalThing) bool { return !t.end.After(soon) }))
 	return nil
