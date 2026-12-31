@@ -107,7 +107,7 @@ function LeftLines({ left }: { left: Left[] }) {
 /** After the calendar file is saved, on the first page. */
 const CalendarSaid = () => (
   <Quiet say>
-    Saved: <Mono>ritueel-dates.ics</Mono>. Each entry says only “Renew keys with ritueel”: no card and no address. After a renewal ritueel offers a new file.
+    Saved: <Mono>ritueel-dates.ics</Mono>, in Documents. Open it with your calendar program: no card and no address. After a renewal, save it again.
   </Quiet>
 );
 

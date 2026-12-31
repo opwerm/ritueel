@@ -18,6 +18,8 @@ type Places interface {
 	Folders() ([]Spot, error)
 	// OldKeys are the files that can be an exported GPG key.
 	OldKeys() ([]Spot, error)
+	// Documents is the folder for the files that a person reads later, such as the calendar file.
+	Documents() (Spot, error)
 	// Chooser is for the page that chooses another folder or file than these.
 	Chooser
 }
@@ -285,13 +287,16 @@ const testOnly = "This version makes test keys on test cards only. The name of y
 const testOnlyName = "This version makes test keys on test cards only. Your name must end with (TEST ONLY)."
 
 // Act implements [window.Program].
-func (s *Sitting) Act(_ context.Context, m window.Message) error {
+func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	a, err := readAct(m)
 	if err != nil {
 		return err
 	}
-	if a.word == actLink {
+	switch a.word {
+	case actLink:
 		return s.link(a.to)
+	case actSaveCalendar:
+		return s.saveCalendar(ctx)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -389,8 +394,15 @@ func (s *Sitting) end(l *Leader, err, why error) {
 	ended := errors.Is(err, errEnded)
 	if err == nil || ended {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
+			s.mu.Lock()
+			left := append(slices.Clone(s.left), l.left...)
+			dated := !ended && s.goal.ID != signID // a signature of an intermediate makes and renews no key of the person
+			s.mu.Unlock()
+			if dated {
+				left = s.withCalendar(context.WithoutCancel(s.life), left) // new and renewed keys have new dates
+			}
 			s.update(func() {
-				s.just, s.left = &Just{Made: s.goal.Way}, append(slices.Clone(s.left), l.left...)
+				s.just, s.left = &Just{Made: s.goal.Way}, left
 				if _, there := s.job.(keyJob); there {
 					s.just = &Just{} // done, and no key was made
 				}

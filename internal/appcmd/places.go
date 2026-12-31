@@ -2,11 +2,13 @@ package appcmd
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/places"
 )
 
 // finder is the [app.Places] on the places of the computer. The places, the list of a folder and the path of a choice are
@@ -26,6 +28,17 @@ func (f finder) Folders() (out []app.Spot, err error) {
 		out = append(out, app.Spot{Name: p.Name, Path: p.Path})
 	}
 	return out, err
+}
+
+// Documents implements [app.Places].
+func (f finder) Documents() (app.Spot, error) {
+	all, err := f.Places()
+	for _, p := range all {
+		if p.Kind == places.Documents {
+			return app.Spot{Name: p.Name, Path: p.Path}, nil
+		}
+	}
+	return app.Spot{}, errors.Join(err, errors.New("appcmd: this computer names no folder for documents"))
 }
 
 // keyEndings are the names that an exported key can have.

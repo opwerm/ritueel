@@ -1,0 +1,139 @@
+package calendar
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"slices"
+	"time"
+
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/status"
+)
+
+// Unread is a folder whose dates are not all in the file. Why is a clause in plain words; it can hold an error of the
+// system, which the caller escapes.
+type Unread struct{ Path, Why string }
+
+// Read gives the dates to act on of the folders of the owners, each day of a kind once. Every date is one that package
+// status gives, so the file says what status says. A folder that cannot be read, or cannot be judged, is named and does
+// not stop the others. The only error is that of a run that was stopped.
+//
+// The dates are: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, of
+// the day-to-day keys, of the root certificates, of the OpenPGP primaries of a company and of its root list. status
+// computes no end of a CRL and none of an intermediate, so neither is in the file.
+func Read(ctx context.Context, folders []string, now time.Time) ([]Date, []Unread, error) {
+	var dates []Date
+	var unread []Unread
+	for _, path := range folders {
+		of, why := readFolder(ctx, path, now)
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		dates = append(dates, of...)
+		if why != "" {
+			unread = append(unread, Unread{Path: path, Why: why})
+		}
+	}
+	return once(dates), unread, nil
+}
+
+func readFolder(ctx context.Context, path string, now time.Time) (dates []Date, why string) {
+	fsys, err := fsx.OpenFS(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, "it is not there"
+	case err != nil:
+		return nil, "it cannot be read: " + err.Error()
+	}
+	defer func() { _ = fsys.Close() }() // it was opened to read only
+	res, err := status.Run(ctx, fsys, now)
+	switch {
+	case errors.Is(err, history.ErrNotBundle):
+		return nil, "" // a folder that holds no keys has no dates
+	case errors.Is(err, status.ErrNotPersonal):
+		return nil, "ritueel does not judge the dates of this kind of folder"
+	case err != nil:
+		return nil, "it cannot be read: " + err.Error()
+	}
+	return datesOf(res, now)
+}
+
+func datesOf(res *status.Result, now time.Time) (dates []Date, why string) {
+	today := now.UTC().Truncate(24 * time.Hour)
+	// an end that has passed is no day to act on any more: status says that it has ended
+	end := func(at time.Time) {
+		if !at.IsZero() && !at.Before(today) {
+			dates = append(dates, Date{Kind: End, At: at})
+		}
+	}
+	noRenewal := slices.ContainsFunc(res.Findings, func(f status.Finding) bool { return f.Kind == status.KindAttempt }) ||
+		slices.ContainsFunc(res.Info, func(i status.Info) bool { return i.Code == status.InfoRenewalNotJudged })
+	switch {
+	case res.Company != nil:
+		c := res.Company.State
+		if !c.Made {
+			break
+		}
+		end(c.ListEnd)
+		for _, k := range c.Keys {
+			end(k.CertificateEnd)
+			end(k.PrimaryEnd)
+		}
+		dates = append(dates, Date{Kind: Renewal, At: c.RenewalFrom, Files: c.First})
+		noRenewal = false // the day of a company comes from its records alone
+	case res.Key != nil:
+		if len(res.MainKeys) == 0 {
+			if res.Key.HasEnd {
+				end(res.Key.End)
+			}
+			for _, s := range res.Key.Subkeys {
+				if !s.Revoked && s.HasEnd {
+					end(s.End)
+				}
+			}
+		}
+		for _, k := range res.MainKeys {
+			if k.Revoked {
+				continue
+			}
+			if k.HasEnd {
+				end(k.End)
+			}
+			for _, s := range k.Subkeys {
+				if !s.Revoked && s.HasEnd {
+					end(s.End)
+				}
+			}
+		}
+		for _, at := range res.RenewFrom {
+			dates = append(dates, Date{Kind: Renewal, At: at})
+		}
+	case len(res.Findings) > 0:
+		return nil, "ritueel cannot judge the keys there: run ritueel status in that folder"
+	}
+	if noRenewal {
+		why = "the day of the next renewal is not in the file, because ritueel cannot judge it now: run ritueel status in that folder"
+	}
+	return dates, why
+}
+
+// once gives each day of each kind once. Where two companies share the day, the earlier day for their machines stays.
+func once(dates []Date) []Date {
+	var out []Date
+	at := map[string]int{}
+	for _, d := range dates {
+		key := d.At.UTC().Format(time.DateOnly) + kinds[d.Kind].word
+		i, ok := at[key]
+		if !ok {
+			at[key] = len(out)
+			out = append(out, d)
+			continue
+		}
+		if !d.Files.IsZero() && (out[i].Files.IsZero() || d.Files.Before(out[i].Files)) {
+			out[i].Files = d.Files
+		}
+	}
+	return out
+}

@@ -680,7 +680,6 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"keys sign":               "keys sign needs a second word",
 		"keys replace":            "ritueel keys replace is not built",
 		"cards name day-a":        "cards name is not built",
-		"files calendar":          "files calendar is not built",
 		"practise":                "ritueel practise is not built",
 		"practice":                "practice is not built",
 		"keys colour":             `keys: unknown command "colour"`,
