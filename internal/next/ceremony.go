@@ -102,7 +102,12 @@ func (c *Ceremony) CheckKeyDir(keyDir string) error {
 	case MainKeys, Subkeys, EncryptionKey, Renewal, CardRevocation:
 		if label := c.keyFileLabel(); label != "" {
 			// a change opens the key file that stands there, and makes none
-			return ceremony.CheckChangeKeyDir(keyDir, c.b.dir, label)
+			err := ceremony.CheckChangeKeyDir(keyDir, c.b.dir, label)
+			var refusal *ceremony.BackendError
+			if advice := c.found.KeyFileAdvice(); advice != "" && errors.As(err, &refusal) {
+				return &ceremony.BackendError{Reasons: refusal.Reasons, Msg: refusal.Msg + ". " + advice}
+			}
+			return err
 		}
 	}
 	return nil

@@ -179,6 +179,10 @@ type PlanOut struct {
 	// SubkeyChanges is the member subkey_changes of the plan that adds or ends day-to-day keys which the person named; nil for every other plan. Its
 	// signatures are in BindSignatures too, and there are none when it only adds keys.
 	SubkeyChanges *files.SubkeyChangesPlan
+	// ofPublished is true when the root of the plan of a renewal is the published key, which [standbyOnly] does not
+	// tell. It is of the state of the bundle and stands in no member of plan.json: the plan that is made has it, and a
+	// run sets it when it judges the state ([run.judgeChangeState]).
+	ofPublished bool
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program

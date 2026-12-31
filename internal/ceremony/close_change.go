@@ -74,7 +74,7 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 		}
 		var refs []files.FileRef
 		var err error
-		if standbyOnly(f.plan.Renewal, f.plan.Root) { // the key of the plan signed, and it is not the published one
+		if f.visit { // the key of the plan signed, and it is not the published one
 			refs, err = checkVisitSet(fsys, dir, want, f.plan.Renewal, published, st.Chain)
 		} else {
 			refs, err = rootCloseSet(fsys, dir, want, published, st.Chain)
@@ -409,7 +409,7 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 		with = ""
 	}
 	apply := "ritueel apply"
-	if standbyOnly(f.plan.Renewal, f.plan.Root) {
+	if f.visit {
 		apply += " --with " + jsonset.EscapeExact(cardFileName(f.plan.Wanted))
 	}
 	switch {

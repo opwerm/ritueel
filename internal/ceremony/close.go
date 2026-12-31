@@ -154,7 +154,9 @@ type closeFacts struct {
 	adoption     bool
 	// change is true for the plan of a change of the adopted key, and set is the trust set that its stopped run left whole, nil when it left none: what
 	// the closing record lists ([standingSet]).
-	change    bool
+	change bool
+	// visit is true for the visit of a standby's card ([visitsStandby]).
+	visit     bool
 	set       *closedSet
 	births    [][]byte
 	birthsCut bool
@@ -231,6 +233,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err != nil {
 		return nil, err
 	}
+	facts.visit = visitsStandby(fsys, facts.plan.Renewal, facts.plan.Root)
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}

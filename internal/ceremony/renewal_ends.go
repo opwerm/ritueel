@@ -1,9 +1,12 @@
 package ceremony
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/jsonset"
 )
 
 // What status warns about of what ends under the published key. It is read from what [Find] read for a renewal, so that
@@ -34,6 +37,54 @@ func (f *Found) StandbyVisit() (card string, end time.Time, ok bool) {
 	return f.standbyCard, f.standbyEnd, f.standbyCard != ""
 }
 
+// KeyFileAdvice says, when what is next is a renewal that the key file signs, what a person can do who cannot run it
+// now, since it goes before the other steps: bring the key file, or take out the wanted file of what ends and is not
+// wanted any more. It is "" for every other case.
+func (f *Found) KeyFileAdvice() string {
+	if f == nil || !f.renewalNow || f.renewal == nil || !f.renewal.byFile {
+		return ""
+	}
+	words := "a renewal is due and goes first, and only your key file signs it: bring the key directory"
+	due, _, err := f.renewal.at4(f.renewal.at)
+	if err != nil {
+		return words
+	}
+	var out []string
+	for _, t := range due {
+		verb := " ends "
+		if !t.end.After(f.renewal.at) {
+			verb = " ended "
+		}
+		switch {
+		case t.file != nil:
+			out = append(out, jsonset.EscapeExact(t.file.Path)+" (its subkey"+verb+timeText(t.end)+")")
+		case f.Root != nil && t.object == f.Root.Name+files.EncryptionObjectSuffix:
+			out = append(out, "the line encryption: true of "+jsonset.EscapeExact(f.Root.File.Path)+" (your encryption key"+verb+timeText(t.end)+")")
+		}
+	}
+	if len(out) > 0 {
+		words += ". If you do not want what ends any more, take it out of your wanted files and run ritueel apply again: " + strings.Join(out, "; ")
+		if slices.ContainsFunc(due, func(t renewalThing) bool { return t.self }) {
+			words += ". Your key itself is due too, by its own end: taking files out does not end that, and only the key file renews it"
+		}
+	}
+	return words
+}
+
+// KeyEnd returns the object of the active main key itself, roots/LABEL, and its end, which a renewal extends like
+// what stands under the key. ok is false for a key with no end and where no renewal is judged.
+func (f *Found) KeyEnd() (object string, end time.Time, ok bool) {
+	if f == nil || f.renewal == nil {
+		return "", time.Time{}, false
+	}
+	for _, t := range f.renewal.things {
+		if t.self {
+			return t.object, t.end.UTC(), true
+		}
+	}
+	return "", time.Time{}, false
+}
+
 // RenewalEnds returns what of the published key has an end. A binding of a lost card, one that the wanted files ask for
 // no more and the certification of a standby that has ended are not among them: nothing is to be done for them. It is
 // empty when the published key is not the active main key.
@@ -43,6 +94,9 @@ func (f *Found) RenewalEnds() []RenewalEnd {
 	}
 	var out []RenewalEnd
 	for _, t := range f.renewal.things {
+		if t.self {
+			continue // [Found.KeyEnd] says it: status has a finding of the key itself
+		}
 		switch t.code {
 		case "", ReasonRenewalRequestNeeded, ReasonRenewalNotRecorded:
 		default:

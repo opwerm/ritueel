@@ -82,6 +82,12 @@ func runIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if k.Kind() == next.Nothing {
 		return nothingResult(c, k)
 	}
+	// a renewal that a key file signs goes before other steps: a key directory without that file is said at once
+	if k.Kind() == next.Renewal && c.FlagString(flagKeyDir) != "" {
+		if err := k.CheckKeyDir(c.FlagString(flagKeyDir)); err != nil {
+			return nil, applyError(err)
+		}
+	}
 	// Every run from here on can ask for a passphrase or a PIN, open a card or read an exported key: protect first.
 	if ctx, err = c.protect(ctx); err != nil {
 		return nil, err
@@ -128,6 +134,9 @@ func judgeRunFlags(c *Call, k *next.Ceremony) error {
 	case !birth && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "":
 		return UsageError{Msg: emptyCardPort}
 	case k.NeedsKeyDir() && c.FlagString(flagKeyDir) == "":
+		if advice := k.Found().KeyFileAdvice(); advice != "" {
+			return UsageError{Msg: needsKeyDir + ". " + advice}
+		}
 		return UsageError{Msg: needsKeyDir}
 	case !birth && !dayCard && c.FlagSet(flagCardPort):
 		return UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
