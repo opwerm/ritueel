@@ -250,10 +250,17 @@ func TestCardAnswerRefusalsWriteNothing(t *testing.T) {
 		set  func(w *cgW)
 		says []string
 	}{
-		"unknown serial":   {func(w *cgW) { w.caAsk("999") }, []string{"adopted no root card of that serial"}},
-		"stopped adoption": {func(w *cgW) { w.rcCard("root-b", "202", ""); w.rcRecord("root-b", "202", 1, true); w.caAsk("202") }, []string{"whose adoption stopped"}},
-		"not a request":    {func(w *cgW) { w.write(caRequest, "{}") }, []string{"is not a request for card secrets"}},
-		"too large":        {func(w *cgW) { w.write(caRequest, strings.Repeat("a", 2000)) }, []string{"longer than a request"}},
+		"unknown serial": {func(w *cgW) { w.caAsk("999") }, []string{"adopted no root card of that serial"}},
+		"stopped adoption": {func(w *cgW) {
+			w.rcCard("root-b", "202", "")
+			w.rcRecord("root-b", "202", 1, true)
+			w.caAsk("202")
+			if err := os.Remove(filepath.Join(w.dir(), "want", "cards", "root-b.yaml")); err != nil {
+				w.t.Fatal(err)
+			}
+		}, []string{"whose adoption stopped", "write its card file in want/cards here"}},
+		"not a request": {func(w *cgW) { w.write(caRequest, "{}") }, []string{"is not a request for card secrets"}},
+		"too large":     {func(w *cgW) { w.write(caRequest, strings.Repeat("a", 2000)) }, []string{"longer than a request"}},
 		"misnamed": {func(w *cgW) {
 			w.caAsk("101")
 			w.write(caRequest, strings.Replace(string(w.read(caRequest)), caName, "other", 1))

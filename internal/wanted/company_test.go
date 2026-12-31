@@ -87,7 +87,13 @@ func TestTheKeysOfAMadeRootMayBeThree(t *testing.T) {
 
 	four := three
 	four.settings = swap(t, three.settings, third, third+"  - {label: D, card: root-d}\n")
-	_ = wantFault(t, four.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 4 entries, and a company root has two keys, and three while one replaces another: remove an entry")
+	_ = wantFault(t, four.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 4 entries, and a company root has two keys, and three while one replaces another: remove an entry, first that of a key that was revoked or has ended")
+	left := goodCompany()
+	delete(left.cards, "root-b")
+	_ = wantFault(t, left.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "the card root-b has no card file in want/cards", "When this key was revoked or has ended, remove its entry")
+	if err := left.check(t); err == nil || strings.Contains(err.Error(), "was revoked") {
+		t.Errorf("before the birth no key was revoked: %v", err)
+	}
 	// The entry of a key that ended may go, and its card file with it. How many keys still sign is for the history to say.
 	one := goodCompany()
 	one.settings = swap(t, one.settings, "  - {label: B, card: root-b}\n", "")

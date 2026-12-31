@@ -105,6 +105,9 @@ type CompanyStateKey struct {
 	CertificateEnd, PrimaryEnd time.Time
 	// CRLEnd is the next update of the CRL of the key in that set, zero for a key that has signed none.
 	CRLEnd time.Time
+	// SignsCRL is true when the key signs a CRL too in the next ceremony that it signs in, with a touch of its own: it has
+	// one in that set, or it certified a key of a stopped adding that was closed.
+	SignsCRL bool
 	// SignedIn is the last completed ceremony that signed with the key.
 	SignedIn string
 }
@@ -161,8 +164,16 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 		if err != nil {
 			return nil, err
 		}
+		signsCRL := !crlEnd.IsZero()
+		if !signsCRL {
+			entries, err := NextCRLEntries(fsys, st, k.Label, nil)
+			if err != nil {
+				return nil, err
+			}
+			signsCRL = len(entries) > 0
+		}
 		out.Keys = append(out.Keys, CompanyStateKey{Label: k.Label, Card: k.Card, Pin: now.pin, Fingerprint: now.fingerprint,
-			CertificateEnd: now.cert, PrimaryEnd: now.primary, CRLEnd: crlEnd, SignedIn: st.Chain[signed].Folder})
+			CertificateEnd: now.cert, PrimaryEnd: now.primary, CRLEnd: crlEnd, SignsCRL: signsCRL, SignedIn: st.Chain[signed].Folder})
 	}
 	slices.SortFunc(out.Keys, func(a, b CompanyStateKey) int { return strings.Compare(a.Label, b.Label) })
 	out.Year = cardOfTheYear(past.used)

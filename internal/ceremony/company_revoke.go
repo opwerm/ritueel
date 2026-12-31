@@ -719,8 +719,12 @@ func (s *revokeSigners) bring(ctx context.Context, k files.CompanyKeyPlan, open 
 func (s *revokeSigners) cardRefusal(k files.CompanyKeyPlan, err error) error {
 	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
 	if away := errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard); away && len(s.p.stay) > 1 {
+		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
+		left := slices.DeleteFunc(slices.Clone(s.p.stay), func(x files.CompanyKeyPlan) bool { return x.Label == k.Label })
+		twoKeysLost(s.in.Env.Out, s.p.key.Label, k.Label, left, func(label string) string { return files.Digest(s.p.draft.SignerSPKI(label)) }, s.p.past.made.CertificateOnly)
 		return refused(ReasonRootAbsent, "the root card %s, serial %s, of the key %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
-			"every key that stays signs the list, and nothing was written; if this card is lost too, this version has no way to take two keys off the list", name, serial, k.Label)
+			"every key that stays signs the list, and nothing was written; if this card is lost too, this version cannot take two keys off the list, "+
+			"and what is left to do by hand is said above", name, serial, k.Label)
 	} else if away {
 		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
 		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly, false)

@@ -284,6 +284,14 @@ func TestApRefusals(t *testing.T) {
 		"a card that holds a root key": {change: func(t *testing.T, b *companytest.Bundle) {
 			apCard(t, b, "added-c", "1234567")
 		}, words: []string{"root-1.yaml", "the same card as want/cards/added-c.yaml"}},
+		"the card of a revoked key": {change: func(t *testing.T, b *companytest.Bundle) {
+			b.Revoke("A", files.ReasonCompromised)
+			b.Files["ritueel.yaml"] = apKeys(apB, "label: D, card: root-1")
+		}, code: ceremony.ReasonCardUnknown, words: []string{"held the root key A, which is revoked", "also when it was found again", "take a new card"}},
+		"the row of a key that ended": {change: func(t *testing.T, b *companytest.Bundle) {
+			b.Retire("A", companytest.Retirement{})
+			b.Files["ritueel.yaml"] = apKeys(apB, "label: D, card: root-1")
+		}, code: ceremony.ReasonCardUnknown, words: []string{"held the root key A, which has ended", "row 3", "take another card"}},
 		"another card without a reason": {with: "root-2", words: []string{"root-2 is not the card of the year", "--reason"}},
 		"a card that signs nothing":     {with: "added-c", reason: "x", words: []string{"root-1 or root-2"}},
 		"a folder of the label": {change: func(t *testing.T, b *companytest.Bundle) {

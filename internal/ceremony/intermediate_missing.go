@@ -23,8 +23,11 @@ const ReasonRequestMissing = "request-missing"
 // renewal that stops and status say it with these words.
 func MissingRequestWords(delegation string) string {
 	return "no new request for the intermediate of the service " + jsonset.EscapeExact(delegation) + " stands in requests/, and it is due for renewal: " +
-		"ask the service for a new request for the same key, and put it into a new folder under requests/"
+		askNewRequest
 }
+
+// askNewRequest is what a person does to get a new certificate over the same key.
+const askNewRequest = "ask the service for a new request for the same key, and put it into a new folder under requests/ (a key that can be copied and is older than three years: a new key under a new service name)"
 
 // Missing reports whether the intermediate is due at the time at and has no new request: from four months before its end
 // (record 0007, rule 18). One that has ended, or that only a revoked root key signed, is not due for a renewal, and stops

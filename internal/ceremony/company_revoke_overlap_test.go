@@ -154,8 +154,12 @@ func orMissing(t *testing.T, k *orKit) {
 			if w.touch != 0 || len(w.asked) != 0 || swap != (len(w.swaps) == 3) {
 				t.Errorf("%s: %d touches, asked %v, %d swaps", name, w.touch, w.asked, len(w.swaps))
 			}
-			// another key still stands, so the words for a root with no card left are not said
-			saNotSaid(t, w.console.String(), "with no root card left", "make a new root in a new bundle")
+			// another key still stands, so the words for a root with no card left are not said, and those for two lost cards are
+			saNotSaid(t, w.console.String(), "with no root card left")
+			left := map[string]string{"A": "C", "C": "A"}[name]
+			saSays(t, w.console.String(), "with the keys B and "+name+" both lost this version can take neither off it", "to trust only the key "+left+", pin "+w.root(left).X509SPKISHA256+",",
+				"take no later root list of this company", "keep the card of the key "+left+" safe", "make a new root in a new bundle soon")
+			saSays(t, said, "cannot take two keys off the list", "by hand is said above")
 		}
 	}
 	w := k.bundle(t)

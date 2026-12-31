@@ -139,6 +139,7 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 	const noKey, mayExist = "so no key was made unless that file was taken away since", "may exist in slot"
 	const hostWords = "to a host: a host that takes it holds the key C as a root key"
 	const crlWords = "/vouches/x509-C-by-A.pem is a signed certificate for the key C, which never became a root key: the next CRL of the key A lists it as revoked, until the certificate ends"
+	const vouchWords = "/vouches/openpgp-C-by-A.pgp is an OpenPGP vouch of the key A for the key C. No CRL can name it and ritueel cannot revoke it"
 	none := []string{"no revocation file and no removal authorisation of this run is there to be kept"}
 	for name, c := range map[string]struct {
 		keep func(string) bool
@@ -156,15 +157,15 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 		"in the signatures":    {keep: under("sealed/"), births: -1, signs: 6, says: []string{"proven to agree", "lists 6 of the", "after the last line may have been made too"}, not: []string{hostWords}},
 		"every signature":      {keep: under("sealed/"), births: -1, signs: -1, says: []string{".removal.jws", ".compromised.asc", ".superseded.asc", "keep them while this key is on its card"}, not: none},
 		"the attestations":     {keep: under("sealed/", "roots/C/attestation/"), births: -1, signs: -1, says: []string{"roots/C/attestation/card.pem"}},
-		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords, crlWords}},
+		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords, crlWords, vouchWords}},
 		"the vouches alone": {keep: func(p string) bool { return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/") }, births: -1, signs: -1,
-			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords, crlWords}},
+			says: []string{vouchWords, hostWords, crlWords}},
 		"the OpenPGP vouch alone": {keep: func(p string) bool {
 			return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/openpgp-")
 		}, births: -1, signs: -1,
-			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords}, not: []string{crlWords}},
+			says: []string{vouchWords, hostWords}, not: []string{crlWords}},
 		"the set without its list":  {keep: func(p string) bool { return !strings.Contains(p, "root-list") }, births: -1, signs: -1, says: []string{"keyring.gpg"}},
-		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, crlWords, "publish trust/1-"}},
+		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, crlWords, vouchWords, "publish trust/1-"}},
 		"the sealed file is gone":   {keep: under("roots/", "trust/"), births: -1, signs: -1, says: []string{"no sealed file of this run for this card stands", "exists in slot"}},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -228,7 +228,15 @@ func findCompanyNext(w companyWanted) (*Found, error) {
 			if err == nil && len(w.in.WithoutRequest) != 0 && (found.company == nil || found.company.renewal == nil) {
 				return nil, &UsageError{Msg: noCompanyRenewalWithout}
 			}
-			return found, err
+			if err != nil {
+				return found, err
+			}
+			notes, err := lossNotes(w)
+			if err != nil {
+				return nil, err
+			}
+			found.Notes = append(found.Notes, notes...)
+			return found, nil
 		}
 	}
 	return nil, errors.New("no ceremony of a company's root says what is next; nothing was written")

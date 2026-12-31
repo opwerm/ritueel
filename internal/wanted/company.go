@@ -311,7 +311,7 @@ func checkCompanyKeys(s *Settings, roots []*Root, cards []*Card, made bool) erro
 	case !made && n != companyKeys:
 		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root is born as two keys, each on a root card of its own: write two entries", settingsRootKeys, n))
 	case n > maxCompanyKeys:
-		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root has two keys, and three while one replaces another: remove an entry", settingsRootKeys, n))
+		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root has two keys, and three while one replaces another: remove an entry, first that of a key that was revoked or has ended", settingsRootKeys, n))
 	}
 	for i, b := range s.rootKeys {
 		if !made && b.Replaces != "" {
@@ -327,6 +327,9 @@ func checkCompanyKeys(s *Settings, roots []*Root, cards []*Card, made bool) erro
 	for i, k := range s.rootKeys {
 		why, todo := bornCardProblem(test, k.Card, "a root key of a company", cards)
 		if why != "" {
+			if made && !slices.ContainsFunc(cards, func(c *Card) bool { return c.Name == k.Card }) {
+				todo += ". When this key was revoked or has ended, remove its entry"
+			}
 			return errorf(SettingsPath, k.line, fmt.Sprintf("%s[%d].card: %s; %s", settingsRootKeys, i+1, why, todo))
 		}
 	}

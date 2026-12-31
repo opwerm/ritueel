@@ -164,6 +164,29 @@ func noRootLeft(out *Console, certificateOnly, cloud bool) {
 	}
 }
 
+// twoKeysLost says what a person does by hand when the card of the key other is lost at the same time as that of the key
+// lost, while the keys left still sign. This command takes one key off the list, and every key that stays signs it, so
+// neither of the two can go first.
+func twoKeysLost(out *Console, lost, other string, left []files.CompanyKeyPlan, pin func(label string) string, certificateOnly bool) {
+	out.Err("each key that stays signs the new root list, so with the keys %s and %s both lost this version can take neither off it. What is left to do, by hand:", lost, other)
+	var steps, labels []string
+	if !certificateOnly {
+		steps = append(steps, "publish the compromised revocation file of each lost key, from its stored copy, where the OpenPGP keys are published")
+	}
+	trust := "tell every host and every user, over another way that they trust, to trust only"
+	for _, k := range left {
+		labels = append(labels, "the key "+k.Label)
+		trust += " the key " + k.Label + ", pin " + pin(k.Label)
+	}
+	steps = append(steps, trust+", and to take no later root list of this company: each one still holds the two lost keys",
+		"sign nothing with the lost keys again if a card is found, and keep the card of "+strings.Join(labels, " and ")+" safe",
+		"make a new root in a new bundle soon, give out its pins and its files as at the first time, and have everything that this root certified certified again by it",
+		"keep this bundle and the stored files: they say what was trusted, and when")
+	for i, l := range steps {
+		out.Err("  %d. %s", i+1, l)
+	}
+}
+
 // companyRevokedSteps says what the person does after the revocation, in order. It is said after the record, and again by a run for a key that is
 // revoked already.
 func companyRevokedSteps(out *Console, k CompanyRevokedKey, active []files.CompanyKeyPlan) {

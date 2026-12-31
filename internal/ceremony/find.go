@@ -263,6 +263,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err := planMainKeys(found, in.FS, pf.cards, pf.userIDs, facts.RootCards); err != nil {
 				return nil, err
 			}
+			if err := planAskedRootCard(found, in.FS, pf.cards, facts.RootCards); err != nil {
+				return nil, err
+			}
 			if err := planCardAnswer(found, in.FS, pf.cards, facts); err != nil {
 				return nil, err
 			}
