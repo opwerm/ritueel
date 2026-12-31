@@ -1,6 +1,6 @@
 # 0021 — ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0034
 **Date:** 2026-12-30
 
 ## Decision

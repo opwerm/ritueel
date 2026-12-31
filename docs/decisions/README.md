@@ -57,11 +57,11 @@ Every record has these parts, in this order:
 | [0014](0014-ritueel-knows-two-keyservers.md) | ritueel knows two keyservers, a list of your own replaces them, and a person confirms every send | Accepted; amended by 0021 |
 | [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Accepted |
 | [0016](0016-a-closed-backup-of-a-bundle.md) | A backup of a bundle is one closed file that its storage cannot open, with one copy outside every service and outside the house | Accepted |
-| [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted; amended by 0018 |
+| [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted; amended by 0018, 0034 |
 | [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted; amended by 0029 |
 | [0019](0019-a-gpg-key-and-a-certificate-root-are-two-ways.md) | A GPG key and a certificate root are two ways, and a main key lives in one place that can change | Accepted |
-| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028 |
-| [0021](0021-ritueel-shows-where-a-public-key-is.md) | ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked | Accepted |
+| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028, 0034 |
+| [0021](0021-ritueel-shows-where-a-public-key-is.md) | ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked | Accepted; amended by 0034 |
 | [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted |
 | [0023](0023-the-site-has-one-menu-and-leads-to-the-goals.md) | The site has one menu and leads to the goals | Accepted |
 | [0024](0024-ritueel-also-signs-a-plain-request.md) | ritueel also signs a plain request for an intermediate, within limits that the person sets | Accepted |
@@ -74,3 +74,4 @@ Every record has these parts, in this order:
 | [0031](0031-ritueel-itself-signs-a-release-with-a-signing-key-in-the-cloud.md) | ritueel itself signs a release with a signing key in the cloud | Accepted |
 | [0032](0032-the-roles-of-a-cloud-account-of-one-person.md) | A cloud account of one person has the roles of a company's, and the role that makes a signing key signs with it once | Accepted |
 | [0033](0033-a-signed-intermediate-in-version-2-of-the-plan-and-the-record.md) | A signed intermediate is written in version 2 of the plan and the record, under fixed names | Accepted |
+| [0034](0034-three-sentences-of-records-0017-0020-and-0021-are-corrected.md) | Three sentences of records 0017, 0020 and 0021 are corrected | Accepted |
