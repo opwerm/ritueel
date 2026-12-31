@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/rootcard"
@@ -137,6 +139,9 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 			if l.s.cards.here(serial) { // else it was pulled out while it was read
 				refused[uint32(serial)] = true
 				sentence := newCardSentence(err)
+				if assigned && c.Role == RoleDay && errors.Is(err, rootcard.ErrTriesLow) {
+					sentence = oneTryWords
+				}
 				if l.s.practising && isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew) {
 					sentence = "This card has a PIN already, so it is not empty. " + EmptyACard
 				}
@@ -156,6 +161,17 @@ func (c NewCard) pin(tries int) *PINWanted {
 	}
 	return &PINWanted{Card: c.Name, Which: PINRootCard, Shortest: shortestPIN, Longest: longestRootPIN, TriesLeft: tries}
 }
+
+// What a person reads when a set-up of a day-to-day card that stopped goes on and the card does not take what they typed.
+const (
+	pinRefusedNote = "The card did not take this PIN. If you typed it wrong, type the right one. " +
+		"If you are sure that it is right, type the same PIN again."
+	pinRefusedBeforeNote = "The card has refused a PIN before, so type it once more. If you typed it wrong just now, type the right one. " +
+		"If you are sure that it is right, type the same PIN again."
+	oneTryWords = "The card did not take the PIN, and it has one try left. ritueel sends no PIN to it now. " +
+		"If you know its right PIN, give it once in GnuPG (gpg --card-edit, then verify): that brings all tries back, and you can go on here. " +
+		"A card that never got a PIN of yours has the factory PIN of its maker. If you do not know it, take another new card."
+)
 
 // errHasPIN is a card that was called nothing yet and has a PIN of somebody.
 var errHasPIN = errors.New("app: the card has a PIN already")
@@ -181,7 +197,11 @@ func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Ser
 		}
 		tries = state.PIN.TriesLeft
 	}
-	if err == nil && tries < minTries {
+	least := minTries
+	if assigned {
+		least = daycard.MinTries // a PIN typed wrong can have spent one try of a set-up that stopped: see newPIN
+	}
+	if err == nil && tries < least {
 		return 0, rootcard.ErrTriesLow
 	}
 	return tries, err
@@ -271,26 +291,46 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	}
 	if assigned {
 		q.Lines = append(q.Lines, "If you chose a PIN for "+c.Name+" before the step stopped, type that one.")
-	}
-	pin, err := l.s.cfg.Window.Choose(ctx, q)
-	if yes, err := said(ctx, err); err != nil || !yes {
-		return nil, false, err
-	}
-	defer clear(pin)
-	if !assigned {
-		if err := c.Want(serial); err != nil {
-			return nil, false, l.halt(ctx, err)
+		if c.Role == RoleRoot {
+			if ok, err := l.checkStoppedRoot(ctx, c.Name, serial, refused); err != nil || !ok {
+				return nil, false, err
+			}
 		}
-		if err := l.s.look(ctx); err != nil {
+	}
+	// before is the PIN that was typed first, when the card of a set-up that stopped is asked about it once more
+	var pin, before []byte
+	defer func() { clear(pin); clear(before) }()
+	for wanted := assigned; ; {
+		pin, err = l.s.cfg.Window.Choose(ctx, q)
+		if yes, err := said(ctx, err); err != nil || !yes {
 			return nil, false, err
 		}
-	}
-	l.Show(Now{Phase: PhaseWork})
-	if err := l.setPIN(ctx, c, serial, assigned, pin); err != nil {
+		if !wanted {
+			wanted = true
+			if err := c.Want(serial); err != nil {
+				return nil, false, l.halt(ctx, err)
+			}
+			if err := l.s.look(ctx); err != nil {
+				return nil, false, err
+			}
+		}
+		l.Show(Now{Phase: PhaseWork})
+		err := l.setPIN(ctx, c, serial, assigned, pin, before)
+		if err == nil {
+			break
+		}
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
-		if isAny(err, errHasPIN, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrNeitherUserPIN, daycard.ErrTriesLow) {
+		if isAny(err, errAskRefused, errAskBefore) {
+			q.Note = pinRefusedNote
+			if errors.Is(err, errAskBefore) {
+				q.Note = pinRefusedBeforeNote
+			}
+			before, pin = pin, nil
+			continue
+		}
+		if isAny(err, errHasPIN, errOneTry, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrTriesLow) {
 			refused[uint32(serial)] = true
 		}
 		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", newCardSentence(err))
@@ -302,27 +342,57 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	return release, true, nil
 }
 
+// checkStoppedRoot gives a root card, whose set-up of the PIN stopped and which then took a wrong PIN, its tries back with
+// the check of the PIN. ok is false when the step begins again.
+func (l *Leader) checkStoppedRoot(ctx context.Context, name string, serial openpgpapp.Serial, refused allowed) (ok bool, err error) {
+	l.s.cards.use.Lock()
+	state, err := l.rootState(ctx, uint32(serial))
+	l.s.cards.use.Unlock()
+	if err != nil || state.PIN.Factory != rootcard.No || state.PIN.TriesLeft >= pinFloor {
+		return err == nil, l.haltIf(ctx, err)
+	}
+	err = l.checkRootPIN(ctx, name, serial.String())
+	var backend *ceremony.BackendError
+	switch {
+	case ctx.Err() != nil:
+		return false, ctx.Err()
+	case errors.Is(err, question.ErrNo):
+		return false, nil
+	case err != nil:
+		if errors.As(err, &backend) {
+			refused[uint32(serial)] = true
+		}
+		return false, l.Say(ctx, haltTitle, checkSentence(err))
+	}
+	return true, nil
+}
+
+// haltIf says an error, when there is one.
+func (l *Leader) haltIf(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return l.halt(ctx, err)
+}
+
+// What setPIN returns when the question for the PIN of a day-to-day card is to be asked once more, and when the card has
+// taken neither of two PINs.
+var (
+	errAskRefused = errors.New("app: the day card refused the typed PIN")
+	errAskBefore  = errors.New("app: the day card has refused a PIN before")
+	errOneTry     = errors.New("app: the day card has one try left")
+)
+
 // setPIN gives the card its PIN. resume is true for a card whose step stopped before: it can have the new PIN already.
-func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, resume bool, pin []byte) error {
+// before is the PIN that the person typed for it just before, nil for the first one.
+func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, resume bool, pin, before []byte) error {
 	l.s.cards.use.Lock()
 	defer l.s.cards.use.Unlock()
 	if c.Role == RoleDay {
-		session, err := l.s.cfg.Readers.DayPIN(ctx, serial)
-		if err != nil {
-			return err
+		if !resume {
+			return l.setDayPIN(ctx, serial, pin, daySet)
 		}
-		work := daycard.NewPINSetup(session)
-		defer func() { _ = work.Done() }()
-		if _, err := work.Check(serial); err != nil {
-			return err
-		}
-		secret := apdu.NewSecret(slices.Clone(pin))
-		if resume {
-			_, err = work.Finish(daycard.PersonCalledNew(serial), secret)
-		} else {
-			err = work.Set(daycard.PersonCalledNew(serial), secret)
-		}
-		return err
+		return l.resumeDayPIN(ctx, serial, pin, before)
 	}
 	card, err := l.s.cfg.Readers.RootPIN(ctx, uint32(serial))
 	if err != nil {
@@ -335,6 +405,61 @@ func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 		_, err = card.SetPIN(ctx, rootcard.PersonCalledNew(uint32(serial)), pin)
 	}
 	return err
+}
+
+// resumeDayPIN ends a set-up of a day-to-day card that stopped. The card does not say which PIN it has, so the typed one
+// is sent alone first. The factory PIN is sent only when the person types the same PIN once more: the card is new then.
+// Each of the two is sent with two tries or more, so the card keeps one, whatever it answers.
+func (l *Leader) resumeDayPIN(ctx context.Context, serial openpgpapp.Serial, pin, before []byte) error {
+	tries, err := l.dayTries(ctx, serial)
+	if err != nil {
+		return err
+	}
+	if before != nil && bytes.Equal(before, pin) {
+		err := l.setDayPIN(ctx, serial, pin, daySet)
+		if errors.Is(err, daycard.ErrNotNew) {
+			return errOneTry
+		}
+		return err
+	}
+	// with a try spent already, nothing is sent before the person had the words of that
+	if before == nil && tries < daycard.FinishTries {
+		return errAskBefore
+	}
+	err = l.setDayPIN(ctx, serial, pin, dayTry)
+	switch {
+	case !errors.Is(err, daycard.ErrTypedRefused):
+		return err
+	case before == nil:
+		return errAskRefused
+	}
+	return errOneTry
+}
+
+// The two ways in which a PIN goes to a day-to-day card: as the new one, from the factory PIN, or alone.
+type dayWay bool
+
+const (
+	daySet dayWay = false
+	dayTry dayWay = true
+)
+
+// setDayPIN gives a day-to-day card its PIN, or with dayTry asks it with the PIN alone. The pin stays the caller's.
+func (l *Leader) setDayPIN(ctx context.Context, serial openpgpapp.Serial, pin []byte, way dayWay) error {
+	session, err := l.s.cfg.Readers.DayPIN(ctx, serial)
+	if err != nil {
+		return err
+	}
+	work := daycard.NewPINSetup(session)
+	defer func() { _ = work.Done() }()
+	if _, err := work.Check(serial); err != nil {
+		return err
+	}
+	secret := apdu.NewSecret(slices.Clone(pin))
+	if way == dayTry {
+		return work.Try(daycard.PersonCalledNew(serial), secret)
+	}
+	return work.Set(daycard.PersonCalledNew(serial), secret)
 }
 
 func isAny(err error, targets ...error) bool {
@@ -352,6 +477,8 @@ func newCardSentence(err error) string {
 		return "Your list knows this card as a card in use, so ritueel does not practise with it. Take a spare card."
 	case errors.Is(err, errHoldsKey):
 		return "This card holds a key, so ritueel does not practise with it. " + EmptyACard
+	case errors.Is(err, errOneTry):
+		return oneTryWords
 	case isAny(err, rootcard.ErrTriesLow, daycard.ErrTriesLow):
 		return "This card has too few tries left for its PIN. ritueel cannot make a card new again, so take another new card."
 	case isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew):

@@ -614,6 +614,34 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	return f, nil
 }
 
+// AdoptionBeyondClose reports whether the open ceremony name of the bundle is an adoption that stopped after it wrote its
+// root file or its trust set, which [Close] does not settle. It reads only. It is false for a bundle that holds a
+// completed ceremony, and when that cannot be told: a bundle whose history does not hold, or an attempt that cannot be
+// read, is left to Close and its own words.
+func AdoptionBeyondClose(ctx context.Context, fsys fsx.FS, name string) (bool, error) {
+	insp, err := history.Inspect(ctx, fsys)
+	if err != nil {
+		return false, err
+	}
+	if !insp.Report.Clean() || insp.State == nil || !slices.Contains(insp.State.Unfinished, name) {
+		return false, nil
+	}
+	// a folder where a ceremony was completed holds what is not to be left behind
+	completed := func(c history.CeremonyInfo) bool { return c.Outcome == files.OutcomeCompleted }
+	if slices.ContainsFunc(insp.State.Chain, completed) {
+		return false, nil
+	}
+	f, err := readCloseFacts(fsys, name)
+	if err != nil {
+		var ref *RefusedError
+		if errors.As(err, &ref) {
+			return false, nil
+		}
+		return false, err
+	}
+	return f.adoption && standsFrom(fsys, insp.State, name) == standsYes, nil
+}
+
 // setStands refuses a ceremony whose stopped run left a root file or a trust set standing, where closing that case is not built. It is told by the kind of the
 // plan. The plan of an adoption writes a root file and a trust set, and both are looked for: any that stands is refused. The plan of a change of the adopted key writes a
 // trust set only: the root.json that stands in the bundle is the adoption's, always, and is no sign of the stopped run. A trust set that a change left is

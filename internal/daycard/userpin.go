@@ -185,6 +185,33 @@ func (c *PINSetup) Finish(said CalledNew, pin apdu.Secret) (Found, error) {
 	return found, &markedError{err: err, mark: ErrTypedRefused}
 }
 
+// Try asks the card with pin once, and never sends the factory PIN: for a set-up that stopped, when the person can have
+// typed the PIN wrong. The rules of [PINSetup.Set] hold, and the card needs [MinTries] tries left ([ErrTriesLow], nothing
+// sent), so that one is left when it refuses. A refusal is [ErrTypedRefused], and a verification that was not answered
+// [ErrTypedUnanswered].
+//
+// The secret belongs to the work from the call on, and is wiped when Try ends.
+func (c *PINSetup) Try(said CalledNew, pin apdu.Secret) error {
+	defer c.end(pin)
+	if err := c.judge(said, pin); err != nil {
+		return err
+	}
+	before, err := c.tries(MinTries)
+	if err != nil {
+		return err
+	}
+	err = c.s.VerifyPIN(openpgpapp.PINSignature, pin, openpgpapp.PINOptions{})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, openpgpapp.ErrWrongPIN):
+		return c.wrongPIN(before, ErrTypedRefused, err)
+	case unconfirmed(err, opVerifyUserPIN):
+		return &markedError{err: err, mark: ErrTypedUnanswered}
+	}
+	return err
+}
+
 // Done closes the session, which takes the power from the card and so ends its verifications. It is safe to call
 // twice and at any time.
 func (c *PINSetup) Done() error {

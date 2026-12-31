@@ -573,7 +573,11 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	if st.LostCards, err = st.lostCards(fsys); err != nil {
 		return err
 	}
-	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))
+	listed := st.Facts.listedWithClosed(w.listed)
+	for _, p := range st.open {
+		listed[p] = true
+	}
+	return noUnlistedKeyFiles(fsys, listed)
 }
 
 // firstKey is the root file of the one key that says that the person had no key before it.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/status"
@@ -49,6 +50,16 @@ func readFolder(ctx context.Context, path string, now time.Time) (dates []Date, 
 		return nil, "it cannot be read: " + err.Error()
 	}
 	defer func() { _ = fsys.Close() }() // it was opened to read only
+	dates, why = judged(ctx, fsys, now)
+	// a folder that a stopped first ceremony left has no dates and nothing to say, as the one of an adoption that cannot
+	// be closed, which stays for ever
+	if why != "" && len(dates) == 0 && onlyStopped(ctx, fsys) {
+		return nil, ""
+	}
+	return dates, why
+}
+
+func judged(ctx context.Context, fsys fsx.FS, now time.Time) (dates []Date, why string) {
 	res, err := status.Run(ctx, fsys, now)
 	switch {
 	case errors.Is(err, history.ErrNotBundle):
@@ -59,6 +70,14 @@ func readFolder(ctx context.Context, path string, now time.Time) (dates []Date, 
 		return nil, "it cannot be read: " + err.Error()
 	}
 	return datesOf(res, now)
+}
+
+// onlyStopped reports whether the folder holds a ceremony that stopped and none that was completed, and nothing else is
+// wrong with its history.
+func onlyStopped(ctx context.Context, fsys fsx.FS) bool {
+	insp, err := history.Inspect(ctx, fsys)
+	return err == nil && insp.Report.Clean() && insp.State != nil && len(insp.State.Unfinished) > 0 &&
+		!slices.ContainsFunc(insp.State.Chain, func(c history.CeremonyInfo) bool { return c.Outcome == files.OutcomeCompleted })
 }
 
 func datesOf(res *status.Result, now time.Time) (dates []Date, why string) {

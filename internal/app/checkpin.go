@@ -29,15 +29,7 @@ func (l *Leader) checkRootPINs(ctx context.Context, a *asker) (goOn bool, stop *
 		if err := a.plan.opens.check(uint32(serial)); err != nil {
 			return false, nil, err
 		}
-		_, err = ceremony.CheckRootPIN(ctx, ceremony.PINCheckIn{Card: s.Card, Serial: s.Serial, Row: wanted.FirstBundleRow,
-			Open: l.s.cfg.Readers.RootCheck, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
-				pins, err := l.s.cfg.Window.PINs(ctx, question.PINs{Title: "Check the PIN of " + s.Card, Lines: words, Button: "Check the PIN",
-					PINs: []question.CardPIN{{What: question.RootCardPIN, Card: s.Card, Tries: tries}}})
-				if err != nil {
-					return nil, err
-				}
-				return pins[0], nil
-			}})
+		err = l.checkRootPIN(ctx, s.Card, s.Serial)
 		switch {
 		case ctx.Err() != nil:
 			return false, nil, ctx.Err()
@@ -54,6 +46,20 @@ func (l *Leader) checkRootPINs(ctx context.Context, a *asker) (goOn bool, stop *
 		a.tries[s.Card] = pinFloor
 	}
 	return true, nil, nil
+}
+
+// checkRootPIN is the check of the PIN of one root card, with its page.
+func (l *Leader) checkRootPIN(ctx context.Context, card, serial string) error {
+	_, err := ceremony.CheckRootPIN(ctx, ceremony.PINCheckIn{Card: card, Serial: serial, Row: wanted.FirstBundleRow,
+		Open: l.s.cfg.Readers.RootCheck, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
+			pins, err := l.s.cfg.Window.PINs(ctx, question.PINs{Title: "Check the PIN of " + card, Lines: words, Button: "Check the PIN",
+				PINs: []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: tries}}})
+			if err != nil {
+				return nil, err
+			}
+			return pins[0], nil
+		}})
+	return err
 }
 
 // checkSentence is what a person reads about a check that did not end well. The words of a refusal about the PIN are those of the

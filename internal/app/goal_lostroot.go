@@ -361,7 +361,6 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 		if err := l.open(ctx, l.Facts()); err != nil {
 			return err
 		}
-		l.notices = l.emptyNotices()
 		c := Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: keys, EndNotices: l.noticeFolder}
 		if l.Facts().Adopted {
 			c.KeyDir = l.oldKeyFolder
@@ -369,10 +368,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 		return l.Ceremony(ctx, c)
 	}})
 	add(Work{View: &FilesStep{Base: Base{Kind: "files", Part: part, Title: "Save the files that can end a key", Needs: "the second of your two places"}, Second: true},
-		Do: func(ctx context.Context, l *Leader) error {
-			l.notices = l.writtenNotices()
-			return l.SaveNotices(ctx)
-		}})
+		Do: func(ctx context.Context, l *Leader) error { return l.SaveNotices(ctx) }})
 	cards := []string{signer, name}
 	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: part, Title: "Put the root cards away", Needs: "two different places"}, Cards: cards},
 		Do: func(ctx context.Context, l *Leader) error {
@@ -479,32 +475,6 @@ func (l *Leader) endFiles(ctx context.Context, back Now, names []string) (found 
 			return nil, Spot{}, err
 		}
 	}
-}
-
-// emptyNotices is the name of the first folder for notices that holds nothing yet, in the first place.
-func (l *Leader) emptyNotices() string {
-	for _, name := range noticeNames() {
-		if len(l.places) > 0 {
-			if ents, err := os.ReadDir(l.in(l.places[0], name)); err == nil && len(ents) > 0 {
-				continue
-			}
-		}
-		return name
-	}
-	return noticeFolderName
-}
-
-// writtenNotices is the name of the newest folder for notices that holds files, in the first place.
-func (l *Leader) writtenNotices() string {
-	written := noticeFolderName
-	for _, name := range noticeNames() {
-		if len(l.places) > 0 {
-			if ents, err := os.ReadDir(l.in(l.places[0], name)); err == nil && len(ents) > 0 {
-				written = name
-			}
-		}
-	}
-	return written
 }
 
 // readAll are the files of the names in dir, nil unless all are there.

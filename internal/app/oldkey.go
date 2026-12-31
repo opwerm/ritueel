@@ -334,7 +334,8 @@ func (l *Leader) ChoosePlaces(ctx context.Context) error {
 const (
 	oldKeyFolderName = "old-key"
 	noticeFolderName = "files-that-end-a-key"
-	mostFolders      = 20
+	// Each try that stopped after it wrote a file leaves its folder, so there is room for far more tries than a person makes.
+	mostFolders = 1000
 )
 
 // in is a folder of this bundle in a place.
@@ -395,34 +396,69 @@ func (l *Leader) oldKeyFolder() (string, error) {
 	return "", errPlace
 }
 
-// noticeName is the name of the folder for the files that can end a key.
-func (l *Leader) noticeName() string {
-	if l.notices != "" {
-		return l.notices
-	}
-	return noticeFolderName
-}
-
-// noticeNames are the names that such a folder can have: a run writes its files into an empty one, so a goal that makes a
-// key later takes the next name.
+// noticeNames are the names that a folder for the files that can end a key can have, the first one first.
 func noticeNames() []string {
-	names := []string{noticeFolderName}
-	for n := 2; n <= mostFolders; n++ {
-		names = append(names, noticeFolderName+"-"+strconv.Itoa(n))
+	names := make([]string, 0, mostFolders)
+	for n := 1; n <= mostFolders; n++ {
+		names = append(names, noticeName(n))
 	}
 	return names
 }
 
-// noticeFolder is the folder for the files that can end a key, in the first place.
+// noticeFolder is an empty folder for the files that can end a key, in the first place. A run that stopped may have left
+// files in the folder of its try: they stay there, and the next try takes another one, as no such file is written over.
 func (l *Leader) noticeFolder() (string, error) {
 	if len(l.places) == 0 {
 		return "", errPlace
 	}
-	dir := l.in(l.places[0], l.noticeName())
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", errPlace
+	for n := 1; n <= mostFolders; n++ {
+		dir := l.in(l.places[0], noticeName(n))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", errPlace
+		}
+		if ents, err := os.ReadDir(dir); err == nil && len(ents) == 0 {
+			return dir, nil
+		}
 	}
-	return dir, nil
+	return "", errPlace
+}
+
+func noticeName(n int) string {
+	if n == 1 {
+		return noticeFolderName
+	}
+	return noticeFolderName + "-" + strconv.Itoa(n)
+}
+
+// noticeKeys are what the files that can end the keys just made are named after: the fingerprint of the new standby key,
+// or, for a certificate root, whose two keys are made together, the names of both.
+func (f *Facts) noticeKeys() []string {
+	var names []string
+	if f.Company != nil {
+		for _, k := range f.Company.Keys {
+			names = append(names, k.Pin, k.Fingerprint)
+		}
+	} else {
+		names = append(names, f.Prints[f.Standby])
+	}
+	return slices.DeleteFunc(names, func(name string) bool { return name == "" })
+}
+
+// savedNotices is the name of the folder in a place with a file that can end one of the keys, and "" when the place has
+// none. A try that stopped left files of other keys, in folders of their own.
+func (l *Leader) savedNotices(p Spot, keys ...string) string {
+	for n := mostFolders; n > 0; n-- {
+		ents, err := os.ReadDir(l.in(p, noticeName(n)))
+		if err != nil {
+			continue
+		}
+		if slices.ContainsFunc(ents, func(e os.DirEntry) bool {
+			return slices.ContainsFunc(keys, func(key string) bool { return strings.HasPrefix(e.Name(), key+".") })
+		}) {
+			return noticeName(n)
+		}
+	}
+	return ""
 }
 
 // SaveNotices is the step that writes the second copy of the files that can end a key.
@@ -432,7 +468,15 @@ func (l *Leader) SaveNotices(ctx context.Context) error {
 		if err := l.askPlaces(ctx, actSaveFiles, 1); err != nil {
 			return err
 		}
-		if !exists(l.in(l.places[0], l.noticeName())) {
+		// every birth makes a standby key, so its files are those of the keys that were just made
+		keys := l.Facts().noticeKeys()
+		from, to := l.places[0], l.places[1]
+		name := l.savedNotices(from, keys...)
+		if name == "" { // the places can stand the other way round after a restart
+			from, to = to, from
+			name = l.savedNotices(from, keys...)
+		}
+		if name == "" {
 			// the person chose it, and after a restart no place is known any more
 			if err := l.Say(ctx, "Where is the first copy?", "ritueel does not keep the places that you chose. Choose the folder where it saved the first copy."); err != nil {
 				return err
@@ -444,7 +488,7 @@ func (l *Leader) SaveNotices(ctx context.Context) error {
 			continue
 		}
 		l.Show(Now{Phase: PhaseWork, Places: namesOf(l.places)})
-		if err := copyFiles(l.in(l.places[0], l.noticeName()), l.in(l.places[1], l.noticeName())); err == nil {
+		if err := copyFiles(l.in(from, name), l.in(to, name)); err == nil {
 			return nil
 		}
 		if err := l.Say(ctx, "The files are not saved", "ritueel could not copy the files from the first place to the second. Look whether both are there, and then try again."); err != nil {

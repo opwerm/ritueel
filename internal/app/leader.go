@@ -30,8 +30,6 @@ type Leader struct {
 	choosing *ChooseView
 	// known are the cards whose PIN the person set or typed in this try.
 	known map[string]bool
-	// notices is the name of the folder for the files that can end a key, "" for the first one: see [Leader.noticeName].
-	notices string
 }
 
 // errOtherSteps says that the answer of the person gave the goal other steps.
@@ -56,6 +54,12 @@ func (l *Leader) lead(ctx context.Context) error {
 		l.s.mu.Unlock()
 	}
 	out := l.s.job.Outline(f)
+	if len(out.Steps) == 0 { // without this the goal would be done with nothing done
+		if err := l.Say(ctx, stuckTitle, stuckWords); err != nil {
+			return err
+		}
+		return errHalt
+	}
 	first := min(out.first(f), len(out.Steps)-1)
 	l.s.update(func() { l.s.goal = out.view(l.s.kind.ID(), first) })
 	if !out.Later {

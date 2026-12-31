@@ -219,6 +219,40 @@ func TestSetTheGPGPIN(t *testing.T) {
 	}
 }
 
+// Try sends the typed PIN once and never the factory one, and leaves a try when the card refuses it.
+func TestTryTheGPGPIN(t *testing.T) {
+	for name, tc := range map[string]struct {
+		card  string
+		lines []string
+		err   error
+	}{
+		"the card has the typed PIN":   {gpgPIN, []string{userTyped}, nil},
+		"the card has the factory PIN": {"", []string{userTypedNot}, daycard.ErrTypedRefused},
+		"the card has another PIN":     {strangerPIN, []string{userTypedNot}, daycard.ErrTypedRefused},
+	} {
+		for tries := 0; tries <= 3; tries++ {
+			c := heldUser(tc.card, byte(tries))
+			d, from := pinSetup(t, c, nil)
+			pin := secret(gpgPIN)
+			err := d.Try(new1, pin)
+			noGPGPINIn(t, err)
+			got, lines, wantErr, after := sent(c, from), tc.lines, tc.err, tries-1
+			if tc.err == nil {
+				after = 3
+			}
+			if tries < daycard.MinTries {
+				lines, wantErr, after = nil, daycard.ErrTriesLow, tries
+			}
+			if !errors.Is(err, wantErr) || !slices.Equal(got, lines) || pin.Len() != 0 {
+				t.Errorf("%s, %d tries: %v, %q", name, tries, err, got)
+			}
+			if _, left := userState(t, c); left != after {
+				t.Errorf("%s, %d tries: %d left", name, tries, left)
+			}
+		}
+	}
+}
+
 // Every count of tries, and every PIN that the card may have, on the way that finishes a stopped set-up.
 func TestFinishTheGPGPIN(t *testing.T) {
 	for name, tc := range map[string]struct {

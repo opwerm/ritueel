@@ -121,6 +121,8 @@ type State struct {
 
 	// judged is true once the history was judged clean.
 	judged bool
+	// open are the files under roots/ that an attempt which nothing settles writes: see [ReadWhileOpen].
+	open []string
 }
 
 // Set is a personal trust set that a completed record lists.
@@ -454,7 +456,12 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	}
 	// With several main keys the files under roots/ are held once all the records were read: [noUnlistedKeyFiles].
 	if !st.Facts.severalKeys {
-		if err := noUnlistedRoots(fsys, st.Label, st.Facts.listedWithClosed(map[string]bool{}), st.Facts.ClosedLabels); err != nil {
+		listed := st.Facts.listedWithClosed(map[string]bool{})
+		for _, p := range st.open {
+			listed[p] = true
+		}
+		// the folder of an open birth holds listed files, as that of a closed one
+		if err := noUnlistedRoots(fsys, st.Label, listed, append(slices.Clone(st.Facts.ClosedLabels), st.openLabels()...)); err != nil {
 			return err
 		}
 	}
