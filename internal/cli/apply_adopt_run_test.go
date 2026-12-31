@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -19,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/passfd/passfdtest"
 )
 
 // The run of an adoption through the command, with the real key store: the saved form with a descriptor, the direct form
@@ -60,16 +60,7 @@ func adKey(t testing.TB) (*exporttest.Key, string) {
 // adPipe gives the lines to a descriptor and returns its number; the file is closed by the command.
 func adPipe(t testing.TB, lines ...string) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
-	t.Cleanup(func() { _ = r.Close() })
-	return strconv.Itoa(int(r.Fd()))
+	return passfdtest.Lines(t, lines...)
 }
 
 // adPlan makes the plan of the bundle and returns its path in the bundle and its digest.
