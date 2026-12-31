@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-*Partly built. The steps for a person are built. For a company's root on two root cards, the revocation is built and tested on simulated cards only; the replacement of the key is not built. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. The adoption drill (M4) will rehearse this page.*
+*Partly built. The steps for a person are built. For a company's root on two root cards, the revocation is built and tested on simulated cards only; the replacement of the key is not built. `ritueel cards lost`, and the page of the card in `ritueel app`, lead through the parts that are built, with test keys on test cards only. A new root key on a new card, for a certificate root, is not built. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. The adoption drill (M4) will rehearse this page.*
 
 Until the revocation reaches outsiders, whoever holds the card **and** its PIN can sign things they trust. A card without its PIN locks after three wrong tries, which limits the exposure. Act in this order.
 

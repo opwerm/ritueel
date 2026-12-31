@@ -123,6 +123,8 @@ export interface PublishFacts {
   ask?: PublishAsk;
   /** Why there is no yes now, in the words of the program. */
   noYes?: string;
+  /** True while the person practises: nothing is published then. */
+  practice?: boolean;
   /** Nothing can be copied here: the window of the program has no right to the clipboard. */
   noCopy?: boolean;
 }

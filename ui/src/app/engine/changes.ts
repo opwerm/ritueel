@@ -119,8 +119,8 @@ export type ChangesLeft =
   | { kind: 'no-day-card'; key: string }
   /** A day-to-day card is lost. Its login key stays on GitHub and on servers until a person takes it off. */
   | { kind: 'old-login'; card: string }
-  /** A key was ended, and ritueel publishes nothing. `key`: a GPG key or a certificate root. */
-  | { kind: 'publish-ended'; key: 'gpg' | 'root' }
+  /** A key was ended, and its files are not published yet. `key`: a GPG key or a certificate root. `publish`: the id of the Publish page of a GPG key. */
+  | { kind: 'publish-ended'; key: 'gpg' | 'root'; publish?: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
   /** The certificate of a service ends in the next weeks. */
   | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
@@ -227,7 +227,7 @@ export interface ChangesView {
   backups: string[];
   done: { day: string; text: string }[];
   /** "Use my keys on another computer": the chosen folder, and what ritueel found in it. */
-  found?: { folder: string; owner: string; keys: string; place: Place; until: string };
+  found?: { folder: string; owner: string; keys: string; place: Place; until: string; days?: string[] };
   /** Why the folder that was chosen last is not taken. */
   refused?: string;
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -22,6 +23,9 @@ type practiseGoal struct{}
 
 // ID implements [Goal].
 func (practiseGoal) ID() string { return practiseGoalID }
+
+// Listed says which goal of the list this is.
+func (practiseGoal) Listed() guide.GoalID { return guide.GoalPractise }
 
 // Read implements [Goal].
 func (practiseGoal) Read(wish window.Message) (Job, error) {

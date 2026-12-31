@@ -35,9 +35,174 @@ const (
 	waitsFor     = "Until then this window does not add a card or renew. " + applyMakes
 )
 
+const (
+	ownKeysKept   = "These were test keys of a practice run. Your real keys were not touched."
+	emptyCaution  = "Do it only with a card that is used for no other key, and look twice which card is plugged in."
+	notSeenOnSrv  = "ritueel has not seen your public key, as it is now, on a key server. The page of your key says where it is, and you publish it there."
+	seenOnSrv     = "A key server shows your public key."
+	testNotSent   = "Your public key is not published. This is a test key, and a test key is never sent."
+	needsRootCert = "No machine trusts your root by this alone: each needs your root certificate."
+)
+
+// madeCards are the names of the cards that the plan of the job sets up anew, or uses as new ones.
+func madeCards(job Job, f *Facts) []string {
+	switch j := job.(type) {
+	case *gpgJob:
+		roots, days := j.names(f)
+		return append(slices.Clone(roots), days...)
+	case *rootJob:
+		return j.names(f)
+	case *addCardJob:
+		return []string{j.name}
+	case *lostCardJob:
+		return []string{j.name}
+	case *lostRootJob:
+		return append(slices.Clone(j.days), j.newRoot)
+	}
+	return nil
+}
+
+// holdsKey reports whether a bundle has a finished key on the card.
+func holdsKey(bundles []*Facts, k KnownCard) bool {
+	return slices.ContainsFunc(bundles, func(f *Facts) bool {
+		for name, c := range f.Cards {
+			if c.Serial == k.Serial && (c.Keys || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// endingOf is what the plan of the job leaves when it is ended now. free are the cards that the plan set up and that hold no
+// finished key: ending the plan takes them off the list of cards, so that they can be used again once they are empty. The caller
+// holds the lock.
+func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free []KnownCard) {
+	if j, ok := job.(seer); ok {
+		j.see(s.sight())
+	}
+	// a practised goal is led as the goal inside, so the sitting says that it is practice
+	practising := s.practising
+	if e, ok := job.(ender); ok {
+		words = e.ending(f)
+	}
+	for _, name := range madeCards(job, f) {
+		i := slices.IndexFunc(f.Book.Cards, func(k KnownCard) bool { return k.Name == name })
+		if i < 0 {
+			continue
+		}
+		k := f.Book.Cards[i]
+		if !practising && (holdsKey(s.bundles, k) || filesWaitFor(s.bundles, k)) {
+			continue
+		}
+		free = append(free, k)
+	}
+	if practising {
+		words = ending{stays: []string{ownKeysKept}, later: "To practise again, start “Practise with test cards” again."}
+		words.stays = append(words.stays, emptyWords(free, true)...)
+		return words, free
+	}
+	// the goal of a lost root card has no step "Publish" of its own: the line in "Left to do" leads to the page
+	_, lostRoot := job.(*lostRootJob)
+	if lostRoot && f.Publishes || slices.ContainsFunc(out.Steps, func(w Work) bool { return w.View.base().Kind == "publish" }) {
+		s.publishWords(&words, job, f)
+	}
+	if r, root := job.(*rootJob); root && (f.Root == nil || !f.Root.Made) {
+		// on the cards of the GPG key: they are in use, and are never to be emptied
+		var shared []string
+		for _, k := range f.Book.Cards {
+			if slices.Contains(r.names(f), k.Name) && holdsKey(s.bundles, k) {
+				shared = append(shared, k.Name)
+			}
+		}
+		if len(shared) == 2 {
+			words.stays = append(words.stays, shared[0]+" and "+shared[1]+" keep your GPG main keys. Do not empty them.")
+		}
+	}
+	words.stays = append(words.stays, emptyWords(free, false)...)
+	return words, free
+}
+
+// filesWaitFor reports whether the files of a bundle with main keys ask for keys on the day-to-day card: the command ritueel apply
+// makes them, so the card is not to be emptied.
+func filesWaitFor(bundles []*Facts, k KnownCard) bool {
+	return k.Role == RoleDay && slices.ContainsFunc(bundles, func(f *Facts) bool {
+		c, ok := f.Cards[k.Name]
+		if !ok || c.Serial != k.Serial || !f.MainKeys() {
+			return false
+		}
+		due, err := dueNow(f)
+		return err == nil && due != next.Nothing
+	})
+}
+
+// emptyWords say how the cards become empty again, with the words and the caution of the page of a new card.
+func emptyWords(cards []KnownCard, practising bool) []string {
+	var out []string
+	for _, part := range []struct{ role, command string }{{RoleRoot, "ykman piv reset"}, {RoleDay, "ykman openpgp reset"}} {
+		var names []string
+		for _, c := range cards {
+			if c.Role == part.role {
+				names = append(names, c.Name)
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		it := "it"
+		if len(names) > 1 {
+			it = "them"
+		}
+		first := fmt.Sprintf("Ending the plan takes %s off the list of cards of ritueel. To use %s again, empty %s first.", strings.Join(names, " and "), it, it)
+		if practising {
+			first = fmt.Sprintf("To use %s for anything else, empty %s first.", strings.Join(names, " and "), it)
+		}
+		out = append(out, fmt.Sprintf("%s A YubiKey is emptied with its program ykman, by “%s”: it erases every key in that part for ever.", first, part.command))
+	}
+	if len(out) > 0 {
+		out = append(out, emptyCaution)
+	}
+	return out
+}
+
+// publishWords put what is true about the public key in place of the words for a program that publishes nothing.
+func (s *Sitting) publishWords(words *ending, job Job, f *Facts) {
+	changed := false
+	for i, said := range words.stays {
+		if rest, ok := strings.CutSuffix(said, " "+publishLater); ok {
+			words.stays[i], changed = rest, true
+		}
+	}
+	dir := f.Dir
+	switch j := job.(type) {
+	case *gpgJob:
+		_, changed = groupOf(f)
+	case *lostRootJob:
+		if j.gpg != nil {
+			dir = j.gpg.Dir
+		}
+	}
+	if !changed {
+		return
+	}
+	said := notSeenOnSrv
+	for _, p := range s.pages {
+		if p.dir != dir {
+			continue
+		}
+		switch {
+		case p.never == neverTest:
+			said = testNotSent
+		case p.published():
+			said = seenOnSrv
+		}
+	}
+	words.stays = append(words.stays, said)
+}
+
 func (j *gpgJob) ending(f *Facts) ending {
 	if _, made := groupOf(f); !made {
-		return ending{}
+		return ending{stays: []string{"No main key is made."}, later: "To make your keys, start “Make my GPG key” again."}
 	}
 	roots, _ := j.names(f)
 	e := ending{
@@ -49,17 +214,27 @@ func (j *gpgJob) ending(f *Facts) ending {
 	} else if len(f.dayCards()) == 0 {
 		e.later += " “Add a day-to-day card” makes your day-to-day card."
 	}
+	if _, days := j.names(f); f.Window && len(days) > 0 && f.Cards[days[0]].Keys && j.use != actCardUsed {
+		e.notUsedYet(days[0])
+	}
 	return e
+}
+
+// notUsedYet adds what "Left to do" says of a new day-to-day card that this computer does not use.
+func (e *ending) notUsedYet(card string) {
+	e.stays = append(e.stays, "Your computer does not use "+card+" yet. “Left to do” says how.")
+	e.left = append(e.left, Left{Kind: leftUseCard, Card: card})
 }
 
 func (j *rootJob) ending(f *Facts) ending {
 	if f.Root == nil || !f.Root.Made {
-		return ending{stays: []string{"No root key is made. A root card that was set up keeps its PIN."}, later: "To make the root, start “Make my own certificate root” again, with new cards. A card that was set up in this plan is not used again."}
+		return ending{stays: []string{"No root key is made."}, later: "To make the root, start “Make my own certificate root” again."}
 	}
 	cards := j.names(f)
 	return ending{
-		stays: []string{fmt.Sprintf("Your certificate root is made: %s and %s hold its two keys, and it can sign intermediates.", cards[0], cards[1])},
+		stays: []string{fmt.Sprintf("Your certificate root is made: %s and %s hold its two keys, and it can sign intermediates.", cards[0], cards[1]), needsRootCert},
 		later: fmt.Sprintf("This window does not offer this goal again. Your root certificate is in the folder of your keys. Put %s and %s in two different places, and look that the files that can end a key are in both of your places.", cards[0], cards[1]),
+		left:  []Left{installLeft(f.Name)},
 	}
 }
 
@@ -124,6 +299,48 @@ func (j *addCardJob) ending(f *Facts) ending {
 	}
 	if f.Cards[j.name].Keys {
 		e.left = []Left{{Kind: leftCardPlace, Card: f.Published, ApartFrom: f.Standby}}
+		if f.Window && j.use != actCardUsed {
+			e.notUsedYet(j.name)
+		}
+	}
+	return e
+}
+
+// ending reads the two bundles of the job, not the facts of the one that it works in now: see takes them.
+func (j *lostRootJob) ending(*Facts) ending {
+	var e ending
+	if g := j.gpg; g != nil {
+		if g.Ended[j.card] == "" {
+			e.stays = []string{"No key is ended. " + j.card + " still holds valid keys."}
+			e.later = "If the card is lost, start this again from the page of " + j.card + "."
+		} else {
+			e.stays = []string{"The main key on " + j.card + " is ended. That cannot be taken back. " + publishLater}
+			if g.Standby == "" || g.Standby == j.card {
+				e.stays = append(e.stays, "There is no new standby key yet. Keep "+g.Published+" safe.")
+			}
+			for _, name := range j.days {
+				if _, there := g.Cards[name]; there {
+					e.stays = append(e.stays, newCardEnding(g, name)...)
+				}
+			}
+			e.later = noMore
+			e.left = append(e.left, publishEndedLeft(g.Book, g.Dir, g.Publishes))
+		}
+	}
+	if r := j.root; r != nil {
+		if !j.rootEnded() {
+			e.stays = append(e.stays, "The root key on "+j.card+" is still on the list of your root.")
+			if e.later == "" {
+				e.later = "If the card is lost, start this again from the page of " + j.card + "."
+			}
+		} else {
+			e.stays = append(e.stays, "The root key on "+j.card+" is off the list of your root. That cannot be taken back. "+
+				"Give the new files of your root to every machine that trusts it. ritueel does not make a new root key on a new card yet.")
+			e.left = append(e.left, Left{Kind: leftPublishEnded, Key: wayRoot})
+			if e.later == "" {
+				e.later = noMore
+			}
+		}
 	}
 	return e
 }

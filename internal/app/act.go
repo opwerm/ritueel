@@ -19,6 +19,8 @@ const (
 	actNext     = "next"
 	actEndPlan  = "end-plan"
 	actUnlock   = "unlock"
+	// actStopPractising ends a practice the way actEndPlan ends a plan.
+	actStopPractising = "stop-practising"
 
 	actOldKeyFrom   = "old-key-from"
 	actOldKeyOther  = "old-key-other"
@@ -120,7 +122,7 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actSaveCalendar, actStop, actContinue, actEndPlan, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
+	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
 		actOpenFolder, actOpenKeys:
 		return a, m.Read(&struct {

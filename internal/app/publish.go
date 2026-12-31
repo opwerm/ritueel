@@ -417,7 +417,7 @@ const publishTitle = "Publish your public key?"
 func (s *Sitting) send(ctx context.Context, p *pubPage) (took bool) {
 	s.mu.Lock()
 	orders := p.orders()
-	if p.sending || p.asking() || len(orders) == 0 || s.cfg.Publish == nil {
+	if s.practising || p.sending || p.asking() || len(orders) == 0 || s.cfg.Publish == nil {
 		s.mu.Unlock()
 		return false
 	}

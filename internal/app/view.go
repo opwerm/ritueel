@@ -115,6 +115,8 @@ type Left struct {
 	// Root is the name of a certificate root, and Renewed is true when the line is for the certificate of a renewal.
 	Root    string `json:"root,omitempty"`
 	Renewed bool   `json:"renewed,omitempty"`
+	// Publish is the page of the key, for the line that says its files are still to be published.
+	Publish string `json:"publish,omitempty"`
 }
 
 // Just is what was done last.
@@ -160,6 +162,8 @@ type GoalView struct {
 	Now     Now    `json:"now"`
 	// End is set while the plan is stopped.
 	End *EndWords `json:"end,omitempty"`
+	// Practising is true for a goal that is practised: the page offers to stop practising.
+	Practising bool `json:"practising,omitempty"`
 }
 
 // Step is one step of a goal: one of the types below, which hold a [Base].

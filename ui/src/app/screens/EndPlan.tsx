@@ -35,7 +35,7 @@ export function EndPlan() {
           </li>
         ))}
       </ul>
-      <Quiet>{goal.end?.later || 'To do them later you start a new plan, from its first step, with new cards. A card that was set up in this plan is not used again.'}</Quiet>
+      <Quiet>{goal.end?.later || 'To do them later you start a new plan, from its first step.'}</Quiet>
       <Actions>
         <GoTo tone="main" to={to.keys}>
           Back to the plan

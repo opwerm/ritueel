@@ -7,7 +7,7 @@ import type { Machine, TryPart } from '../part';
 import { learn, mayStart, park, type World } from '../world';
 import { goal, newDaySteps, preview } from './changesGoals';
 import { freeSoft,keysOf, left, look, note, now, number, setKey, type MadeKey } from './changesKeys';
-import { haveKeys } from './first';
+import { first, haveKeys } from './first';
 
 export { freshChanges } from './changesKeys';
 
@@ -42,6 +42,11 @@ function start(m: Machine, want: ChangesWant): void {
 function openKeys(world: World): void {
   const { folder } = world.areas.changes;
   if (folder === undefined) return;
+  if (world.areas.changes.elsewhere) {
+    world.areas.changes.folder = undefined;
+    note(world, `Your keys opened from the folder ${folder}.`);
+    return;
+  }
   const name = freeSoft(world, 'cloud');
   const club: MadeKey = {
     owner: `club-${name}`,
@@ -62,6 +67,18 @@ function openKeys(world: World): void {
 }
 
 /* ---- places to jump to ---- */
+
+/** "Try it" plays the plan of the first keys as a practice run, so that the pages of practising can be seen: at its first step, or at "Publish". */
+function practising(m: Machine, publishing: boolean): void {
+  const made = first.makes?.gpg?.goal(m.world, { way: 'gpg', place: 'cards', days: 1, old: true, cloudSign: false });
+  if (!made) return;
+  const at = publishing ? made.steps.findIndex((s) => s.step.kind === 'publish') : 0;
+  for (const step of made.steps.slice(0, at)) {
+    if (step.step.kind === 'new-card') learn(m.world, step.step.card, step.step.role, { placed: true });
+    step.done?.(m.world);
+  }
+  m.start({ ...made, at, practising: true, owners: ['me'] });
+}
 
 /** The world after a goal, without its steps on the screen. */
 function finished(world: World, want: ChangesWant): void {
@@ -194,6 +211,16 @@ export const changes: TryPart = {
   change: preview,
   jumps: [
     { id: 'owners', title: 'Your keys: three owners and seven cards', set: (m) => threeOwners(m.world) },
+    { id: 'practising', title: 'Practising: a run with spare cards', set: (m) => practising(m, false) },
+    { id: 'practising-publish', title: 'Practising: the step “Publish”', set: (m) => practising(m, true) },
+    {
+      id: 'elsewhere',
+      title: 'Your keys: a folder of them from another computer',
+      set: (m) => {
+        haveKeys(m.world, true);
+        Object.assign(m.world.areas.changes, { elsewhere: true, folder: '~/backup/ritueel/my-keys' });
+      },
+    },
     {
       id: 'brought',
       title: 'Your keys: an old GPG key that has no day yet',

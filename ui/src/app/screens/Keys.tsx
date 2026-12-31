@@ -11,7 +11,7 @@ import { Ended, PlanWaits } from './Ended';
 import { GoalList } from './GoalList';
 import { Kept } from '../lines/Kept';
 import { madeIn, placeOf } from '../lines/words';
-import { Button, GoTo, H1, Lead, Quiet, TextLink } from '../ui/bits';
+import { Actions, Button, GoTo, H1, Lead, Quiet, TextLink } from '../ui/bits';
 import { Doing, Doings, H2, Kicker, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 
@@ -140,11 +140,19 @@ function Stopped({ goal }: { goal: Goal }) {
           )}
         </Next>
         <Doings>
-          <Doing href={to.area('end-plan')} title="End this plan" text="ritueel closes the plan and shows what stays. You can start it again any day." />
+          {!goal.practising && <Doing href={to.area('end-plan')} title="End this plan" text="ritueel closes the plan and shows what stays. You can start it again any day." />}
           {wrong.map((card) => (
             <Doing key={card} href={to.area('wrong-card', card)} title={`Something is wrong with ${card}`} text="It is locked, lost or broken." />
           ))}
         </Doings>
+        {goal.practising && (
+          <>
+            <Actions>
+              <Button onClick={() => void engine.act({ do: 'stop-practising' })}>Stop practising</Button>
+            </Actions>
+            <Quiet>Practising ends here. Your real keys are not touched. The test cards keep what was made on them until you empty them.</Quiet>
+          </>
+        )}
         {free.length > 0 && (
           <Quiet>
             {`This plan is not about the keys of ${list(free.map((owner) => owner.name))}. `}

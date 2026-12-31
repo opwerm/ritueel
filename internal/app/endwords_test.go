@@ -109,7 +109,7 @@ func TestEndingTheGoalOfARoot(t *testing.T) {
 		r.want = rootWish
 		r.start()
 		words, _ := r.endAt(atStep("Make the two root keys"))
-		says(t, words, "No root key is made.", "with new cards")
+		says(t, words, "No root key is made.", "ykman piv reset")
 	})
 	t.Run("a root card with a root on it", func(t *testing.T) {
 		t.Parallel()
