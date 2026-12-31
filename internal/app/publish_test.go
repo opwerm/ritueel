@@ -212,7 +212,8 @@ func TestAServerThatIsDownOrRefuses(t *testing.T) {
 		t.Fatalf("the yes: %+v", p.Ask)
 	}
 	r.must(sayYes)
-	p = r.until(func(p PublishFacts) bool { return p.Sent != nil })
+	// What was sent is there before the send has ended. Until then the page says to wait, and a press is refused.
+	p = r.until(func(p PublishFacts) bool { return p.Sent != nil && p.NoYes != waitSend })
 	if !slices.Equal(p.Sent.Refused, []string{onPGP}) || len(p.Sent.To) != 0 || p.Servers[0].Which != hasRefused || p.Servers[0].Says == "" || p.Ask != nil {
 		t.Errorf("after a refusal: %s", asJSON(t, p))
 	}

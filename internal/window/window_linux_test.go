@@ -447,11 +447,9 @@ func TestAHeldWindowShowsNoAppPage(t *testing.T) {
 	if a, _ := k.server.serve(message("/act", `{"do":"start"}`)); a.code != 409 || k.board.taken() != "" {
 		t.Errorf("an act in a held window was answered with %d", a.code)
 	}
-	k.eval(`history.go(1 - history.length); 1`)
-	k.until("the quiet page again", func() bool {
-		text, err := k.try(`performance.now() < 900 && document.body.innerText.includes('Nothing is asked now.')`)
-		return err == nil && text == "true"
-	})
+	// The mark goes with the page: a quiet page without it was loaded after the way back.
+	k.leaveBy(`window.old = true; history.go(1 - history.length); 1`)
+	k.page("the quiet page again", `!window.old && document.body.innerText.includes('Nothing is asked now.')`)
 
 	release()
 	release() // The second call does nothing.
@@ -472,7 +470,7 @@ func TestTheWayBackToAnOldQuestionLeadsToTheAppPage(t *testing.T) {
 	k.click("no", 1)
 	take(t, end)
 	k.onApp()
-	k.eval(`window.old = true; history.back(); 1`)
+	k.leaveBy(`window.old = true; history.back(); 1`)
 	k.page("the app page, loaded anew", `!window.old && location.href === '`+AppOrigin+`/#/roots/example' && !!document.getElementById('in')`)
 }
 
