@@ -175,7 +175,7 @@ func read(goal Goal, a Answers) (Answers, Way, error) {
 		return a, way, refuse(AskPlace, "Say where the key lives: on two cards, in a cloud key service or in a locked file.")
 	case goal.asks(AskNewPlace, a.Key) && !slices.Contains(way.Places, a.NewPlace):
 		return a, way, refuse(AskNewPlace, "Say where the new key shall live.")
-	// no list reads where the signing key lives, because the signing key is not built, so it need not be said
+	// no list reads where the signing key lives, because no list has its steps yet, so it need not be said
 	case goal.asks(AskBelow, a.Key) && a.Below != "" && !slices.Contains(way.Below, a.Below):
 		return a, way, refuse(AskBelow, "Say where the signing key lives.")
 	case goal.asks(AskRequest, a.Key) && !slices.ContainsFunc(Requests(), func(r Request) bool { return r.ID == a.Request }):
@@ -479,8 +479,8 @@ func (l *list) firstKeys() {
 	l.finish(a.cards(), l.allDaily(a.Names.Daily, s, last...)...)
 }
 
-// softwareKeys is the list of a key for software: the folder, the two root cards and the two main keys. The signing key below them is not built,
-// and neither is publishing the keyring file.
+// softwareKeys is the list of a key for software: the folder, the two root cards and the two main keys. The list has no step for the
+// signing key below them yet, and publishing the keyring file is not built.
 func (l *list) softwareKeys() {
 	// the signing card of the answers has no step here, so no step speaks of it
 	l.a.Names.Signing = nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/handoff/evidence/attesttest"
+	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
@@ -187,6 +189,42 @@ func TestTheProofOfAMadeRequestIsTheProofOfThePage(t *testing.T) {
 	}
 }
 
+// The request of a key in the cloud key service names the key, and the certifier reads the key itself: a key of another ARN is refused by what the service
+// says and not by what the request says.
+func TestAMadeRequestOfACloudKeyIsAcceptedByTheCertifier(t *testing.T) {
+	f := newPGPFixture(t, 2, handoff.StoreKMS)
+	r := newMadeRequest(t, nil, handoff.StoreKMS, f.primaryKeys()...)
+	r.params.KeyARN = kmsKeyARN
+	req := r.mustMake(t)
+	check := func(key *ecdsa.PublicKey) handoff.Verdict {
+		x := newKMSFixture(t)
+		der, err := x509.MarshalPKIXPublicKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x.fake.pubDER = der
+		kv, err := kms.New(kms.Config{Connector: x.fake})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := f.checker(func(c *handoff.Config) {
+			c.Evidence = map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreKMS: kv}
+		}).Check(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	v := check(&r.card.key.PublicKey)
+	wantAccepted(t, v, nil)
+	if v.Evidence.Details[kms.DetailKeyARN] != kmsKeyARN {
+		t.Errorf("the evidence is %+v", v.Evidence)
+	}
+	if v := check(&newP384(t).PublicKey); v.Code != handoff.CodeKeyMismatch {
+		t.Errorf("another key in the service: %+v", v)
+	}
+}
+
 func TestMakeSubkeyRequestRefusesBeforeTheCardSigns(t *testing.T) {
 	m := cardMaker(t, false)
 	f := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
@@ -214,7 +252,9 @@ func TestMakeSubkeyRequestRefusesBeforeTheCardSigns(t *testing.T) {
 		"no time":                         {func(r *handoff.SubkeyRequest) { r.SignedAt = time.Time{} }, "outside the years"},
 		"no store":                        {func(r *handoff.SubkeyRequest) { r.Store = "" }, "the store"},
 		"the store piv":                   {func(r *handoff.SubkeyRequest) { r.Store = handoff.StorePIV }, "the store"},
-		"the store aws-kms":               {func(r *handoff.SubkeyRequest) { r.Store = handoff.StoreKMS }, "the store"},
+		"a cloud key with an attestation": {func(r *handoff.SubkeyRequest) { r.Store, r.KeyARN = handoff.StoreKMS, kmsKeyARN }, "no attestation"},
+		"a cloud key with no ARN":         {func(r *handoff.SubkeyRequest) { r.Store, r.Attestation = handoff.StoreKMS, nil }, "the ARN"},
+		"a card with an ARN":              {func(r *handoff.SubkeyRequest) { r.KeyARN = kmsKeyARN }, "the ARN"},
 		"a card with no attestation":      {func(r *handoff.SubkeyRequest) { r.Attestation = nil }, "needs the attestation"},
 		"software with an attestation":    {func(r *handoff.SubkeyRequest) { r.Store = handoff.StoreSoftware }, "has no attestation"},
 		"an empty attestation":            {func(r *handoff.SubkeyRequest) { r.Attestation = &handoff.CardAttestation{} }, "certificate of the key"},

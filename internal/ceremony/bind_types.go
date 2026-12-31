@@ -51,9 +51,9 @@ type PlanSubkey struct {
 	// Delegation is the name of the wanted delegation, and Request the stem of the request that brought the subkey: the same name.
 	Delegation string `json:"delegation"`
 	Request    string `json:"request"`
-	// Store is the key store that the request says, and Card the name of the card file that the delegation names.
+	// Store is the key store that the request says, and Card the name of the card file that the delegation names. A key of the store aws-kms has no card.
 	Store string `json:"store"`
-	Card  string `json:"card"`
+	Card  string `json:"card,omitempty"`
 	// Firmware and Touch are what the attestation of a key on a card says: the firmware of the card, and the touch setting of the key when it was attested.
 	// They are there for the store openpgp-card and for no other. The serial number is not: the plan is made only when it is that of the card file.
 	Firmware string `json:"firmware,omitempty"`
@@ -138,6 +138,16 @@ type bindPlanDoc struct {
 	Signatures       []BindSignature    `json:"signatures"`
 	BaseSequence     int64              `json:"base_sequence"`
 	TrustSequence    int64              `json:"trust_sequence"`
+	// CloudSigningKey is there when the one subkey is in the cloud key service. The plan is then of version 2.
+	CloudSigningKey *files.CloudSigningPlan `json:"cloud_signing_key,omitempty"`
+}
+
+// version is the version of the plan: the lowest that holds its members.
+func (d *bindPlanDoc) version() int64 {
+	if d.CloudSigningKey != nil {
+		return files.ExtendedVersion
+	}
+	return files.FormatVersion
 }
 
 // changeWrites are the files that a run of a change of the adopted key writes beside its ceremony folder: the two files of the request of each key that
@@ -172,7 +182,7 @@ func readBindingDoc(own []byte) (*PlanOut, []byte, error) {
 // check judges the typed plan against its shape and returns the PlanOut without the bytes and the digest.
 func (d *bindPlanDoc) check() (*PlanOut, error) {
 	switch {
-	case d.Version != files.FormatVersion || d.Command != files.CommandApply:
+	case d.Version != d.version() || d.Command != files.CommandApply:
 		return nil, errors.New("version or command")
 	case d.Ritueel == nil || d.Root == nil || d.Bindings == nil:
 		return nil, errors.New("a member is missing")
@@ -205,6 +215,9 @@ func (d *bindPlanDoc) check() (*PlanOut, error) {
 	}
 	rootName, err := d.checkWanted()
 	if err != nil {
+		return nil, err
+	}
+	if err := d.checkCloudKey(); err != nil {
 		return nil, err
 	}
 	if err := d.checkBirths(); err != nil {
@@ -275,9 +288,11 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 			return fmt.Errorf("subkeys[%d]: the delegation has no valid name, or the request has another one", i+1)
 		case i > 0 && s.Delegation <= b.Subkeys[i-1].Delegation:
 			return errors.New("subkeys is not in the order of the names")
-		case s.Store != string(handoff.StoreSoftware) && s.Store != string(handoff.StoreOpenPGPCard):
-			return fmt.Errorf("subkeys[%d]: store is not one that a personal bundle allows", i+1)
-		case wanted.ValidName(s.Card) != nil:
+		case s.Store != string(handoff.StoreSoftware) && s.Store != string(handoff.StoreOpenPGPCard) && s.Store != files.StoreAWSKMS:
+			return fmt.Errorf("subkeys[%d]: store is not one that a subkey has", i+1)
+		case s.Store == files.StoreAWSKMS && (s.Card != "" || s.Capability != "sign"):
+			return fmt.Errorf("subkeys[%d]: a key of the store aws-kms has no card, and it signs", i+1)
+		case s.Store != files.StoreAWSKMS && wanted.ValidName(s.Card) != nil:
 			return fmt.Errorf("subkeys[%d]: card is not a name", i+1)
 		case !s.attestedForm():
 			return fmt.Errorf("subkeys[%d]: firmware, touch and unread_extensions are what the attestation of a card says, touch_wanted is its touch setting or nothing, and they stand only for a key made elsewhere in the store openpgp-card", i+1)
@@ -287,8 +302,8 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 			return fmt.Errorf("subkeys[%d]: fingerprint is not 40 lower-case hexadecimal digits, or stands twice", i+1)
 		case cerr != nil || eerr != nil || created.After(t) || !ends.After(t):
 			return fmt.Errorf("subkeys[%d]: created or ends", i+1)
-		case s.Fingerprint == "" && (s.Store != string(handoff.StoreOpenPGPCard) || !created.Equal(t) || !isBirthEnd(t, ends)):
-			return fmt.Errorf("subkeys[%d]: a key that a card makes is in the store openpgp-card, made at the ceremony time and bound for the months of a subkey", i+1)
+		case s.Fingerprint == "" && (s.Store == string(handoff.StoreSoftware) || !created.Equal(t) || !isBirthEnd(t, ends)):
+			return fmt.Errorf("subkeys[%d]: a key that the ceremony makes is on a card or in the cloud key service, made at the ceremony time and bound for the months of a subkey", i+1)
 		}
 		seen[s.Fingerprint] = true
 		if ends.After(last) {
@@ -333,6 +348,9 @@ func (b *Bindings) checkEnd(t, last time.Time) error {
 func (d *bindPlanDoc) checkWanted() (string, error) {
 	want := map[string]bool{wanted.SettingsPath: true}
 	for _, s := range d.Bindings.Subkeys {
+		if s.Store == files.StoreAWSKMS {
+			continue // ritueel.yaml says all of it
+		}
 		want[wanted.DelegationsDir+"/"+s.Delegation+".yaml"] = true
 		want[wanted.CardsDir+"/"+s.Card+".yaml"] = true
 	}
@@ -438,7 +456,8 @@ func (d *bindPlanDoc) checkLeavesOut(rootName string) error {
 // bindLeftOutPlace tells which kind of thing an entry of leaves_out names and its name, and whether the entry has a reason of its kind.
 func bindLeftOutPlace(l LeftOut, rootName string) (stage int, name string, ok bool) {
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
-		return 0, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == bindLeftCard || leftComing(l.Reason))
+		return 0, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == bindLeftCard || leftComing(l.Reason) ||
+			l.Reason == bindLeftCloudAlone || l.Reason == bindLeftCloudBound)
 	}
 	switch l.Object {
 	case rootName + "/" + leftOutEncryptionWord:

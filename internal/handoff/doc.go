@@ -60,7 +60,7 @@
 // of yubico, and the one of the store aws-kms (evidence/kms) with the reader of package cloudkms.
 //
 // One part is the requester's side: [MakeSubkeyRequest] makes the two files of an openpgp-subkey request whose
-// key is on an OpenPGP card or in software, and [CardEvidence] writes the evidence of the card. They judge
+// key is on an OpenPGP card, in the cloud key service or in software, and [CardEvidence] writes the evidence of the card. They judge
 // nothing: the files that they make are judged by a [Checker] like those of any requester.
 //
 // One more part is not of version 1: [LoadPlainRequest] hands over a certificate request that has no proof file, and

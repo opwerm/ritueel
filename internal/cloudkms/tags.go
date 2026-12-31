@@ -31,10 +31,10 @@ var ErrTags = errors.New("cloudkms: the label, the purpose, the OpenPGP creation
 type Tags struct {
 	// Root is the label of the root.
 	Root string
-	// Purpose is x509-root, openpgp-primary or ssh-break-glass.
+	// Purpose is x509-root, openpgp-primary or ssh-break-glass, and [PurposeSigning] for a signing key.
 	Purpose string
-	// OpenPGPCreated is the OpenPGP creation time of the key, in whole seconds. An openpgp-primary must have it. A key
-	// of another purpose has no such time in the bundle, and then it is zero and the tag is not there.
+	// OpenPGPCreated is the OpenPGP creation time of the key, in whole seconds. An openpgp-primary and a signing key must
+	// have it. A key of another purpose has no such time in the bundle, and then it is zero and the tag is not there.
 	OpenPGPCreated time.Time
 	// Test marks a key of a test.
 	Test bool
@@ -46,7 +46,13 @@ type Tags struct {
 // maxExtra leaves room for the four tags above under the limit of AWS.
 const maxExtra = maxTags - 4
 
+// check judges the tags of a root key.
 func (t Tags) check() error {
+	return t.checkPurpose(port.PurposeX509Root, port.PurposeOpenPGPPrimary, port.PurposeSSHBreakGlass)
+}
+
+// checkPurpose judges the tags of a key whose purpose is one of the list.
+func (t Tags) checkPurpose(purposes ...string) error {
 	if len(t.Extra) > maxExtra {
 		return ErrTags
 	}
@@ -60,10 +66,10 @@ func (t Tags) check() error {
 		}
 	}
 	plain := strings.Trim(t.Root, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == ""
-	known := slices.Contains([]string{port.PurposeX509Root, port.PurposeOpenPGPPrimary, port.PurposeSSHBreakGlass}, t.Purpose)
+	known := slices.Contains(purposes, t.Purpose)
 	timed := !t.OpenPGPCreated.IsZero()
 	if t.Root == "" || len(t.Root) > 128 || !plain || !known ||
-		(t.Purpose == port.PurposeOpenPGPPrimary && !timed) ||
+		(t.Purpose == port.PurposeOpenPGPPrimary || t.Purpose == PurposeSigning) && !timed ||
 		(timed && (t.OpenPGPCreated.Nanosecond() != 0 || t.OpenPGPCreated.Unix() <= 0)) {
 		return ErrTags
 	}

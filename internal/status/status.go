@@ -231,6 +231,8 @@ type Result struct {
 	// MainKeys are the main keys of a bundle that holds several (record 0008, rule 19), by label, and nil for a bundle
 	// with one key. Key is then the active one.
 	MainKeys []personalstate.MainKey
+	// CloudKeys are the keys in the cloud key service of the signing keys below them, by the fingerprint of the subkey, as the history names them.
+	CloudKeys map[string]string
 	// RenewFrom are the days from which a renewal of a person's keys is due, in no order: that of the first end of what
 	// apply renews, and that of the visit of the standby's card. It is empty when the wanted files could not be judged. A
 	// company's root has its day in [Company.State].
@@ -324,6 +326,17 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	res.Software = wanted.IsSoftware(fsys) || ceremony.SoftwareKey(in.State)
 	if res.Software {
 		res.Due = nil // a key for software may have no key below it, and it never has an encryption key
+	}
+	if in.State != nil {
+		for fingerprint, place := range in.State.SubkeyDelegations() {
+			if place.KeyARN == "" {
+				continue
+			}
+			if res.CloudKeys == nil {
+				res.CloudKeys = map[string]string{}
+			}
+			res.CloudKeys[fingerprint] = place.KeyARN
+		}
 	}
 	res.nameLost(fsys)
 	res.liveOnLost(fsys, in.State, now)

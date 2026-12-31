@@ -33,6 +33,7 @@ var (
 		member{name: settingsBackupRecovery},
 		member{name: settingsSoftwarePair},
 		member{name: settingsCertificate},
+		member{name: settingsSigningKeys},
 	)
 	companyKeyMembers = []member{
 		{name: "label", required: true},

@@ -93,6 +93,9 @@ type RecordIn struct {
 	// plan of a birth and of a renewal there and is refused for any other. [Folder.Record] holds its names to the journal of births, and its keys to
 	// those of the plan of a renewal.
 	CloudRoot *files.CloudRoot
+	// CloudSigningKey is what the ceremony read of the signing key in the cloud key service that it bound. It is required for a plan with
+	// cloud_signing_key and refused for any other.
+	CloudSigningKey *files.CloudSigningKey
 }
 
 // Record writes record.json, the last file of the ceremony folder, and returns its bytes (the
@@ -198,6 +201,10 @@ func copyRecordIn(in RecordIn) RecordIn {
 		c := *in.CloudRoot
 		c.Keys = slices.Clone(c.Keys)
 		in.CloudRoot = &c
+	}
+	if in.CloudSigningKey != nil {
+		k := *in.CloudSigningKey
+		in.CloudSigningKey = &k
 	}
 	return in
 }
@@ -407,6 +414,10 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 		return nil, newError(r.op, ErrInvalidInput, nil, "the keys that were read in the cloud key service are not those of the plan, with the digests that it names")
 	}
 	rec.CloudRoot = in.CloudRoot
+	if err := r.cloudSigningKey(p.CloudSigningKey, in.CloudSigningKey); err != nil {
+		return nil, err
+	}
+	rec.CloudSigningKey = in.CloudSigningKey
 	if p.TrustSequence != nil {
 		rec.TrustSequence = *p.TrustSequence
 	}
@@ -558,9 +569,12 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 	if !ok {
 		return r.mismatch("births.jsonl ends in a half line, holds an empty line, or is longer than %d lines", MaxJournalLines)
 	}
-	if p.CloudBirth != nil {
+	switch k := p.CloudSigningKey; {
+	case p.CloudBirth != nil:
 		err = r.cloudBirths(p.CloudBirth, rec.CloudRoot, lines)
-	} else {
+	case k != nil && k.KeyARN == "":
+		err = r.cloudSigningBirth(k, rec, lines)
+	default:
 		err = r.births(p, lines)
 	}
 	if err != nil {
@@ -821,6 +835,36 @@ func (r *recordReader) cloudBirths(b *files.CloudBirthPlan, cloud *files.CloudRo
 		return newError(r.op, ErrInvalidInput, nil, "the keys that the record is given are not those of births.jsonl")
 	}
 	r.pins = map[string]string{b.Label: born[0].PublicKeySHA256}
+	return nil
+}
+
+// cloudSigningKey holds what the caller read of a signing key in the cloud key service to the plan.
+func (r *recordReader) cloudSigningKey(p *files.CloudSigningPlan, in *files.CloudSigningKey) error {
+	switch {
+	case (in != nil) != (p != nil):
+		return newError(r.op, ErrInvalidInput, nil, "the record says what was read of a signing key in the cloud key service exactly when the plan binds one")
+	case p == nil:
+		return nil
+	case !files.SessionOfRole(in.RoleSession, p.AdminRole):
+		return newError(r.op, ErrInvalidInput, nil, "the session that read the signing key is not one of the admin role of the plan")
+	case p.KeyARN != "" && in.KeyARN != p.KeyARN:
+		return newError(r.op, ErrInvalidInput, nil, "the signing key that was read is not the one of the plan")
+	}
+	return nil
+}
+
+// cloudSigningBirth holds the journal of births of a signing key in the cloud key service to its plan, and the record to the journal.
+func (r *recordReader) cloudSigningBirth(p *files.CloudSigningPlan, rec *files.Record, lines [][]byte) error {
+	if rec.Root == nil {
+		return newError(r.op, ErrInvalidInput, nil, "a signing key is bound under a main key, and the record names none")
+	}
+	born, err := files.ReadCloudSigningBirth(p, rec.Root.Label, lines)
+	if err != nil {
+		return newError(r.op, ErrDiskMismatch, err, "births.jsonl is not the journal of the birth of the plan")
+	}
+	if born.KeyARN != rec.CloudSigningKey.KeyARN {
+		return newError(r.op, ErrInvalidInput, nil, "the signing key that the record is given is not the one of births.jsonl")
+	}
 	return nil
 }
 

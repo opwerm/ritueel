@@ -62,7 +62,8 @@ func ListRoots(fsys fsx.FS) ([]*Root, error) {
 // the bundle, which it needs, and returns the delegations in the order of their names. It lists,
 // bounds and refuses as [ListRoots] does, and a delegation whose root file is missing or fails its
 // check is an error. A personal bundle holds at most [MaxPersonalDelegations] names, which is judged from the
-// listing, before any file is read. A Settings that is not [Settings.Valid] is an error.
+// listing, before any file is read. A Settings that is not [Settings.Valid] is an error. The entries of signing_keys
+// are in the list too, each with [Delegation.Cloud].
 func ListDelegations(fsys fsx.FS, s *Settings) ([]*Delegation, error) {
 	names, err := listDelegationNames(fsys, s)
 	if err != nil {
@@ -76,6 +77,12 @@ func ListDelegations(fsys fsx.FS, s *Settings) ([]*Delegation, error) {
 		}
 		out = append(out, d)
 	}
+	cloud, err := signingDelegations(fsys, s)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, cloud...)
+	slices.SortFunc(out, func(a, b *Delegation) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
@@ -93,11 +100,13 @@ func CheckDelegations(fsys fsx.FS, s *Settings) error {
 			return err
 		}
 	}
-	return nil
+	_, err = signingDelegations(fsys, s)
+	return err
 }
 
 // listDelegationNames lists the names of the delegation files, once, and reads none of them. A
-// Settings that is not [Settings.Valid] is an error.
+// Settings that is not [Settings.Valid] is an error. With signing_keys the files and its entries together are at most
+// [MaxPersonalDelegations], and no two have one name.
 func listDelegationNames(fsys fsx.FS, s *Settings) ([]string, error) {
 	if !s.Valid() {
 		return nil, errorf(DelegationsDir, 0, "the settings of the bundle are needed to read the delegations, and these were not made by the reader")
@@ -111,7 +120,18 @@ func listDelegationNames(fsys fsx.FS, s *Settings) ([]string, error) {
 	if err == nil && s.Personal && len(names) > MaxPersonalDelegations {
 		return nil, errorf(DelegationsDir, 0, tooManyDelegations)
 	}
-	return names, err
+	if err != nil || len(s.signingKeys) == 0 {
+		return names, err
+	}
+	if len(names)+len(s.signingKeys) > MaxPersonalDelegations {
+		return nil, errorf(s.File.Path, 0, fmt.Sprintf("%s and the files in %s together are at most %d signing keys", settingsSigningKeys, DelegationsDir, MaxPersonalDelegations))
+	}
+	for _, k := range s.signingKeys {
+		if slices.Contains(names, k.Name) {
+			return nil, twoOfOneName(k.Name)
+		}
+	}
+	return names, nil
 }
 
 // listNames lists dir once and returns the names (without ".yaml") of its entries, in the order of

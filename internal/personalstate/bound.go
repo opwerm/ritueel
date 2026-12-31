@@ -235,6 +235,9 @@ func (st *State) lostCards(fsys fsx.FS) ([]string, error) {
 			if r.Policy == nil {
 				return nil, fault(StageFiles, nil, "%s", words)
 			}
+			if r.Policy.Delegation.Card == "" {
+				continue // a signing key in the cloud key service is on no card
+			}
 			serial, err := serialThen(fsys, c.folder, plan, r.Policy.Delegation.Card, words)
 			if err != nil {
 				return nil, err

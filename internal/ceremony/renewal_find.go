@@ -327,11 +327,12 @@ func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, ca
 	// the newest record names the delegation
 	name := records[len(records)-1].Delegation
 	thing.object = leftOutDelegationPrefix + name
-	serial := ""
+	serial, onCard := "", false
 	for _, b := range records {
 		if b.Delegation != name {
 			continue
 		}
+		onCard = b.Card
 		if b.Card && (b.CardSerial == "" && len(key.LostCards) > 0 || b.CardSerial != "" && key.LostCard(b.CardSerial)) {
 			thing.code, thing.why = ReasonLostCard, "its card was lost: its subkeys were revoked, and nothing more is made for it"
 			return
@@ -344,8 +345,13 @@ func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, ca
 		return
 	}
 	d := pf.delegations[i]
+	if d.Cloud != nil && d.Capability == capability && !onCard {
+		// a ceremony of this bundle made the key, maybe one that was stopped after its request, and the cloud key service is not asked for a renewal
+		thing.file = &d.File
+		return
+	}
 	card, err := cardOf(pf.cards, d)
-	if d.Capability != capability || err != nil || serial != "" && card.SerialKey() != serial {
+	if d.Cloud != nil || d.Capability != capability || err != nil || serial != "" && card.SerialKey() != serial {
 		thing.code, thing.why = ReasonRenewalNotWanted, "the delegation now asks for another capability or card than the subkey was bound for"
 		return
 	}

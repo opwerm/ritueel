@@ -46,7 +46,7 @@ func BornKeys(fsys fsx.FS, chain []history.CeremonyInfo) (map[string]bool, error
 			if err != nil {
 				return nil, fault(StageFiles, err, "a journal of births cannot be read")
 			}
-			if l.Purpose != files.PurposeHalfBornDeleted {
+			if l.Purpose != files.PurposeHalfBornDeleted && l.PublicKeySHA256 != "" {
 				out[l.PublicKeySHA256] = true
 			}
 		}

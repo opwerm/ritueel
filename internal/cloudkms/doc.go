@@ -1,7 +1,7 @@
 // Package cloudkms is the cloud key service of a root: the store aws-kms of record 0004 and
 // docs/reference/kms-root.md. Three ceremonies of a company's root call it: the birth, the renewal, and the one that signs
-// an intermediate. The command `sign release` uses the package's way of a signing key, which is apart from that of a root
-// key. All of it was tried with a made-up service only, never with the real one.
+// an intermediate. One ceremony of a key for software calls it, to make a signing key below the main key. The command
+// `sign release` signs with such a key. The way of a signing key is apart from that of a root key. All of it was tried with a made-up service only, never with the real one.
 //
 // It makes the calls to AWS KMS that ritueel makes itself, and it signs through atom's driver
 // (atoom.id/key/awskms), which is linked in process and may not make a key. Each role of the holder has a
@@ -15,6 +15,8 @@
 //     only type that opens a root key that signs. The checks run again before every signature.
 //   - [Deletion] schedules the deletion of a test key, for [Admin.EndTestKey], and of nothing else. The
 //     deletion of a root key is an act of the holder: ritueel never does it (record 0004, rule 11).
+//   - [SigningAdmin] makes a signing key ([SigningAdmin.Birth]) and reads it back. It is the one admin role that signs:
+//     once, at the birth, that the key belongs to its main key (record 0032, rule 4).
 //   - [SigningKey] is a key that signs files below a main key ([OpenSigningKey]). It is a single key and
 //     never a root key, and its client has two reads and Sign.
 //
@@ -23,7 +25,7 @@
 //
 // A caller gives the rest of the package its clients. One file, load.go, takes the caller's own credentials from
 // the standard places of AWS and makes clients with them: [ConnectAdmin] and [ConnectCeremony] for a root,
-// [ConnectSigning] for a signing key, and [EvidenceConnector] for a requester's key. It keeps, prints and stores
+// [ConnectSigningAdmin] and [ConnectSigning] for a signing key, and [EvidenceConnector] for a requester's key. It keeps, prints and stores
 // none. For each of them it refuses a configuration that sends the calls to another address than the service's
 // own ([AddressError]). No other file names a function of the AWS library that loads a configuration or a
 // credential, a test holds the package to that, and in a test binary load.go connects to nothing.

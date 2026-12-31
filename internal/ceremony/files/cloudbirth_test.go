@@ -208,7 +208,7 @@ func TestTheReplicaOfAKeyHasItsNameInTheOtherRegion(t *testing.T) {
 		t.Errorf("a text that is no ARN gives %q", got)
 	}
 	for step, before := range map[string]string{files.StepAsked: "", files.StepMade: "asked", files.StepReplicated: "made", "": "replicated"} {
-		if got := files.CloudStepBefore(step); got != before {
+		if got := files.CloudStepBefore("x509-root", step); got != before {
 			t.Errorf("before %q comes %q, want %q", step, got, before)
 		}
 	}

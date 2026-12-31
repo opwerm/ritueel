@@ -182,7 +182,7 @@ func NamedKeys(fsys fsx.FS, hs *history.State) (keys [][]byte, digests map[strin
 			return nil, nil, fault(StageFiles, err, "a journal of births is not the one that its record names")
 		}
 		for _, raw := range bytes.Split(data, []byte("\n")) {
-			if l, err := files.ReadBirthLine(raw); err == nil && l.Purpose != files.PurposeHalfBornDeleted {
+			if l, err := files.ReadBirthLine(raw); err == nil && l.Purpose != files.PurposeHalfBornDeleted && l.PublicKeySHA256 != "" {
 				digests[l.PublicKeySHA256] = true
 			}
 		}

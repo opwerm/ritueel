@@ -201,6 +201,9 @@ func (st *State) boundFor(fsys fsx.FS, serial string) (written bool, bound map[s
 			if r.Policy == nil {
 				return false, nil, fault(StageFiles, nil, "%s", words)
 			}
+			if r.Policy.Delegation.Card == "" {
+				continue // a signing key in the cloud key service is on no card
+			}
 			on, err := serialOf(r.Policy.Delegation.Card)
 			if err != nil {
 				return false, nil, err

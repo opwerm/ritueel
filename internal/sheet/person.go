@@ -113,8 +113,16 @@ func (r *reader) person(insp *history.Inspection) bool {
 		r.add(old)
 	}
 
+	places := st.SubkeyDelegations()
 	if slices.ContainsFunc(top.Subkeys, func(s personalstate.Subkey) bool {
-		return !s.Revoked && !held[s.Fingerprint] && !slices.Contains(s.Capabilities, "encrypt") && (!s.HasEnd || s.End.After(r.now))
+		if s.Revoked || held[s.Fingerprint] || slices.Contains(s.Capabilities, "encrypt") || s.HasEnd && !s.End.After(r.now) {
+			return false
+		}
+		if places[s.Fingerprint].KeyARN != "" {
+			r.note(saysCloudSigning)
+			return false
+		}
+		return true
 	}) {
 		r.note("Your main key signed for keys that are on no card that ritueel knows.")
 	}

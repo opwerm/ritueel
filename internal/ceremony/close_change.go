@@ -233,7 +233,11 @@ func (f *closeFacts) changeWords() []string {
 	if f.backup != nil {
 		lines = append(lines, f.backupWords()...)
 	}
-	lines = append(lines, f.cardWords()...)
+	if f.plan.CloudSigningKey != nil {
+		lines = append(lines, f.cloudSigningLines()...)
+	} else {
+		lines = append(lines, f.cardWords()...)
+	}
 	if f.plan.Renewal != nil {
 		lines = append(lines, "the stopped run was a renewal: it made no key, and nothing on a card changed")
 	}
@@ -389,6 +393,7 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 		return wayOn(f.adoption, way)
 	}
 	lines := append([]string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}, f.backupWayOn()...)
+	lines = append(lines, f.cloudSigningWayOn()...)
 	const hands = "nothing is to be deleted or changed in the history by hand"
 	for _, a := range f.answer {
 		lines = append(lines, "take "+jsonset.EscapeExact(a.Path)+" out of the bundle before the next apply: it is no answer")

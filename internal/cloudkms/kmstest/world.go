@@ -8,7 +8,8 @@
 // What it does follows the AWS documentation that was read on 2026-12-30: the API reference of each call, the
 // tables of key states and of permissions, the condition keys, and the evaluation of a policy. It is not proof of what
 // AWS does. In particular these are guesses that only a real account can settle: that a Sign with no MessageType has no
-// kms:MessageType for the policy; what a policy text looks like when it comes back; and how long a change stays unseen.
+// kms:MessageType for the policy; what a policy text looks like when it comes back; how long a change stays unseen; and
+// that a Sign with DryRun is judged by the same policy, at the same moment, as one without.
 package kmstest
 
 import (
@@ -44,12 +45,15 @@ type Key struct {
 	DeletionDays int
 
 	unseen, creating, stale int    // how many reads still see the state before
+	late                    int    // how many signatures are still judged by the policy before
 	before                  string // the policy that a stale read sees
 }
 
 // Call is one call that reached the service.
 type Call struct {
-	Region, Principal, Action, KeyARN string
+	Region, Principal, KeyARN string
+	// Action is the name of the call. A Sign with DryRun has the name [SignDryRun], here and in a [Fault].
+	Action string
 	// Denied is true when the policies did not allow it.
 	Denied bool
 }
@@ -96,7 +100,12 @@ type Lag struct {
 	Creating int
 	// Policy is for a policy that was written.
 	Policy int
+	// Effect is for the same policy where it judges: how many signatures, trials too, are still judged by the policy before.
+	Effect int
 }
+
+// SignDryRun is the action of a Sign that only asks whether it would work.
+const SignDryRun = "SignDryRun"
 
 // New returns an account with no key.
 func New(account string) *World {
@@ -374,7 +383,15 @@ func (c *Client) on(action string, id *string, context map[string]string, do fun
 			k.unseen--
 			return refuse("NotFoundException", about)
 		}
-		if !c.w.can(k, c.principal, "kms:"+action, context) {
+		right, policy := action, k.Policy
+		if action == SignDryRun { // a trial needs the right that it tries
+			right = "Sign"
+		}
+		if right == "Sign" && k.late > 0 {
+			k.late--
+			policy = k.before
+		}
+		if !c.w.canUnder([]string{policy, k.Shared}, k, c.principal, "kms:"+right, context) {
 			c.w.calls[entry].Denied = true
 			return refuse("AccessDeniedException", about)
 		}

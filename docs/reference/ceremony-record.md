@@ -347,6 +347,38 @@ There are no cards, no PIN and no touch. The plan has `births`, `signatures` and
 
 It lists the `root.json` and the [evidence files](/reference/kms-root/#evidence-files) of the label, and the files of one trust set. `check history` holds the record, the journal, the evidence files, the `root.json` and the trust set to each other and to the plan. It asks the service nothing.
 
+## The plan of a signing key in AWS KMS
+
+**Built** for [a key for software](/reference/bundle/#a-signing-key-in-aws-kms), and tried with simulated cards and a made-up service only. It was never run against the real AWS KMS.
+
+It is the plan of a ceremony that adds a subkey, with `bindings` and one change `bind-subkey`, and it has the member `cloud_signing_key`. Its `version` is `2`. One ceremony makes one such key and binds nothing else. The subkey in `bindings.subkeys` has the store `aws-kms` and no `card`.
+
+| Member of `cloud_signing_key` | Meaning |
+|---|---|
+| `account`, `region` | Where the key is. |
+| `admin_role`, `signing_role`, `deletion_role` | The three roles of the key policy, by ARN. |
+| `policy_sha256` | The digest of the text of the final key policy, as ritueel writes it. |
+| `key_arn` | The key that a stopped ceremony made and whose request stands. Absent when this ceremony makes the key. |
+
+When the ceremony makes the key, `births` has one entry with the purpose `openpgp-sign` and the store `aws-kms`. Its `place` is the account and the Region, and it has no `touch`. `signatures` begins with the `subkey-back-signature`, which the new key makes itself. The `subkey-binding` follows, with one touch of the root card.
+
+**The run** makes the key, has it sign the back signature, writes the final key policy, waits until AWS KMS has refused the admin role several times in a row, reads the key, its policy and its tags, and writes the two files of the request into `requests/<name>/`. Only then does the root card sign. A stop leaves an open attempt, which `close` settles:
+
+- When the request stands, the next `apply` binds that key, and no other key is made. It does so only for a key that a closed attempt of this history made: the plan of that attempt has the same entry, account, Region and roles and no `key_arn`, its journal of births ends with this ARN and this public key, and its ceremony time is the creation time of the subkey.
+- When it does not stand, that key is never used. `close` names it, or says what to look for in the account when its name is not known. The next `apply` makes another key.
+
+**The record** has `version` `2` and the member `cloud_signing_key`, what the ceremony read right before the main key signed:
+
+| Member | Meaning |
+|---|---|
+| `role_session` | The session of the admin role: its ARN with the session name, and never a credential. |
+| `key_arn` | The key. |
+| `policy_sha256` | The digest of the text of its key policy, as AWS returned it. |
+
+The two digests of a key policy may differ, and that is no fault. The one in the plan is of the text that ritueel writes. The one in the record is of the text that AWS returned, and AWS does not promise to return the same bytes. ritueel compares what the two texts say before the main key signs. `check history` compares neither digest with the other.
+
+`check history` holds the record to the plan, to the journal, to the evidence of the request and to the subkey in the certificate: the public key is the same in all of them. It asks the service nothing. When the plan has a `key_arn`, no key was made: `births_sha256`, when present, is the digest of an empty journal, and the record that closed the attempt which made the key must stand before it in the chain. The name of a folder does not count for that. This does not show whether that attempt took place: [somebody who can write the history can write one](/reference/bundle/#a-signing-key-in-aws-kms).
+
 ## An added root key
 
 *Built for a company's root on root cards, and tested with test keys on simulated cards only. No release has it yet. `apply` plans it and runs it, `check history` judges it, and `close` settles a stopped one. [The end of the key that was replaced](#the-end-of-a-root-key) is a ceremony of its own.*
@@ -733,6 +765,8 @@ A label may have two lines, one for each purpose: its X.509 key (`x509-root`) an
 
 A line with a `step` has no `public_key_sha256`; the last line has it. A line without the one before it is an error. An `asked` line alone means that a key may exist whose name is not known.
 
+[A signing key](#the-plan-of-a-signing-key-in-aws-kms) has three of these lines, because it has no replica: `asked`, `made` and the last one. Its purpose is `openpgp-sign`, and its label is that of the main key.
+
 ### The journal of signatures
 
 A ceremony that signs also creates `signatures.jsonl`, with the attempt and before the first signature (0005 rule 10). The `kind` of a line is one of the kinds of the plan; the lines of an adoption are `primary-self-signature`, `user-id-revocation` and `primary-revocation`, and those of a ceremony that adds subkeys are `subkey-binding`, after `primary-self-signature` when it extends the key. When a card makes a key, a `subkey-back-signature` line by the new key comes first. On the stick it is made from the trace area in the same way, and a record of each signature, written before it is made, stays in the area (0005 rules 38 and 39). After each signature is made, and before the next begins, ritueel appends one line (0005 rule 10). The journal holds no secret. `close` prints it with the birth journal.
@@ -766,6 +800,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
 | `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root), of a root key that is added to it, and of the revocation or the end of one of its keys, and absent in every other one. | Yes for these four. |
 | `cloud_root` | The session and the keys of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root), in the record of its birth, of its renewal and of an intermediate that it signed. | Yes for these three. |
+| `cloud_signing_key` | The session and the key of a [signing key in AWS KMS](#the-plan-of-a-signing-key-in-aws-kms), in the record of the ceremony that bound it. | Yes for that ceremony. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |
@@ -938,7 +973,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a ceremony that signs [an intermediate](#an-intermediate);
   - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key);
   - the birth of the main keys of [a key for software](/reference/bundle/#a-key-for-software), with `for_software`;
-  - [adding day-to-day keys](#adding-and-ending-day-to-day-keys), with the change `add-subkey`.
+  - [adding day-to-day keys](#adding-and-ending-day-to-day-keys), with the change `add-subkey`;
+  - binding [a signing key in AWS KMS](#the-plan-of-a-signing-key-in-aws-kms), with `cloud_signing_key`.
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
   - an [added root key](#an-added-root-key);
@@ -948,7 +984,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a renewal of a company's root that goes on [without a request](#the-renewal-of-a-companys-root);
   - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person;
   - a plan that holds `for_software` in `main_key_birth`;
-  - [adding and ending day-to-day keys](#adding-and-ending-day-to-day-keys): a plan with `subkey_changes`.
+  - [adding and ending day-to-day keys](#adding-and-ending-day-to-day-keys): a plan with `subkey_changes`;
+  - making and binding [a signing key in AWS KMS](#the-plan-of-a-signing-key-in-aws-kms): a plan with `cloud_signing_key`.
 - A plan of version 2 is read in its canonical form only.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.

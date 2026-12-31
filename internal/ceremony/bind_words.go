@@ -3,6 +3,7 @@ package ceremony
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/handoff"
@@ -49,6 +50,10 @@ func (p *PlanOut) bindingWords() []string {
 	}
 	births := p.CardBirths
 	for i, s := range b.Subkeys {
+		if s.Store == files.StoreAWSKMS {
+			lines = append(lines, p.cloudKeyWords(s)...)
+			continue
+		}
 		if s.Fingerprint == "" && len(births) > 0 {
 			lines = append(lines, p.birthWords(i+1, s, births[0])...)
 			births = births[1:]
@@ -80,20 +85,29 @@ func (p *PlanOut) bindingWords() []string {
 	if derived == 0 {
 		lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
 	} else {
-		lines = append(lines, fmt.Sprintf("signatures: %d; %d of them cover a key that a card makes, so they are derived and have no digest yet; the others are fixed now", len(p.BindSignatures), derived))
+		who := "a card"
+		if p.CloudKey() != nil {
+			who = "the cloud key service"
+		}
+		lines = append(lines, fmt.Sprintf("signatures: %d; %d of them cover a key that %s makes, so they are derived and have no digest yet; the others are fixed now", len(p.BindSignatures), derived, who))
 	}
-	lines = append(lines, signatureWords(p.BindSignatures)...)
+	for _, line := range signatureWords(p.BindSignatures) {
+		if p.CloudKey() != nil {
+			line = strings.Replace(line, newKeyOnCard, "by the new key itself, in the cloud key service", 1)
+		}
+		lines = append(lines, line)
+	}
 	stays := "every packet of the certificate stays as it is, and the new ones follow it; no user ID, no end and no revocation is changed"
 	if b.Extension != nil {
 		stays = "every packet of the certificate stays as it is, and the new ones are added to it; no user ID is added or retired, and no revocation is changed"
 	}
 	touches := "touches: 0"
-	if len(p.CardBirths) > 0 {
+	if p.MakesKeys() {
 		touches = fmt.Sprintf("touches: %d, one for the back signature of each new key whose touch is on or cached", touchesOf(p.CardBirths))
 	}
 	if b.RootCard != nil {
 		signs := rootTouchWords(b.RootCard.Card, p.BindSignatures)
-		if len(p.CardBirths) == 0 {
+		if !p.MakesKeys() {
 			touches = "touches: " + signs
 		} else {
 			touches += "; and " + signs
@@ -120,7 +134,11 @@ func (p *PlanOut) bindingWords() []string {
 			lines = append(lines, fmt.Sprintf("request file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
 		}
 	}
-	return append(lines, "limit: "+p.changeLimit(b.RootCard), "plan digest "+esc(p.SHA256))
+	limit := p.changeLimit(b.RootCard)
+	if p.CloudKey() != nil {
+		limit += " " + AcceptedCloudKeyLimit
+	}
+	return append(lines, "limit: "+limit, "plan digest "+esc(p.SHA256))
 }
 
 // changeLimit is the limit of a change: of a key in a file, or of the published key on a root card.
@@ -185,6 +203,9 @@ func (x *KeyExtension) userIDWords() []string {
 	return lines
 }
 
+// newKeyOnCard says who makes a back signature.
+const newKeyOnCard = "by the new key on the card"
+
 // signatureWords are the lines of the signatures of a plan that changes a key, in their order.
 func signatureWords(sigs []BindSignature) []string {
 	esc := jsonset.EscapeExact
@@ -192,7 +213,7 @@ func signatureWords(sigs []BindSignature) []string {
 	for _, s := range sigs {
 		switch {
 		case s.Derived && s.Kind == files.KindSubkeyBackSignature:
-			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, by the new key on the card, dated %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore)))
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, "+newKeyOnCard+", dated %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore)))
 		case s.Derived:
 			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter)))
 		default:

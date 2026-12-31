@@ -60,10 +60,12 @@ Credentials come from the caller's standard chain ([record 0004](../decisions/00
 
 | Flag of `apply` | The session |
 |---|---|
-| `--admin-profile NAME` | The AWS profile of the admin role. Needed for the birth, and refused in every other ceremony. |
+| `--admin-profile NAME` | The AWS profile of the admin role. Needed for the birth, and refused in every other ceremony of a root. |
 | `--ceremony-profile NAME` | The AWS profile of the ceremony role. Without it, the standard chain gives the session. |
 
 ritueel keeps, prints and stores no credential. It checks that each session is of the role that it should be, in `account` (check 9 for the ceremony role). It refuses a setting that sends the calls to another address than that of AWS (`kms-address`): the variables `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_KMS` and `AWS_ENDPOINT_URL_STS`, and `endpoint_url` in the profile. It does not see a proxy or a false certificate authority on the computer, and it does not check the address of the sign-in service of AWS. The `aws_kms` block is added to the schema of [the bundle](/reference/bundle/#ritueelyaml) with the store; it is additive, so `version` stays `1`.
+
+This page is about a root key. A key in AWS KMS that signs releases is not one: it has [an entry and roles of its own](/reference/bundle/#a-signing-key-in-aws-kms).
 
 ## What ritueel creates
 

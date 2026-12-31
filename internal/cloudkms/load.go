@@ -153,21 +153,39 @@ type clients struct {
 	identity     *sts.Client
 }
 
+// loadProfile is load with the credentials of a profile of the caller's AWS configuration, or of the caller's standard
+// chain when the profile is empty.
+func loadProfile(ctx context.Context, region, profile string) (aws.Config, error) {
+	if profile == "" {
+		return load(ctx, region)
+	}
+	cfg, err := load(ctx, region, config.WithSharedConfigProfile(profile))
+	if errors.Is(err, ErrNoCredentials) {
+		return aws.Config{}, fmt.Errorf("%w; the AWS profile that was asked for is %s", err, jsonset.EscapeExact(profile))
+	}
+	return cfg, err
+}
+
+// ConnectSigningAdmin is [ConnectAdmin] for the admin role of a signing key, in the one Region of that key.
+func ConnectSigningAdmin(ctx context.Context, s SigningSettings, profile string) (SigningAdmin, error) {
+	if err := s.Check(); err != nil {
+		return SigningAdmin{}, err
+	}
+	cfg, err := loadProfile(ctx, s.Region, profile)
+	if err != nil {
+		return SigningAdmin{}, err
+	}
+	return SigningAdmin{Settings: s, Key: kms.NewFromConfig(cfg), Identity: sts.NewFromConfig(cfg)}, nil
+}
+
 // connect makes the clients of a cloud root with the credentials of a profile of the caller's AWS configuration, or of
 // the caller's standard chain when the profile is empty. It makes no call to the key service.
 func connect(ctx context.Context, s Settings, profile string) (*clients, error) {
 	if err := s.Check(); err != nil {
 		return nil, err
 	}
-	var with []func(*config.LoadOptions) error
-	if profile != "" {
-		with = append(with, config.WithSharedConfigProfile(profile))
-	}
-	cfg, err := load(ctx, s.Region, with...)
+	cfg, err := loadProfile(ctx, s.Region, profile)
 	if err != nil {
-		if errors.Is(err, ErrNoCredentials) && profile != "" {
-			return nil, fmt.Errorf("%w; the AWS profile that was asked for is %s", err, jsonset.EscapeExact(profile))
-		}
 		return nil, err
 	}
 	other := cfg.Copy()

@@ -95,7 +95,7 @@ func (j *fileJournal) checkKey(line []byte) (key birthKey, err error) {
 			return birthKey{}, newError(j.op, ErrInvalidInput, err, "the line is refused by its reader")
 		}
 		k := birthKey{l.Label, l.Purpose, l.Step}
-		if before := files.CloudStepBefore(l.Step); l.Store == files.StoreAWSKMS && before != "" && !j.born[birthKey{l.Label, l.Purpose, before}] {
+		if before := files.CloudStepBefore(l.Purpose, l.Step); l.Store == files.StoreAWSKMS && before != "" && !j.born[birthKey{l.Label, l.Purpose, before}] {
 			return birthKey{}, newError(j.op, ErrInvalidInput, nil, "the cloud key %s for the purpose %s has no line of the step %s before this one", l.Label, l.Purpose, before)
 		}
 		if l.Purpose == files.PurposeHalfBornDeleted {

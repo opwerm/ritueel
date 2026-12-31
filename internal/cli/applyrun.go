@@ -263,6 +263,9 @@ func (r *applyRun) prepare(ctx context.Context) error {
 		return r.flagsThenPlan(ctx, setupRunIn)
 	}
 	r.in.Change = changeInputs(r.c)
+	if r.k.BindsCloudKey() {
+		r.in.Env.Cloud = cloudSessions(r.c)
+	}
 	switch {
 	case !r.k.OnRootCard():
 		return changeRunIn(ctx, r)
@@ -404,7 +407,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if k.HoldsKey() || k.Kind() == next.CompanyIntermediate {
 		in.Change = changeInputs(c)
 	}
-	if k.InCloud() {
+	if k.InCloud() || k.BindsCloudKey() {
 		in.Env.Cloud = cloudSessions(c)
 	}
 	if k.Kind() == next.KeyAdoption {

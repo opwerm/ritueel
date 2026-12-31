@@ -44,8 +44,8 @@ func mainKeyRefs(r *status.Result, res *Result) {
 	}
 }
 
-// writeMainKeys writes the lines of each main key.
-func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) {
+// writeMainKeys writes the lines of each main key. cloud are the keys in AWS KMS of its signing keys, by fingerprint.
+func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, cloud map[string]string, test bool) {
 	for _, k := range keys {
 		where := "software key in a key file"
 		if k.CardSerial != "" {
@@ -79,6 +79,9 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 		}
 		for _, s := range k.Subkeys {
 			fmt.Fprintf(b, "  subkey %s\n", subkeyLine(s))
+			if arn := cloud[s.Fingerprint]; arn != "" {
+				fmt.Fprintf(b, "    its key is in AWS KMS: %s; status asks AWS KMS nothing\n", jsonset.Escape(arn))
+			}
 		}
 	}
 }

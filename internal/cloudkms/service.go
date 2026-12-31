@@ -158,6 +158,10 @@ const (
 	codeDenied       = "AccessDeniedException"
 	codeNotFound     = "NotFoundException"
 	codeInvalidState = "KMSInvalidStateException"
+	codeThrottled    = "ThrottlingException"
+	codeInternal     = "KMSInternalException"
+	// codeDryRun is the answer to a call with DryRun that would have worked.
+	codeDryRun = "DryRunOperationException"
 )
 
 func text(s *string) string {

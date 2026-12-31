@@ -9,7 +9,7 @@ import (
 )
 
 // ErrSettings marks settings that cannot be used. The text says which member and why.
-var ErrSettings = errors.New("cloudkms: the settings of the cloud root cannot be used")
+var ErrSettings = errors.New("cloudkms: the settings of the key in the cloud key service cannot be used")
 
 // Settings say where the keys of a cloud root live and who may do what with them. The page's four principals
 // are all roles here.
@@ -34,45 +34,65 @@ type Settings struct {
 // Check says whether the settings can be used: two different Regions, and four different roles of the one
 // account. The error is an [ErrSettings].
 func (s Settings) Check() error {
-	bad := func(words string) error { return fmt.Errorf("%w: %s", ErrSettings, words) }
-	partition := ""
-	names := map[string]string{}
-	for _, r := range []struct{ what, arn string }{
+	partition, err := checkRoles(s.Account, []namedRole{
 		{"admin role", s.AdminRole},
 		{"ceremony role", s.CeremonyRole},
 		{"break-glass role", s.BreakGlassRole},
 		{"deletion role", s.DeletionRole},
-	} {
-		account, err := kms.ParseRoleARN(r.arn)
-		if err != nil {
-			return bad("the " + r.what + " is not the ARN of a role")
+	})
+	if err != nil {
+		return err
+	}
+	for _, r := range []struct{ what, region string }{{"Region", s.Region}, {"replica Region", s.ReplicaRegion}} {
+		if err := checkRegion(partition, r.what, r.region, s.Account); err != nil {
+			return err
 		}
-		if account != s.Account {
-			return bad("the " + r.what + " is not a role of the account")
+	}
+	if s.Region == s.ReplicaRegion {
+		return badSettings("the replica Region is the Region of the key")
+	}
+	return nil
+}
+
+func badSettings(words string) error { return fmt.Errorf("%w: %s", ErrSettings, words) }
+
+// namedRole is the ARN of a role and what the role is for.
+type namedRole struct{ what, arn string }
+
+// checkRoles says whether the ARNs are those of different roles of the one account, and returns their partition.
+func checkRoles(account string, roles []namedRole) (partition string, err error) {
+	names := map[string]string{}
+	for _, r := range roles {
+		of, err := kms.ParseRoleARN(r.arn)
+		if err != nil {
+			return "", badSettings("the " + r.what + " is not the ARN of a role")
+		}
+		if of != account {
+			return "", badSettings("the " + r.what + " is not a role of the account")
 		}
 		p := partitionOf(r.arn)
 		if partition == "" {
 			partition = p
 		}
 		if p != partition {
-			return bad("the roles are not of one partition")
+			return "", badSettings("the roles are not of one partition")
 		}
 		// A role name is unique in its account whatever its path and its letter case, and a session names its
 		// role without the path. So two roles that differ only there are one mistake and not two roles.
 		name := strings.ToLower(roleName(r.arn))
 		if other, taken := names[name]; taken {
-			return bad("the " + r.what + " and the " + other + " are one role")
+			return "", badSettings("the " + r.what + " and the " + other + " are one role")
 		}
 		names[name] = r.what
 	}
-	for _, r := range []struct{ what, region string }{{"Region", s.Region}, {"replica Region", s.ReplicaRegion}} {
-		probe := kms.KeyARN{Partition: partition, Region: r.region, Account: s.Account, ID: "mrk-" + strings.Repeat("0", 32)}
-		if _, err := kms.ParseKeyARN(probe.String()); err != nil {
-			return bad("the " + r.what + " is not the name of a Region")
-		}
-	}
-	if s.Region == s.ReplicaRegion {
-		return bad("the replica Region is the Region of the key")
+	return partition, nil
+}
+
+// checkRegion says whether region is the name of a Region in the partition.
+func checkRegion(partition, what, region, account string) error {
+	probe := kms.KeyARN{Partition: partition, Region: region, Account: account, ID: multiRegionID + strings.Repeat("0", 32)}
+	if _, err := kms.ParseKeyARN(probe.String()); err != nil {
+		return badSettings("the " + what + " is not the name of a Region")
 	}
 	return nil
 }

@@ -64,6 +64,13 @@ func (s Settings) deletion() []statement {
 	}
 }
 
+// signOnly lets one role sign SHA-384 digests and nothing else.
+func signOnly(role string) statement {
+	sign := allow("Sign", []string{role}, actSign)
+	sign.Condition = map[string]map[string]string{"StringEquals": {condAlgorithm: signingAlgorithm, condMessage: messageType}}
+	return sign
+}
+
 func denyGrants() statement {
 	return denyAll("DenyGrants", "kms:CreateGrant", "kms:RetireGrant", "kms:RevokeGrant")
 }
@@ -92,8 +99,7 @@ func (s Settings) openPolicy() (string, error) {
 }
 
 func (s Settings) final() []statement {
-	sign := allow("Sign", []string{s.CeremonyRole}, actSign)
-	sign.Condition = map[string]map[string]string{"StringEquals": {condAlgorithm: signingAlgorithm, condMessage: messageType}}
+	sign := signOnly(s.CeremonyRole)
 	noReplicas := denyAll("DenyReplicas", actReplicate, actUpdatePrimary)
 	noReplicas.Condition = map[string]map[string]string{"ArnNotEquals": {condPrincipal: s.BreakGlassRole}}
 

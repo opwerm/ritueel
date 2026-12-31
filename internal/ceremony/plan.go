@@ -125,6 +125,12 @@ type PlanOut struct {
 	// history and ritueel.yaml, for the words of the plan, so a plan that was only read has none of them.
 	roots, inCRL int
 	endDay       string
+	// cloudKeys are the keys in the cloud key service, by fingerprint, of the signing keys that a plan with subkey_changes ends. They are of the
+	// history, for the words of the plan, so a plan that was only read has none.
+	cloudKeys map[string]string
+	// cloudMadeBy is the closed ceremony that made the signing key in the cloud key service that this plan binds, as the history says. It is for the words
+	// of the plan too, so a plan that was only read has none; a run makes a saved plan again and has it.
+	cloudMadeBy string
 	// Signatures are the signatures of the ceremony, in the order of n.
 	Signatures []PlanSignature
 	// Adoption is the member adoption of the plan of an adoption, and AdoptSignatures its signatures, in the

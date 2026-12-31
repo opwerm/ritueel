@@ -35,6 +35,14 @@ const (
 // cloudSteps are the steps in their order.
 var cloudSteps = []string{StepAsked, StepMade, StepReplicated}
 
+// stepsOf are the steps of a key of the purpose: a signing key is a single key, so it has no replica.
+func stepsOf(purpose string) []string {
+	if purpose == PurposeCloudSigning {
+		return cloudSteps[:2]
+	}
+	return cloudSteps
+}
+
 // CloudBirthPlan is the member cloud_birth of a plan: where the keys of one label are made and who may do what with
 // them. It holds no secret and no credential.
 type CloudBirthPlan struct {
@@ -121,27 +129,33 @@ func CloudReplicaARN(key, region string) string {
 
 // cloudStep checks a line that has a step.
 func (c checker) cloudStep(l *BirthLine) error {
+	steps := stepsOf(l.Purpose)
 	switch {
-	case !slices.Contains(cloudSteps, l.Step):
-		return c.oneOf("step", l.Step, cloudSteps...)
+	case !slices.Contains(steps, l.Step):
+		return c.oneOf("step", l.Step, steps...)
 	case l.Store != StoreAWSKMS:
 		return formatError(c.what, "step", "is only in the line of a key of the store %s", StoreAWSKMS)
 	case l.PublicKeySHA256 != "":
 		return formatError(c.what, "public_key_sha256", "is absent in a line with a step: the key was not read yet")
+	case l.Purpose == PurposeCloudSigning:
+		if l.Step != StepAsked && !cloudSingleARN.MatchString(l.Place) {
+			return formatError(c.what, "place", "%s", whySingleARN)
+		}
 	case l.Step != StepAsked && !cloudKeyARN.MatchString(l.Place):
 		return formatError(c.what, "place", "is not the ARN of a multi-Region key")
 	}
 	return nil
 }
 
-// CloudStepBefore is the step whose line stands before the line with the step, for one key: "" for the first. The line
-// of the key itself, which has no step, comes after them all.
-func CloudStepBefore(step string) string {
+// CloudStepBefore is the step whose line stands before the line with the step, for one key of the purpose: "" for the
+// first. The line of the key itself, which has no step, comes after them all.
+func CloudStepBefore(purpose, step string) string {
+	steps := stepsOf(purpose)
 	if step == "" {
-		return cloudSteps[len(cloudSteps)-1]
+		return steps[len(steps)-1]
 	}
-	if i := slices.Index(cloudSteps, step); i > 0 {
-		return cloudSteps[i-1]
+	if i := slices.Index(steps, step); i > 0 {
+		return steps[i-1]
 	}
 	return ""
 }
@@ -266,8 +280,13 @@ func (c checker) accountAndRoles(at, account, region, replica string, roles [4]s
 	case !cloudRegion.MatchString(replica) || replica == region:
 		return formatError(c.what, at+"replica_region", "is not the name of another Region")
 	}
+	return c.cloudRoles(at, account, []string{"admin_role", "ceremony_role", "break_glass_role", "deletion_role"}, roles[:])
+}
+
+// cloudRoles checks the roles of a key policy, each under its member: roles of the account, and no role twice.
+func (c checker) cloudRoles(at, account string, members, roles []string) error {
 	seen := map[string]bool{}
-	for i, member := range []string{"admin_role", "ceremony_role", "break_glass_role", "deletion_role"} {
+	for i, member := range members {
 		m := cloudRole.FindStringSubmatch(roles[i])
 		if m == nil || m[1] != account || seen[roles[i]] {
 			return formatError(c.what, at+member, "is not the ARN of a role of its own in the account")

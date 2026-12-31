@@ -110,6 +110,9 @@ func TestTheLoaderDoesNotConnectInATest(t *testing.T) {
 	if a, err := ConnectAdmin(t.Context(), testSettings(), "admin"); a.Key != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("ConnectAdmin gives %v, %v", a, err)
 	}
+	if a, err := ConnectSigningAdmin(t.Context(), signingSettings(), "admin"); a.Key != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("ConnectSigningAdmin gives %v, %v", a, err)
+	}
 	if r, err := ConnectRealRun(t.Context(), testSettings(), "admin"); r.Key != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("ConnectRealRun gives %v, %v", r, err)
 	}
@@ -125,7 +128,9 @@ func TestEveryClientComesFromTheOneLoader(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ownAddress makes clients to ask them for their address, and gives none away
-	want := map[string]string{"load": "read", "connect": "load", "ConnectSigning": "load", "connectEvidence": "load"}
+	want := map[string]string{
+		"load": "read", "loadProfile": "load", "connect": "loadProfile", "ConnectSigningAdmin": "loadProfile", "ConnectSigning": "load", "connectEvidence": "load",
+	}
 	loads := 0
 	for _, d := range file.Decls {
 		f, ok := d.(*ast.FuncDecl)
