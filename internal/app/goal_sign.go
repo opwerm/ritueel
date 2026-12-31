@@ -235,7 +235,9 @@ type signJob struct {
 	// got is true when the person has the files of the request.
 	got bool
 	// stem is the name of the service, once its request is taken.
-	stem    string
+	stem string
+	// wrote are the folder and files that this goal put into the bundle, which alone it may take out again.
+	wrote   []string
 	chosen  *request
 	req     *request
 	opened  int
@@ -245,8 +247,6 @@ type signJob struct {
 	compared, differs bool
 	saved, installed  bool
 	steps             map[string]string
-	// wrote are the folder and files that this goal put into the bundle, which alone it may take out again.
-	wrote []string
 }
 
 // request is a request that was chosen.

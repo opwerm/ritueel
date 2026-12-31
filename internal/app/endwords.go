@@ -64,26 +64,36 @@ func (j *rootJob) ending(f *Facts) ending {
 }
 
 func (j *signJob) ending(f *Facts) ending {
-	if j.answered() {
+	stem := j.requestName()
+	if j.answeredFor(stem) {
 		return ending{
-			stays: []string{fmt.Sprintf("Your root has signed the certificate of %s, and it stays valid. It is in the folder of your keys, in requests/%s.", j.req.stem, j.req.stem)},
+			stays: []string{fmt.Sprintf("Your root has signed the certificate of %s, and it stays valid. It is in the folder of your keys, in requests/%s.", stem, stem)},
 			later: "Nothing has to be signed again.",
 			left:  []Left{{Kind: leftCardPlace}},
 		}
 	}
 	e := ending{later: "To sign it, start “Sign an intermediate” again."}
-	if j.written() {
+	switch {
+	case stem == "" || j.dir == "" || !exists(filepath.Join(j.dir, requestFile(stem, handoff.FileCSR))):
+	case len(j.wrote) > 0:
 		e.stays = []string{"Nothing is signed. The copy of the request in the folder of your keys is taken out, so that nothing signs it later. Your own file stays."}
+	default:
+		// it was there before this goal, or ritueel was started again since it was written
+		e.stays = []string{fmt.Sprintf("Nothing is signed. The request of %s stays in the folder of your keys, in requests/%s, and the command ritueel apply would sign it. Take that folder out if the service must get no certificate.", stem, stem)}
 	}
 	return e
 }
 
-func (j *signJob) written() bool {
-	return j.req != nil && j.dir != "" && exists(filepath.Join(j.dir, requestFile(j.req.stem, handoff.FileCSR)))
+// requestName is the name of the request that the goal is about, also in a stopped goal that did not read it again.
+func (j *signJob) requestName() string {
+	if j.req != nil {
+		return j.req.stem
+	}
+	return j.stem
 }
 
 func (j *signJob) abandon(*Facts) error {
-	if j.answered() || !j.written() {
+	if j.answeredFor(j.requestName()) {
 		return nil
 	}
 	return j.unwrite()
