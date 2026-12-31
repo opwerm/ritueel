@@ -148,7 +148,7 @@ func TestTheRecordedBundle(t *testing.T) {
     {
      "do": "sign",
      "built": false,
-     "why": "Once for each key of a service. With the root keys on two cards, proven with test keys only. Or in AWS KMS, never run against the real service."
+     "why": "Once for each key of a service. With the root keys on two cards, proven with test keys only: the window and the goal sign with test cards only. Or in AWS KMS, never run against the real service."
     },
     {
      "do": "renew",
