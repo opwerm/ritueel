@@ -61,8 +61,10 @@ func (b *bundleLook) whatIsLeft(ctx context.Context, fsys fsx.FS, now time.Time)
 		settled = settled && f.Kind != status.KindAttempt && f.Kind != status.KindHistory && f.Name != status.NameKeyUnverified && f.Name != status.NameKeyNotJudged
 		out = append(out, b.finding(f, renews))
 	}
-	// The end of an intermediate says nothing of the root's own ends, so the line that says a renewal is due stays.
-	ownEnd := slices.ContainsFunc(r.Findings, func(f status.Finding) bool { return r.Company == nil || f.Kind != status.KindIntermediate })
+	// The end of an intermediate or of a CRL says nothing of the root's own ends, so the line that says a renewal is due stays.
+	ownEnd := slices.ContainsFunc(r.Findings, func(f status.Finding) bool {
+		return r.Company == nil || f.Kind != status.KindIntermediate && f.Kind != status.KindCRL
+	})
 	out = append(out, b.information(ownEnd)...)
 	out = append(out, b.dueKeys()...)
 	out = append(out, b.dueCards()...)
@@ -112,6 +114,13 @@ func (b *bundleLook) finding(f status.Finding, renews bool) thing {
 			says = " ended on "
 		}
 		t.words = what + says + dayOf(f.ExpiresAt) + "."
+		if f.Kind == status.KindRootList && f.Key != "" { // the CRL of this key ends on the same day: one job
+			says = " end soon, on "
+			if f.Name == status.NameRootListEnded {
+				says = " ended on "
+			}
+			t.words = what + " and the revocation list of " + b.cardOfKey(f.Key) + says + dayOf(f.ExpiresAt) + "."
+		}
 		if renews && f.NotRenewed == "" {
 			t.next = nextPlan
 		}
@@ -149,6 +158,8 @@ func (b *bundleLook) whatEnds(f status.Finding) string {
 		return "The certificate of " + b.cardOfKey(f.Key)
 	case status.NameRootPrimaryEnds, status.NameRootPrimaryEnded:
 		return "The OpenPGP key of " + b.cardOfKey(f.Key)
+	case status.NameCRLEnds, status.NameCRLEnded:
+		return "The revocation list of " + b.cardOfKey(f.Key)
 	}
 	return ""
 }
@@ -156,7 +167,7 @@ func (b *bundleLook) whatEnds(f status.Finding) string {
 // cardOfKey is the card of a company's root key. label is escaped, as a finding has it.
 func (b *bundleLook) cardOfKey(label string) string {
 	for _, k := range b.res.Company.State.Keys {
-		if jsonset.EscapeExact(k.Label) == label {
+		if jsonset.EscapeExact(k.Label) == label && k.Card != "" { // a key in AWS KMS has no card
 			return jsonset.EscapeExact(k.Card)
 		}
 	}
@@ -447,6 +458,7 @@ func (b *bundleLook) firstEnd(now time.Time) (what string, at time.Time, ok bool
 		for _, k := range c.State.Keys {
 			take("the certificate of "+jsonset.EscapeExact(k.Card), k.CertificateEnd)
 			take("the OpenPGP key of "+jsonset.EscapeExact(k.Card), k.PrimaryEnd)
+			take("the revocation list of "+b.cardOfKey(jsonset.EscapeExact(k.Label)), k.CRLEnd)
 		}
 		return what, at, ok
 	}

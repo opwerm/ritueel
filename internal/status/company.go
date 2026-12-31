@@ -81,6 +81,8 @@ type Company struct {
 	Open bool
 	// Overlap is the overlap of two active root keys, or nil.
 	Overlap *CompanyOverlap
+	// Intermediates are those of State whose delegation has its wanted file still.
+	Intermediates []ceremony.CompanyIntermediate
 }
 
 // CompanyOverlap is the time in which the root key New and the root key Old that it replaces both sign, until the moment
@@ -138,7 +140,8 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 		res.judgeCompanyOverlap(settings, now)
 		res.tellNewKeys(settings)
 		err = res.judgeCompanyEnds(state, now)
-		res.judgeIntermediates(wantedIntermediates(fsys, state.Intermediates), state.SignedAt, now)
+		res.Company.Intermediates = wantedIntermediates(fsys, state.Intermediates)
+		res.judgeIntermediates(res.Company.Intermediates, state.SignedAt, now)
 	} else {
 		_, cloud := settings.CloudRoot()
 		err = res.judgeUnborn(ctx, fsys, state, now, cloud)
@@ -278,6 +281,7 @@ func (r *Result) judgeCompanyEnds(c *ceremony.CompanyState, now time.Time) error
 			}
 		}
 	}
+	r.judgeCompanyCRLs(c, now)
 	if c.Due && !r.Company.Open {
 		r.Info = append(r.Info, Info{Code: InfoRenewalDue, Object: c.FirstWhat, At: c.First.UTC().Format(time.RFC3339),
 			From: c.RenewalFrom.UTC().Format(time.RFC3339)})

@@ -98,6 +98,8 @@ func cardOfTheYear(used map[string]int) string {
 type companyKeyNow struct {
 	pin, fingerprint            string
 	cert, primary, list, signed time.Time
+	// root is the DER certificate of the key in that set.
+	root []byte
 }
 
 // companyRenewalDue says whether apply renews at the time at what first ends at first.
@@ -213,6 +215,7 @@ func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
 	if err != nil {
 		return k, ownErr(err, "the certificate of %s does not parse", label)
 	}
+	k.root = old.certs[old.at]
 	if !r.certificateOnly {
 		if k.primary, err = primaryEnd(old.keys[old.at], old.primaries[old.at].Created()); err != nil {
 			return k, err

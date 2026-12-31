@@ -65,6 +65,9 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 				jsonset.EscapeExact(k.Label), where, k.Pin, k.Fingerprint)
 			fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
 		}
+		if !k.CRLEnd.IsZero() {
+			fmt.Fprintf(b, "  CRL ends %s\n", k.CRLEnd.UTC().Format(time.RFC3339))
+		}
 		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
 	}
 	for _, k := range c.Revoked {
@@ -145,9 +148,19 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 		return both + ", and their overlap ended on " + on + ": this version cannot end a root key of a company in good order yet; " +
 			"write a later day at overlap_until in ritueel.yaml if both are to sign longer"
 	case status.NameRootListEnds:
+		if f.Key != "" {
+			return "the root list and the CRL of the root key " + f.Key + " end on " + on +
+				", and a host that reads them refuses them from then on; one renewal makes both again: " + next
+		}
 		return "the root list ends on " + on + ", and a host refuses it from then on; " + next
 	case status.NameRootListEnded:
+		if f.Key != "" {
+			return "the root list and the CRL of the root key " + f.Key + " ended on " + on +
+				": a host that reads them refuses them until it has new ones; one renewal makes both again: " + next
+		}
 		return "the root list ended on " + on + ": a host refuses it until it has a new list; " + next
+	case status.NameCRLEnds, status.NameCRLEnded:
+		return crlWords(f, company, on)
 	}
 	what, effect := "", ""
 	ended := false
@@ -163,16 +176,27 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 	default:
 		return ""
 	}
+	place, next := rootKeyNext(f.Key, company, next)
+	verb := " ends on "
+	if ended {
+		verb = " ended on "
+	}
+	return what + " of the root key " + f.Key + place + verb + on + effect + "; " + next
+}
+
+// rootKeyNext says where the root key of the label is, and what renews what it signed. next is what every finding of the
+// company says. apply renews what the card that signs holds, so the other card's ends wait for a renewal that it signs.
+func rootKeyNext(label string, company *status.Company, next string) (place, then string) {
+	c := company.State
 	card := ""
 	for _, k := range c.Keys {
-		if jsonset.EscapeExact(k.Label) == f.Key {
+		if jsonset.EscapeExact(k.Label) == label {
 			card = k.Card
 		}
 	}
-	// apply renews what the card that signs holds, so the other card's ends wait for a renewal that it signs
 	switch {
 	case company.Open:
-	case f.Key != jsonset.EscapeExact(c.Year):
+	case label != jsonset.EscapeExact(c.Year):
 		next = "a renewal renews it only when this card signs: ritueel apply --plan-only --with " + jsonset.EscapeExact(card) + " --reason TEXT"
 		if !c.Due {
 			next += ", from " + c.RenewalFrom.UTC().Format(time.RFC3339)
@@ -180,15 +204,23 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 	case !c.Due:
 		next = "ritueel apply --plan-only shows the renewal from " + c.RenewalFrom.UTC().Format(time.RFC3339)
 	}
-	verb := " ends on "
-	if ended {
-		verb = " ended on "
-	}
-	place := " (card " + jsonset.EscapeExact(card) + ")"
 	if c.Cloud {
-		place = " (in AWS KMS)"
+		return " (in AWS KMS)", next
 	}
-	return what + " of the root key " + f.Key + place + verb + on + effect + "; " + next
+	return " (card " + jsonset.EscapeExact(card) + ")", next
+}
+
+// crlWords says a finding of the CRL of a root key. on is its next update.
+func crlWords(f status.Finding, company *status.Company, on string) string {
+	next := "ritueel apply --plan-only shows what the renewal takes"
+	if company.Open {
+		next = "close the open attempt first with ritueel close, then run ritueel apply"
+	}
+	place, next := rootKeyNext(f.Key, company, next)
+	if f.Name == status.NameCRLEnded {
+		return "the CRL of the root key " + f.Key + place + " ended on " + on + ": a client that checks CRLs refuses it until it has a new one; " + next
+	}
+	return "the CRL of the root key " + f.Key + place + " ends on " + on + ", and a client that checks CRLs refuses it from then on; " + next
 }
 
 // companyInfoWords says an information line of a company's bundle; "" for every other line.
