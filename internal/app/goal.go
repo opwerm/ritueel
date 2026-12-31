@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -88,6 +89,8 @@ type Plan struct {
 	NoOldKey bool
 	// Root is true for a goal about a certificate root, when its ID does not say which sort of key it is about.
 	Root bool
+	// FoundKeys is what the goal of "Keys we found" keeps, and nil for every other goal. Public material only.
+	FoundKeys []owners.FoundKeys
 }
 
 // readWish finds the goal of a wish.

@@ -7,17 +7,21 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/owners"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/window"
 )
 
 // This file is the goal behind "Keys we found" on the Publish page (record 0021, rules 11 to 13): the public key takes the keys
 // that the person says they made, and ends those that they do not use any more or lost. The page holds what was found and
-// what was said, so the goal begins there and no plan file is kept: after a restart the person looks again. One ceremony
-// changes the keys of one main key, so keys of two main keys are two steps with a yes each.
+// what was said, so the goal begins there. From the first step on, the plan file keeps the named keys and the public packets
+// of those to add, so that a stopped goal goes on: the folder of keys says what is done, and the ceremony judges the rest
+// again. One ceremony changes the keys of one main key, so keys of two main keys are two steps with a yes each.
 
 type foundKeysGoal struct{}
 
@@ -41,13 +45,50 @@ func (foundKeysGoal) Read(wish window.Message) (Job, error) {
 	return &foundKeysJob{id: w.Key}, nil
 }
 
-// Resume implements [Goal]. No plan file of this goal is written.
-func (foundKeysGoal) Resume(Plan) (Job, error) {
-	return nil, fmt.Errorf("app: a plan about found keys is not kept")
+// Resume implements [Goal]. The plan file was held to its form when it was read, and nothing in it is trusted: the ceremony
+// judges the keys and verifies the packets again. A key is named by its fingerprint here, because the page that had its
+// words is gone.
+func (foundKeysGoal) Resume(p Plan) (Job, error) {
+	if len(p.FoundKeys) == 0 {
+		return nil, fmt.Errorf("app: the plan file does not name the keys of its goal")
+	}
+	j := &foundKeysJob{}
+	for _, k := range p.FoundKeys {
+		c := &keyChange{label: k.Label, encrypts: k.OldMail, signer: k.RootCard}
+		c.named.Add = k.Add
+		if k.Packets != "" {
+			c.named.Found = []byte(k.Packets)
+		}
+		for _, fp := range k.Add {
+			c.added = append(c.added, "the key "+fp)
+		}
+		for _, e := range k.End {
+			reason := openpgp.Superseded
+			if e.Reason == openpgp.Compromised.Text {
+				reason = openpgp.Compromised
+			}
+			c.named.End = append(c.named.End, ceremony.EndKey{Fingerprint: e.Fingerprint, Reason: reason})
+			c.ended = append(c.ended, "the key "+e.Fingerprint+": "+whyEnded(reason))
+		}
+		if c.signer != "" {
+			c.touches = len(c.named.End)
+		}
+		j.changes = append(j.changes, c)
+	}
+	return j, nil
+}
+
+// whyEnded says a reason as the person chose it.
+func whyEnded(reason openpgp.Reason) string {
+	if reason == openpgp.Compromised {
+		return "it is lost or stolen"
+	}
+	return "you do not use it any more"
 }
 
 // foundKeysJob is the answers of the person, as they stood when the goal was asked for.
 type foundKeysJob struct {
+	// id is that of the page, "" in a goal that was resumed.
 	id      string
 	changes []*keyChange
 }
@@ -63,7 +104,90 @@ type keyChange struct {
 	// signer is the root card that signs, "" for none, and touches how often it is touched: both from the plan.
 	signer  string
 	touches int
-	done    bool
+}
+
+// doneIn reports whether the folder of keys holds the change already, however it came there: each key to add is in the
+// public key, and each key to end has ended. A folder that cannot be read, as with a ceremony that is open, holds nothing.
+func (c *keyChange) doneIn(f *Facts) bool {
+	fsys, err := fsx.OpenFS(f.Dir)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = fsys.Close() }() // it was opened to read only
+	st, err := personalstate.Read(context.Background(), fsys)
+	if err != nil {
+		return false
+	}
+	subkey := func(fingerprint string) (personalstate.Subkey, bool) {
+		for _, k := range st.MainKeys {
+			if i := slices.IndexFunc(k.Subkeys, func(s personalstate.Subkey) bool { return s.Fingerprint == fingerprint }); i >= 0 {
+				return k.Subkeys[i], true
+			}
+		}
+		return personalstate.Subkey{}, false
+	}
+	for _, fp := range c.named.Add {
+		if _, there := subkey(fp); !there {
+			return false
+		}
+	}
+	for _, e := range c.named.End {
+		s, there := subkey(e.Fingerprint)
+		if !there || !s.Revoked && (!s.HasEnd || s.End.After(f.now())) {
+			return false
+		}
+	}
+	return true
+}
+
+// keep writes the plan of the goal.
+func (j *foundKeysJob) keep(l *Leader) error {
+	var found []owners.FoundKeys
+	for _, c := range j.changes {
+		k := owners.FoundKeys{Label: c.label, Add: c.named.Add, RootCard: c.signer, OldMail: c.encrypts, Packets: string(c.named.Found)}
+		for _, e := range c.named.End {
+			k.End = append(k.End, owners.FoundEnd{Fingerprint: e.Fingerprint, Reason: e.Reason.Text})
+		}
+		found = append(found, k)
+	}
+	return l.s.cfg.Keeper.KeepPlan(Plan{Goal: foundKeysID, Owner: l.owner().Name, Dir: l.s.dir, AgreedAt: l.s.cfg.Now(), FoundKeys: found})
+}
+
+// ending implements [ender].
+func (j *foundKeysJob) ending(f *Facts) ending {
+	var e ending
+	var cards []string
+	changed, ended, left := -1, false, false // changed is the last sentence about a change that is made
+	for _, c := range j.changes {
+		if !c.doneIn(f) {
+			left = true
+			e.stays = append(e.stays, "Nothing is changed under the main key "+c.label+".")
+			continue
+		}
+		changed, ended = len(e.stays), ended || len(c.named.End) > 0
+		e.stays = append(e.stays, "Your public key has the change of the main key "+c.label+". That cannot be taken back.")
+		if c.signer != "" && !slices.Contains(cards, c.signer) {
+			cards = append(cards, c.signer)
+		}
+	}
+	if changed >= 0 {
+		e.stays[changed] += " " + publishLater
+		e.later = noMore
+	}
+	if left {
+		e.later = "To change the rest, look for older copies again on the page of your key."
+	}
+	if ended {
+		e.left = append(e.left, publishEndedLeft(f.Book, f.Dir, f.Publishes))
+	}
+	for _, card := range cards {
+		apart := f.Standby
+		if card == f.Standby {
+			apart = f.Published
+		}
+		e.left = append(e.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: apart})
+	}
+	return e
 }
 
 // encryption are the two key flags of a key that mail is encrypted to (RFC 9580, section 5.2.3.29).
@@ -109,11 +233,7 @@ func (j *foundKeysJob) find(s sight) (*Facts, error) {
 		c := of(e.Main.Label)
 		c.named.End = append(c.named.End, ceremony.EndKey{Fingerprint: e.Fingerprint, Reason: e.Reason})
 		words, encrypts := name(e.Fingerprint)
-		why := "you do not use it any more"
-		if e.Reason == openpgp.Compromised {
-			why = "it is lost or stolen"
-		}
-		c.ended, c.encrypts = append(c.ended, words+": "+why), c.encrypts || encrypts
+		c.ended, c.encrypts = append(c.ended, words+": "+whyEnded(e.Reason)), c.encrypts || encrypts
 	}
 	for _, c := range j.changes {
 		if found := added[c.label]; len(found) > 0 {
@@ -263,7 +383,7 @@ func (c *keyChange) sure(publishes bool) []string {
 func (j *foundKeysJob) Outline(f *Facts) Outline {
 	out := Outline{Title: "Your older keys", Way: wayGPG, Place: placeCards, Parts: []string{"Change", "Put away"}, Later: true}
 	var cards []string
-	for _, c := range j.changes {
+	for i, c := range j.changes {
 		needs, signs := "your yes", []string{}
 		if c.signer != "" {
 			needs, signs = c.signer+" and its PIN, "+touchesText(c.touches), []string{c.signer}
@@ -273,15 +393,29 @@ func (j *foundKeysJob) Outline(f *Facts) Outline {
 		}
 		step := &TouchStep{Base: Base{Kind: "touch", Part: 0, Title: j.title(c), Needs: needs}, Run: RunChangeKeys, Cards: signs, Touches: c.touches,
 			Sure: c.sure(f.Publishes), Local: !f.Publishes, PublishNext: f.Publishes}
-		out.Steps = append(out.Steps, Work{View: step, Done: func(*Facts) bool { return c.done }, Do: func(ctx context.Context, l *Leader) error {
+		// a step is done when it and those before it are, so that none of them is passed over
+		done := func(f *Facts) bool {
+			return !slices.ContainsFunc(j.changes[:i+1], func(c *keyChange) bool { return !c.doneIn(f) })
+		}
+		out.Steps = append(out.Steps, Work{View: step, Done: done, Do: func(ctx context.Context, l *Leader) error {
+			if err := j.keep(l); err != nil {
+				return err
+			}
+			// a ceremony that is open hides what is done, so it is closed first
+			if err := l.settle(ctx, ""); err != nil {
+				return err
+			}
+			if c.doneIn(l.Facts()) {
+				return nil
+			}
 			what := c.named
 			if err := l.Ceremony(ctx, Ceremony{Kind: next.CardRevocation, Phase: PhaseRun, Name: l.Facts().Name, Step: step, Keys: &what}); err != nil {
 				return err
 			}
-			c.done = true
 			// what was found and said is about the public key as it was
+			page := l.owner().ID + "/" + mainTile
 			l.s.update(func() {
-				if p := l.s.pages[j.id]; p != nil {
+				if p := l.s.pages[page]; p != nil {
 					p.fresh()
 				}
 			})

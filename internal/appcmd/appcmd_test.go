@@ -7,7 +7,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,6 +178,30 @@ func TestTheKeeperKeepsThePlansOfADayCard(t *testing.T) {
 		if got == nil || got.Goal != plan.Goal || got.Dir != dir || !slices.Equal(got.Roots, plan.Roots) || !slices.Equal(got.Days, plan.Days) || got.NoOldKey != plan.NoOldKey || got.Root != plan.Root {
 			t.Errorf("kept %+v, read %+v", plan, got)
 		}
+	}
+}
+
+func TestTheKeeperKeepsThePlanOfFoundKeys(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	dir, err := k.NewBundle("Quokka Tester (TEST ONLY)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := strings.Repeat("ab", 20)
+	plan := app.Plan{Goal: "found-keys", Dir: dir, AgreedAt: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC),
+		FoundKeys: []owners.FoundKeys{{Label: "B", End: []owners.FoundEnd{{Fingerprint: fp, Reason: "superseded"}}, RootCard: "root-a"}}}
+	if err := k.KeepPlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	next := newKeeper(t, home)
+	got := read(t, next).Plan
+	if got == nil || got.Goal != plan.Goal || got.Dir != dir || !reflect.DeepEqual(got.FoundKeys, plan.FoundKeys) {
+		t.Fatalf("plan %+v", got)
+	}
+	if err := next.DropPlan(); err != nil {
+		t.Fatal(err)
 	}
 }
 
