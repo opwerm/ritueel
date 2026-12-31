@@ -114,6 +114,8 @@ type Sitting struct {
 	order    []string
 	stepPage string
 	work     sync.WaitGroup
+	// goals are the goroutines that lead or end a goal. They read the disk once more after the goal is gone.
+	goals sync.WaitGroup
 }
 
 var _ window.Program = (*Sitting)(nil)
@@ -558,7 +560,7 @@ func (s *Sitting) begin() {
 	ctx, cancel := context.WithCancelCause(s.life)
 	s.lead = cancel
 	l := &Leader{s: s}
-	go func() {
+	s.goals.Go(func() {
 		err := l.lead(ctx)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) && !errors.Is(err, errEnded) {
 			_ = l.halt(ctx, err) // the goal ends at the next line, also when the window does
@@ -573,7 +575,7 @@ func (s *Sitting) begin() {
 			s.endPlan() // "Stop practising" goes the way of "End this plan"
 		}
 		s.stopping = false
-	}()
+	})
 }
 
 // endPlan ends the goal that is stopped, on a goroutine of its own: a ceremony that was begun is closed first, and the person says
@@ -582,7 +584,7 @@ func (s *Sitting) endPlan() {
 	ctx, cancel := context.WithCancelCause(s.life)
 	s.lead = cancel
 	l := &Leader{s: s}
-	go func() {
+	s.goals.Go(func() {
 		err := l.drop(ctx)
 		l.wipe()
 		cancel(nil)
@@ -593,7 +595,7 @@ func (s *Sitting) endPlan() {
 			s.cfg.Fault(err)
 		}
 		s.rest(Now{Stop: &StopView{Why: StopStopped}})
-	}()
+	})
 }
 
 // drop closes what is open, forgets the plan and says what stays.
@@ -602,7 +604,12 @@ func (l *Leader) drop(ctx context.Context) error {
 	if err := s.look(ctx); err != nil {
 		return err
 	}
-	if open := l.Facts().Open; open != "" {
+	// a bundle that is beyond close has nothing to settle: ending the plan leaves it as it is
+	beyond, err := l.beyondClose(ctx)
+	if err != nil {
+		return err
+	}
+	if open := l.Facts().Open; open != "" && !beyond {
 		if err := l.close(ctx, s.dir, open); err != nil {
 			if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
 				_ = l.halt(ctx, err)
@@ -625,6 +632,9 @@ func (l *Leader) drop(ctx context.Context) error {
 	s.mu.Lock()
 	words, free := s.endingOf(s.job, f, out)
 	s.mu.Unlock()
+	if beyond {
+		words.stays = append(words.stays, newFolderStays)
+	}
 	if a, ok := s.job.(abandoner); ok {
 		if err := a.abandon(f); err != nil {
 			return err
@@ -638,8 +648,9 @@ func (l *Leader) drop(ctx context.Context) error {
 		ForgetCard(openpgpapp.Serial) error
 	}); can {
 		for _, card := range free {
+			// the plan is forgotten: what fails from here on is told, and the goal is ended all the same
 			if err := k.ForgetCard(card.Serial); err != nil {
-				return err
+				s.cfg.Fault(err)
 			}
 		}
 	}
@@ -668,7 +679,11 @@ func (l *Leader) drop(ctx context.Context) error {
 		}
 		s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
 	})
-	return s.look(context.WithoutCancel(s.life))
+	// the plan is forgotten: a look that fails does not mean that the goal did not end
+	if err := s.look(context.WithoutCancel(s.life)); err != nil {
+		s.cfg.Fault(err)
+	}
+	return nil
 }
 
 // end takes the state after a goal was led: it is finished, or it can be continued.
@@ -738,7 +753,8 @@ func (s *Sitting) end(l *Leader, err, why error) {
 func (s *Sitting) rest(now Now) {
 	s.update(func() {
 		s.lead, s.wait, s.awaits = nil, nil, false
-		if s.facts.Book.Plan == nil {
+		// facts that could not be read again still hold the plan of a goal that is gone
+		if s.facts.Book.Plan == nil || s.job == nil {
 			s.goal, s.job, s.kind, s.dir = nil, nil, nil, ""
 			return
 		}
@@ -746,6 +762,11 @@ func (s *Sitting) rest(now Now) {
 			j.see(s.sight())
 		}
 		out := s.job.Outline(s.facts)
+		if len(out.Steps) == 0 { // what the plan is about is not found
+			s.goal = stuck(s.kind.ID(), out)
+			s.goal.Stopped = dayText(s.cfg.Now())
+			return
+		}
 		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))
 		s.goal.Open, s.goal.Stopped = false, dayText(s.cfg.Now())
 		words, _ := s.endingOf(s.job, s.facts, out)
@@ -762,6 +783,20 @@ func (s *Sitting) rest(now Now) {
 			s.goal.Now.Ask = &Ask{Kind: AskOpen, Then: actContinue}
 		}
 	})
+}
+
+const (
+	stuckTitle = "ritueel cannot go on with this plan"
+	stuckWords = "It does not find the card or the keys that the plan is about. Nothing was changed. " +
+		"Look that the folder of your keys is there, and start ritueel again. Or end this plan."
+)
+
+// stuck is the stopped goal whose plan is about something that is not found: a goal with no steps. The page can be left and
+// the plan can be ended.
+func stuck(id string, out Outline) *GoalView {
+	return &GoalView{ID: id, Title: out.Title, Way: out.Way, Place: out.Place, Parts: List[string]{"Stopped"},
+		Steps: List[Step]{plain(StepWho, 0, stuckTitle, "the folder of your keys")},
+		Now:   Now{Phase: PhaseForm}, End: &EndWords{Stays: List[string]{}}}
 }
 
 // dayText is a day as the page shows it.

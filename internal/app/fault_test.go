@@ -30,15 +30,10 @@ func TestAnErrorWithoutWordsReachesFault(t *testing.T) {
 			}{{unknown, true}, {errRealCard, false}} {
 				r := newRig(t)
 				s := r.start()
-				// Fault is called before the person reads the words, so the test ends the wait for them there.
-				ctx, cancel := context.WithCancel(t.Context())
+				// The words are read by the test's person, so the call ends by itself, with a fault or without one.
 				var heard error
-				s.cfg.Fault = func(err error) { heard = err; cancel() }
-				if !tc.want {
-					cancel()
-				}
-				say(ctx, &Leader{s: s}, tc.err)
-				cancel()
+				s.cfg.Fault = func(err error) { heard = err }
+				say(t.Context(), &Leader{s: s}, tc.err)
 				var unworded *Unworded
 				if got := errors.As(heard, &unworded); got != tc.want {
 					t.Errorf("%v: Fault heard %v", tc.err, heard)

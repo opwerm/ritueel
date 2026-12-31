@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -241,7 +242,13 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return f, nil
 	}
 	f.Adopted = done.Adoptions > 0
-	st, err := personalstate.ReadFromFacts(fsys, insp, done)
+	// A ceremony that the program ended in may have left files that no record lists yet. They are passed over, and no
+	// others: without this the program would not start, and nobody could close the ceremony.
+	read := personalstate.ReadFromFacts
+	if f.Open != "" {
+		read = personalstate.ReadWhileOpen
+	}
+	st, err := read(fsys, insp, done)
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +297,17 @@ func (f *Facts) company(c *ceremony.CompanyState) {
 	for _, k := range c.Revoked {
 		f.Ended[k.Card] = k.Label
 	}
+}
+
+// recorded are the labels of the keys on cards that a completed record holds, with their cards.
+func (f *Facts) recorded() map[string]string {
+	out := maps.Clone(f.Labels)
+	if f.Company != nil {
+		for _, k := range f.Company.Keys {
+			out[k.Label] = k.Card
+		}
+	}
+	return out
 }
 
 // labelOf is the label of the main key on the card, "" for none.

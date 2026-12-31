@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"unicode/utf8"
 )
 
@@ -160,6 +162,27 @@ func (w *Writer) stop(step Step, path string, err error) error {
 	return e
 }
 
+// hears is who is told of each change before it is made. Only [OnChange] sets it.
+var hears atomic.Pointer[func()]
+
+// OnChange makes f hear every change of every writer before it is made, until end is called. It is for the tests of what a
+// stop leaves behind: they stop at one change after the other. f runs while the writer is locked, and must not use it.
+//
+// Outside a test program it panics, so nothing that ships can set the hook.
+func OnChange(f func()) (end func()) {
+	if !testing.Testing() {
+		panic("fsx: OnChange is for tests")
+	}
+	hears.Store(&f)
+	return func() { hears.Store(nil) }
+}
+
+func tell() {
+	if f := hears.Load(); f != nil {
+		(*f)()
+	}
+}
+
 // begin is the start of every operation that reaches the file system, made under the lock: a
 // writer that has stopped, then a writer that is closed, then a writer with no root answer
 // before anything else, and so before the check of the arguments.
@@ -170,6 +193,7 @@ func (w *Writer) begin() error {
 	if w.FS == nil {
 		return ErrNoRoot
 	}
+	tell()
 	return nil
 }
 

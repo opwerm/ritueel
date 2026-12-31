@@ -58,7 +58,8 @@
 // # The proof of a PUK
 //
 // A card has no command that only checks a PUK. The driver proves one by a change of the value to itself
-// ([Card.ProvePUK]), and [Card.ResumePUK] proves the new value this way before it sends the old one.
+// ([Card.ProvePUK]), and [Card.ResumePUK] proves the new value this way before it sends the old one, except when the
+// card says that it still has the factory PUK.
 //
 // Measured on a real card with firmware 5.8.0: the right PUK is accepted and nothing else changes. One wrong proof
 // leaves two of three tries, and the right one after it brings back three. An unblock of the PIN with the right PUK

@@ -169,7 +169,9 @@ func (j *rootJob) Outline(f *Facts) Outline {
 	for i, name := range j.cards {
 		add(j.adoptCard(i, name))
 	}
-	if !made && f.Cards[j.cards[0]].Ready {
+	// a goal that goes on after the first card has its file begins past the step of the places above, also when the card is
+	// not set up yet
+	if !made && j.hasCard(f, j.cards[0]) {
 		add(places)
 	}
 	both := fmt.Sprintf("%s and %s", j.cards[0], j.cards[1])

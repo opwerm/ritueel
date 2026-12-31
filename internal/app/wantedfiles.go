@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -266,7 +267,7 @@ func wantStandbyCard(dir, name string, serial openpgpapp.Serial, f *Facts, p per
 				}
 				return strings.TrimRight(text, "\n") + "\n  - {label: " + string(label) + ", role: standby, card: " + name + ", user_ids: [" + quoted(p.address) + "]}\n", nil
 			}
-			return "", errHandEdited
+			return "", errNoLabelStandby
 		})
 	})
 }
@@ -303,6 +304,89 @@ func startRootBundle(dir, name string, cards []string, test bool, now time.Time)
 		}
 		return put(w, dir, wanted.SettingsPath, settings)
 	})
+}
+
+// keyOnCard is the start of the entry of a key that a birth makes, in the file of the main keys and in ritueel.yaml, as
+// this package writes them.
+var keyOnCard = regexp.MustCompile(`\{label: ([A-Z]), (role: (?:published|standby), )?card: `)
+
+// freshLabels gives the keys that a birth is to make other labels, when the files of a stopped birth stand under roots/
+// under theirs: nothing there is ever replaced, so the next birth needs labels of its own. held are the labels of the keys
+// that a completed record holds: such a key is not made again and keeps its label. file is the wanted file that names the
+// keys, which this package wrote. It reports whether it changed the file. Nothing under roots/ is touched.
+func freshLabels(dir, file string, held map[string]string) (changed bool, err error) {
+	err = change(dir, func(w *fsx.Writer) error {
+		old, err := fsx.ReadFile(w.FS, file)
+		if err != nil {
+			return err
+		}
+		isHeld := func(label string) bool { _, ok := held[label]; return ok }
+		var due []string // the labels of the keys that are to be made
+		for _, k := range keyOnCard.FindAllStringSubmatch(string(old), -1) {
+			if !isHeld(k[1]) {
+				due = append(due, k[1])
+			}
+		}
+		if !slices.ContainsFunc(due, func(label string) bool { return holdsAFile(dir, label) }) {
+			return nil
+		}
+		var free []string
+		for l := 'A'; l <= 'Z' && len(free) < len(due); l++ {
+			label := string(l)
+			if !isHeld(label) && !strings.Contains(string(old), "label: "+label+",") && !holdsAFile(dir, label) {
+				free = append(free, label)
+			}
+		}
+		if len(free) < len(due) {
+			return noLabelError(held)
+		}
+		n := 0
+		text := keyOnCard.ReplaceAllStringFunc(string(old), func(entry string) string {
+			label := keyOnCard.FindStringSubmatch(entry)[1]
+			if isHeld(label) {
+				return entry
+			}
+			entry = strings.Replace(entry, "label: "+label, "label: "+free[n], 1)
+			n++
+			return entry
+		})
+		changed = true
+		return put(w, dir, file, text)
+	})
+	return changed, err
+}
+
+// The two ends of the labels: with no key in the record the goal starts again in a new folder, and a standby key that is
+// to join keys that are there cannot be made there.
+var (
+	errNoLabelFirst   = errors.New("app: no label is left for the first main keys")
+	errNoLabelStandby = errors.New("app: no label is left for a new main key")
+)
+
+func noLabelError(held map[string]string) error {
+	if len(held) == 0 {
+		return errNoLabelFirst
+	}
+	return errNoLabelStandby
+}
+
+const (
+	noLabelFirst = "ritueel has no letter left to name a new key in this folder: a try that stopped keeps its letter. No key is lost. " +
+		"End this plan. When you start the goal again, ritueel makes a new folder, and the old one stays as it is."
+	noLabelStandby = "ritueel has no letter left to name a new key in this folder: a try that stopped keeps its letter. No key is lost, " +
+		"and the keys that you have work as before. You can end this plan. ritueel cannot add a standby key to this folder any more."
+)
+
+// holdsAFile reports whether anything but folders stands under roots/<label>/ of the bundle. What cannot be read counts.
+func holdsAFile(dir, label string) bool {
+	found := false
+	err := filepath.WalkDir(filepath.Join(dir, "roots", label), func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			found = true
+		}
+		return err
+	})
+	return found || err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
 // wantOwnRootCard enters a card that the bundle of a certificate root adopts itself.

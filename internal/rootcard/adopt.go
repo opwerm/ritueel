@@ -66,24 +66,24 @@ func (c *Card) noteKey(key []byte, err error) {
 	}
 }
 
-// pukTries holds the PUK to three tries, before anything is sent.
-func (c *Card) pukTries(ctx context.Context, op string) error {
+// pukTries holds the PUK to three tries, before anything is sent. It returns what the card says of itself.
+func (c *Card) pukTries(ctx context.Context, op string) (yubikey.CardDescription, error) {
 	d, err := c.describe(ctx)
 	if err != nil {
-		return refused(op, err)
+		return d, refused(op, err)
 	}
 	if d.PUK.TriesLeft < minTries {
 		e := refused(op, ErrTriesLow)
 		e.TriesLeft = d.PUK.TriesLeft
-		return e
+		return d, e
 	}
-	return nil
+	return d, nil
 }
 
 // ChangePUK changes the PUK from current to next, once. It needs three tries left ([ErrTriesLow]) and does not send
 // a current value that this run has sent ([ErrSentBefore]).
 func (c *Card) ChangePUK(ctx context.Context, current, next []byte) (Outcome, error) {
-	if err := c.pukTries(ctx, "change the PUK"); err != nil {
+	if _, err := c.pukTries(ctx, "change the PUK"); err != nil {
 		return Unchanged, err
 	}
 	return c.changePUK(ctx, current, next)
@@ -130,7 +130,7 @@ func (s PUKState) String() string {
 // ProvePUK proves that the card has a PUK, and leaves its value as it is. It needs three tries and sends the value
 // once. A right value gives the PUK all its tries again, a wrong one spends one.
 func (c *Card) ProvePUK(ctx context.Context, puk []byte) (PUKState, error) {
-	if err := c.pukTries(ctx, "prove the PUK"); err != nil {
+	if _, err := c.pukTries(ctx, "prove the PUK"); err != nil {
 		return PUKUnknown, err
 	}
 	return c.checkPUK(ctx, puk)
@@ -191,9 +191,13 @@ func pukFits(next, current []byte) bool {
 //
 // A card that has next takes the proof, and current is not sent. A card that has current counts the proof as one
 // wrong try and gets all tries back with the change. The Outcome is of this call alone.
+//
+// When current is the factory PUK and the card says that it still has it, there is no proof: the change is sent at
+// once, and no try is spent.
 func (c *Card) ResumePUK(ctx context.Context, next, current []byte) (Found, Outcome, error) {
 	const op = "finish the change of the PUK"
-	if err := c.pukTries(ctx, op); err != nil {
+	d, err := c.pukTries(ctx, op)
+	if err != nil {
 		return FoundUnknown, Unchanged, err
 	}
 	if !pukFits(next, current) {
@@ -201,6 +205,15 @@ func (c *Card) ResumePUK(ctx context.Context, next, current []byte) (Found, Outc
 	}
 	if c.wasSent(kindPUK, current) {
 		return FoundUnknown, Unchanged, refused(op, ErrSentBefore)
+	}
+	// The card says when it still has the factory PUK. A proof of next could then only spend a try, and an end of the
+	// program between that proof and the change would leave two, with which no PUK is sent again.
+	if d.PUK.Factory == yubikey.CardYes && bytes.Equal(current, factoryPUK) {
+		out, err := c.changePUK(ctx, current, next)
+		if err != nil {
+			return FoundUnknown, out, err
+		}
+		return FoundCurrent, out, nil
 	}
 	state, proof := c.checkPUK(ctx, next)
 	switch state {

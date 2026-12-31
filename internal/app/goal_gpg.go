@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -276,9 +278,41 @@ func (j *gpgJob) who(ctx context.Context, l *Leader) error {
 	})
 }
 
-// adopt makes the bundle and takes the old key into it.
+// The words for a new folder after a stop that the bundle cannot be closed from.
+const (
+	newFolderTitle = "ritueel starts again in a new folder"
+	newFolderWhy   = "ritueel ended while it took your old key into ritueel, before it recorded that. It cannot finish or close that step in the same folder."
+	newFolderStays = "The old folder stays as it is. ritueel deletes and changes nothing in it. Do not use the key files that the stopped step saved."
+)
+
+// beyondClose says that the bundle of the goal cannot take another ceremony: the program ended, or a write failed, after
+// the root file of the old key and before its record, and close does not settle that.
+func (l *Leader) beyondClose(ctx context.Context) (_ bool, err error) {
+	open := l.Facts().Open
+	if open == "" {
+		return false, nil
+	}
+	fsys, err := fsx.OpenFS(l.s.dir)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, fsys.Close()) }()
+	return ceremony.AdoptionBeyondClose(ctx, fsys, open)
+}
+
+// adopt makes the bundle and takes the old key into it. Nothing was done in a bundle before its adoption, so a bundle that
+// is beyond close is left as it is, and the goal goes on in a new one.
 func (j *gpgJob) adopt(ctx context.Context, l *Leader) error {
-	if l.s.dir == "" {
+	left, err := l.beyondClose(ctx)
+	if err != nil {
+		return err
+	}
+	if left {
+		if err := l.Say(ctx, newFolderTitle, newFolderWhy, newFolderStays); err != nil {
+			return err
+		}
+	}
+	if l.s.dir == "" || left {
 		dir, err := l.s.cfg.Keeper.NewBundle(l.old.person.name)
 		if err != nil {
 			return err
@@ -287,6 +321,9 @@ func (j *gpgJob) adopt(ctx context.Context, l *Leader) error {
 			return err
 		}
 		l.s.setDir(dir)
+		if err := l.s.look(ctx); err != nil { // settle judges what was read, and that was the other folder
+			return err
+		}
 	}
 	if err := l.settle(ctx, ""); err != nil {
 		return err

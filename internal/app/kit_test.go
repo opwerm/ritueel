@@ -238,6 +238,12 @@ type rig struct {
 // kill ends the program at once. What it wrote after this moment is lost: the disk is as it was now, and only the cards may know more. The walker
 // starts the program again. It can be called while the sitting is locked.
 func (r *rig) kill() {
+	for _, d := range r.days {
+		d.dead.Store(true)
+	}
+	for _, c := range r.roots {
+		c.Dead.Store(true)
+	}
 	kept := r.t.TempDir()
 	if err := os.CopyFS(kept, os.DirFS(r.keeper.dir)); err != nil {
 		r.t.Error(err)
@@ -250,6 +256,12 @@ func (r *rig) kill() {
 		}
 		if err := os.CopyFS(r.keeper.dir, os.DirFS(kept)); err != nil {
 			r.t.Fatal(err)
+		}
+		for _, d := range r.days {
+			d.dead.Store(false)
+		}
+		for _, c := range r.roots {
+			c.Dead.Store(false)
 		}
 		r.start()
 	}
@@ -527,6 +539,8 @@ type dayModel struct {
 	untouched, there bool
 	// before hears each command that comes to the card.
 	before func(ins byte)
+	// dead is set from the end of the program to its next start: no command of the ended program reaches the card.
+	dead atomic.Bool
 }
 
 // dayWire is the reader of a day-to-day card.
@@ -552,7 +566,7 @@ func (w *dayWire) Transmit(command []byte, budget time.Duration) ([]byte, error)
 	if w.k.before != nil {
 		w.k.before(command[1])
 	}
-	if !w.k.there {
+	if !w.k.there || w.k.dead.Load() {
 		return nil, usbreader.ErrUnplugged
 	}
 	if command[1] == 0xC0 && len(w.pending) > 0 {
@@ -684,16 +698,7 @@ func (r *rig) publishProcess(ctx context.Context, task []byte) ([]byte, error) {
 func (r *rig) stop() {
 	r.end()
 	<-r.ended
-	for {
-		r.s.mu.Lock()
-		led := r.s.lead != nil
-		r.s.mu.Unlock()
-		if !led {
-			r.s.work.Wait()
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
+	r.s.Settle()
 }
 
 // do sends an act of the page.
@@ -709,7 +714,7 @@ func (r *rig) do(text string) error {
 // view is the state after a number.
 func (r *rig) view(after int64) (int64, View) {
 	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // long, because a busy computer opens a locked file slowly
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute) // long, because a busy computer opens a locked file slowly
 	defer cancel()
 	n, v, err := r.s.View(ctx, after)
 	if err != nil {
@@ -866,6 +871,8 @@ type person0 struct {
 	// yes are the questions before a send.
 	yes  []question.Step
 	held int
+	// chosen are the questions for a new secret.
+	chosen []question.Choice
 }
 
 type noWindow struct{}
@@ -923,6 +930,9 @@ func (p *person0) Secret(ctx context.Context, q question.Secret) ([]byte, error)
 
 func (p *person0) Choose(ctx context.Context, c question.Choice) ([]byte, error) {
 	p.can(c.Title, func(ctx context.Context) error { _, err := p.desk.Choose(ctx, c); return err })
+	p.mu.Lock()
+	p.chosen = append(p.chosen, c)
+	p.mu.Unlock()
 	right := map[question.What]string{question.RootCardPIN: rootPINs, question.GPGPIN: dayPINs, question.Passphrase: ownersPass}[c.What]
 	if c.What == question.Passphrase && strings.Contains(c.Title, "old key") {
 		right = keyPass

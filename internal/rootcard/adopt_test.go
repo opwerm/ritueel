@@ -160,6 +160,25 @@ func TestAStoppedChangeOfThePUK(t *testing.T) {
 	}
 }
 
+// A change that stopped before it was sent is finished with no proof: the card says that it has the factory PUK. So an
+// end of the program in the middle of the work spends no try.
+func TestAStoppedChangeOfTheFactoryPUKSpendsNoTry(t *testing.T) {
+	b := newBench(t, unadopted())
+	c := b.open(JobAdopt)
+	sent := b.received(yubikeytest.ChangeReference)
+	found, out, err := c.ResumePUK(ctx, newPUK, factory)
+	if found != FoundCurrent || out != Changed || err != nil {
+		t.Fatal(found, out, err)
+	}
+	if got := b.received(yubikeytest.ChangeReference) - sent; got != 1 {
+		t.Errorf("%d commands", got)
+	}
+	if !b.sim.PUKIs(newPUK) || b.sim.State().PUK.TriesLeft != 3 {
+		t.Errorf("tries %d", b.sim.State().PUK.TriesLeft)
+	}
+	untouched(t, b)
+}
+
 func TestACardThatTakesNeitherPUK(t *testing.T) {
 	b := newBench(t, ready())
 	c := b.open(JobAdopt)

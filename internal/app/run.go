@@ -9,6 +9,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/wanted"
 	"ritueel.id/ritueel/internal/window/question"
 )
 
@@ -294,6 +295,21 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	}
 	defer want.held()
 	p, err := l.plan(ctx, want)
+	// A birth that stopped and was closed left files under the labels of its keys. The next birth takes other labels, which
+	// the person would otherwise have to write into the wanted files by hand.
+	if err != nil && slices.Contains(reasonsOf(err), ceremony.ReasonBirthStopped) {
+		file := openpgpRootPath
+		if want.Kind == next.CompanyBirth {
+			file = wanted.SettingsPath
+		}
+		changed, failed := freshLabels(l.s.dir, file, l.Facts().recorded())
+		if failed != nil {
+			return false, nil, failed
+		}
+		if changed {
+			p, err = l.plan(ctx, want)
+		}
+	}
 	if err != nil {
 		stop, err := l.refused(ctx, err)
 		return false, stop, err
@@ -544,6 +560,12 @@ func reasonsOf(err error) []string {
 func sentence(err error) string {
 	if errors.Is(err, errRealCard) {
 		return realRefused
+	}
+	if errors.Is(err, errNoLabelFirst) {
+		return noLabelFirst
+	}
+	if errors.Is(err, errNoLabelStandby) {
+		return noLabelStandby
 	}
 	if errors.Is(err, errPlace) {
 		return "The first place for your files is not there, or it does not have the files that ritueel put there. Put the stick in, and then try again."

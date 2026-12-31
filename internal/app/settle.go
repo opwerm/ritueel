@@ -10,6 +10,7 @@ func (s *Sitting) Settle() {
 		led := s.lead != nil
 		s.mu.Unlock()
 		if !led {
+			s.goals.Wait() // a goal that is gone can still read the disk
 			s.work.Wait()
 			return
 		}
