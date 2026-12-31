@@ -155,10 +155,13 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			birthCard = card.Name
 		}
 	}
+	var cloud []*wanted.Delegation // the signing keys in the cloud key service, by name
 	for _, d := range delegations {
 		names[d.Name] = true
 		object := leftOutDelegationPrefix + d.Name
 		switch {
+		case d.Cloud != nil:
+			cloud = append(cloud, d)
 		case isBound(d.Name):
 			if published != nil {
 				card, err := cardOf(pf.cards, d)
@@ -224,6 +227,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			found.Applies = append(found.Applies, Change{Change: changeBind, Object: object})
 			found.binds = append(found.binds, bindWanted{delegation: d, card: card, request: req})
 		}
+	}
+	if err := findCloudKeys(fsys, found, cloud, isBound, requests); err != nil {
+		return nil, err
 	}
 	// encryption is the encryption key that is to be made; it stays left out unless nothing else is due
 	var encryption *dueEncryption
@@ -316,10 +322,15 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	found.Wanted = personalWanted(settings, root, pf)
 	for _, b := range found.binds {
-		found.Wanted = append(found.Wanted, b.delegation.File)
-		// two delegations may name one card, one for each capability
-		if !slices.ContainsFunc(found.Wanted, func(f wanted.File) bool { return f.Path == b.card.File.Path }) {
-			found.Wanted = append(found.Wanted, b.card.File)
+		wants := []wanted.File{b.delegation.File}
+		if b.card != nil {
+			wants = append(wants, b.card.File)
+		}
+		for _, w := range wants {
+			// two delegations may name one card, one for each capability, and a signing key in the cloud key service stands in ritueel.yaml
+			if !slices.ContainsFunc(found.Wanted, func(f wanted.File) bool { return f.Path == w.Path }) {
+				found.Wanted = append(found.Wanted, w)
+			}
 		}
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
@@ -373,13 +384,21 @@ func dayCardOfPlan(name string, cards []*wanted.Card, dayCard func(string, *want
 }
 
 // bindWanted is one subkey that is to be bound: the wanted delegation, the wanted file of the card that it names, and either the files of its request, as
-// they were read, or the birth of its key.
+// they were read, or the birth of its key. A signing key in the cloud key service has no card, and with no request it is made in the ceremony.
 type bindWanted struct {
 	delegation *wanted.Delegation
 	card       *wanted.Card
 	request    *handoff.Request
 	birth      *cardBirth
+	// notOurs is the refusal of a finished request for a key in the cloud key service that no closed ceremony of this history made for this entry as it is
+	// now ([judgeOrigin]). The plan is refused with it. A command that only looks at the bundle goes on.
+	notOurs error
+	// madeBy is the name of that ceremony, "" when there is none.
+	madeBy string
 }
+
+// makesKey reports whether the key is made in the ceremony: by the card, or in the cloud key service.
+func (b bindWanted) makesKey() bool { return b.birth != nil || b.makesCloudKey() }
 
 // noKeyWords says why no key is made for a delegation that names a card and has neither a request nor the member touch, and what to do: a card makes
 // the key only for a delegation with touch ([findBirth]), and a key made elsewhere comes as a request.

@@ -76,6 +76,8 @@ type Plan struct {
 	Births       []any          `json:"births,omitempty"`
 	Touches      int64          `json:"touches,omitempty"`
 	BaseSequence int64          `json:"base_sequence,omitempty"`
+	// CloudSigningKey is only beside Bindings, when the subkey that is bound is a signing key in the cloud key service.
+	CloudSigningKey *CloudSigningPlan `json:"cloud_signing_key,omitempty"`
 	// CardSetup is only in the plan of a set-up of a card.
 	CardSetup *CardSetup `json:"card_setup,omitempty"`
 	// EncryptionKey is only in the plan of a make of an encryption key, and CardLoad only in the plan of a load.
@@ -183,6 +185,9 @@ func ReadPlan(data []byte) (*Plan, error) {
 		return nil, c.missing("trust_sequence")
 	}
 	if err := c.oneKind(&p); err != nil {
+		return nil, err
+	}
+	if err := c.cloudSigningPlan(&p); err != nil {
 		return nil, err
 	}
 	if err := c.signers(p.Root, p.Signatures); err != nil {

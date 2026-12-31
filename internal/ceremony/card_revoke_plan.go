@@ -236,6 +236,9 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 	if err != nil {
 		return nil, ownErr(err, "the plan that was made is refused by its own reader")
 	}
+	if c.named != nil {
+		out.cloudKeys = c.named.cloudKeys
+	}
 	return &cardPlan{out: out, judged: c, copies: []wanted.File{{Path: wanted.SettingsPath, Data: data}}, minFirmware: settings.Policy.MinFirmware}, nil
 }
 

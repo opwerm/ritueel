@@ -340,7 +340,106 @@ A release is signed by a signing subkey below the published key, never by a main
 - [The yearly renewal](/reference/ceremony-record/#a-renewal) of `apply` renews the binding of the subkey and the certification of the standby, and extends the published key when they would end after it. The standby key is extended by its own card, with `apply --with CARD`, about once in two years.
 - A signing key is a signing subkey only: no encryption and no authentication subkey.
 
-Not built yet: a signing key that is not on a card, such as one in a cloud key service; replacing and revoking a main key; a new standby; publishing.
+Not built yet: a signing key in a key file or in another cloud key service than AWS KMS; replacing and revoking a main key; a new standby; publishing.
+
+### A signing key in AWS KMS
+
+*Built, and tested on simulated cards and a made-up service only. It was never run against the real AWS KMS.*
+
+A release workflow with no person there can sign with a key in AWS KMS. The key is made in the service and never leaves it. ritueel takes no key from outside. After the birth of the main keys, add `aws-kms` to `policy.stores` and write the key into `signing_keys` of `ritueel.yaml`. It has no delegation file.
+
+```yaml
+signing_keys:
+  - name: release-2027-01
+    store: aws-kms
+    account: "111122223333"
+    region: eu-west-1
+    admin_role: arn:aws:iam::111122223333:role/release-key-admin
+    signing_role: arn:aws:iam::111122223333:role/release-signer
+    deletion_role: arn:aws:iam::111122223333:role/release-key-deletion
+```
+
+| Member | Meaning |
+|---|---|
+| `name` | The name of the signing key, as that of a delegation file. No other delegation has it. |
+| `store` | `aws-kms`. |
+| `account`, `region` | Where the key is made. It is in one Region and has no copy. |
+| `admin_role` | The role whose session you give to `apply`. It makes the key and signs with it once, in that ceremony. |
+| `signing_role` | The role that [the release workflow takes](/reference/signing-role/). It is the only one that signs afterwards. Each key has its own. |
+| `deletion_role` | The role that may schedule the deletion of the key. ritueel never takes it. |
+
+All members are required. The three roles are different roles of the account. You make them before the ceremony: AWS refuses a key policy that names a role that does not exist.
+
+**Rights of the roles.** The admin role needs two rights in its own IAM policy: `kms:CreateKey`, and `kms:TagResource` for the tags that are given in that call. Every other call of the ceremony is allowed by the [key policy](/reference/bundle/#the-key-policy-of-a-signing-key). The signing role and the deletion role need no right on the key in their own IAM policies.
+
+`ritueel apply --admin-profile NAME` makes one key in one ceremony. `NAME` is the AWS profile of the admin role. Without the flag, the standard places of AWS give the session. The plan shows the account, the Region, the roles and the digest of the key policy. After your yes:
+
+1. AWS KMS makes the key, with a policy under which only the admin role signs.
+2. The key signs that it belongs to the published key (the back signature).
+3. The key policy is replaced: under the final one only the signing role signs. A new key policy reaches the servers of AWS one after the other. Mostly that takes seconds, and in some cases several minutes. So ritueel asks AWS KMS with trials (`Sign` with `DryRun`) until the admin role was refused at least five times in a row, over at least ten seconds. A trial makes no signature. When that does not come within five minutes, ritueel stops and names the key. Then it reads the key, its policy and its tags back.
+4. The root card of the published key signs for the key, with one touch, and the keyring file holds it.
+
+Then give the workflow the ARN and the fingerprint for [`ritueel sign release`](/reference/cli/#sign-a-release). `status` prints both.
+
+**Look in the audit trail before the first release.** From step 1 until every server of AWS has the final policy, whoever has a session of the admin role can sign with the key. The trials of step 3 make it likely that this has ended, and they do not prove it. ritueel sees only its own signature. So look in the audit trail of the account for every `Sign` with this key, by any role or user:
+
+- Exactly one is right: the one that the admin role made in the ceremony.
+- The trials stand beside it. They have `DryRun` in their request and made no signature.
+- The audit trail can be some minutes late. When the one `Sign` is not there yet, look again later.
+- When there is another `Sign`, or when none comes, do not use the key. Revoke it with `ritueel revoke --lost FINGERPRINT`, and write an entry with a new name for the next key.
+
+`apply` says this after the root card signed, with the ARN and the fingerprint.
+
+**After a stop.** Run `close`, then `apply` again. When the finished request stands in `requests/<name>/`, `apply` binds that key and makes no other. When it does not, that key is never used: `close` names it, or says what to look for in the account, and `apply` makes another one. ritueel deletes no key. Let the deletion role schedule the deletion of a key that is not used, with a waiting period of 30 days.
+
+`apply` binds the key of a finished request only when the history of the bundle has a closed ceremony that made it, for the same entry, account, Region and roles. It refuses a request that was copied from another bundle.
+
+**This does not protect against somebody who can also write the history.** The records of the history name each other by their digests, and nobody signs them. Whoever can write in the bundle and make a key in the account can write a stopped ceremony that never took place, with a key that they used before. ritueel cannot see that, and `check history` finds nothing wrong. You can see it. So before you confirm the plan of a key that stands:
+
+- The plan names the stopped ceremony that made the key. If you did not stop this ceremony, do not confirm.
+- The audit trail of the account must show one `CreateKey` for this ARN, by the admin role, at the time of that ceremony.
+- It must show exactly one `Sign` with the key, by the admin role in that ceremony, and none by anybody else.
+- When it shows anything else, do not confirm. Take the folder `requests/<name>/` away: the next `apply` makes a key of its own.
+
+When the entry or the key was changed or the key was deleted since, `apply` says what differs. Put the entry back as it was. Or give it a new name: `apply` then makes another key, and names the one that is left.
+
+**Later.** The yearly renewal of `apply` renews the binding with the root card, and asks AWS nothing. To replace the key, write a second entry with a new name and a new signing role. Both work until you end the old one.
+
+**Its end.** `ritueel revoke --lost FINGERPRINT` or `--unused FINGERPRINT` revokes the subkey with the root card. The key itself stays in AWS KMS. Take the signing role away from the workflow first, and then have the key deleted. After that, take the entry out of `signing_keys`.
+
+ritueel changes no key policy after the ceremony, and it does not look again whether someone else did. The admin role can write another policy. Set an alarm on that in the audit trail of the account.
+
+A person's own GPG key has no such key: `signing_keys` is refused in a personal bundle, and in the bundle of a certificate root.
+
+#### Never delete and make again one of the three roles
+
+AWS keeps a role in a key policy by an inner id, and not by its name. A role that is deleted and made again with the same name is another role, and the key policy does not know it. The key policy names no other way in: it has no statement for the account. So change what a role may do and who may take it, but never delete the role while the key stands. When one is lost:
+
+| Lost role | What still works | What to do |
+|---|---|---|
+| `signing_role` | Nobody signs with the key. | Write a new entry with a new name and a new signing role, and run `apply`. Revoke the old key with `--unused`, and have it deleted. |
+| `deletion_role` | The key signs, and nobody can end it. | The admin role can write a key policy that names a new deletion role. ritueel does not do this. For the next key, write the new role into a new entry. |
+| `admin_role` | The key signs, and the deletion role can end it. Nobody can change its policy or stop its deletion. | Write a new entry with a new name and a new admin role, and run `apply`. Then revoke the old key with `--unused`, and have it deleted. |
+
+#### The key policy of a signing key
+
+ritueel writes two key policies, one after the other. The one of the birth has the id `ritueel-signing-key-birth`, the final one `ritueel-signing-key`. They differ in the id and in who signs, and in nothing else.
+
+| Statement | Who | What it allows |
+|---|---|---|
+| Read | the admin role | `DescribeKey`, `GetPublicKey`, `GetKeyPolicy`, `ListResourceTags`, `ListGrants` |
+| Read to sign | the signing role | `DescribeKey`, `GetPublicKey` |
+| Sign | at the birth the admin role, afterwards the signing role | `Sign`, only when `kms:SigningAlgorithm` is `ECDSA_SHA_384` and `kms:MessageType` is `DIGEST` |
+| Manage | the admin role | `PutKeyPolicy`, `TagResource`, `DisableKey`, `EnableKey` |
+| Delete | the deletion role | `ScheduleKeyDeletion` |
+| Cancel a deletion | the admin role | `CancelKeyDeletion` |
+| Deny grants | everyone | denies `CreateGrant`, `RetireGrant`, `RevokeGrant` |
+
+It differs from [the key policy of a root key](/reference/kms-root/#the-key-policy) on purpose:
+
+- The admin role signs once, at the birth. A root key never lets its admin role sign. A signing key has to say itself that it belongs to the main key, and no other role is there at the birth to ask for that.
+- There is no break-glass role and no statement about replicas. The key is a key of one Region, and AWS can make no replica of it. A lost signing key is replaced by a new one.
+- The signing role reads less: not the policy, the tags or the grants. A workflow has no use for them.
 
 ## `ritueel.yaml`
 
@@ -370,13 +469,14 @@ keyring:
 | `person` | Only with `kind: personal`: `name` and `address` (one bare address). The name has 1 to 64 characters: letters, digits, spaces, periods, apostrophes and hyphens. It starts with a letter or a digit, has no space at the end and no two spaces in a row. The letters are Latin, Greek or Cyrillic, such as é or ж, and one name uses one script. Refused are a Greek or Cyrillic name made only of letters that look Latin, an accent that is a character of its own, and every other script and sign. |
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the roles ([the block](/reference/kms-root/#ritueelyaml)). |
 | `root_keys` | Optional, company bundle only. The keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)), two at the birth. A third entry, or a new label in the place of a revoked key, asks for one more key ([adding a root key](/reference/transitions/#adding-a-root-key)). An entry that replaces another also has `replaces`, the label of that other entry, and `overlap_until`, the quoted day, in UTC, on which the holder wants that done. An entry whose key is to end on another day, or with no key in its place, has `retire_on`, a quoted day too, and `retire_reason`, 1 to 128 characters of printable ASCII, which the plan records ([retiring a root key](/reference/transitions/#retiring-a-root-key)). After the end the entry and the card file of the ended key may stay or go, also while `replaces` of another entry still names that key, and `root_keys` may then hold one entry. `replaces` and `overlap_until` of a key that is made say what its ceremony recorded, or a later day. Another thing there holds the end of the key and the adding of a key, and `status` says so; a renewal and a request go on. |
+| `signing_keys` | Optional, only for [a key for software](/reference/bundle/#a-key-for-software): its signing keys in AWS KMS, 1 to 16 entries ([the members](/reference/bundle/#a-signing-key-in-aws-kms)). |
 | `certificate_only` | Optional, with `root_keys`: `true` asks for a certificate root, which has no GPG release key ([record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 1 to 3). `release_address` and `want/roots/openpgp.yaml` are then refused. Without this member a bundle with no `want/roots/openpgp.yaml` is refused: nothing that is missing makes a certificate root. The birth fixes the choice, and a later change of it is refused. |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
 | `software_recovery_pair` | Optional, with `backup_recovery: true`: the [label](/reference/recovery-software/#the-label) of a recovery pair in software that was made before. The birth takes that pair over and makes none ([the guide](../guides/company-root-on-two-cards.md)). |
 | `keyring` | Not fixed; no record has this member. The program checks `license` and nothing reads it. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
 | `keyservers` | Decided in [record 0014](../decisions/0014-ritueel-knows-two-keyservers.md); the name of the block and of its members is proposed. The keyservers `ritueel keys publish` may send the public OpenPGP key to, one entry for each server (an address and the kind, the keys.openpgp.org interface or HKP). Without the block ritueel knows keys.openpgp.org and keyserver.ubuntu.com; a block replaces them as a whole, and an empty one means that nothing is sent. Every send needs a typed confirmation. It is not in the schema below until its names are decided. |
 
-The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `certificate_only`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema, and `release_address` is absent with `certificate_only: true`:
+The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `signing_keys`, `certificate_only`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema or, for `signing_keys`, of [its table](/reference/bundle/#a-signing-key-in-aws-kms), and `release_address` is absent with `certificate_only: true`:
 
 ```json
 {

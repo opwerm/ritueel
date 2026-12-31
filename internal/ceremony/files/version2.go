@@ -19,7 +19,7 @@ func (p *Plan) LowestVersion() int64 {
 		p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly ||
 		p.Renewal != nil && (p.Renewal.CertificateOnly || p.Renewal.Cloud != nil || p.Renewal.VouchesFor != "") ||
 		p.MainKeyBirth != nil && (p.MainKeyBirth.NoEarlierKey || p.MainKeyBirth.ForSoftware) || len(p.WithoutRequests) != 0 ||
-		p.SubkeyChanges != nil || holdsChange(p.Applies, ChangeAddSubkey) {
+		p.SubkeyChanges != nil || holdsChange(p.Applies, ChangeAddSubkey) || p.CloudSigningKey != nil {
 		return ExtendedVersion
 	}
 	return FormatVersion
@@ -29,6 +29,7 @@ func (p *Plan) LowestVersion() int64 {
 func (r *Record) holdsExtended() bool {
 	return r.CertificateOnly || r.NoEarlierKey || r.ForSoftware || r.CloudRoot != nil || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
 		holdsChange(r.Applied, ChangeAddCompanyKey) || holdsChange(r.Applied, ChangeRetireCompanyKey) || len(r.WithoutRequests) != 0 || holdsChange(r.Applied, ChangeAddSubkey) ||
+		r.CloudSigningKey != nil ||
 		slices.ContainsFunc(r.Requests, func(q RecordRequest) bool {
 			return q.Plain || q.NotRun != nil || q.Policy != nil && (q.Policy.Delegation.PlainRequest || q.Policy.Delegation.CertificatesFor != "")
 		})

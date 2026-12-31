@@ -58,7 +58,7 @@ func TestLists(t *testing.T) {
 		"person-no-old-key-two-root-cards-one-daily": {Goal: guide.GoalMakeGPG, Place: cards, DailyCards: 1},
 		// docs/guides/personal-openpgp.md
 		"person-key-in-a-file": {Goal: guide.GoalMakeGPG, Place: guide.PlaceFile, OldKey: true, DailyCards: 1},
-		// docs/reference/bundle.md, "A key for software": the signing card of the answers has no step, because the signing key is not built
+		// docs/reference/bundle.md, "A key for software": the signing card of the answers has no step yet
 		"software-two-cards": {Goal: guide.GoalMakeSoftware, Place: cards, Below: cards},
 		// docs/guides/company-root-on-two-cards.md
 		"company-two-cards": {Goal: guide.GoalMakeRoot, Place: cards},

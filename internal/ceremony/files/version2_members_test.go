@@ -21,6 +21,7 @@ func TestEveryMemberOfVersion2AsksForIt(t *testing.T) {
 		"no_earlier_key":         {MainKeyBirth: &files.MainKeyBirthPlan{NoEarlierKey: true}},
 		"for_software":           {MainKeyBirth: &files.MainKeyBirthPlan{ForSoftware: true}},
 		"without_requests":       {WithoutRequests: []string{"mesh"}},
+		"cloud_signing_key":      {CloudSigningKey: &files.CloudSigningPlan{}},
 	}
 	for name, p := range plans {
 		if got := p.LowestVersion(); got != files.ExtendedVersion {
@@ -28,13 +29,14 @@ func TestEveryMemberOfVersion2AsksForIt(t *testing.T) {
 		}
 	}
 	records := map[string]files.Record{
-		"certificate_only": {CertificateOnly: true},
-		"no_earlier_key":   {NoEarlierKey: true},
-		"for_software":     {ForSoftware: true},
-		"cloud_root":       {CloudRoot: &files.CloudRoot{}},
-		"an added key":     {Applied: []any{map[string]any{"change": files.ChangeAddCompanyKey, "object": "C"}}},
-		"a key that ends":  {Applied: []any{map[string]any{"change": files.ChangeRetireCompanyKey, "object": "A"}}},
-		"without_requests": {WithoutRequests: []string{"mesh"}},
+		"certificate_only":  {CertificateOnly: true},
+		"no_earlier_key":    {NoEarlierKey: true},
+		"for_software":      {ForSoftware: true},
+		"cloud_root":        {CloudRoot: &files.CloudRoot{}},
+		"an added key":      {Applied: []any{map[string]any{"change": files.ChangeAddCompanyKey, "object": "C"}}},
+		"a key that ends":   {Applied: []any{map[string]any{"change": files.ChangeRetireCompanyKey, "object": "A"}}},
+		"without_requests":  {WithoutRequests: []string{"mesh"}},
+		"cloud_signing_key": {CloudSigningKey: &files.CloudSigningKey{}},
 	}
 	for name, r := range records {
 		if got := r.LowestVersion(); got != files.ExtendedVersion {

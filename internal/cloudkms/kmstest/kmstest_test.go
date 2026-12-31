@@ -221,6 +221,32 @@ func TestTheSignaturesAreReal(t *testing.T) {
 	wantCode(t, "with an old session", err, "ExpiredTokenException")
 }
 
+// A trial signs nothing: it says whether the caller may sign, by the policy that judges at that moment.
+func TestATrialOfASignature(t *testing.T) {
+	w := world()
+	w.Lag.Effect = 2
+	first, second := policyOf(t, allow(maker, "kms:*")), policyOf(t, allow(other, "kms:*"), allow(maker, "kms:PutKeyPolicy"))
+	arn := w.Add(Key{Region: here, Policy: first})
+	try := func(principal string) error {
+		out, err := w.Client(here, principal).Sign(t.Context(), &kms.SignInput{KeyId: &arn, Message: []byte("x"), SigningAlgorithm: types.SigningAlgorithmSpecEcdsaSha384, DryRun: ptr(true)})
+		if out != nil {
+			t.Errorf("a trial made %+v", out)
+		}
+		return err
+	}
+	wantCode(t, "before", try(maker), "DryRunOperationException")
+	if _, err := w.Client(here, maker).PutKeyPolicy(t.Context(), &kms.PutKeyPolicyInput{KeyId: &arn, Policy: &second}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"DryRunOperationException", "DryRunOperationException", "AccessDeniedException"} {
+		wantCode(t, "after another policy", try(maker), want)
+	}
+	wantCode(t, "the other role", try(other), "DryRunOperationException")
+	if w.Count(SignDryRun) != 5 || w.Count("Sign") != 0 {
+		t.Errorf("the calls are %v", w.Calls())
+	}
+}
+
 func TestAKeyThatWaitsForItsDeletion(t *testing.T) {
 	w := world()
 	text := policyOf(t, allow(maker, "kms:*"))

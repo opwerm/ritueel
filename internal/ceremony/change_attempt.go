@@ -40,6 +40,8 @@ type changeProgress struct {
 	requests []string
 	// unlisted is the slot of a new key that was asked to sign and whose signature has no line in the journal, "" when there is none.
 	unlisted string
+	// cloud is there once the run began to make a signing key in the cloud key service.
+	cloud *cloudKeyProgress
 }
 
 // runChange is the run of a change: [run.prepareChange], and then the attempt, the look at the history ([run.lookAgain]), the make step, the journals, the
@@ -121,6 +123,7 @@ func (r *run) runChange() (*Done, error) {
 	if err != nil {
 		return nil, r.changeStop(StepRecord, err)
 	}
+	r.sayCloudAudit(prep) // before the check: the root card signed for the key, whatever the check finds
 	done, err := r.changeSelfCheck(made, rb)
 	if err != nil {
 		return nil, r.changeStop(StepCheck, err)
@@ -164,6 +167,13 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 			return nil, r.changeStop(step, err)
 		}
 	}
+	if prep.cloud != nil {
+		births, birthLines, err = r.makeCloudKey(prep, trace, m)
+		r.wrote.lines, r.wrote.lineMaybe = len(m.lines), m.cut
+		if err != nil {
+			return nil, r.changeStop(StepCloudKeys, err)
+		}
+	}
 	var signer crypto.Signer // none for a plan that signs nothing
 	if prep.key != nil {
 		signer = prep.key
@@ -196,6 +206,11 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 	made.set = m.set
 	if births != nil {
 		made.Births, made.BirthJournal = births, JournalRead{Lines: birthLines}
+	}
+	switch {
+	case prep.cloud != nil:
+		made.Checked = append(made.Checked, checkedCloudKey)
+	case births != nil:
 		made.Checked = append(made.Checked, checkedCardKeys)
 	}
 	return made, nil
@@ -235,7 +250,7 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 		return bad("journal", "ends in a half line")
 	case len(p.CardBirths) == 0 && len(births.Lines) != 0:
 		return bad("births.jsonl", "holds %d lines, and a change gives birth to no key", len(births.Lines))
-	case len(births.Lines) != len(p.CardBirths) || len(made.Births) != len(p.CardBirths) || len(made.BirthJournal.Lines) != len(p.CardBirths):
+	case !p.MakesCloudKey() && (len(births.Lines) != len(p.CardBirths) || len(made.Births) != len(p.CardBirths) || len(made.BirthJournal.Lines) != len(p.CardBirths)):
 		return bad("births.jsonl", "does not hold one line for each of the %d births of the plan", len(p.CardBirths))
 	case !sameSignatures(planned, made.Signatures) || len(signatures.Lines) != len(planned) || len(made.Journal.Lines) != len(planned):
 		return bad("signatures.jsonl", "does not hold one line for each of the %d signatures of the plan", len(planned))
@@ -249,7 +264,15 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 			return artifactCause(art, "births.jsonl", err, "the new certificate cannot be read")
 		}
 	}
-	for i, raw := range births.Lines {
+	onCards := births.Lines
+	if p.MakesCloudKey() {
+		var err error
+		if newKeys, err = checkCloudJournal(p, made, births, held); err != nil {
+			return err
+		}
+		onCards = nil
+	}
+	for i, raw := range onCards {
 		l, err := files.ReadBirthLine(raw)
 		if err != nil {
 			return artifactCause(art, "births.jsonl", err, "the line %d is not a line of the form that ritueel writes", i+1)
@@ -374,7 +397,12 @@ func (r *run) changeRecordIn(set *changeSet, requests []files.RecordRequest) (Re
 	if e := r.encryption(); e != nil {
 		artifacts = append(artifacts, e.path)
 	}
+	var cloud *files.CloudSigningKey
+	if r.change != nil && r.change.cloud != nil {
+		cloud = r.change.cloud.read
+	}
 	return RecordIn{
+		CloudSigningKey:  cloud,
 		Command:          files.CommandApply,
 		Outcome:          files.OutcomeCompleted,
 		PrevRecordSHA256: r.plan.Plan.LastRecordSHA256,
@@ -671,7 +699,7 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 			plural(int64(w.lines), "signature", "signatures")
 	}
 	// the back signatures of new keys are not signatures of the adopted key
-	makes := r.plan.MakesKeys()
+	makes := r.plan.MakesKeys() || r.plan.MakesCloudKey()
 	if !makes && r.underRoot() {
 		words += " of " + r.rootKeyWords()
 	} else if !makes {
@@ -683,7 +711,7 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	if w.transcript {
 		words += "; transcript.txt may stand"
 	}
-	words += r.cardWords(w)
+	words += r.cardWords(w) + r.cloudKeyWords(w)
 	if r.plan.Renews() {
 		words += "; a renewal makes no key"
 		if r.underRoot() {
@@ -739,6 +767,7 @@ func (r *run) changeGoOn(w *changeProgress) string {
 		closing += "; a request that stands is bound with no new key; a key with no request that the journal of births lists is in its slot if nothing else was put " +
 			"there: the next plan names it and a run destroys it, and a run refuses any other key in the slot"
 	}
+	closing += r.cloudKeyGoOn(w)
 	if w.overtaken {
 		keep := ""
 		if e := r.encryption(); e != nil && e.file == written {

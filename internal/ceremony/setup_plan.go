@@ -169,7 +169,7 @@ func (d *setupPlanDoc) leftOutPlace(l LeftOut) (stage int, name string, ok bool)
 	}
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
 		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == bindLeftCard ||
-			leftComing(l.Reason) || l.Reason == setupFirst(s.Card))
+			leftComing(l.Reason) || l.Reason == setupFirst(s.Card) || l.Reason == bindLeftCloudAlone || l.Reason == bindLeftCloudBound)
 	}
 	if n, found := strings.CutPrefix(l.Object, "requests/"); found {
 		return 4, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)

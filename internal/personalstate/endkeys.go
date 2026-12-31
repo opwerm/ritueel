@@ -9,9 +9,9 @@ import (
 
 // NamedPlace is the delegation that a completed ceremony bound a subkey for, and the name that its card file had then. Card
 // is "" for a key that is not on a card. [BoundDelegations] gives the serial of the card, which a plan of the end of a key
-// does not hold.
+// does not hold. KeyARN is the key in the cloud key service of a signing key that was made there, and "" for every other.
 type NamedPlace struct {
-	Delegation, Card string
+	Delegation, Card, KeyARN string
 }
 
 // SubkeyDelegations gives, by the fingerprint of the subkey, what it was bound for. An encryption subkey is not in it, and
@@ -28,7 +28,11 @@ func (st *State) SubkeyDelegations() map[string]NamedPlace {
 		}
 		for _, r := range c.rec.Requests {
 			if r.Policy != nil {
-				out[r.Key] = NamedPlace{Delegation: r.Stem, Card: r.Policy.Delegation.Card}
+				place := NamedPlace{Delegation: r.Stem, Card: r.Policy.Delegation.Card}
+				if k := c.rec.CloudSigningKey; k != nil { // it is bound alone
+					place.KeyARN = k.KeyARN
+				}
+				out[r.Key] = place
 			}
 		}
 	}

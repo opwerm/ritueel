@@ -2,6 +2,7 @@ package wanted
 
 import (
 	"errors"
+	"io/fs"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -97,6 +98,9 @@ type Delegation struct {
 	Touch string
 	// KMSReadRoles maps a 12-digit account id to the ARN of a role in that account. It may be empty, for any type.
 	KMSReadRoles map[string]string
+	// Cloud is the place and the roles of a signing key in AWS KMS, for an entry of signing_keys in ritueel.yaml. Such a
+	// delegation has no file of its own: File is ritueel.yaml.
+	Cloud *SigningKey
 
 	made bool
 }
@@ -122,12 +126,26 @@ func rootKindOf(delegationType string) RootKind {
 
 // LoadDelegation reads want/delegations/NAME.yaml through package fsx, parses it with the settings of the
 // bundle, and then reads the wanted root file that it names: the root must exist, pass its own check and
-// be of the kind that the type needs. A file that does not exist gives an error that wraps fs.ErrNotExist.
+// be of the kind that the type needs. A file that does not exist gives an error that wraps fs.ErrNotExist. For the name
+// of an entry of signing_keys it returns that entry, and a file of the same name is refused.
 func LoadDelegation(fsys fsx.FS, name string, s *Settings) (*Delegation, error) {
 	if why := delegationNameProblem(name); why != "" {
 		return nil, errorf(delegationPath(name), 0, why)
 	}
 	data, err := readFile(fsys, delegationPath(name))
+	if s.Valid() && slices.ContainsFunc(s.signingKeys, func(k SigningKey) bool { return k.Name == name }) {
+		if err == nil {
+			return nil, twoOfOneName(name)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		list, err := signingDelegations(fsys, s)
+		if err != nil {
+			return nil, err
+		}
+		return list[slices.IndexFunc(list, func(d *Delegation) bool { return d.Name == name })], nil
+	}
 	if err != nil {
 		return nil, err
 	}

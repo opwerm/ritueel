@@ -201,7 +201,7 @@ func (c *Client) PutKeyPolicy(ctx context.Context, in *kms.PutKeyPolicyInput, op
 		if err := c.take(k, in.Policy, in.BypassPolicyLockoutSafetyCheck); err != nil {
 			return err
 		}
-		k.before, k.stale = k.Policy, c.w.Lag.Policy
+		k.before, k.stale, k.late = k.Policy, c.w.Lag.Policy, c.w.Lag.Effect
 		k.Policy = *in.Policy
 		return nil
 	})
@@ -375,7 +375,8 @@ func (c *Client) ListGrants(ctx context.Context, in *kms.ListGrantsInput, opts .
 	return out, nil
 }
 
-// Sign signs with the real key. A message type that is not given is RAW for the signature and is missing for the policy.
+// Sign signs with the real key. A message type that is not given is RAW for the signature and is missing for the policy. With DryRun it signs nothing,
+// and a call that would work ends with a DryRunOperationException.
 func (c *Client) Sign(ctx context.Context, in *kms.SignInput, opts ...func(*kms.Options)) (*kms.SignOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -384,8 +385,12 @@ func (c *Client) Sign(ctx context.Context, in *kms.SignInput, opts ...func(*kms.
 	if in.MessageType != "" {
 		conditions["kms:MessageType"] = string(in.MessageType)
 	}
+	action, trial := "Sign", in.DryRun != nil && *in.DryRun
+	if trial {
+		action = SignDryRun
+	}
 	var out *kms.SignOutput
-	err := c.on("Sign", in.KeyId, conditions, func(k *Key) error {
+	err := c.on(action, in.KeyId, conditions, func(k *Key) error {
 		if err := inState(k, types.KeyStateEnabled, types.KeyStateUpdating); err != nil {
 			return err
 		}
@@ -401,6 +406,9 @@ func (c *Client) Sign(ctx context.Context, in *kms.SignInput, opts ...func(*kms.
 			digest = sum[:]
 		case in.SigningAlgorithm == types.SigningAlgorithmSpecEcdsaSha384 && len(digest) != sha512.Size384:
 			return refuse("ValidationException", c.principal)
+		}
+		if trial {
+			return refuse("DryRunOperationException", c.principal)
 		}
 		sig, err := k.Private.Sign(rand.Reader, digest, nil)
 		if err != nil {

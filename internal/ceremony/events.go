@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file is what a run tells a program about its work, beside the text for a person: the list of what the plan does,
@@ -267,7 +266,7 @@ func (p *PlanOut) changeLines() []Line {
 		case files.KindSubkeyBackSignature:
 			l.Code = LineConfirmSubkey
 			if confirmed < len(born) && confirmed < len(p.CardBirths) {
-				l.Card, touch = born[confirmed].Card, p.CardBirths[confirmed].Touch != wanted.TouchOff
+				l.Card, touch = born[confirmed].Card, touchesOf(p.CardBirths[confirmed:confirmed+1]) > 0
 			}
 			confirmed++
 		case files.KindPrimarySelfSignature:

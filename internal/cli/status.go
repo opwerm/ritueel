@@ -211,7 +211,7 @@ func statusText(r *status.Result) string {
 	writeCompany(&b, r.Company)
 	if k := r.Key; k != nil {
 		if len(r.MainKeys) > 0 {
-			writeMainKeys(&b, r.MainKeys, k.Test)
+			writeMainKeys(&b, r.MainKeys, r.CloudKeys, k.Test)
 		} else {
 			fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
 			if k.Test {
@@ -347,7 +347,7 @@ func statusText(r *status.Result) string {
 const softwareNoKeyWords = "this bundle of a key for software holds no main key yet: its two are made on the two root cards"
 
 // softwareNotBuilt says what a key for software does not have yet, on a line of its own after its keys.
-const softwareNotBuilt = "a signing key that is not on a card is not built yet, and neither is replacing or revoking a main key"
+const softwareNotBuilt = "replacing or revoking a main key of a key for software is not built yet"
 
 // noEarlierKeyWords are the words of a finding or of an information line for a person who had no key before (record 0027), and "" for one whose words
 // are those of every bundle. Nothing of such a bundle was adopted, so its words speak of the main keys.

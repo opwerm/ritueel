@@ -18,8 +18,7 @@ import (
 
 // This file holds what a key for software differs in (see [wanted.SoftwareRoot]): its main key is born on two root cards as that of a person who had no
 // key before (record 0027), with a user ID that names the release address and no person (record 0009, rule 2), and the trust set holds the keyring file
-// of both public keys. A signing key below it is made on a
-// day-to-day card; one that is not on a card is not built: [refuseSigningKey] says so.
+// of both public keys. A signing key below it is made on a day-to-day card, or in the cloud key service (cloud_signing.go).
 
 // mainKeyExtension are the parameters that extend a main key fk on a root card at t to the end ends. The self-signature of a software key stays that of
 // a release key, so that the keyring file stays one that its reader takes.
@@ -57,13 +56,13 @@ func softwareUserID(s *wanted.Settings, root *wanted.Root, k *wanted.Key) (strin
 	return id, nil
 }
 
-// refuseSigningKey refuses what a bundle of a key for software asks for below its main key and what is not built: a signing key that is not on a card
-// (the key in a cloud key service takes this place), and a request for card secrets. Before the birth there is no key to bind a subkey under.
+// refuseSigningKey refuses what a bundle of a key for software asks for below its main key and what is not built: a signing key that is neither on a
+// card nor in the cloud key service, and a request for card secrets. Before the birth there is no key to bind a subkey under.
 func refuseSigningKey(delegations []*wanted.Delegation, requests requestFolders, born bool) error {
 	object, why := "", ""
 	for _, d := range delegations {
-		if d.Card == "" {
-			object, why = d.File.Path, "asks for a signing key that is not on a card, which is not built yet: name a day-to-day card, or take it out"
+		if d.Card == "" && d.Cloud == nil {
+			object, why = d.File.Path, "asks for a signing key that is not on a card: name a day-to-day card, or take the file out and write a key in AWS KMS into signing_keys of ritueel.yaml"
 		} else if !born {
 			object, why = d.File.Path, "asks for a signing key below the main key, which is not born yet: take it out until the birth"
 		}

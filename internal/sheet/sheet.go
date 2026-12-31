@@ -161,6 +161,8 @@ const (
 	saysFiles    = "Files of this bundle are missing or are not the ones that its history names, so nothing about its keys is known."
 	saysOpen     = "A ceremony stopped and is not closed. What it did is not shown."
 	saysCardName = "The name of a root card is not known."
+	// a signing key in the cloud key service is known, and this page has no place for it
+	saysCloudSigning = "Your main key signed for a signing key in AWS KMS. This page does not show it yet. ritueel status names it."
 )
 
 func (r *reader) empty(why ...string) *Facts {

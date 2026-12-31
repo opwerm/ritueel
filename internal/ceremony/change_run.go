@@ -86,7 +86,9 @@ type changePrep struct {
 	sealed *cardSealed
 	// root is the signer of the root card when the published key signs; store, session and key are then nil.
 	root *RootSigner
-	once sync.Once
+	// cloud is the session of a plan that binds a signing key in the cloud key service, nil for any other plan.
+	cloud *cloudKeyRun
+	once  sync.Once
 }
 
 // release wipes the opened key, closes the store and clears the session. It is safe on a value that holds only some of its parts, and a second call does
@@ -139,6 +141,8 @@ func (p *changePrep) release() {
 //     births the sealed file is opened for the Admin PIN, the user PIN is asked and both are verified ([run.unlockCard]); the clock and the console
 //     are looked at again, since a person took time;
 //  8. the plan folder of a direct apply is written, and 9. the state is judged again.
+//
+// For a signing key in the cloud key service the session of the admin role is looked at before the plan is shown and again before step 8.
 //
 // When the published key signs, no key directory and no key file is used. Step 7 is then: the PIN of the root card is
 // proven and the card closed, and only then the day card of a plan with births is opened, checked and unlocked.
@@ -210,8 +214,14 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 			return nil, err
 		}
 	}
+	if err := r.lookCloudKey(p); err != nil {
+		return nil, err
+	}
 	if err := r.show(); err != nil {
 		return nil, err
+	}
+	if p.cloud != nil {
+		r.console.Err("the session in the cloud key service: %s", jsonset.EscapeExact(p.cloud.session))
 	}
 	if r.plan.SignsNothing() {
 		r.limitShown = false // the words of a plan that uses no key hold no accepted limit
@@ -255,6 +265,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		if err := r.askBackup(p); err != nil {
 			return nil, err
 		}
+	}
+	if err := p.cloud.sameSession(r.ctx); err != nil {
+		return nil, err
 	}
 	if err := r.checkConsole(); err != nil {
 		return nil, err
@@ -379,6 +392,8 @@ func (r *run) planAgain() (*changeOp, error) {
 	at := Env{
 		Now:  func() time.Time { return t },
 		Self: func() (buildinfo.Program, error) { return program, nil },
+		// a signing key in the cloud key service whose request stands is read again
+		Cloud: r.in.Env.Cloud,
 	}
 	var op *changeOp
 	switch {

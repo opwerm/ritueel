@@ -67,6 +67,8 @@ type cgW struct {
 	asNew bool
 	// events hears what a run tells of its work.
 	events func(ceremony.Event)
+	// cloud are the sessions of the made-up cloud key service, for a plan and for its run.
+	cloud ceremony.CloudSessions
 }
 
 func cgNew(t testing.TB) *cgW {
@@ -241,6 +243,7 @@ func (w *cgW) env(prefix string) ceremony.Env {
 		typed = prefix
 	}
 	e.In, e.InIsTerminal = strings.NewReader(typed+"\n"), true
+	e.Cloud = w.cloud
 	return e
 }
 

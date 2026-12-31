@@ -40,7 +40,7 @@ func withSoftware(fsys fsx.FS, s *Settings) *Settings {
 
 // CheckSoftwareSubkeys judges the delegations of a key for software against its root and its card files. Each asks for a signing subkey and no other,
 // and one that names a card names a day-to-day card (a rehearsal card for a test key) that holds no other signing subkey of the bundle. A delegation
-// without a card asks for a key that is not on a card, which the caller refuses as not built.
+// without a card is an entry of signing_keys ([Delegation.Cloud]), or asks for a key in another place, which the caller refuses as not built.
 func CheckSoftwareSubkeys(root *Root, delegations []*Delegation, cards []*Card) error {
 	onCard := map[string]string{}
 	for _, d := range delegations {

@@ -330,6 +330,12 @@ func denies(call func(context.Context) error) func(context.Context) error {
 	}
 }
 
+// showsNothing reports whether a failed call says nothing about who may do what: no answer came, or one that says that the service was not able to look.
+// This is not [lostAnswer], which asks whether a key may have been made: here a code that is on no list is a refusal, and it is shown.
+func showsNothing(err error) bool {
+	return hasCode(err, "", unknownCode, "KMSInternalException", "DependencyTimeoutException", "InternalFailure", "ServiceUnavailable", "ThrottlingException", "Throttling")
+}
+
 // try makes one call. Its error says that no answer came, which shows nothing.
 func try(ctx context.Context, what string, refused bool, call func(context.Context) error) (Attempt, error) {
 	if refused {
@@ -348,7 +354,7 @@ func try(ctx context.Context, what string, refused bool, call func(context.Conte
 		ce = callError(what, err)
 	}
 	switch {
-	case ce.ended != nil || lostAnswer(ce) || hasCode(ce, "ThrottlingException", "Throttling"):
+	case ce.ended != nil || showsNothing(ce):
 		return a, ce
 	case errors.Is(ce, ErrDenied):
 		a.Answer = "denied, " + whichPolicy(err)

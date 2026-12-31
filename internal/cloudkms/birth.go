@@ -25,8 +25,12 @@ type Admin struct {
 	Identity     IdentityAPI
 
 	// Pause waits between two reads of a change that the service shows late. nil is the clock; a test puts its own here.
-	Pause func(context.Context, time.Duration) error
+	Pause pauseFunc
+	// now is the clock that times the calls of a wait, nil for the real one.
+	now func() time.Time
 }
+
+type pauseFunc = func(context.Context, time.Duration) error
 
 // Reader returns the reader of the same clients.
 func (a Admin) Reader() Reader { return Reader{Settings: a.Settings, Key: a.Key, Replica: a.Replica} }
@@ -174,7 +178,7 @@ func (a Admin) Birth(ctx context.Context, m Making) (*Born, error) {
 	}
 	if m.Asks != nil {
 		if err := m.Asks(); err != nil {
-			return nil, errors.New("cloudkms: the journal did not take the line that comes before the key, so no key was asked for")
+			return nil, errJournalAsks
 		}
 	}
 	b := &birth{Admin: a, tags: m.Tags, final: final, made: m.Made, glass: m.BreakGlass}
@@ -184,6 +188,12 @@ func (a Admin) Birth(ctx context.Context, m Making) (*Born, error) {
 	}
 	return born, nil
 }
+
+// The faults of the caller's birth journal. What the caller said is not in them.
+var (
+	errJournalAsks = errors.New("cloudkms: the journal did not take the line that comes before the key, so no key was asked for")
+	errJournalMade = errors.New("cloudkms: the journal did not take the name of the key")
+)
 
 // birth is one birth on its way.
 type birth struct {
@@ -303,8 +313,14 @@ func (b *birth) replicate(ctx context.Context, arn string) (*kms.ReplicateKeyOut
 	return out, err
 }
 
+// policyAPI writes a key policy and reads it.
+type policyAPI interface {
+	ReadAPI
+	PutKeyPolicy(ctx context.Context, in *kms.PutKeyPolicyInput, opts ...func(*kms.Options)) (*kms.PutKeyPolicyOutput, error)
+}
+
 // setPolicy writes a policy and reads it until the service shows it.
-func (a Admin) setPolicy(ctx context.Context, api AdminAPI, arn, policy string) error {
+func (a Admin) setPolicy(ctx context.Context, api policyAPI, arn, policy string) error {
 	if _, err := answered(ctx, "PutKeyPolicy", func(ctx context.Context) (*kms.PutKeyPolicyOutput, error) {
 		return api.PutKeyPolicy(ctx, &kms.PutKeyPolicyInput{KeyId: &arn, PolicyName: ptr(policyDefault), Policy: &policy})
 	}); err != nil {
@@ -313,7 +329,7 @@ func (a Admin) setPolicy(ctx context.Context, api AdminAPI, arn, policy string) 
 	return a.showsPolicy(ctx, api, arn, policy)
 }
 
-func (a Admin) showsPolicy(ctx context.Context, api AdminAPI, arn, policy string) error {
+func (a Admin) showsPolicy(ctx context.Context, api ReadAPI, arn, policy string) error {
 	return a.until(ctx, api, arn, func(ctx context.Context, api ReadAPI, arn string) (bool, error) {
 		got, err := readPolicy(ctx, api, arn, policyDefault)
 		return err == nil && samePolicy(got, policy), err
@@ -384,7 +400,7 @@ func (b *birth) readBack(ctx context.Context, arn, replica string) (*Born, error
 func (b *birth) note(arn string) error {
 	b.left = append(b.left, arn)
 	if err := b.made(arn); err != nil {
-		return errors.New("cloudkms: the journal did not take the name of the key")
+		return errJournalMade
 	}
 	return nil
 }
@@ -409,17 +425,27 @@ func (a Admin) until(ctx context.Context, api ReadAPI, arn string, ask func(cont
 var errWaited = errors.New("cloudkms: the service did not show the change within five minutes")
 
 func (a Admin) wait(ctx context.Context, ask func(context.Context) (bool, error)) error {
-	pause := a.Pause
+	return a.waitTimed(ctx, func(ctx context.Context, _ func() time.Duration) (bool, error) { return ask(ctx) })
+}
+
+// waitTimed is wait for an ask that needs to know how long the wait has taken. The time is that of the pauses and of the
+// calls: a slow service does not make the wait longer than its limit by more than one call and one pause.
+func (a Admin) waitTimed(ctx context.Context, ask func(ctx context.Context, passed func() time.Duration) (bool, error)) error {
+	pause, now := a.Pause, a.now
 	if pause == nil {
 		pause = sleep
 	}
+	if now == nil {
+		now = time.Now
+	}
 	next, spent := waitFirst, time.Duration(0)
 	for {
-		yes, err := ask(ctx)
+		began, before := now(), spent
+		yes, err := ask(ctx, func() time.Duration { return before + now().Sub(began) })
 		if err != nil || yes {
 			return err
 		}
-		if spent >= waitLimit {
+		if spent += now().Sub(began); spent >= waitLimit {
 			return errWaited
 		}
 		if err := pause(ctx, next); err != nil {
@@ -441,14 +467,26 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// once turns the library's own retries off for a call that makes a key: CreateKey has no token that would make a second
-// try the same request.
+// once turns the library's own retries off for a call that makes a key, or the one signature of the birth of a signing
+// key: these calls have no token that would make a second try the same request.
 func once(o *kms.Options) { o.Retryer = aws.NopRetryer{} }
 
-// lostAnswer reports whether the call may have worked although it failed here: no answer came, or the service failed
-// inside, or it answered something that cannot be read.
+// plainRefusals are the codes with which the service says that it did not do what a call asked: the caller may not, the
+// request is wrong, a limit is reached, or a key that the call names is not there or not in the state for it. They are
+// the errors of CreateKey and ReplicateKey in the API reference that say so, and those that every AWS call can have.
+var plainRefusals = []string{
+	codeDenied, "ExpiredTokenException", "UnrecognizedClientException", "InvalidSignatureException", "ThrottlingException",
+	"ValidationException", "MalformedPolicyDocumentException", "TagException", "UnsupportedOperationException", "LimitExceededException",
+	codeNotFound, codeInvalidState, "DisabledException", "InvalidArnException",
+}
+
+// lostAnswer reports whether the call may have worked although it failed here. That is so after every failure but a
+// plain refusal: no answer came, the service failed inside, or it answered something that is not on the list. A holder
+// may then look for a key that is not there. One who is not told of a key that stands pays for it and never ends it.
+// An error that is not of a call, such as the end of a wait in which every call was denied, made nothing.
 func lostAnswer(err error) bool {
-	return hasCode(err, "", unknownCode, "KMSInternalException", "DependencyTimeoutException", "InternalFailure", "ServiceUnavailable")
+	var e *CallError
+	return errors.As(err, &e) && !hasCode(err, plainRefusals...)
 }
 
 // samePolicy reports whether two policy texts say the same: AWS does not promise to return the bytes that it was

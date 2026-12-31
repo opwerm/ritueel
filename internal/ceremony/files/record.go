@@ -169,6 +169,9 @@ type Record struct {
 	// CloudRoot is only in the record of a ceremony that signed with a company's root in the cloud key service. It is a
 	// member of version 2.
 	CloudRoot *CloudRoot `json:"cloud_root,omitempty"`
+	// CloudSigningKey is only in the record of a ceremony that bound a signing key in the cloud key service. It is a member
+	// of version 2.
+	CloudSigningKey *CloudSigningKey `json:"cloud_signing_key,omitempty"`
 	// WithoutRequests is only in the record of a renewal of a company's root: see [memberWithoutRequests]. It is a member of
 	// version 2.
 	WithoutRequests []string `json:"without_requests,omitempty"`
@@ -285,6 +288,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	if err := c.cloudRecord(data, &r); err != nil {
+		return nil, err
+	}
+	if err := c.cloudSigningRecord(&r); err != nil {
 		return nil, err
 	}
 	if err := c.companyAddRecord(data, &r); err != nil {

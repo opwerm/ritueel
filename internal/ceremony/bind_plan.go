@@ -15,6 +15,7 @@ import (
 
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -32,6 +33,9 @@ type ChangeInputs struct {
 	// Evidence are the verifiers of the key stores (check 7 of the hand-off contract). A software key needs none. A request of a store that has none
 	// here is refused as not built.
 	Evidence map[handoff.Store]handoff.EvidenceVerifier
+
+	// signing is the session that reads a signing key in the cloud key service; [ChangeInputs.through] sets it.
+	signing *cloudkms.SigningAdmin
 }
 
 // boundPlan is the plan of a ceremony that binds subkeys with what the run signs from: the parameters of each binding, in the order of the plan.
@@ -117,19 +121,43 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		var params openpgp.AdoptedBindParams
 		var recorded files.RecordRequest
 		var err error
-		if b.birth != nil {
+		if b.delegation.Cloud != nil {
+			if doc.CloudSigningKey, err = planCloudKey(b.delegation); err != nil {
+				return nil, err
+			}
+			doc.Version = doc.version()
+		}
+		if b.makesKey() {
 			var born CardBirth
 			var back BindSignature
 			if err := roomForNewKey(fk, b.delegation, t); err != nil {
 				return nil, err
 			}
-			if sub, born, back, sig, err = planBirth(b, st, t); err == nil {
-				backs = append(backs, back)
-				doc.Births = append(doc.Births, born)
+			if k := doc.CloudSigningKey; k != nil {
+				sub, born, back, sig, err = planCloudBirth(b.delegation, st, k.KeyPlace(), t)
+			} else if sub, born, back, sig, err = planBirth(b, st, t); err == nil {
 				doc.Bindings.CardSerial = b.card.SerialKey()
 			}
+			backs = append(backs, back)
+			doc.Births = append(doc.Births, born)
 		} else {
+			if b.notOurs != nil {
+				return nil, b.notOurs
+			}
+			if k := doc.CloudSigningKey; k != nil && in.signing == nil {
+				admin, _, err := env.signingAdmin(ctx, k)
+				if err != nil {
+					return nil, err
+				}
+				if in, err = in.through(admin); err != nil {
+					return nil, err
+				}
+			}
 			sub, sig, params, recorded, err = planOneBinding(ctx, f, b, in, fk, t)
+			if k := doc.CloudSigningKey; k != nil && err == nil {
+				k.KeyARN, _ = recorded.Evidence["key_arn"].(string)
+			}
+			err = b.withWaysOut(err, doc.CloudSigningKey)
 		}
 		if err != nil {
 			return nil, err
@@ -148,7 +176,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		}
 		doc.Bindings.Subkeys = append(doc.Bindings.Subkeys, sub)
 		doc.Signatures = append(doc.Signatures, sig)
-		if b.birth == nil {
+		if !b.makesKey() {
 			for suffix, data := range b.request.Files {
 				doc.Inputs = append(doc.Inputs, files.FileRef{Path: requestPath(b.request.Stem, suffix), SHA256: files.Digest(data)})
 			}
@@ -171,7 +199,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		doc.Signatures = append(slices.Clone(x.sigs), doc.Signatures...)
 		doc.LeavesOut = f.leavesOutAfter(x.end)
 	}
-	// the card signs at the birth of a key, before the adopted key signs anything
+	// a new key signs at its birth, before the adopted key signs anything
 	doc.Signatures = append(backs, doc.Signatures...)
 	for i := range doc.Signatures {
 		doc.Signatures[i].N = int64(i) + 1
@@ -183,6 +211,9 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 	}
 	if out.out, err = ReadPlanOut(raw); err != nil {
 		return nil, err
+	}
+	if doc.CloudSigningKey != nil { // such a plan binds one key
+		out.out.cloudMadeBy = f.binds[0].madeBy
 	}
 	return out, nil
 }
@@ -306,7 +337,14 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 	if err != nil {
 		return fail(ownErr(err, "the proof of a request that was accepted cannot be read again; nothing was written"))
 	}
-	if SoftwareKey(f.Key) && proof.Store != handoff.StoreOpenPGPCard {
+	if d.Cloud != nil {
+		if proof.Store != handoff.StoreKMS {
+			return fail(refused(ReasonRequestRefused, "the request %s is for a key in the store %s, and signing_keys asks for one in the cloud key service", name, jsonset.EscapeExact(string(proof.Store))))
+		}
+		if err := in.judgeCloudKey(ctx, f, verdict.Evidence, b.request.Files[handoff.FileSubkey]); err != nil {
+			return fail(err)
+		}
+	} else if SoftwareKey(f.Key) && proof.Store != handoff.StoreOpenPGPCard {
 		return fail(refused(ReasonRequestRefused, "the request %s is for a key in the store %s, and the signing key of a software key is on a card", name, jsonset.EscapeExact(string(proof.Store))))
 	}
 	pkt, backs, err := openpgp.SplitSubkeyFile(b.request.Files[handoff.FileSubkey], 1)

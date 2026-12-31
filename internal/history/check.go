@@ -176,7 +176,9 @@ type closedPlan struct {
 	// renewal is the member renewal, nil when it is not the plan of a renewal, and renewer the label of its root.
 	renewal *files.RenewalPlan
 	renewer string
-	why     string
+	// cloudSigning is the plan itself, nil when it does not bind a signing key in the cloud key service.
+	cloudSigning *files.Plan
+	why          string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -209,6 +211,9 @@ type checker struct {
 	bornSets       map[string]bool
 	leftSets       map[string]bool
 	deadSets       map[string]bool // those of bornSets that a closed company's birth left: their root lists are not trust
+	// closedBy are the digests of the records that closed each of them, and standingKeys the records that bound a signing key of a closed ceremony.
+	closedBy     map[string][]string
+	standingKeys []standingKeyNote
 
 	setNames  []string // the trust sets, in order of name
 	sets      map[string]bool
@@ -402,6 +407,9 @@ func (ck *checker) run() error {
 		}
 	}
 	ck.chain()
+	if err := ck.standingKeysMade(); err != nil {
+		return err
+	}
 	ck.cardAnswers()
 	if err := ck.labelledSigners(); err != nil {
 		return err
@@ -694,6 +702,9 @@ func (ck *checker) record(folder string) error {
 	if err := ck.setupRecord(folder, rec); err != nil {
 		return err
 	}
+	if err := ck.cloudSigningRecord(folder, info.digest, rec); err != nil {
+		return err
+	}
 	return ck.encryptionRecord(folder, rec)
 }
 
@@ -730,6 +741,10 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 			ck.closedAttempts = map[string]string{}
 		}
 		ck.closedAttempts[rec.Closes.Ceremony] = rec.Closes.AttemptSHA256
+		if ck.closedBy == nil {
+			ck.closedBy = map[string][]string{}
+		}
+		ck.closedBy[rec.Closes.Ceremony] = append(ck.closedBy[rec.Closes.Ceremony], info.digest)
 	}
 	for _, w := range rec.Wanted {
 		if err := expect(roleWanted, "history/"+folder+"/"+files.WantedDir+"/"+w.Path, w.SHA256); err != nil {
@@ -1441,6 +1456,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		birth: p.MainKeyBirth, company: companyCeremonyOfPlan(p)}
 	if p.TrustSequence != nil {
 		cp.sequence = *p.TrustSequence
+	}
+	if p.CloudSigningKey != nil {
+		cp.cloudSigning = p
 	}
 	if cp.company != nil {
 		if why := cp.company.attemptDiffers(a, p); why != "" {

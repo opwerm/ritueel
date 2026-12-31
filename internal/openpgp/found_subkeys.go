@@ -111,6 +111,24 @@ func MergeFoundSubkeys(cert []byte, found ...FoundSubkey) ([]byte, error) {
 	return res, CertExtends(cert, res)
 }
 
+// SubkeyIn finds the subkey with a fingerprint in a certificate and reads its packet. It looks at no signature: a revoked subkey is found too. The answer
+// is false when the certificate does not hold it, and for a subkey that is not of the profile of [ReadSubkey].
+func SubkeyIn(cert []byte, fingerprint string) (*Subkey, bool) {
+	pkts, err := certPackets(cert)
+	if err != nil {
+		return nil, false
+	}
+	for _, p := range pkts {
+		if p.tag != tagSubkey {
+			continue
+		}
+		if sub, err := ReadSubkey(p.raw); err == nil && sub.Fingerprint() == fingerprint {
+			return sub, true
+		}
+	}
+	return nil, false
+}
+
 // material holds the packets of a found subkey to their form, and gives what tells its key from another.
 func (f FoundSubkey) material() (string, error) {
 	pkts, err := certPackets(f.Packets)

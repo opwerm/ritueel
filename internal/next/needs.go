@@ -24,7 +24,8 @@ type Needs struct {
 	// RecoveryFile is true when the run takes over a recovery pair in software from its closed file.
 	RecoveryFile bool
 	// AdminSession and CeremonySession are true when the run takes a session of the admin role or of the ceremony role of
-	// the cloud key service, from Env.Cloud. The renewal of a root there needs the second for its plan too.
+	// the cloud key service, from Env.Cloud. The renewal of a root there needs the second for its plan too, and a signing key
+	// there that a stopped ceremony made the first.
 	AdminSession, CeremonySession bool
 	// Signs is true when a key signs in the run. A plan that signs nothing sets up a card or opens and seals files.
 	Signs bool
@@ -146,6 +147,7 @@ func (n *Needs) signer(card, serial string) {
 
 // changeNeeds are the needs of a change of the main key.
 func (c *Ceremony) changeNeeds(n *Needs) {
+	n.AdminSession = c.BindsCloudKey()
 	if card, serial, ok := c.rootSigner(); ok {
 		n.signer(card, serial)
 	} else {

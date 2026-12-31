@@ -41,6 +41,13 @@ func (c *Ceremony) InCloud() bool {
 	return c.kind == CloudRoot || c.found.SignsInCloud() || c.plan.SignsInCloud()
 }
 
+// BindsCloudKey reports whether the ceremony binds a signing key in the cloud key service below the key on a root card: it takes a session of the admin
+// role of that key, beside the root card and its PIN.
+func (c *Ceremony) BindsCloudKey() bool { return c.found.BindsCloudKey() || c.plan.CloudKey() != nil }
+
+// MakesCloudKey reports whether that key is made in the ceremony. When it is not, a stopped ceremony made it, and the plan reads it from the service.
+func (c *Ceremony) MakesCloudKey() bool { return c.found.MakesCloudKey() || c.plan.MakesCloudKey() }
+
 // CardMakesKeys reports whether a day-to-day card makes keys in the ceremony.
 func (c *Ceremony) CardMakesKeys() bool { return c.cardMakes }
 

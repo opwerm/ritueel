@@ -17,7 +17,7 @@ import (
 )
 
 // This file is the requester's side for one type of request: it makes the two files of an openpgp-subkey
-// request whose key is on an OpenPGP card or in software. It opens no card and writes no file.
+// request whose key is on an OpenPGP card, in the cloud key service or in software. It opens no card and writes no file.
 
 // ErrNotMade is wrapped by every error of [MakeSubkeyRequest] and [CardEvidence]: the request was not made. The
 // error of package openpgp is wrapped too, and with it the error of a signer that failed.
@@ -54,8 +54,10 @@ type SubkeyRequest struct {
 	// or of a primary. No clock is read here, so the caller gives the present time: a time in the certifier's
 	// future is not refused before the signatures are made, and the certifier refuses the request.
 	SignedAt time.Time
-	// Store is where the key lives: [StoreOpenPGPCard] or [StoreSoftware]. The other stores are not built here.
+	// Store is where the key lives: [StoreOpenPGPCard], [StoreKMS] or [StoreSoftware]. The store piv holds no subkey.
 	Store Store
+	// KeyARN is the name of a key in the cloud key service: required for the store aws-kms and refused for any other.
+	KeyARN string
 	// Attestation is the evidence of the card. It is required for the store openpgp-card and refused for software,
 	// so a key with evidence is not written down as a software key. That a signer without evidence is a card is not
 	// seen here: a caller that has a card says StoreOpenPGPCard.
@@ -108,6 +110,30 @@ func CardEvidence(a CardAttestation, sub *openpgp.Subkey) (json.RawMessage, erro
 	return out, nil
 }
 
+// cloudEvidence is the member evidence of a proof of the store aws-kms: the ARN of the key and its public key. It proves nothing: the certifier reads the
+// key from the service itself.
+func cloudEvidence(arn string, sub *openpgp.Subkey) (json.RawMessage, error) {
+	key := sub.PublicKey()
+	switch {
+	case key == nil:
+		return nil, notMade("there is no subkey")
+	case arn == "":
+		return nil, notMade("the store aws-kms needs the ARN of the key")
+	}
+	der, err := x509.MarshalPKIXPublicKey(key)
+	if err != nil {
+		return nil, notMade("the public key of the subkey cannot be written")
+	}
+	out, err := json.Marshal(struct {
+		KeyARN    string `json:"key_arn"`
+		PublicKey string `json:"public_key"`
+	}{arn, base64.StdEncoding.EncodeToString(der)})
+	if err != nil {
+		return nil, fmt.Errorf("%w: writing the evidence: %w", ErrNotMade, err)
+	}
+	return out, nil
+}
+
 // MakeSubkeyRequest makes the files of a request of type openpgp-subkey: [FileSubkey], with the subkey and one
 // back-signature by the signer for each primary, and [FileProof]. They are the files that [LoadRequest] reads
 // from requests/<stem>/ and [Checker.Check] judges.
@@ -142,8 +168,20 @@ func MakeSubkeyRequest(s openpgp.DigestSigner, r SubkeyRequest) (*Request, error
 		if r.Attestation != nil {
 			return nil, notMade("a software key has no attestation")
 		}
+	case StoreKMS:
+		if r.Attestation != nil {
+			return nil, notMade("a key in the cloud key service has no attestation of a card")
+		}
+		evidence, err := cloudEvidence(r.KeyARN, r.Subkey)
+		if err != nil {
+			return nil, err
+		}
+		proof.Evidence = evidence
 	default:
-		return nil, notMade("the store is not openpgp-card or software")
+		return nil, notMade("the store is not openpgp-card, aws-kms or software")
+	}
+	if r.Store != StoreKMS && r.KeyARN != "" {
+		return nil, notMade("the ARN of a key is only for a key in the cloud key service")
 	}
 
 	// The names are taken before the signer runs, so that they are of the keys that BackSign is given.

@@ -54,6 +54,8 @@ type judgedKeys struct {
 	Ended []files.EndedKey
 	// LeavesWithout are the capabilities for which the main key has no valid subkey after the ceremony.
 	LeavesWithout []string
+	// cloudKeys are the keys in the cloud key service of the ended signing keys, by fingerprint.
+	cloudKeys map[string]string
 }
 
 // JudgeNamedKeys judges the addition and the end of the named keys at the time at. It writes nothing and signs nothing. The
@@ -90,7 +92,7 @@ func JudgeNamedKeys(ctx context.Context, fsys fsx.FS, named NamedKeys, at time.T
 		return nil, refused(ReasonNoSuchKey, "the main key %s is neither your published key nor the key that you brought along, so no day-to-day key of it is changed", main.Label)
 	}
 	over := func(s personalstate.Subkey) bool { return s.Revoked || s.HasEnd && !s.End.After(at) }
-	out := &CardRevocation{At: at, state: st, named: &judgedKeys{}}
+	out := &CardRevocation{At: at, state: st, named: &judgedKeys{cloudKeys: map[string]string{}}}
 	if err := out.named.add(main, st.MainKeys, offers, func(s personalstate.Subkey) bool {
 		_, ends := reasons[s.Fingerprint]
 		return ends || over(s)
@@ -109,6 +111,9 @@ func JudgeNamedKeys(ctx context.Context, fsys fsx.FS, named NamedKeys, at time.T
 			return nil, refused(ReasonAlreadyEnded, "the key %s has ended already: leave it out", s.Fingerprint)
 		}
 		b := bound[s.Fingerprint]
+		if b.KeyARN != "" {
+			out.named.cloudKeys[s.Fingerprint] = b.KeyARN
+		}
 		out.named.Ended = append(out.named.Ended, files.EndedKey{
 			Fingerprint: s.Fingerprint, Reason: reason.Text, Capabilities: slices.Clone(s.Capabilities), Delegation: b.Delegation, Card: b.Card,
 		})
@@ -324,13 +329,18 @@ func endedCards(r *files.SubkeyChangesPlan) []string {
 // writes a wanted file (record 0005).
 func (p *PlanOut) endedWanted() []string {
 	r := p.SubkeyChanges
-	var names []string
+	var names, out []string
 	for _, s := range r.Ended {
-		if s.Delegation != "" {
-			names = append(names, wanted.DelegationsDir+"/"+jsonset.EscapeExact(s.Delegation)+".yaml")
+		name := jsonset.EscapeExact(s.Delegation)
+		switch arn := p.cloudKeys[s.Fingerprint]; {
+		case arn != "":
+			out = append(out, "the signing key "+name+" stays in AWS KMS as "+jsonset.EscapeExact(arn)+", and its signing role can still sign with it: "+
+				"take that role away from the workflow, let the deletion role schedule the deletion of the key with a waiting period of 30 days, "+
+				"and take the entry "+name+" out of signing_keys in "+wanted.SettingsPath+". A new key needs an entry with a new name.")
+		case s.Delegation != "":
+			names = append(names, wanted.DelegationsDir+"/"+name+".yaml")
 		}
 	}
-	var out []string
 	if len(names) > 0 {
 		out = append(out, "afterwards take "+strings.Join(names, ", ")+" out of the bundle, if still there: apply makes no key for an ended one again. A new key needs a delegation with a new name.")
 	}

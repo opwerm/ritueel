@@ -38,6 +38,8 @@ type CloudSessions struct {
 	// Admin gives a session of the admin role, which makes the keys, and Ceremony one of the ceremony role, which checks them and signs.
 	Admin    func(ctx context.Context, s cloudkms.Settings) (cloudkms.Admin, error)
 	Ceremony func(ctx context.Context, s cloudkms.Settings) (*cloudkms.Ceremony, error)
+	// SigningAdmin gives a session of the admin role of a signing key below a main GPG key.
+	SigningAdmin func(ctx context.Context, s cloudkms.SigningSettings) (cloudkms.SigningAdmin, error)
 	// Pause waits between two tries of a check that did not run; nil is the clock.
 	Pause func(ctx context.Context, d time.Duration) error
 }

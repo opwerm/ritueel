@@ -7,7 +7,7 @@ sidebar:
 
 *The command `ritueel sign release` is built. It was tested only against a made-up service in the tests of the project. It was never run against the real AWS service, and no release was signed with it. Commands and flags may still change.*
 
-[`ritueel sign release`](/reference/cli/#sign-a-release) runs in a workflow with no person there. It signs with a signing key that lives in AWS KMS. This page says what that key and the role of the workflow must be. ritueel makes no role.
+[`ritueel sign release`](/reference/cli/#sign-a-release) runs in a workflow with no person there. It signs with a signing key that lives in AWS KMS. This page says what that key and the role of the workflow must be. For [a key for software](/reference/bundle/#a-signing-key-in-aws-kms), `ritueel apply` makes the key and writes its key policy. ritueel makes no role.
 
 ## The key
 
@@ -31,14 +31,14 @@ The role needs three permissions, and only on this one key:
 | `kms:GetPublicKey` | To compare it with the public key file |
 | `kms:Sign` | To sign one digest |
 
-Let the key policy name this role as the only one with `kms:Sign`. Bind that permission to these two conditions, so that the key signs nothing else:
+Let the key policy name this role as the only one with `kms:Sign`. Bind that permission to these two conditions, so that the key signs nothing else. [The policy that `ritueel apply` writes](/reference/bundle/#the-key-policy-of-a-signing-key) does all of this:
 
 | Condition | Value |
 |---|---|
 | `kms:SigningAlgorithm` | `ECDSA_SHA_384` |
 | `kms:MessageType` | `DIGEST` |
 
-Let only the one release workflow take the role, with the short-lived identity that the workflow gets from its host. No person takes it, and no long-lived access key is stored for it. Give the role no other permission in the account.
+Let only the one release workflow take the role, with the short-lived identity that the workflow gets from its host. No person takes it, and no long-lived access key is stored for it. Give the role no other permission in the account. Never delete the role and make it again while its key stands: [the key policy does not know the new one](/reference/bundle/#never-delete-and-make-again-one-of-the-three-roles).
 
 ritueel takes the credentials that the AWS tools find in the workflow. It never prints them and never writes them to a file. When it finds none, it stops with exit code 1.
 
@@ -50,7 +50,7 @@ The role has no permission to read the policy of its key. So `sign release` does
 - who may take the role;
 - who may change the policy or schedule the deletion of the key.
 
-Look at these with the role that manages the key. Set an alarm on each use of `kms:Sign` that no release explains.
+Look at these with the role that manages the key. `ritueel apply` reads the key policy, the tags and the grants when it makes the key, and never again. Set an alarm on each use of `kms:Sign` that no release explains. While `apply` makes the key, the admin role can sign with it too. So look once before the first release: the audit trail must show [exactly one `Sign` with the key, by any role or user](/reference/bundle/#a-signing-key-in-aws-kms), and that one is of the ceremony. The audit trail can be some minutes late. When it shows another one, or none, do not use the key and revoke it.
 
 ## What is sent and what comes back
 

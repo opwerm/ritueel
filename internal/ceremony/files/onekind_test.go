@@ -16,6 +16,7 @@ func kindMembers() map[string]any {
 		"company_birth": certificatePlanDoc()["company_birth"], "cloud_birth": cloudPlan()["cloud_birth"],
 		"card_revocation": cardRevocationDoc()["card_revocation"], "renewal": cloudRenewalDoc()["renewal"], "intermediate": intermediatePlanDoc()["intermediate"],
 		"subkey_changes": subkeyChangesDoc()["subkey_changes"], "company_add": addPlanDoc()["company_add"], "company_retire": retireDoc()["company_retire"],
+		"cloud_signing_key": cloudSigningPlan()["cloud_signing_key"],
 	}
 }
 
@@ -30,6 +31,7 @@ func TestAPlanIsOfOneKind(t *testing.T) {
 		"a lost card": cardRevocationDoc(), "a renewal": renewalDoc(), "a renewal of a cloud root": cloudRenewalDoc(), "an intermediate": intermediatePlanDoc(),
 		"an intermediate of a cloud root": cloudIntermediateDoc(), "named keys": subkeyChangesDoc(), "added keys": addedKeysDoc(),
 		"an added root key": addPlanDoc(), "a root key that ends": retireDoc(),
+		"a signing key in the cloud": cloudSigningPlan(),
 	}
 	for host, doc := range hosts {
 		if _, err := files.ReadPlan(canonicalDoc(t, doc, nil)); err != nil {

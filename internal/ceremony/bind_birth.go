@@ -39,18 +39,19 @@ const (
 // The slots of the OpenPGP application of a card, as the place of a birth names them after the serial.
 var birthSlots = map[string]string{"sign": "signature", "authenticate": "authentication"}
 
-// CardBirth is one key that a card makes in the ceremony, as the member births of the plan lists it.
+// CardBirth is one key that a card makes in the ceremony, or the cloud key service, as the member births of the plan lists it.
 type CardBirth struct {
 	// Label is the label of the adopted key, and Purpose openpgp-sign or openpgp-authenticate.
 	Label   string `json:"label"`
 	Purpose string `json:"purpose"`
-	// Store is openpgp-card, and Place the serial of the card, a slash and the slot: signature or authentication.
+	// Store is openpgp-card, and Place the serial of the card, a slash and the slot: signature or authentication. For the store aws-kms the place is the
+	// account and the Region, since the key has no name yet.
 	Store string `json:"store"`
 	Place string `json:"place"`
-	// Algorithm is ECDSA P-384, CreationTime the ceremony time, and Touch on, off or cached.
+	// Algorithm is ECDSA P-384, CreationTime the ceremony time, and Touch on, off or cached, for a key on a card only.
 	Algorithm    string `json:"algorithm"`
 	CreationTime string `json:"creation_time"`
-	Touch        string `json:"touch"`
+	Touch        string `json:"touch,omitempty"`
 	// Destroys are the keys that closed attempts made in this place and that were never bound, each with its attempt. A run destroys such a key.
 	Destroys []OldKey `json:"destroys,omitempty"`
 	// Unjournaled are the closed attempts that planned a key in this place and have no line of it in their journal of births. A key of such an attempt may
@@ -78,7 +79,7 @@ func (f *Found) MakesKeys() bool {
 }
 
 // MakesKeys reports whether the plan has a card make a key under the adopted key.
-func (p *PlanOut) MakesKeys() bool { return p != nil && len(p.CardBirths) > 0 }
+func (p *PlanOut) MakesKeys() bool { return p != nil && len(p.CardBirths) > 0 && p.CloudKey() == nil }
 
 // cardBirth is what Find knows of the birth of one delegation: the slot, and what closed attempts left in it.
 type cardBirth struct {
@@ -311,14 +312,14 @@ func derivedBinding(s PlanSubkey, primary string, t time.Time) BindSignature {
 func touchesOf(births []CardBirth) int64 {
 	var n int64
 	for _, b := range births {
-		if b.Touch != wanted.TouchOff {
+		if b.Store == string(handoff.StoreOpenPGPCard) && b.Touch != wanted.TouchOff {
 			n++
 		}
 	}
 	return n
 }
 
-// born are the subkeys of the plan that a card makes: those with no fingerprint.
+// born are the subkeys of the plan whose keys are made in the ceremony: those with no fingerprint.
 func (b *Bindings) born() []PlanSubkey {
 	var out []PlanSubkey
 	for _, s := range b.Subkeys {
@@ -338,8 +339,10 @@ func (d *bindPlanDoc) checkBirths() error {
 		return errors.New("births has not one entry for each subkey without a fingerprint")
 	case d.Touches != touchesOf(d.Births):
 		return errors.New("touches is not the number of births that ask for a touch")
-	case len(born) == 0 && b.CardSerial != "":
-		return errors.New("card_serial is only in a plan with births")
+	case (len(born) == 0 || d.CloudSigningKey != nil) && b.CardSerial != "":
+		return errors.New("card_serial is only in a plan with births on a card")
+	case d.CloudSigningKey != nil:
+		return nil // checkCloudKey judged the one birth
 	case len(born) > 0 && (b.CardSerial == "" || wanted.SerialKey(b.CardSerial) != b.CardSerial):
 		return errors.New("card_serial is not the serial of a card")
 	}

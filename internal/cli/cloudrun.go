@@ -8,7 +8,7 @@ import (
 	"ritueel.id/ritueel/internal/next"
 )
 
-// The flags of an apply of a company's root in AWS KMS. Each names a profile of the caller's own AWS configuration, whose
+// The flags of an apply of a company's root in AWS KMS, the first of them also of a signing key there. Each names a profile of the caller's own AWS configuration, whose
 // session is one of the role: ritueel takes no role itself and reads no other credential.
 const (
 	flagAdminProfile    = "admin-profile"
@@ -24,9 +24,10 @@ const (
 	cloudRevocationDir = "apply of the birth of a root in AWS KMS needs --revocation-dir DIR, the folder for the revocation files and the removal authorisation; make it first, outside the bundle and its work tree"
 	cloudAdminProfile  = "apply of the birth of a root in AWS KMS needs --admin-profile NAME, the profile of your AWS configuration whose session is one of the admin role of ritueel.yaml: " +
 		"the keys are made with it, and the ceremony role signs with another session"
-	cloudNoAdmin    = "--admin-profile is for the birth of a company's root in AWS KMS, which makes keys, and this apply makes none there: leave the flag out"
+	cloudNoAdmin    = "--admin-profile is for the birth of a company's root in AWS KMS and for a signing key there, and this apply makes and binds no key of AWS KMS: leave the flag out"
 	cloudNoCeremony = "--ceremony-profile is for the ceremonies of a company's root in AWS KMS, and this apply is none of them: leave the flag out"
 	cloudPlanAsks   = "the plan of the birth of a root in AWS KMS asks the service nothing: leave --admin-profile and --ceremony-profile out, and give them to the apply that runs it"
+	cloudSignAsks   = "the plan of a new signing key in AWS KMS asks the service nothing: leave --admin-profile out, and give it to the apply that runs it"
 )
 
 // CloudAdminConnector is the form of [cloudkms.ConnectAdmin].
@@ -35,10 +36,16 @@ type CloudAdminConnector func(ctx context.Context, s cloudkms.Settings, profile 
 // CloudCeremonyConnector is the form of [cloudkms.ConnectCeremony].
 type CloudCeremonyConnector func(ctx context.Context, s cloudkms.Settings, profile string) (*cloudkms.Ceremony, error)
 
+// CloudSigningAdminConnector is the form of [cloudkms.ConnectSigningAdmin].
+type CloudSigningAdminConnector func(ctx context.Context, s cloudkms.SigningSettings, profile string) (cloudkms.SigningAdmin, error)
+
 // cloudSessions are the sessions of an apply, from the profiles that its flags name. An empty profile is the caller's
 // standard chain.
 func cloudSessions(c *Call) ceremony.CloudSessions {
-	admin, of := c.Env.CloudAdmin, c.Env.CloudCeremony
+	admin, of, signing := c.Env.CloudAdmin, c.Env.CloudCeremony, c.Env.CloudSigningAdmin
+	if signing == nil {
+		signing = cloudkms.ConnectSigningAdmin
+	}
 	if admin == nil {
 		admin = cloudkms.ConnectAdmin
 	}
@@ -52,6 +59,9 @@ func cloudSessions(c *Call) ceremony.CloudSessions {
 		Ceremony: func(ctx context.Context, s cloudkms.Settings) (*cloudkms.Ceremony, error) {
 			return of(ctx, s, c.FlagString(flagCeremonyProfile))
 		},
+		SigningAdmin: func(ctx context.Context, s cloudkms.SigningSettings) (cloudkms.SigningAdmin, error) {
+			return signing(ctx, s, c.FlagString(flagAdminProfile))
+		},
 		Pause: c.Env.CloudPause,
 	}
 }
@@ -63,7 +73,9 @@ func judgeCloudFlags(c *Call, k *next.Ceremony, planOnly bool) error {
 	switch {
 	case birth && planOnly && (admin || of):
 		return UsageError{Msg: cloudPlanAsks}
-	case !birth && admin:
+	case planOnly && admin && k.MakesCloudKey():
+		return UsageError{Msg: cloudSignAsks}
+	case !birth && admin && !k.BindsCloudKey():
 		return UsageError{Msg: cloudNoAdmin}
 	case !k.InCloud() && of:
 		return UsageError{Msg: cloudNoCeremony}

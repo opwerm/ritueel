@@ -150,6 +150,7 @@ type Settings struct {
 	backupRecovery  bool
 	softwarePair    string
 	certificateOnly bool
+	signingKeys     []SigningKey
 	// software is set on the copy of the settings with which the delegations of a key for software are read (see [withSoftware]).
 	software bool
 
@@ -236,6 +237,9 @@ func (d *document) settings() (*Settings, error) {
 	if err := s.checkCloudRoot(top); err != nil {
 		return nil, err
 	}
+	if err := s.takeSigningKeys(top); err != nil {
+		return nil, err
+	}
 	s.made = true
 	return s, nil
 }
@@ -269,6 +273,9 @@ func (s *Settings) takeWho(top *mapping) error {
 			if top.has(name) {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and the keys of a person are in the root file of the kind openpgp; remove it")
 			}
+		}
+		if top.has(settingsSigningKeys) {
+			return top.fail(settingsSigningKeys, settingsSigningKeys+" is not allowed in a personal bundle: a person's own GPG key gets no signing key in a cloud key service, because its signing key is on the person's card; remove it")
 		}
 		if !top.has("person") {
 			return top.d.fail(top.node, "a personal bundle (kind: personal) needs the member person")
@@ -484,24 +491,15 @@ func (m *mapping) kms() (*KMS, error) {
 		return nil, err
 	}
 	k := &KMS{}
-	if v := km.val["account"]; v.Kind == yaml.ScalarNode && v.Tag != "!!str" {
-		return nil, km.fail("account", "aws_kms.account must be quoted, so that a leading zero is kept: \"000000000000\"")
-	}
-	if k.Account, err = km.str("account"); err != nil {
+	if k.Account, err = km.account(); err != nil {
 		return nil, err
-	}
-	if !accountPattern.MatchString(k.Account) {
-		return nil, km.fail("account", "aws_kms.account is 12 digits")
 	}
 	for _, f := range []struct {
 		name string
 		to   *string
 	}{{"region", &k.Region}, {"replica_region", &k.ReplicaRegion}} {
-		if *f.to, err = km.str(f.name); err != nil {
+		if *f.to, err = km.region(f.name); err != nil {
 			return nil, err
-		}
-		if v := *f.to; v == "" || len(v) > 64 || strings.ContainsFunc(v, func(r rune) bool { return r < 0x21 || r > 0x7e }) {
-			return nil, km.fail(f.name, "aws_kms."+f.name+" is 1 to 64 characters of printable ASCII with no space")
 		}
 	}
 	if k.Region == k.ReplicaRegion {
@@ -517,16 +515,52 @@ func (m *mapping) kms() (*KMS, error) {
 		if !km.has(f.name) {
 			continue // object refused a required member that is missing
 		}
-		if *f.to, err = km.str(f.name); err != nil {
+		if *f.to, err = km.role(f.name, k.Account); err != nil {
 			return nil, err
-		}
-		acct, ok := roleAccount(*f.to)
-		if !ok {
-			return nil, km.fail(f.name, "aws_kms."+f.name+" is a role ARN, such as arn:aws:iam::111122223333:role/example-admin")
-		}
-		if acct != k.Account {
-			return nil, km.fail(f.name, "aws_kms."+f.name+" is a role in the account aws_kms.account")
 		}
 	}
 	return k, nil
+}
+
+// account reads the member account of a mapping that names a place in AWS KMS: 12 digits in quotes.
+func (m *mapping) account() (string, error) {
+	if v := m.val["account"]; v.Kind == yaml.ScalarNode && v.Tag != "!!str" {
+		return "", m.fail("account", m.what("account")+" must be quoted, so that a leading zero is kept: \"000000000000\"")
+	}
+	account, err := m.str("account")
+	if err != nil {
+		return "", err
+	}
+	if !accountPattern.MatchString(account) {
+		return "", m.fail("account", m.what("account")+" is 12 digits")
+	}
+	return account, nil
+}
+
+// region reads the member of the name, which is a Region.
+func (m *mapping) region(name string) (string, error) {
+	v, err := m.str(name)
+	if err != nil {
+		return "", err
+	}
+	if v == "" || len(v) > 64 || strings.ContainsFunc(v, func(r rune) bool { return r < 0x21 || r > 0x7e }) {
+		return "", m.fail(name, m.what(name)+" is 1 to 64 characters of printable ASCII with no space")
+	}
+	return v, nil
+}
+
+// role reads the member of the name, which is the ARN of a role in the account.
+func (m *mapping) role(name, account string) (string, error) {
+	arn, err := m.str(name)
+	if err != nil {
+		return "", err
+	}
+	acct, ok := roleAccount(arn)
+	if !ok {
+		return "", m.fail(name, m.what(name)+" is a role ARN, such as arn:aws:iam::111122223333:role/example-admin")
+	}
+	if acct != account {
+		return "", m.fail(name, m.what(name)+" is a role in the account "+m.what("account"))
+	}
+	return arn, nil
 }

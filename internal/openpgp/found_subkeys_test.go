@@ -2,6 +2,8 @@ package openpgp_test
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -261,6 +263,36 @@ func TestTheBlockOfFoundSubkeysJoinsTheCopiesAndHoldsNothingElse(t *testing.T) {
 	} {
 		if got, err := openpgp.FoundSubkeysBlock(c.copies, c.fps); err == nil || got != nil {
 			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestASubkeyIsReadFromACertificate(t *testing.T) {
+	p := newFoundWorld(t)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := openpgp.NewSubkey(&key.PublicKey, time.Date(2027, 1, 4, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := append(bytes.Clone(p.own), own.Packet()...)
+	got, ok := openpgp.SubkeyIn(cert, own.Fingerprint())
+	if !ok || got.Fingerprint() != own.Fingerprint() || !got.PublicKey().Equal(&key.PublicKey) || !got.Created().Equal(own.Created()) {
+		t.Errorf("found %v, %+v", ok, got)
+	}
+	for name, c := range map[string]struct {
+		cert        []byte
+		fingerprint string
+	}{
+		"not there":      {p.own, own.Fingerprint()},
+		"no fingerprint": {cert, ""},
+		"no packets":     {[]byte("x"), own.Fingerprint()},
+		"nothing":        {nil, own.Fingerprint()},
+	} {
+		if got, ok := openpgp.SubkeyIn(c.cert, c.fingerprint); ok || got != nil {
+			t.Errorf("%s: found", name)
 		}
 	}
 }

@@ -401,6 +401,9 @@ func TestABirthThatStopsSaysWhatItLeft(t *testing.T) {
 		"CreateKey loses its answer":      {kmstest.Fault{Action: "CreateKey", After: true}, "making the key", 0, 1, true},
 		"CreateKey fails inside":          {kmstest.Fault{Action: "CreateKey", Code: "KMSInternalException", After: true}, "making the key", 0, 1, true},
 		"CreateKey answers nonsense":      {kmstest.Fault{Action: "CreateKey", Code: "what is this?", After: true}, "making the key", 0, 1, true},
+		"CreateKey ends in a timeout":     {kmstest.Fault{Action: "CreateKey", Code: "RequestTimeoutException", After: true}, "making the key", 0, 1, true},
+		"CreateKey is over a limit":       {kmstest.Fault{Action: "CreateKey", Code: "LimitExceededException"}, "making the key", 0, 0, false},
+		"ReplicateKey ends in a timeout":  {kmstest.Fault{Action: "ReplicateKey", Code: "RequestTimeoutException", After: true}, "making the replica", 2, 2, false},
 		"the key cannot be read":          {kmstest.Fault{Action: "DescribeKey", Region: testRegion, Code: "AccessDeniedException"}, "waiting for the key", 1, 1, false},
 		"ReplicateKey is refused":         {kmstest.Fault{Action: "ReplicateKey", Code: "AccessDeniedException"}, "making the replica", 1, 1, false},
 		"ReplicateKey gets no answer":     {kmstest.Fault{Action: "ReplicateKey"}, "making the replica", 2, 1, false},
@@ -445,6 +448,30 @@ func TestABirthThatStopsSaysWhatItLeft(t *testing.T) {
 			}
 			quiet(t, err)
 		})
+	}
+}
+
+// A call that makes a key and fails made none only when the service says so in one of a few plain refusals. For every other answer, also one that nobody
+// here has heard of, a key may stand.
+func TestOnlyAPlainRefusalMadeNoKey(t *testing.T) {
+	for _, code := range []string{"AccessDeniedException", "MalformedPolicyDocumentException", "LimitExceededException", "TagException", "UnsupportedOperationException",
+		"ValidationException", "ThrottlingException", "ExpiredTokenException", "UnrecognizedClientException", "InvalidSignatureException", "NotFoundException",
+		"KMSInvalidStateException", "DisabledException", "InvalidArnException"} {
+		if lostAnswer(&CallError{Call: "CreateKey", Code: code}) {
+			t.Errorf("%s: a key may have been made", code)
+		}
+	}
+	for _, code := range []string{"", unknownCode, "KMSInternalException", "DependencyTimeoutException", "InternalFailure", "InternalServerError", "ServiceUnavailable",
+		"ServiceUnavailableException", "RequestTimeoutException", "RequestTimeout", "BadGateway", "AlreadyExistsException", "SomethingNew"} {
+		if !lostAnswer(&CallError{Call: "CreateKey", Code: code}) {
+			t.Errorf("%s: no key was made", code)
+		}
+	}
+	if !lostAnswer(&CallError{Call: "CreateKey", ended: context.DeadlineExceeded}) {
+		t.Error("a call that ran out of time made no key")
+	}
+	if lostAnswer(errWaited) || lostAnswer(context.Canceled) {
+		t.Error("a wait in which every call was refused may have made a key")
 	}
 }
 
