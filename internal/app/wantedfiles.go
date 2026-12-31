@@ -241,6 +241,12 @@ func takeOver(dir, label string, published bool) error {
 	})
 }
 
+// namesKey says whether the file of the main keys still names the key with the label.
+func namesKey(dir, label string) bool {
+	text, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(openpgpRootPath)))
+	return err == nil && strings.Contains(string(text), "{label: "+label+",")
+}
+
 // encrypts says whether the file of the main keys asks for a key that opens mail.
 func encrypts(dir string) bool {
 	text, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(openpgpRootPath)))

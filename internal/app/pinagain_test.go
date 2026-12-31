@@ -107,7 +107,8 @@ func TestTwoWrongPINsLeaveOneTry(t *testing.T) {
 	if got := r.dayPINTries("day-b"); got != 1 {
 		t.Errorf("%d tries are left", got)
 	}
-	for _, want := range []string{"one try left", "GnuPG", "another new card"} {
+	// the card stays refused until the goal is stopped and continued, so the words name the two buttons
+	for _, want := range []string{"one try left", "GnuPG", "another new card", "“Stop for now”", "“Continue with”"} {
 		if !strings.Contains(oneTryWords, want) {
 			t.Errorf("the words say no %q", want)
 		}

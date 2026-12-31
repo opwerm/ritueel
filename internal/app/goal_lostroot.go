@@ -283,16 +283,19 @@ func (j *lostRootJob) Outline(f *Facts) Outline {
 }
 
 func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
+	// The key is over when it is ended and the file of the main keys leaves it out: a program can end between the two.
+	over := func(f *Facts) bool { return f.Ended[j.card] != "" && !namesKey(f.Dir, f.Ended[j.card]) }
 	add := func(w Work) {
-		// what the bundle held before the key was ended proves no step after it
+		// what the bundle held before the key was over proves no step after it
 		if done := w.Done; done != nil {
-			w.Done = func(f *Facts) bool { return f.Ended[j.card] != "" && done(f) }
+			w.Done = func(f *Facts) bool { return over(f) && done(f) }
 		}
 		out.Steps = append(out.Steps, w)
 	}
 	survivor := j.survivor(f)
 	signer := survivor
-	if f.Ended[j.card] != "" {
+	// an ended published key keeps that name until the file leaves it out
+	if f.Ended[j.card] != "" && f.Published != j.card {
 		signer = f.Published
 	}
 	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: 0, Title: "End the main key on " + j.card, Needs: "the files that can end a key"},
@@ -301,7 +304,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 			"Every signature that it and the keys below it made is no longer believed, older ones too.",
 			"You type your name to say yes. No card is needed.",
 		}}
-	add(Work{View: end, Done: func(f *Facts) bool { return f.Ended[j.card] != "" }, Do: j.endMain})
+	add(Work{View: end, Done: over, Do: j.endMain})
 	part := 1
 	if j.publishedLost() {
 		for i, name := range j.days {
@@ -509,6 +512,14 @@ func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
 	if err := j.keep(l); err != nil {
 		return err
 	}
+	// The program ended after the record of the end and before the wanted file was changed. A key is ended once, so
+	// only the file is changed now. The folder that the person chose is not kept, so the words name the bundle.
+	if ended := f.Ended[j.card]; ended != "" {
+		if err := takeOver(l.s.dir, ended, j.publishedLost()); err != nil {
+			return err
+		}
+		return l.sayPublish(ctx, "The new files are in your bundle, in "+f.trustSet+".")
+	}
 	for {
 		found, folder, err := l.endFiles(ctx, Now{Phase: PhaseForm}, []string{name})
 		if err != nil {
@@ -527,12 +538,25 @@ func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
 		if err := takeOver(l.s.dir, label, j.publishedLost()); err != nil {
 			return err
 		}
-		who := []string{"Everybody who has your public key needs these at once: put them where your key is published."}
-		if l.Facts().Publishes {
-			who = append(who, "“Left to do” leads to the Publish page of your key, for your public key.")
-		}
-		return l.publishEnded(ctx, folder, done, who...)
+		return l.publishEnded(ctx, folder, done, l.needMainKey()...)
 	}
+}
+
+// needMainKey says who needs the new files after a main key was ended.
+func (l *Leader) needMainKey() []string {
+	who := []string{"Everybody who has your public key needs these at once: put them where your key is published."}
+	if l.Facts().Publishes {
+		who = append(who, "“Left to do” leads to the Publish page of your key, for your public key.")
+	}
+	return who
+}
+
+// sayPublish says that the new files are to be published now: lead says where they are.
+func (l *Leader) sayPublish(ctx context.Context, lead string, who ...string) error {
+	if len(who) == 0 {
+		who = l.needMainKey()
+	}
+	return l.Say(ctx, "Publish the new files now", append([]string{lead}, append(who, "ritueel sends nothing by itself.")...)...)
 }
 
 // endRoot ends the root key on the lost card, with the other root card.
@@ -640,7 +664,7 @@ func (l *Leader) publishEnded(ctx context.Context, folder Spot, done *ceremony.R
 	if err != nil {
 		lead = "ritueel could not copy the new files to the folder that you chose. They are in your bundle, in " + filepath.ToSlash(filepath.Dir(done.Artifacts[0].Path)) + "."
 	}
-	return l.Say(ctx, "Publish the new files now", append([]string{lead}, append(who, "ritueel sends nothing by itself.")...)...)
+	return l.sayPublish(ctx, lead, who...)
 }
 
 const publishFolderName = "files-to-publish"
