@@ -58,6 +58,8 @@ type CompanyRevokeIn struct {
 	Writer *fsx.Writer
 	// Env gives the clock, the terminal of the typed confirmation and the console.
 	Env Env
+	// Window asks for the yes in the window of the app, in place of the terminal: the person types the name.
+	Window Window
 	// Label is the label of the key, and Reason compromised or superseded.
 	Label  string
 	Reason openpgp.Reason
@@ -146,7 +148,7 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 	}
 	out := in.Env.Out
 	p.describe(out, in.Reason)
-	if !in.Env.InIsTerminal || in.Env.In == nil {
+	if in.Window == nil && (!in.Env.InIsTerminal || in.Env.In == nil) {
 		out.Err("not confirmed: standard input is not a terminal, and revoke asks a person")
 		return nil, ErrNotConfirmed
 	}
@@ -158,12 +160,24 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 			return nil, err
 		}
 	}
-	out.Err("type the first %d characters of the X.509 pin of key %s, and nothing more, and press Enter:", typedLength, p.key.Label)
-	if line, err := readTypedLine(in.Env.In); err != nil || !typedMatches(line, p.keyRoot.X509SPKISHA256) {
-		out.Err("not confirmed: what was typed is not the first %d characters of the pin", typedLength)
-		return nil, ErrNotConfirmed
+	by := ConfirmedTyped
+	if in.Window != nil {
+		var signs int
+		var cards []WindowCard
+		if p.stands == nil {
+			signs, cards = 1, []WindowCard{{Name: p.signer.Card, Serial: p.signer.Serial}}
+		}
+		if by, err = askRevoke(ctx, in.Writer.FS, out, in.Window, in.Removal, signs, cards); err != nil {
+			return nil, err
+		}
+	} else {
+		out.Err("type the first %d characters of the X.509 pin of key %s, and nothing more, and press Enter:", typedLength, p.key.Label)
+		if line, err := readTypedLine(in.Env.In); err != nil || !typedMatches(line, p.keyRoot.X509SPKISHA256) {
+			out.Err("not confirmed: what was typed is not the first %d characters of the pin", typedLength)
+			return nil, ErrNotConfirmed
+		}
+		out.Err("confirmed by typing the first %d characters of the pin", typedLength)
 	}
-	out.Err("confirmed by typing the first %d characters of the pin", typedLength)
 	confirmed, err := in.Env.now()
 	if err != nil {
 		return nil, err
@@ -188,11 +202,11 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 			return nil, err
 		}
 	}
-	return p.write(ctx, in, now, confirmed, set, signature)
+	return p.write(ctx, in, by, now, confirmed, set, signature)
 }
 
 // write writes the trust set, reads it back, and writes the record last.
-func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, confirmed time.Time, set []CompanyFile, signature string) (*RevokeDone, error) {
+func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, by string, now, confirmed time.Time, set []CompanyFile, signature string) (*RevokeDone, error) {
 	out, dir := in.Env.Out, p.draft.SetDir()
 	out.Err("writes: the trust set %s, and then the record", dir)
 	transcript, err := out.Transcript()
@@ -207,7 +221,7 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, 
 		return nil, err
 	}
 	name := now.Format(ceremonyTimeLayout) + "-" + files.CommandRevoke
-	rec, data, err := p.record(name, in.Reason, transcript, [3]string{timeText(now), timeText(confirmed), timeText(finished)}, set, signature)
+	rec, data, err := p.record(name, in.Reason, transcript, by, [3]string{timeText(now), timeText(confirmed), timeText(finished)}, set, signature)
 	if err != nil {
 		return nil, fmt.Errorf("the record cannot be made, and nothing was written: %w", err)
 	}
@@ -251,11 +265,11 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, 
 
 // record is the record of the command, held to the reader of records before anything is written. times are when the command started, was confirmed and
 // had its signature.
-func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, times [3]string, set []CompanyFile, signature string) (*files.Record, []byte, error) {
+func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, by string, times [3]string, set []CompanyFile, signature string) (*files.Record, []byte, error) {
 	rec := &files.Record{
 		Version: files.ExtendedVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		PrevRecordSHA256: p.last, StartedAt: times[0], FinishedAt: times[2], RanOn: RanOnWorkstation,
-		Confirmation:     &files.Confirmation{By: ConfirmedTyped, At: times[1]},
+		Confirmation:     &files.Confirmation{By: by, At: times[1]},
 		TranscriptSHA256: files.Digest(transcript),
 		TrustSequence:    p.sequence,
 		Applied:          []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": rootsDir + "/" + p.key.Label}},

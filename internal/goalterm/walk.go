@@ -220,6 +220,14 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	switch base(step).Kind {
 	case "new-card-now":
 		return w.cardNow(ctx)
+	case "end-key":
+		for _, line := range step.(*app.EndKeyStep).Sure {
+			w.c.say("  %s", line)
+		}
+		if _, err := w.enter(ctx, "Press Enter to choose the files that end it, or type stop."); err != nil {
+			return err
+		}
+		return w.act(ctx, `{"do":"end-choose"}`)
 	case app.StepOldKey:
 		return w.openKey(ctx, now)
 	case app.StepWho:

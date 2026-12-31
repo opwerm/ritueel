@@ -5,15 +5,15 @@
 import { area } from '../area';
 import { CardPage } from './CardPage';
 import { KeyPage } from './KeyPage';
-import { BehindLine, DayLine, DueLine, LoginLine, NoDayCardLine, SoonLine } from './left';
+import { BehindLine, DayLine, DueLine, LoginLine, NoDayCardLine, PublishEndedLine, SoonLine } from './left';
 import { AddPage, FilesPage, OpenPage, PractisePage } from './pages';
 import { RUNS } from './runs';
 import { SignPage } from './Sign';
-import { ByItself, CardBack, NewCardNow, OldCards } from './steps';
+import { ByItself, CardBack, EndKey, NewCardNow, OldCards } from './steps';
 
 export const changes = area({
-  steps: { 'new-card-now': NewCardNow, 'card-back': CardBack, 'old-cards': OldCards, 'by-itself': ByItself },
+  steps: { 'new-card-now': NewCardNow, 'card-back': CardBack, 'old-cards': OldCards, 'by-itself': ByItself, 'end-key': EndKey },
   runs: RUNS,
   pages: { key: KeyPage, card: CardPage, add: AddPage, practise: PractisePage, files: FilesPage, open: OpenPage, sign: SignPage },
-  left: { 'old-key-day': DayLine, 'old-key-due': DueLine, 'no-day-card': NoDayCardLine, 'old-login': LoginLine, 'card-behind': BehindLine, 'service-soon': SoonLine },
+  left: { 'old-key-day': DayLine, 'old-key-due': DueLine, 'no-day-card': NoDayCardLine, 'old-login': LoginLine, 'card-behind': BehindLine, 'service-soon': SoonLine, 'publish-ended': PublishEndedLine },
 });

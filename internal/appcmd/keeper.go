@@ -42,6 +42,7 @@ const (
 	goalAddCard  = "add-card"
 	goalLostCard = "lost-card"
 	goalRenew    = "renew"
+	goalLostRoot = "lost-root"
 )
 
 // answersOf are the answers that the plan file keeps of a plan (record 0028). The goal of a lost card names the card first in
@@ -58,6 +59,19 @@ func answersOf(p app.Plan) guide.Answers {
 	case goalLostCard:
 		a.Goal, a.Lost, a.DailyCards = guide.GoalLostCard, p.Days[0], 1
 		a.Names.Daily, a.Names.NewDaily = p.Days[:1], p.Days[1:]
+	case goalLostRoot: // its root cards are the lost one, the other one and the new one; its days are new cards
+		a.Goal, a.Lost = guide.GoalLostCard, p.Roots[0]
+		if p.Root {
+			a.Key = guide.KeyRoot
+		}
+		// the first of the two root cards is that of the published key, which is lost when new day-to-day cards are due
+		a.Names.Root = []string{p.Roots[1], p.Roots[0]}
+		if len(p.Days) > 0 {
+			a.Names.Root, a.DailyCards, a.Names.NewDaily = []string{p.Roots[0], p.Roots[1]}, len(p.Days), p.Days
+		}
+		if len(p.Roots) > 2 {
+			a.Names.NewRoot = p.Roots[2]
+		}
 	case goalRenew: // the first of its cards is that which signs
 		a.Goal = guide.GoalRenew
 		if p.Root {
@@ -88,6 +102,15 @@ func planOf(a guide.Answers) (app.Plan, bool) {
 		p.Goal, p.Days = goalAddCard, a.Names.NewDaily
 	case a.Goal == guide.GoalLostCard && a.Key == guide.KeyGPG && slices.Contains(a.Names.Daily, a.Lost) && len(a.Names.NewDaily) <= 1:
 		p.Goal, p.Days = goalLostCard, append([]string{a.Lost}, a.Names.NewDaily...)
+	case a.Goal == guide.GoalLostCard && (a.Key == guide.KeyGPG || a.Key == guide.KeyRoot) && slices.Contains(a.Names.Root, a.Lost):
+		other := a.Names.Root[0]
+		if other == a.Lost {
+			other, p.Days = a.Names.Root[1], a.Names.NewDaily
+		}
+		p.Goal, p.Root, p.Roots = goalLostRoot, a.Key == guide.KeyRoot, []string{a.Lost, other}
+		if a.Names.NewRoot != "" && !p.Root {
+			p.Roots = append(p.Roots, a.Names.NewRoot)
+		}
 	default:
 		return p, false
 	}

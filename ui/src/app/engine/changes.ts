@@ -12,6 +12,8 @@ export type Account = 'same' | 'other';
 /** What the person wants to change. `key` is the id of a key (KeyFacts), `card` is the id of a card. */
 export type ChangesWant =
   | { goal: 'lost-card'; card: string }
+  /** A root card: its main key, its root key, or both. */
+  | { goal: 'lost-root'; card: string }
   | { goal: 'card-up'; card: string }
   | { goal: 'add-card'; key: string }
   | { goal: 'renew'; key: string }
@@ -84,6 +86,8 @@ export type ChangesStep = StepBase &
     { kind: 'new-card-now'; card: string; here?: string }
     /** One root card goes back. `apartFrom` is the other card of the pair. */
     | { kind: 'card-back'; card: string; apartFrom?: string }
+    /** A key on a lost root card is ended: choose the folder with the files that can end it. `sure`: what ends for ever. */
+    | { kind: 'end-key'; card: string; sure: string[] }
     /** Cards that hold no valid key any more. */
     | { kind: 'old-cards'; cards: string[] }
     /** ritueel does this by itself with a key that is no card. `working` and `ready` stand beside the drawing. */
@@ -95,6 +99,7 @@ export type ChangesAct =
   /** The answer to "new-card-now". */
   | { do: 'card-now'; now: boolean }
   | { do: 'card-is-back'; placed: boolean }
+  | { do: 'end-choose' }
   | { do: 'cards-marked' }
   /** The day on which an old key ends. */
   | { do: 'end-day'; key: string; day: Day }
@@ -114,6 +119,8 @@ export type ChangesLeft =
   | { kind: 'no-day-card'; key: string }
   /** A day-to-day card is lost. Its login key stays on GitHub and on servers until a person takes it off. */
   | { kind: 'old-login'; card: string }
+  /** A key was ended, and ritueel publishes nothing. `key`: a GPG key or a certificate root. */
+  | { kind: 'publish-ended'; key: 'gpg' | 'root' }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
   /** The certificate of a service ends in the next weeks. */
   | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
@@ -202,7 +209,7 @@ export interface CardFacts {
   /** Which key the card lacks since the last renewal. */
   lacks?: string;
   /** What a loss would take: how many keys end, and the new cards in one sentence. Not set when the card cannot be reported as lost. */
-  lost?: { keys: number; cards: string };
+  lost?: { keys: number; cards: string; root?: boolean };
   /** A day-to-day card that is in use: the day on which the person said that its login key is on the servers, or empty. */
   told?: string;
 }

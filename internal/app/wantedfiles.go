@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -182,6 +185,88 @@ func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, n
 				return text, nil
 			}
 			return strings.TrimRight(text, "\n") + "\n" + entry, nil
+		})
+	})
+}
+
+// errHandEdited says that the file of the main keys is not as ritueel wrote it.
+var errHandEdited = errors.New("app: the file of the main keys was changed by hand, so ritueel does not change it")
+
+var (
+	replacesPart   = regexp.MustCompile(`replaces: [^,}]+`)
+	overlapPart    = regexp.MustCompile(`overlap_until: "[^"]*"`)
+	generationLine = regexp.MustCompile(`\nencryption_generation: (\d+)\n`)
+)
+
+// takeOver writes the file of the main keys after the key with the label was ended. When it was the published one, its standby
+// becomes the published key with the same replaces and overlap_until, and the key for mail gets the next number. It changes
+// nothing when the key is not in the file any more.
+func takeOver(dir, label string, published bool) error {
+	return change(dir, func(w *fsx.Writer) error {
+		return editRoot(w, dir, func(text string) (string, error) {
+			lines := strings.Split(text, "\n")
+			at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "{label: "+label+",") })
+			if at < 0 {
+				return text, nil
+			}
+			gone := lines[at]
+			lines = slices.Delete(lines, at, at+1)
+			if !published {
+				return strings.Join(lines, "\n"), nil
+			}
+			i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "role: standby, card: ") })
+			replaces := replacesPart.FindString(gone)
+			if i < 0 || replaces == "" {
+				return "", errHandEdited
+			}
+			if overlap := overlapPart.FindString(gone); overlap != "" {
+				replaces += ", " + overlap
+			}
+			head, tail, ok := strings.Cut(strings.Replace(lines[i], "role: standby", "role: published", 1), ", user_ids:")
+			if !ok {
+				return "", errHandEdited
+			}
+			lines[i] = head + ", " + replaces + ", user_ids:" + tail
+			out := strings.Join(lines, "\n")
+			if m := generationLine.FindStringSubmatch(out); m != nil {
+				n, err := strconv.Atoi(m[1])
+				if err != nil {
+					return "", errHandEdited
+				}
+				out = strings.Replace(out, m[0], fmt.Sprintf("\nencryption_generation: %d\n", n+1), 1)
+			}
+			return out, nil
+		})
+	})
+}
+
+// encrypts says whether the file of the main keys asks for a key that opens mail.
+func encrypts(dir string) bool {
+	text, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(openpgpRootPath)))
+	return err == nil && strings.Contains(string(text), "\nencryption: true\n")
+}
+
+// wantStandbyCard enters a new root card with a new standby key, under the first label that no key of the bundle had.
+func wantStandbyCard(dir, name string, serial openpgpapp.Serial, f *Facts, p person) error {
+	kind := wanted.CardRoot
+	if p.test {
+		kind = wanted.CardRehearsal
+	}
+	return change(dir, func(w *fsx.Writer) error {
+		if err := put(w, dir, cardPath(name), cardText(serial, kind, "piv")); err != nil {
+			return err
+		}
+		return editRoot(w, dir, func(text string) (string, error) {
+			if strings.Contains(text, "card: "+name+",") {
+				return text, nil
+			}
+			for label := 'B'; label <= 'Z'; label++ {
+				if _, had := f.Labels[string(label)]; had || strings.Contains(text, "{label: "+string(label)+",") {
+					continue
+				}
+				return strings.TrimRight(text, "\n") + "\n  - {label: " + string(label) + ", role: standby, card: " + name + ", user_ids: [" + quoted(p.address) + "]}\n", nil
+			}
+			return "", errHandEdited
 		})
 	})
 }

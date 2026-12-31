@@ -22,6 +22,7 @@ const (
 	goalAddCard  = "add-card"
 	goalLostCard = "lost-card"
 	goalRenew    = "renew"
+	goalLostRoot = "lost-root"
 )
 
 // gpgKeys are the main keys of the GPG keys, without those of certificate roots.
@@ -51,11 +52,14 @@ func AddCard(ctx context.Context, s Setup) (Done, error) {
 // LostCard leads a person through the loss of a card. name is the name of the card, "" to ask.
 func LostCard(ctx context.Context, s Setup, name string) (Done, error) {
 	return lead(ctx, s, wayChange, func(ctx context.Context, w *walker, v app.View) error {
-		if len(gpgKeys(v)) == 0 {
+		if len(gpgKeys(v)) == 0 && (v.Changes == nil || !slices.ContainsFunc(v.Changes.Cards, func(c app.CardSheet) bool {
+			return c.Lost != nil && c.Lost.Root
+		})) {
 			return &NotBuilt{Msg: noKeys}
 		}
 		// the cards that can be reported: those that hold a key
 		var ids, names []string
+		var roots []bool
 		for _, sheet := range v.Changes.Cards {
 			i := slices.IndexFunc(v.Cards, func(c app.Card) bool { return c.ID == sheet.ID })
 			if i < 0 || (name == "" && sheet.Lost == nil) {
@@ -63,6 +67,7 @@ func LostCard(ctx context.Context, s Setup, name string) (Done, error) {
 			}
 			if name == "" || v.Cards[i].Name == name {
 				ids, names = append(ids, sheet.ID), append(names, v.Cards[i].Name)
+				roots = append(roots, sheet.Lost != nil && sheet.Lost.Root)
 			}
 		}
 		if len(ids) == 0 {
@@ -75,7 +80,14 @@ func LostCard(ctx context.Context, s Setup, name string) (Done, error) {
 				return err
 			}
 		}
-		return w.change(ctx, app.ChangesWant{Goal: "lost-card", Card: ids[i]})
+		goal := goalLostCard
+		if roots[i] {
+			goal = goalLostRoot
+			w.rootOnly = !slices.ContainsFunc(v.Changes.Cards, func(c app.CardSheet) bool {
+				return c.ID == ids[i] && slices.ContainsFunc(c.Keys, func(k app.KeyLink) bool { return strings.HasSuffix(k.ID, "/main") })
+			})
+		}
+		return w.change(ctx, app.ChangesWant{Goal: goal, Card: ids[i]})
 	})
 }
 
@@ -161,8 +173,12 @@ func (w *walker) change(ctx context.Context, want app.ChangesWant) error {
 	for _, who := range p.Who {
 		w.c.say("%s", who.Text)
 	}
-	w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
-	if p.NotBuilt != "" {
+	if want.Goal == goalLostRoot {
+		w.c.say("Before a key is ended, you type the first eight characters that ritueel names. " + "Each plan that signs is shown before it runs.")
+	} else {
+		w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
+	}
+	if p.NotBuilt != "" && !w.rootOnly {
 		w.c.say("ritueel does not publish your keys here. You do that yourself at the end: ritueel keys publish")
 	}
 	w.c.say("\nPress Enter to start, or type stop.")

@@ -220,6 +220,14 @@ type NewCardStep struct {
 	Nth int `json:"nth"`
 }
 
+// EndKeyStep ends a key on a lost root card: the person chooses the folder with the files that can end it, and says yes with a
+// typed name. Sure says what ends for ever.
+type EndKeyStep struct {
+	Base
+	Card string       `json:"card"`
+	Sure List[string] `json:"sure"`
+}
+
 // YesStep is a step that is only the typed yes to a plan that signs.
 type YesStep struct {
 	Base

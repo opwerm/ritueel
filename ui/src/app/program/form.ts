@@ -105,6 +105,7 @@ const want = members<App.Want>({
 const account = word<Changes.Account>({ same: 1, other: 1 });
 const changesWant = kinds<Changes.ChangesWant, 'goal'>('goal', {
   'lost-card': { card: text },
+  'lost-root': { card: text },
   'card-up': { card: text },
   'add-card': { key: text },
   renew: { key: text },
@@ -136,7 +137,7 @@ const namesDown: Check<string[]> = (value) => {
 const path: Check<string> = (value) => (typeof value === 'string' && value.startsWith('/') ? undefined : ' is no path of a place');
 
 const chooseForm = members<Choice.ChooseView>({
-  kind: word<Choice.ChooseKind>({ 'old-key': 1, 'backup-place': 1, 'keys-folder': 1, 'certificate-place': 1, request: 1, 'answer-place': 1 }),
+  kind: word<Choice.ChooseKind>({ 'old-key': 1, 'backup-place': 1, 'keys-folder': 1, 'certificate-place': 1, request: 1, 'answer-place': 1, 'end-place': 1 }),
   nth: maybe(count),
   places: list(
     members<Choice.ChoosePlace>({ kind: word<Choice.PlaceKind>({ stick: 1, disk: 1, desktop: 1, documents: 1, downloads: 1, home: 1 }), name: text, path }),
@@ -167,6 +168,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'choose-open': { place: path, names: namesDown },
   'choose-use': { place: path, names: namesDown },
   'choose-back': {},
+  'end-choose': {},
   start: { want },
   stop: {},
   continue: {},
@@ -348,6 +350,7 @@ const rootSteps = {
 const changeSteps = {
   'new-card-now': { ...base, card: text, here: maybe(text) },
   'card-back': { ...base, card: text, apartFrom: maybe(text) },
+  'end-key': { ...base, card: text, sure: texts },
   'old-cards': { ...base, cards: texts },
   'by-itself': { ...base, thing, lead: text, done: text, after: text, working: text, ready: text },
 };
@@ -536,6 +539,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'old-key-due': { key: text, way, names: texts, brought: flag, day: text, past: flag, owner: maybe(text) },
   'no-day-card': { key: text },
   'old-login': { card: text },
+  'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }) },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
   'service-soon': { key: text, name: text, until: text, owner: maybe(text) },
 });
@@ -582,7 +586,7 @@ const changes = members<Changes.ChangesView>({
       under: maybe(flag),
       pin: maybe(members<NonNullable<Changes.CardFacts['pin']>>({ which: whichPin, shortest: count, longest: count })),
       lacks: maybe(text),
-      lost: maybe(members<NonNullable<Changes.CardFacts['lost']>>({ keys: count, cards: text })),
+      lost: maybe(members<NonNullable<Changes.CardFacts['lost']>>({ keys: count, cards: text, root: maybe(flag) })),
       told: maybe(text),
     }),
   ),
