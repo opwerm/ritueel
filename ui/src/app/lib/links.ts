@@ -31,6 +31,8 @@ export const HELP_CODES = [
   'revocation-file',
   'other-root-card',
   'revoke-finds-nothing',
+  'key-not-to-end',
+  'key-not-to-add',
   'export-file',
   'old-key-needs-change',
   'written-file',
