@@ -1,5 +1,6 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { TRY_IT } from '../../lib/menu.mjs';
 ---
 
 <StarlightPage
@@ -12,8 +13,10 @@ import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 >
   <p>There is nothing at this address.</p>
   <ul class="nf-links">
+    <li><a href="/guides/">Guides</a></li>
+    <li><a href={TRY_IT}>Try it</a></li>
+    <li><a href="/install/">Install ritueel</a></li>
     <li><a href="/">The start page</a></li>
-    <li><a href="/learn/what-is-a-root/">What is a root?</a></li>
     <li><a href="https://github.com/opwerm/ritueel/tree/main/docs">The longer pages, on GitHub</a></li>
   </ul>
 </StarlightPage>

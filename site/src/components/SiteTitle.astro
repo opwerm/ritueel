@@ -1,9 +1,29 @@
 ---
-// Starlight's name of the site, and beside it the link "About". It stands here and not with the icons
-// at the right, because a narrow screen hides those, and the start page has no menu there.
+// Starlight's name of the site, and beside it the five entries of the site (site/lib/menu.mjs). They
+// stand here and not with the icons at the right, because a narrow screen hides those, and the start
+// page has no side menu. On a phone the five are in a menu button: Starlight's button on a page with
+// a side list (Sidebar.astro), and the button below on a page without one.
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
-const here = Astro.url.pathname.replace(/\/?$/, '/') === '/about/';
+import { Icon } from '@astrojs/starlight/components';
+import SiteMenu from './SiteMenu.astro';
+const { hasSidebar } = Astro.locals.starlightRoute;
 ---
 
 <Default />
-<a class="about-link" href="/about/" aria-current={here ? 'page' : undefined}>About</a>
+<nav class="site-menu" aria-label="Site">
+  <SiteMenu />
+</nav>
+{
+  !hasSidebar && (
+    <details class="phone-menu">
+      <summary>
+        <Icon name="bars" class="open-menu" />
+        <Icon name="close" class="close-menu" />
+        <span class="sr-only">Menu</span>
+      </summary>
+      <nav aria-label="Site">
+        <SiteMenu />
+      </nav>
+    </details>
+  )
+}

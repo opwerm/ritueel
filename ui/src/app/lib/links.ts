@@ -61,7 +61,19 @@ export type HelpCode = (typeof HELP_CODES)[number];
  * The guides of a goal that the site has a page for. A goal names its guide also when that guide is only a file in the
  * repository; the app then says nothing, because its link would lead to no page.
  */
-export const GUIDES_ONLINE: readonly string[] = ['openpgp-sign-releases'];
+export const GUIDES_ONLINE: readonly string[] = [
+  'a-lost-card',
+  'add-a-card',
+  'end-a-key',
+  'make-a-certificate-root',
+  'make-a-gpg-key',
+  'openpgp-sign-releases',
+  'practise',
+  'publish-your-key',
+  'renew',
+  'replace-a-key',
+  'sign-an-intermediate',
+];
 
 /** Is there a page behind this name? */
 export const isOnline = (to: LinkName): boolean => to.page !== 'guide' || GUIDES_ONLINE.includes(to.slug);

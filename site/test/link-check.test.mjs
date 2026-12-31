@@ -38,7 +38,7 @@ test('the same links reach the validator with the real records folder', () => {
 });
 
 test('the five skips still hold from a page that is not a record', () => {
-  const skipped = ['/', '/status/', '/status/#pki', '/demo/', '/demo/index.html', '/demo/assets/app.js'];
+  const skipped = ['/', '/status/', '/status/#pki', '/try/', '/try/index.html', '/try/assets/app.js'];
   for (const file of PAGES) {
     for (const link of skipped) {
       assert.equal(skip(file, link), true, `${file} ${link}`);
@@ -47,13 +47,13 @@ test('the five skips still hold from a page that is not a record', () => {
 });
 
 test('a query string does not change a skip', () => {
-  for (const link of ['/status/?x=1', '/demo/?a=b', '/?x=1']) {
+  for (const link of ['/status/?x=1', '/try/?a=b', '/?x=1']) {
     assert.equal(skip(PUBLISHED_COPY, link), true, link);
   }
 });
 
 test('near misses of the skips are still checked', () => {
-  const checked = ['/status', '/status/x/', '/statusx/', '/demo', '/demos/', '//', '/learn/', 'status/', '#top', ''];
+  const checked = ['/status', '/status/x/', '/statusx/', '/try', '/tryx/', '/demo/', '//', '/learn/', 'status/', '#top', ''];
   for (const file of PAGES) {
     for (const link of checked) {
       assert.equal(skip(file, link), false, `${file} "${link}"`);
@@ -62,7 +62,7 @@ test('near misses of the skips are still checked', () => {
 });
 
 test('a near miss with a query string is still checked', () => {
-  for (const link of ['/status?x=1', '/demo?a=b', '/learn/?x=/status/']) {
+  for (const link of ['/status?x=1', '/try?a=b', '/learn/?x=/status/']) {
     assert.equal(skip(PUBLISHED_COPY, link), false, link);
   }
 });
@@ -118,7 +118,7 @@ test('odd input does not throw and is not skipped', () => {
 
 test('a file that is not a string does not hide a link that is skipped', () => {
   assert.equal(excludeFromLinkCheck({ file: 42, link: '/status/' }, RECORDS), true);
-  assert.equal(excludeFromLinkCheck({ file: null, link: '/demo/' }, RECORDS), true);
+  assert.equal(excludeFromLinkCheck({ file: null, link: '/try/' }, RECORDS), true);
 });
 
 test('RECORDS_DIR is an absolute path that ends in docs/decisions', () => {

@@ -16,7 +16,41 @@
   max-width: 38rem;
 }
 
-/* REDUCED MOTION. A reader who asks the system for less motion gets none, from Starlight's parts too. */
+/* THE TWO SWITCHES of a guide of a goal (scripts/guide-switches.ts). A part that is not chosen is hidden
+   on a screen only, so that paper has every part. The parts are wrappers, so the line of running text
+   is set for what is inside them too. */
+@media screen {
+  .sl-markdown-content .switch-off {
+    display: none;
+  }
+}
+@media print {
+  .sl-markdown-content [data-switches] {
+    display: none;
+  }
+}
+.sl-markdown-content :is([data-place], [data-way]) > :is(p, ul, ol, blockquote) {
+  max-width: 38rem;
+}
+.sl-markdown-content [data-switches] fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.5rem;
+}
+.sl-markdown-content [data-switches] legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+.sl-markdown-content [data-switches] label {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* REDUCED MOTION.A reader who asks the system for less motion gets none, from Starlight's parts too. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -249,10 +283,10 @@
   margin-top: 0.5rem;
 }
 
-/* GLOSSARY ON A PHONE. Its four columns leave "Meaning" 120px, so a row is 150 to 300px high. Below 40rem each
-   row is a block: the word, its meaning, and the two other cells with the names of their columns. The
-   header row stays for screen readers. Only the table of the glossary page: it is the page whose own menu
-   entry is current. Names `.sl-markdown-content` and `.sidebar-content`. */
+/* THE WORDS PAGE ON A PHONE. Three columns leave each too narrow. Below 40rem each row is a block: the word,
+   what it is, and the third cell with the name of its column (the first table: the word of the standards;
+   the second: the app's word). The header row stays for screen readers. Only the tables of this page: it is
+   the page whose own menu entry is current. Names `.sl-markdown-content` and `.sidebar-content`. */
 @media (max-width: 40rem) {
   :root:has(.sidebar-content a[aria-current='page'][href='/glossary/']) .sl-markdown-content > table {
     &,
@@ -277,16 +311,14 @@
     & td:first-child {
       font-size: var(--sl-text-lg);
     }
-    & td:nth-child(n + 3)::before {
+    & td:nth-child(3):not(:empty)::before {
+      content: 'In the app: ';
       color: var(--sl-color-gray-3);
       font-size: var(--sl-text-sm);
     }
-    & td:nth-child(3)::before {
-      content: 'The page word: ';
-    }
-    & td:nth-child(4)::before {
-      content: 'Decided in: ';
-    }
+  }
+  :root:has(.sidebar-content a[aria-current='page'][href='/glossary/']) .sl-markdown-content > table:first-of-type td:nth-child(3):not(:empty)::before {
+    content: 'Standards: ';
   }
 }
 
@@ -645,24 +677,291 @@
   color: var(--sl-color-gray-3);
 }
 
-/* ABOUT AND WHO MAINTAINS IT. The link "About" stands beside the name in the header, on a phone too
-   (src/components/SiteTitle.astro); the line in the footer is src/components/LastUpdated.astro. Names
-   `.title-wrapper`. */
+/* THE FIVE ENTRIES, on every page. From 50rem they stand beside the name in the header
+   (src/components/SiteTitle.astro); below it they are in the menu button: at the top of Starlight's side
+   list (Sidebar.astro), or in a button of our own on a page that has no side list. The entry of the
+   page or of its section is underlined and in the accent. Names `.title-wrapper`, `.header`. */
 .header .title-wrapper {
   align-items: center;
-  gap: 1rem;
+  gap: 1.25rem;
 }
-.about-link {
-  flex: none;
-  padding: 0.75rem 0.25rem;
+:is(.site-menu, .side-site-menu, .phone-menu) ul {
+  display: flex;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.site-menu, .side-site-menu, .phone-menu) li {
+  margin: 0;
+}
+:is(.site-menu, .side-site-menu, .phone-menu) a {
+  display: block;
+  padding: 0.6rem 0.125rem;
   color: var(--sl-color-white);
   font-size: var(--sl-text-sm);
   text-decoration: none;
+  white-space: nowrap;
 }
-.about-link:is(:hover, [aria-current='page']) {
+:is(.site-menu, .side-site-menu, .phone-menu) a:hover {
   text-decoration: underline;
-  text-underline-offset: 0.25em;
+  text-underline-offset: 0.3em;
+}
+:is(.site-menu, .side-site-menu, .phone-menu) a[aria-current] {
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.phone-menu {
+  display: none;
+}
+@media (min-width: 50rem) {
+  .side-site-menu {
+    display: none;
+  }
+}
+@media (max-width: 49.99rem) {
+  .site-menu {
+    display: none;
+  }
+  .side-site-menu ul,
+  .phone-menu ul {
+    flex-direction: column;
+    gap: 0;
+  }
+  .side-site-menu a,
+  .phone-menu a {
+    font-size: var(--sl-text-lg);
+  }
+  .side-site-menu {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+  .phone-menu {
+    display: block;
+  }
+  .phone-menu summary {
+    position: fixed;
+    top: calc((var(--sl-nav-height) - var(--sl-menu-button-size)) / 2);
+    inset-inline-end: var(--sl-nav-pad-x);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--sl-menu-button-size);
+    height: var(--sl-menu-button-size);
+    border-radius: 50%;
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+    list-style: none;
+    cursor: pointer;
+  }
+  .phone-menu summary::-webkit-details-marker {
+    display: none;
+  }
+  :root[data-theme='light'] .phone-menu summary {
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+  }
+  .phone-menu[open] .open-menu,
+  .phone-menu:not([open]) .close-menu {
+    display: none;
+  }
+  .phone-menu nav {
+    position: fixed;
+    inset: var(--sl-nav-height) 0 auto;
+    padding: 0.5rem var(--sl-nav-pad-x) 1rem;
+    border-bottom: 1px solid var(--sl-color-gray-4);
+    background: var(--sl-color-black);
+  }
+  :root:not([data-has-sidebar]) .header {
+    padding-inline-end: calc(var(--sl-nav-gap) + var(--sl-nav-pad-x) + var(--sl-menu-button-size));
+  }
+}
+/* From 50rem to 62rem the header is short of room: the name was cut. The entries stand closer and the
+   search button keeps its icon only. Names `site-search`. */
+@media (min-width: 50rem) and (max-width: 61.99rem) {
+  .header .title-wrapper {
+    gap: 0.75rem;
+  }
+  .site-menu ul {
+    gap: 0.625rem;
+  }
+  .header site-search button[data-open-modal] > :not(svg) {
+    display: none;
+  }
+  .header site-search button[data-open-modal] {
+    width: auto;
+  }
 }
 .maintained-by a {
   color: var(--sl-color-text-accent);
+}
+
+/* WHAT DO YOU WANT TO DO? (src/components/WhatToDo.astro), on the start page: one frame with the
+   question, three cards with a drawing on top, and two buttons under them. On a phone the cards stand
+   one under the other. A drawing is at most 11rem wide, so that the name on its label stays 13px. The
+   heading and both buttons must be seen at 1440x900 without scrolling, with the next heading
+   (site/scripts/check-fit.mjs). */
+.want-frame {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 0.75rem;
+}
+.want-frame > .sl-heading-wrapper:first-child {
+  margin-top: 0;
+}
+.want,
+.want ul {
+  display: grid;
+  gap: 0.75rem;
+}
+.want {
+  margin-top: 0.75rem;
+}
+.want ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.want li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.5rem;
+  line-height: 1.4;
+}
+.want .fig {
+  display: block;
+  margin: 0;
+  max-width: 11rem;
+}
+@media (min-width: 56rem) {
+  .want ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.want li:hover {
+  background: var(--sl-color-gray-6);
+}
+.want li a {
+  display: block;
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-lg);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* The whole card is the link's target. */
+.want li a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.want li div > span {
+  display: block;
+  font-size: var(--sl-text-sm);
+}
+/* The second link of a card stands above the first one's target, so that it can be clicked. */
+.want li a.want-guide {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  color: var(--sl-color-text-accent);
+  font-size: var(--sl-text-sm);
+  font-weight: 400;
+  text-decoration: underline;
+}
+.want li a.want-guide::after {
+  content: none;
+}
+.mark-built {
+  color: var(--sl-color-text-accent);
+}
+.mark-not {
+  color: var(--sl-color-orange-high);
+}
+.want > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: none;
+  margin: 0;
+}
+.want p a {
+  text-align: center;
+  padding: 0.3rem 1rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 2rem;
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.want p a.want-try {
+  background: var(--sl-color-accent);
+  color: var(--sl-color-black);
+}
+.want-note {
+  margin: 0;
+  font-size: var(--sl-text-sm);
+}
+.want-note a {
+  color: var(--sl-color-text-accent);
+}
+/* THE DIGESTS of the Install page are 64 characters with no break: on a phone they wrap, so that the whole
+   digest is seen and can be compared. */
+:root:has(.sidebar-content a[aria-current='page'][href='/install/']) .sl-markdown-content td code {
+  word-break: break-all;
+}
+
+/* THE COMMANDS: a command split over two lines of a narrow table reads as two commands. */
+:root:has(.sidebar-content a[aria-current='page'][href='/reference/commands/']) .sl-markdown-content td code {
+  white-space: nowrap;
+}
+
+/* WHERE A KEY CAN LIVE, the table on top of /guides/: four short columns that fit a phone. */
+@media (max-width: 40rem) {
+  :root:has(.sidebar-content a[aria-current='page'][href='/guides/']) .sl-markdown-content table {
+    font-size: var(--sl-text-xs);
+  }
+  :root:has(.sidebar-content a[aria-current='page'][href='/guides/']) .sl-markdown-content :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+}
+
+/* THE TWO OVERVIEWS (/guides/, /learn/): their lists are Markdown, so that they read on GitHub, and
+   each line is drawn as a card. Names `.sl-markdown-content` and `.sidebar-content`, as the glossary
+   does above: the page is told by its own entry of the side list. */
+:root:has(.sidebar-content a[aria-current='page']:is([href='/guides/'], [href='/learn/'])) .sl-markdown-content > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+:root:has(.sidebar-content a[aria-current='page']:is([href='/guides/'], [href='/learn/'])) .sl-markdown-content > ul > li {
+  position: relative;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.5rem;
+  line-height: 1.5;
+}
+:root:has(.sidebar-content a[aria-current='page']:is([href='/guides/'], [href='/learn/'])) .sl-markdown-content > ul > li > a {
+  font-weight: 600;
+}
+:root:has(.sidebar-content a[aria-current='page']:is([href='/guides/'], [href='/learn/'])) .sl-markdown-content > ul > li > a:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+/* A second link in a card stands above the first link's target. */
+:root:has(.sidebar-content a[aria-current='page']:is([href='/guides/'], [href='/learn/'])) .sl-markdown-content > ul > li > a:not(:first-child) {
+  position: relative;
+  z-index: 1;
 }

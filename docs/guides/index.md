@@ -1,48 +1,51 @@
----
-title: Guides
-description: Step-by-step procedures for the ceremonies and transitions of ritueel, each with a drill on test keys, in the order a holder meets them.
-sidebar:
-  label: Overview
-  order: 0
----
+# Guides
 
-A guide walks through one procedure step by step, with the result of each step and a drill on test keys. Only [part of ritueel is built](/reference/cli/#built-so-far); some of the ritueel commands in the guides are built and the rest are planned. The guides say *how*; the pages under [Learn](/learn/) say *why* and *when*, so read the matching Learn page first if a step is not clear.
+One guide takes one task from start to end. They stand in the order of a key's life. ritueel 0.2.0 is an unsigned pre-release for Linux. An entry marked **Not built** does not work yet.<span data-until="next-release"> Most guides here describe the next version. Each marks what 0.2.0 does not have.</span>
 
-| Guide | When | Learn first |
-|---|---|---|
-| [Prepare a root card](/guides/prepare-a-root-card/) | Once for each new card, before anything else: its PIN, then the adoption that replaces its PUK and management key. | [Several keys, one root](/learn/two-roots/) |
-| [A company's root on two cards](company-root-on-two-cards.md) | Once, for a company whose two root keys are born on the cards. Built; proven with test keys only. | [Several keys, one root](/learn/two-roots/) |
-| [Make a recovery pair for backups](make-a-recovery-pair.md) | Once, when your backups need a recovery key before the company's root exists. Built; tested with test values only. | [Several keys, one root](/learn/two-roots/) |
-| [Prepare the cloud root](/guides/prepare-the-cloud-root/) | Once, for a company on a cloud key service: the account, the admin role, the ceremony role and the break-glass principal. | [What a key store can prove](/learn/what-a-store-can-prove/) |
-| [Adopting the roots](/guides/root-adoption/) | Once, at the start: the real roots on two cards or in a cloud account, and the adoption drill that comes first. | [The life of a root](/learn/life-of-a-root/) |
-| [Re-sign every year](/guides/re-sign-yearly/) | Every year: the same keys, a new validity. | [Re-sign](/learn/re-sign/) |
-| [Rotate a key](/guides/rotate-a-key/) | On an event, such as an advisory that affects the key; a key in software also after at most three years. | [Rotate](/learn/rotate/) |
-| [Revoke a key](/guides/revoke-a-key/) | A key is compromised, or retired for good. | [Revoke](/learn/revoke/) |
-| [A lost root card](/guides/lost-root-card/) | A root card is lost, stolen or compromised. This is the recovery guide. | [Recover](/learn/recover/) |
-| [Back up and restore](/guides/back-up-and-restore/) | After every change, and as a drill once a year. | [The history](/learn/the-history/) |
-| [Run a drill](/guides/run-a-drill/) | Once a year and before the real thing: a walk-through on test keys and the restore check. | [The history](/learn/the-history/) |
-| [After a ceremony](/guides/after-a-ceremony/) | After every ceremony: what ritueel prints, and what to do with it. | [What a ceremony is](/learn/ceremonies/) |
+| Where a key can live | Cards | Cloud | Locked file |
+| --- | --- | --- | --- |
+| Main GPG key | Built in part | **Not built** | An old key only |
+| Root key of certificates | Built in part | AWS KMS, not tried there<span data-until="next-release">; not in 0.2.0</span> | Tests only |
+| Keys below a main key | Built in part | **Not built** | **Not built** |
 
-## Using OpenPGP in practice
+What is built was tried with test keys. The newest parts were tried on simulated cards only. An old key is a GPG key that you already have.
 
-Your daily subkeys, put to work. Each of these uses the tools you have today; ritueel can [make them on a test card](/guides/personal-openpgp/#make-a-key-on-your-day-to-day-card). ritueel is early: its versions are unsigned pre-releases.
+## Start
 
-| Guide | When | Learn first |
-|---|---|---|
-| [Your own OpenPGP key](/guides/personal-openpgp/) | You want a primary key offline and daily subkeys on a card. | [OpenPGP custody chain](/learn/chain-openpgp/) |
-| [An authentication subkey for SSH](/guides/openpgp-ssh-authentication/) | You want to log in to servers with a key on a card. | [OpenPGP custody chain](/learn/chain-openpgp/) |
-| [Sign git commits and tags](/guides/openpgp-sign-git/) | You want commits and tags shown as verified. | [OpenPGP custody chain](/learn/chain-openpgp/) |
-| [Sign software and releases](/guides/openpgp-sign-releases/) | You publish downloads that users should be able to verify. | [OpenPGP release keys](/learn/openpgp-release-keys/) |
-| [OpenPGP or Sigstore](/guides/openpgp-and-sigstore/) | You are choosing how to sign, or want both. | [Custody chains compared](/learn/custody-chains/) |
+- [Install ritueel](../install.md): download it, check it and start it.
+- [Before you start](../install.md#before-you-start): how many cards, how long, and what happens to an old key.
+- [Try it in your browser](/try/): the app, with made-up cards. Nothing is sent, saved or signed. Type no real PIN.
+- [Practise first](practise.md): with test keys and spare cards.
 
-## Keys under your intermediate and your SSH CA
+## Make
 
-Advice for the team that runs the issuing system. ritueel makes none of these keys, and nothing in them binds anyone.
+- [Make your GPG key](make-a-gpg-key.md): on two cards. From a key that you already have, or with none. For 0.2.0, read [the steps of that version](main-keys-on-cards.md) on GitHub.
+- [Make a certificate root](make-a-certificate-root.md): on two cards, with test keys. For 0.2.0, read [a company root on two cards](company-root-on-two-cards.md) on GitHub.
+- A GPG key for your software: **Built in part**, its two main keys, on simulated cards only<span data-until="next-release">; not in 0.2.0</span>. It has no guide yet.
+- [Sign an intermediate](sign-an-intermediate.md): for a service, under your certificate root.
 
-| Guide | When | Learn first |
-|---|---|---|
-| [Leaf keys under your intermediate](/guides/leaf-keys/) | You issue server, service or client certificates under a ritueel intermediate and choose their key type and lifetime. | [Private PKI](/learn/chain-private-pki/) |
-| [SSH host and client keys under your SSH CA](/guides/ssh-host-and-client-keys/) | You sign host and user certificates with an SSH CA key and choose the keys they certify. | [SSH](/learn/chain-ssh/) |
-| [PostgreSQL with CloudNativePG under your private PKI](/guides/postgresql-with-cloudnativepg/) | You run PostgreSQL with CloudNativePG and want its certificates from your own issuing system. Read, not run. | [Private PKI](/learn/chain-private-pki/) |
+## Afterwards
 
-More guides follow, one for each transition between key stores ([issue #19](https://github.com/truvity/ritueel/issues/19)). The drills are tracked in [issue #20](https://github.com/truvity/ritueel/issues/20).
+- [Publish your public key](publish-your-key.md): so that others can find it.
+- [A recovery pair for backups](make-a-recovery-pair.md): make the pair that your backups are closed to. A locked file.
+
+## Use your keys
+
+These three work without ritueel.
+
+- [Sign git commits and tags](openpgp-sign-git.md): with a key on a card.
+- [Log in with SSH and a key on a card](openpgp-ssh-authentication.md): through gpg-agent.
+- [Sign a release with a key on a card](openpgp-sign-releases.md): and tell your users how to check it.
+
+## Every year
+
+- [Renew for a year](renew.md): your GPG key or your certificate root. For 0.2.0, read [the yearly renewal](re-sign-yearly.md) on GitHub. For a certificate root, [renew each year](company-root-on-two-cards.md#renew-each-year) on GitHub.
+
+## When something changes
+
+- [Add a day-to-day card](add-a-card.md): one more card with its own keys.
+- [A card is lost or stolen](a-lost-card.md): end its keys and go on. For 0.2.0, read [the lost root card](lost-root-card.md) on GitHub.
+- [Replace a key](replace-a-key.md): much of it is not in this version.
+- [End a key](end-a-key.md): much of it is not in this version.
+
+The longer guides are read [in the repository](.).

@@ -32,7 +32,7 @@ const THINGS = [
   {
     name: 'A signed tag',
     tag: 'OpenPGP, signing',
-    lines: ['A signing subkey', 'signed it. The primary', 'key binds the subkey.'],
+    lines: ['A signing subkey', 'signed it. The main', 'key binds the subkey.'],
   },
   {
     name: 'A release file',
@@ -93,7 +93,7 @@ const BAR_NOTE = 'Each has its own. Used rarely.';
 const LABEL =
   'Four small panels and one bar. Each panel has a picture and a short note about how its thing ends at a root. ' +
   'A web page, with a padlock: your browser follows signatures to a root already on it. ' +
-  'A signed tag: a signing subkey signed it, and the primary key binds the subkey. ' +
+  'A signed tag: a signing subkey signed it, and the main key binds the subkey.' +
   'A release file with a signature: the signature is checked against a keyring or a published fingerprint. ' +
   'A server login: a CA key signs your login, and the host trusts that CA key from a list that a root signed. ' +
   'A line leads from each panel to one bar below them, in the accent colour, named A root. The bar says each of the four has its own root, and a root is used rarely.';

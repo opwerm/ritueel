@@ -12,7 +12,7 @@ A **root** is what outsiders trust without further proof. Other keys are trusted
 
 This page assumes nothing. The other pages use these four ideas and do not explain them again.
 
-**Key pair.** Two keys made together: a *private* key that one holder keeps secret, and a *public* key that anyone may have. What the private key signs, anyone with the public key can check.
+**Key pair.** Two keys made together: a *private* key that one owner keeps secret, and a *public* key that anyone may have. What the private key signs, anyone with the public key can check.
 
 **Signature.** It is made from some data and a private key. It proves that the key made it. It does not say whose key it is.
 
@@ -24,7 +24,7 @@ This page assumes nothing. The other pages use these four ideas and do not expla
 
 | | X.509 (certificates, TLS, code signing) | OpenPGP (software, mail, git) |
 |---|---|---|
-| The root has | A *root CA certificate* and its private key. | The *primary key* of an identity. |
+| The root has | A *root CA certificate* and its private key. | The *main GPG key* of a person or project. OpenPGP calls it the primary key. |
 | Outsiders trust it because | It is in their trust store: the operating system's, the browser's, or a file your company ships. | They hold its public key, and they have checked the fingerprint some other way. |
 | What it signs | Certificates of *intermediates*, the keys that do the everyday signing. | Its own names, and the bindings of *subkeys*, the keys for daily work. |
 
@@ -49,10 +49,10 @@ A **custody chain** says who holds each key between the root and the thing a per
 
 A *ceremony* is a planned and recorded occasion on which a root key is used. Here is the chain of a small organisation with private certificates:
 
-| Key | Held by | Lives in | Can be made to sign by | Authority came from |
+| Key | Owner | Lives in | Can be made to sign by | Authority came from |
 |---|---|---|---|---|
-| Root key A | The holder | A YubiKey in a drawer | The holder, with the PIN and a touch | Signed by itself at the first ceremony |
-| Root key B | The holder | A YubiKey in another place | The same | The same, independently |
+| Root key A | You | A YubiKey in a drawer | You, with the PIN and a touch | Signed by itself at the first ceremony |
+| Root key B | You | A YubiKey in another place | The same | The same, independently |
 | Intermediate for production | The production platform | A cloud key service | The platform's issuing service and the roles that may call it | A certificate signed at a yearly ceremony |
 | Certificate of a workload | The workload | The workload's memory | The workload | Issued by the intermediate, valid for days |
 

@@ -202,7 +202,8 @@ describe('the demo links only to pages the site has', () => {
     expect(pageFile('/')).toBeDefined();
     expect(pageFile('/how-it-works/')).toBeDefined();
     // A page of the repository that the site does not publish is no page of the site.
-    expect(pageFile('/learn/'), 'is a page of the repository, not of the site').toBeUndefined();
+    expect(pageFile('/learn/ceremonies/'), 'is a page of the repository, not of the site').toBeUndefined();
+    expect(pageFile('/learn/')).toBeDefined();
     expect(pageFile('/learn/how-a-yubikey-holds-keys/'), 'is a page of the repository, not of the site').toBeUndefined();
     expect(pageFile('/reference/cli/'), 'is a page of the repository, not of the site').toBeUndefined();
     expect(pageFile('/reference/cards/'), 'is a page of the repository, not of the site').toBeUndefined();

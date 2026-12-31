@@ -9,24 +9,40 @@ dist=${1:-site/dist}
 fail=0
 bad() { echo "check-built: $*" >&2; fail=1; }
 
-# The pages of site/published.txt (the five case pages, the four guides, the seven pages of Understand,
-# How it works, the glossary, the roadmap, what was tested on real cards, the design, the hand-off contract), the pages made in src/pages,
-# and the demo.
+# The pages of site/published.txt (the five case pages, Install, the two overviews, the fourteen guides, the seven
+# pages of Understand, How it works, the glossary, the roadmap, what was tested on real cards, the design, the
+# hand-off contract, the help codes), the short page of the commands, the pages made in src/pages, and "Try it".
 for f in index.html 404.html sitemap-index.xml robots.txt \
+         install/index.html guides/index.html learn/index.html reference/commands/index.html \
          pki/index.html sign-releases/index.html commits/index.html ssh/index.html logins/index.html \
          guides/openpgp-sign-git/index.html guides/openpgp-sign-releases/index.html \
          guides/openpgp-ssh-authentication/index.html guides/make-a-recovery-pair/index.html \
+         guides/make-a-gpg-key/index.html guides/make-a-certificate-root/index.html guides/sign-an-intermediate/index.html \
+         guides/publish-your-key/index.html guides/renew/index.html guides/add-a-card/index.html guides/a-lost-card/index.html \
+         guides/replace-a-key/index.html guides/end-a-key/index.html guides/practise/index.html \
          learn/what-is-a-root/index.html learn/life-of-a-root/index.html \
          learn/choosing-where-a-root-lives/index.html learn/chain-private-pki/index.html \
          learn/chain-openpgp/index.html learn/chain-ssh/index.html learn/revoke/index.html \
          how-it-works/index.html glossary/index.html roadmap/index.html tested/index.html reference/hand-off-contract/index.html \
-         design/index.html about/index.html status/index.html \
-         demo/index.html demo/scheme.js demo/favicon.svg demo/THIRD-PARTY-LICENSES.md; do
+         help/index.html design/index.html about/index.html status/index.html \
+         try/index.html try/scheme.js try/favicon.svg try/THIRD-PARTY-LICENSES.md; do
   [ -s "$dist/$f" ] || bad "missing or empty: $f"
 done
 
 # Every page leads to About and to tsarev.id.
 node site/scripts/check-about.mjs "$dist" || bad "a page does not lead to About or to tsarev.id"
+
+# The five entries of the menu (site/lib/menu.mjs) stand in the header of every page of the site.
+# "Try it" is an app of its own, and ritueel/index.html is the page the Go tool reads.
+menu_pages=0
+while IFS= read -r page; do
+  menu_pages=$((menu_pages + 1))
+  header=$(tr '\n' ' ' < "$page" | sed -e 's/.*<header\b//' -e 's/<\/header>.*//')
+  for href in /guides/ /learn/ /try/ /status/ /about/; do
+    grep -qF "href=\"$href\"" <<<"$header" || bad "${page#"$dist"/} has no menu entry $href in its header"
+  done
+done < <(find "$dist" -name '*.html' -not -path "$dist/try/*" -not -path "$dist/ritueel/*" -not -path "$dist/pagefind/*")
+[ "$menu_pages" -ge 20 ] || bad "only $menu_pages pages were checked for the menu"
 
 # Nothing else of docs/ is built: a page of an address that list-unpublished.mjs names (a file of
 # docs/ that site/published.txt does not list) has no HTML page and no sitemap entry.
@@ -80,19 +96,23 @@ done
 [ -s "$dist/_headers" ] || bad "no _headers: site/public/_headers did not reach the output"
 site/scripts/check-csp.mjs "$dist" || bad "the Content-Security-Policy does not match the pages (above)"
 
-# The demo of the local page (ui/, built by `just ui-demo` into site/public/demo): its page names its
-# files under /demo/, loads no script that is inline, and no file of it names a host other than the few
-# that are text, not requests: XML namespaces, the pages React and MUI name in an error message, the
-# link back to this site, the link to the maintainer's site in the footer, the in-memory transport's
-# placeholder and Tailwind's licence banner.
-# (`ui/scripts/check-dist.mjs` checks the bundles themselves; this is the same check on what is served.)
-if [ -s "$dist/demo/index.html" ]; then
-  grep -q 'src="/demo/assets/' "$dist/demo/index.html" || bad "demo/index.html does not load its bundle from /demo/assets/ (is the base path /demo/?)"
-  [ -n "$(ls "$dist"/demo/assets/*.js 2>/dev/null)" ] || bad "no script under demo/assets/"
-  if grep -rEoh 'https?://[A-Za-z0-9.-]+' "$dist"/demo/assets "$dist/demo/index.html" | sort -u | grep -Evx 'https?://(www\.w3\.org|mui\.com|react\.dev|ritueel\.id|tsarev\.id|in-memory|tailwindcss\.com)'; then
-    bad "the demo's files name a host other than those of its allow-list (above)"
+# "Try it", the app with made-up cards (ui/, built by `just ui-try-site` into site/public/try): its page
+# names its files under /try/ and says that the cards are made up, and no file of it names a host other
+# than the few that are text or a link a person follows, not requests: XML namespaces, the pages React and
+# MUI name in an error message, GitHub's settings, Tailwind's licence banner. Its links into this site are
+# paths, so they stay on the site that served it.
+# (`ui/scripts/check-try.mjs` checks the bundle and the policy of the page, and check-csp.mjs above
+# that the headers of the site allow what the page needs.)
+if [ -s "$dist/try/index.html" ]; then
+  grep -q 'src="/try/assets/' "$dist/try/index.html" || bad "try/index.html does not load its bundle from /try/assets/ (is the base path /try/?)"
+  [ -n "$(ls "$dist"/try/assets/*.js 2>/dev/null)" ] || bad "no script under try/assets/"
+  if grep -rEoh 'https?://[A-Za-z0-9.-]+' "$dist"/try/assets "$dist/try/index.html" | sort -u | grep -Evx 'https?://(www\.w3\.org|mui\.com|react\.dev|github\.com|tailwindcss\.com)'; then
+    bad "the files of \"Try it\" name a host other than those of its allow-list (above)"
   fi
 fi
+
+# The old demo is no longer part of the site; its address is a forward.
+[ ! -e "$dist/demo" ] || bad "demo/ is built: delete the old build product site/public/demo and build again"
 
 # Fingerprinted assets (/_astro/*, content-hashed file names) are cached for a year and nothing
 # else is: the immutable Cache-Control must sit under /_astro/* and under no other path.
@@ -150,8 +170,10 @@ site/scripts/check-edit-links.mjs "$dist" || bad "an edit link does not point at
 # the records decide).
 [ ! -e "$dist/decisions" ] || bad "decisions/ is built: the records have no pages"
 
-# The site keeps no redirects: an old address answers with the not-found page.
-[ ! -e "$dist/_redirects" ] || bad "$dist/_redirects exists: the site keeps no redirects"
+# The forwards (site/public/_redirects): each one leads from an address without a page to a page that
+# exists, and the address of the old demo has one.
+node site/scripts/check-forwards.mjs "$dist" || bad "a forward of _redirects does not lead to a page (above)"
+grep -qE '^/demo/ /try/ 301$' "$dist/_redirects" 2>/dev/null || bad "_redirects does not forward /demo/ to /try/"
 
 # The links of the built pages into the repository (the files the pages link on GitHub, the ones the
 # sync resolved among them): each file exists, and each #anchor of a Markdown file is one of its headings.
@@ -204,7 +226,8 @@ if [ -s "$dist/status/index.html" ]; then
 fi
 
 # The landing page says that ritueel is in test and that its newest version is an unsigned pre-release.
-grep -q 'In test: version 0.2.0 is an unsigned pre-release' "$dist/index.html" || bad "the landing page lacks the status paragraph"
+released=$(node -e 'import("./site/lib/release.mjs").then((m) => console.log(`${m.RELEASE.version} of ${m.RELEASE.date}`))')
+grep -qF "It is in test, version $released, and nobody outside has reviewed it." "$dist/index.html" || bad "the landing page lacks the status paragraph"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "check-built: ok ($(find "$dist" -name '*.html' | wc -l) HTML files)"

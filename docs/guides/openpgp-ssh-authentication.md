@@ -1,6 +1,6 @@
 # Log in with SSH and a key on a card
 
-At the end, you log in to a server with a key that stays on your card. This guide is for a person who already has an OpenPGP authentication subkey on a card, such as a YubiKey. A *subkey* is a daily key that your primary key vouches for ([OpenPGP](../learn/chain-openpgp.md)). The steps are for Linux and other Unix systems. Every step works today, without ritueel.
+At the end, you log in to a server with a key that stays on your card. This guide is for a person who already has an OpenPGP authentication subkey on a card, such as a YubiKey. A *subkey* is a daily key that your main GPG key vouches for ([OpenPGP](../learn/chain-openpgp.md)). The steps are for Linux and other Unix systems. Every step works today, without ritueel.
 
 ## Before you start
 
@@ -12,7 +12,7 @@ You need:
 
 Keep that other way open until the new login works.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the main key offline. GnuPG calls it the primary key. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. ritueel can make the subkeys on a day-to-day card too, tried with test keys only: [main keys on cards](main-keys-on-cards.md) (on GitHub).
 
 ## Steps
 

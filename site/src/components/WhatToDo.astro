@@ -1,0 +1,45 @@
+---
+// The start page's "What do you want to do?": the three goals that make a key, each with its drawing, what
+// is built of it, and its links. The first link opens "Try it" at that goal; "Read the guide" leads to the
+// guide on the site, or to the file that the newest release holds. The goals, what is built of them and the drawings' names come from
+// lib/front-door.mjs, which reads the program's list of goals. A drawing is inline with no caption.
+import '../styles/figures.css';
+import lists from '../../../ui/src/guide/lists.json';
+import { figures } from '../../figures/index.mjs';
+import { frontDoors } from '../../lib/front-door.mjs';
+import { TRY_IT } from '../../lib/menu.mjs';
+import { RELEASE } from '../../lib/release.mjs';
+const doors = frontDoors(lists);
+---
+
+<div class="want not-content">
+  <ul>
+    {
+      doors.map((door) => (
+        <li>
+          <span class="fig" data-figure={door.figure} set:html={figures[door.figure].svg} />
+          <div>
+            <a href={door.href}>{door.title}</a>
+            <span>
+              <b class:list={['mark-built', { 'mark-not': door.mark === 'Not built' }]}>{door.mark}.</b> {door.text}
+            </span>
+            {door.guide && (
+              <a class="want-guide" href={door.guide}>
+                {door.guide.startsWith('/') ? 'Read the guide' : 'Read the guide (on GitHub)'}
+              </a>
+            )}
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+  <p>
+    <a class="want-try" href={TRY_IT}>Try it in your browser</a>
+    <a href="/install/">Install ritueel</a>
+  </p>
+  <div class="want-note">
+    Try it has made-up cards: type no real PIN. You need three YubiKeys, five are advised
+    (<a href="/install/#before-you-start">before you start</a>).{' '}
+    <span data-until="next-release">Built means tried with test keys, in places on simulated cards only; {RELEASE.version} has less.</span>
+  </div>
+</div>

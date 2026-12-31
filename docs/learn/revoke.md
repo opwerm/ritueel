@@ -4,9 +4,9 @@ Revoking declares a key untrustworthy now, whatever end date it has. You do it w
 
 ## Make it before you need it
 
-After a primary key is lost, nobody can make its revocation. So you make the material when the key is born, and keep it apart from the key, in at least two places.
+After a main GPG key is lost, nobody can make its revocation. So you make the material when the key is born, and keep it apart from the key, in at least two places. OpenPGP calls the main key the primary key.
 
-- **OpenPGP:** a *revocation signature* of the primary key. With it you can revoke the primary key, even if its card and PIN are gone. A lost subkey is simpler: the primary key revokes it.
+- **OpenPGP:** a *revocation signature* of the main key. With it you can revoke the main key, even if its card and PIN are gone. A lost subkey is simpler: the main key revokes it.
 - **X.509:** the root revokes an intermediate with a signed *certificate revocation list* (CRL). A root key itself leaves in another way. You publish the trust files without it: the CA bundle, and in ritueel's design a signed root list.
 
 A root with two keys has this material for each key.
@@ -22,10 +22,10 @@ Choose honestly. A soft reason on a stolen key tells verifiers to believe the th
 
 ## Revoke a lost subkey
 
-You need the primary key for this. Open it in GnuPG:
+You need the main key for this. Open it in GnuPG:
 
 ```
-gpg --edit-key <primary key fingerprint>
+gpg --edit-key <main key fingerprint>
 ```
 
 Then select the subkey by its number in the list, revoke it and save. This example takes the first subkey.
@@ -40,14 +40,14 @@ An asterisk marks the selected subkey. If GnuPG asks to revoke the entire key, a
 
 GnuPG asks for the reason. Then publish the public key again, everywhere people get it from.
 
-## Prepare the revocation of a primary key
+## Prepare the revocation of a main key
 
 GnuPG makes a revocation certificate each time it makes a new key. It is in the directory `openpgp-revocs.d` of the GnuPG home. A colon stands before the line that begins with five dashes, so nobody imports it by accident. Remove the colon before you use it. Whoever has this file can revoke your key, so store it like a key.
 
 That file gives no reason, and Sequoia treats this as a hard one. While you have the key, you can make a file with a reason:
 
 ```
-gpg --output revoke-compromised.asc --gen-revoke <primary key fingerprint>
+gpg --output revoke-compromised.asc --gen-revoke <main key fingerprint>
 ```
 
 With Sequoia, always name an output file. Without it, the program can revoke the key in its own store at once.
@@ -85,14 +85,14 @@ The guide to [signing a release](../guides/openpgp-sign-releases.md#check-that-i
 ## The steps, in outline
 
 1. **Decide** what is revoked, and for which reason.
-2. **Revoke** with the primary key, the prepared file, or a CRL.
+2. **Revoke** with the main key, the prepared file, or a CRL.
 3. **Publish** the new files: the public key, the keyring package or the CA bundle.
 4. **Replace** what depended only on the lost key ([recover](recover.md)).
 5. **Write down** what you did and what outsiders now see.
 
 ## In ritueel
 
-Today, when ritueel adopts a person's own OpenPGP key, it writes one revocation file for each of two reasons: compromised and superseded. It encrypts them and keeps only their digests in its records.
+Today, when ritueel takes over a person's old GPG key, it writes one revocation file for each of two reasons: compromised and superseded. It encrypts them and keeps only their digests in its records.
 
 To use one, GnuPG must have the public key. Then run this, type the passphrase of your key files, and publish the public key again:
 
@@ -100,11 +100,12 @@ To use one, GnuPG must have the public key. Then run this, type the passphrase o
 age -d A.revocation.compromised.pgp.age | gpg --import
 ```
 
-It writes such files also for the keys that it makes on root cards. `ritueel revoke` uses them for a person's main key, and revokes the subkeys of a lost day card. Both are proven with test keys only. It also revokes a root key of a company, which is tested on simulated cards only. In the design, a command also checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
+It writes such files also for the keys that it makes on root cards. `ritueel revoke` uses them for a person's main key, and revokes the subkeys of a lost day card. Both were tried with test keys only. It can also take a company's root key off the root list after one of its two cards is lost, tried on simulated cards only<span data-until="next-release">; 0.2.0 cannot</span>. In the design, a command also checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
 
 ## Not built yet
 
-- Revoking an intermediate, or a primary key that you adopted.
+- Revoking an intermediate, or an old main key that you brought along.
+- Revoking the main GPG key of a project or a company.
 - The command that checks a stored revocation file.
 
 ## Sources

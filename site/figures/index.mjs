@@ -19,7 +19,10 @@ import twoBundlesOnePair from './two-bundles-one-pair.mjs';
 import wholeChain from './whole-chain.mjs';
 import threeStores from './three-stores.mjs';
 import everyday from './everyday.mjs';
+import goalGpg from './goal-gpg.mjs';
+import goalRoot from './goal-root.mjs';
+import goalSoftware from './goal-software.mjs';
 
-const list = [signIntermediate, rootCard, dayToDayCard, serverCard, ceremony, bindSubkeys, threeLayers, bundleFolder, usbStick, insideAYubikey, onePivSlot, pivSignature, twoKindsOfPasskey, signIn, passkeyOpensKeyFile, twoBundlesOnePair, wholeChain, threeStores, everyday];
+const list = [goalGpg, goalRoot, goalSoftware,signIntermediate, rootCard, dayToDayCard, serverCard, ceremony, bindSubkeys, threeLayers, bundleFolder, usbStick, insideAYubikey, onePivSlot, pivSignature, twoKindsOfPasskey, signIn, passkeyOpensKeyFile, twoBundlesOnePair, wholeChain, threeStores, everyday];
 
 export const figures = Object.fromEntries(list.map((fig) => [fig.id, fig]));

@@ -3,10 +3,12 @@
 //
 // The list is site/published.txt. The decision records are working material like the reference
 // pages: they have no page, and nothing else stands in for one. An unpublished file of docs/ has
-// no page either; its old address answers with the not-found page.
+// no page either; its address answers with the not-found page, or with a forward of
+// site/public/_redirects when it was online before.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RELEASE } from './release.mjs';
 
 // Where the repository is and which branch the site's links to it name. The links to a file
 // (GITHUB_DOCS), the "Edit page" links (EDIT_BASE, astro.config.mjs and sync-content.mjs) and
@@ -20,8 +22,8 @@ export const GITHUB_DOCS = `${REPOSITORY}/blob/${BRANCH}/docs/`;
 export const EDIT_BASE = `${REPOSITORY}/edit/${BRANCH}/`;
 
 // Addresses of the site that are not a file of docs/ and are served as they are: the live status
-// page, the demo and the Worker's data.
-export const OTHER_ADDRESSES = ['/status/', '/demo/'];
+// page, "Try it" and the Worker's data.
+export const OTHER_ADDRESSES = ['/status/', '/try/'];
 
 /**
  * The repository root: the first directory above this file that has docs/decisions. A build may
@@ -55,6 +57,24 @@ export function docsFiles(root = repoRoot()) {
 /** A decision record: docs/decisions/NNNN-*.md, without the template (0000). */
 export function isRecord(file) {
   return /^decisions\/\d{4}-.+\.md$/.test(file) && !file.startsWith('decisions/0000-');
+}
+
+// The guides that a page names and that the site does not publish yet. A link to one of them leads to
+// its file at the tag of the newest release, so that the guide fits the program that the reader has.
+// The words "on GitHub" stand beside such a link (site/test/menu.test.mjs). When a guide is published,
+// take it off this list: the link then leads to its page. TAG follows the version in release.mjs.
+export const TAG = `v${RELEASE.version}`;
+export const GUIDES_AT_TAG = [
+  'guides/main-keys-on-cards.md',
+  'guides/company-root-on-two-cards.md',
+  'guides/re-sign-yearly.md',
+  'guides/lost-root-card.md',
+  'guides/prepare-a-root-card.md',
+];
+
+/** The address on GitHub of a docs file that the site does not publish. */
+export function unpublishedUrl(file) {
+  return GUIDES_AT_TAG.includes(file) ? `${REPOSITORY}/blob/${TAG}/docs/${file}` : githubUrl(file);
 }
 
 /** The address a docs file has on the site (with the trailing slash the site uses). */

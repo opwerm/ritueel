@@ -1,0 +1,18 @@
+---
+// The five entries as a list, with the section of this page marked.
+import { MENU, sectionOf } from '../../lib/menu.mjs';
+const path = Astro.url.pathname.replace(/\/?$/, '/');
+const section = sectionOf(path);
+---
+
+<ul>
+  {
+    MENU.map((entry) => (
+      <li>
+        <a href={entry.href} aria-current={entry.href === path ? 'page' : entry.id === section ? 'true' : undefined}>
+          {entry.label}
+        </a>
+      </li>
+    ))
+  }
+</ul>

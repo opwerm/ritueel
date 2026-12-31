@@ -34,7 +34,11 @@ const (
 
 var (
 	// guides are those that the site has a page for. Other guides are files of the repository, and no page links to them.
-	guides = []string{"make-a-recovery-pair", "openpgp-sign-git", "openpgp-sign-releases", "openpgp-ssh-authentication"}
+	guides = []string{
+		"a-lost-card", "add-a-card", "end-a-key", "make-a-certificate-root", "make-a-gpg-key", "make-a-recovery-pair",
+		"openpgp-sign-git", "openpgp-sign-releases", "openpgp-ssh-authentication", "practise", "publish-your-key", "renew",
+		"replace-a-key", "sign-an-intermediate",
+	}
 	places = []string{"", "cards", "cloud", "file"}
 	// settings are the pages of GitHub.
 	settings = map[string]string{"keys": "settings/keys", "gpg": "settings/gpg/new", "ssh": "settings/ssh/new"}

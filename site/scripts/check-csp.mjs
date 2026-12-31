@@ -16,11 +16,14 @@
 //     injects its beacon at the edge): https://static.cloudflareinsights.com in script-src
 //     and https://cloudflareinsights.com in connect-src, exactly, with no wildcard;
 //   - no page has an inline event handler or a javascript: URL (the CSP blocks them);
+//   - "Try it" (try/index.html) brings a policy of its own that allows no connection and no inline
+//     script, and the headers of the site allow all that this policy allows (a browser obeys both);
 //   - no line of the file is longer than 2000 characters (Cloudflare drops longer ones).
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { headerRules, headersFor, policyOf } from '../lib/forwards.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -116,6 +119,24 @@ else {
   const listed = new Set(script.split(/\s+/).filter((t) => t.startsWith("'sha256-")));
   for (const [t, page] of used) if (!listed.has(t)) bad(`script-src lacks ${t} (inline script on ${page})`);
   for (const t of listed) if (!used.has(t)) bad(`script-src lists ${t}, which no page uses any more; remove it`);
+}
+
+// "Try it" has its own policy in a <meta>. The browser applies it and the header, so a source works only
+// when both name it: the page's policy must be the strict one, and the header must not take away from it.
+const tryPage = join(dist, 'try', 'index.html');
+if (!existsSync(tryPage)) bad('try/index.html is missing: "Try it" is not in the build');
+else {
+  const html = readFileSync(tryPage, 'utf8');
+  const own = policyOf(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? '');
+  for (const [name, want] of [['default-src', "'none'"], ['connect-src', "'none'"], ['object-src', "'none'"], ['base-uri', "'none'"], ['form-action', "'none'"], ['script-src', "'self'"]]) {
+    if (own.get(name)?.join(' ') !== want) bad(`try/index.html: its own policy must say ${name} ${want}, and says "${own.get(name)?.join(' ') ?? 'nothing'}"`);
+  }
+  if (inlineScripts(html).length) bad('try/index.html has an inline script; its own policy blocks it');
+  const served = policyOf(headersFor(headerRules(text), '/try/')['Content-Security-Policy'] ?? '');
+  for (const [name, sources] of own) {
+    const allowed = served.get(name) ?? served.get('default-src') ?? [];
+    for (const s of sources) if (s !== "'none'" && !allowed.includes(s)) bad(`"Try it" needs ${name} ${s}, and the headers of the site do not allow it`);
+  }
 }
 if (problems.length) {
   for (const p of problems) console.error(`check-csp: ${p}`);

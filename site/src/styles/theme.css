@@ -52,6 +52,18 @@
   --sl-color-hairline-light: var(--sl-color-gray-5);
   --sl-color-hairline-shade: var(--sl-color-black);
   --sl-color-backdrop-overlay: rgba(10, 10, 10, 0.72);
+
+  /* the drawings of the start page's goal cards: the colours of the cards in the app */
+  --ritueel-art-rose: #b9587f;
+  --ritueel-art-blue: #3f76ad;
+  --ritueel-art-olive: #7e8b45;
+  --ritueel-art-metal: #948d7b;
+  --ritueel-art-metal-edge: #5b5648;
+  --ritueel-art-brass: #ecd591;
+  --ritueel-art-brass-edge: #8f7430;
+  --ritueel-art-sticker: #fbf8ef;
+  --ritueel-art-ink: #1f1c17;
+  --ritueel-art-edge: rgba(0, 0, 0, 0.3);
 }
 
 :root[data-theme='light'] {
@@ -94,4 +106,10 @@
   --sl-color-hairline-light: var(--sl-color-gray-5);
   --sl-color-hairline-shade: var(--sl-color-gray-5);
   --sl-color-backdrop-overlay: rgba(23, 23, 23, 0.4);
+
+  --ritueel-art-rose: #a8486f;
+  --ritueel-art-blue: #2a5a8c;
+  --ritueel-art-olive: #5f6b2f;
+  --ritueel-art-metal: #bdb6a4;
+  --ritueel-art-metal-edge: #7d7767;
 }

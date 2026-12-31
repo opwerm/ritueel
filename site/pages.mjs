@@ -18,7 +18,7 @@ const landing = { template: 'splash', tableOfContents: false, prev: false, next:
 export const pages = {
   'index.mdx': {
     description: 
-      'ritueel is a command-line program for the root of a private certificate authority or an OpenPGP primary key. An early, unsigned pre-release. Pick your case.',
+      'ritueel helps with your GPG key or your own certificate root on YubiKeys. In test, unsigned, reviewed by nobody outside.',
     template: 'splash',
     hero: {
       title: '<span class="mark" translate="no">ritu<b>eel</b></span>',
@@ -38,7 +38,7 @@ export const pages = {
 
   'pki.md': {
     description:
-      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and cannot certify under it yet.',
+      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and was tried with test keys.',
     ...landing,
   },
   'sign-releases.md': {
@@ -48,7 +48,7 @@ export const pages = {
   },
   'commits.md': {
     description:
-      'Sign git commits with a key on your card today, and keep your OpenPGP primary key safe. ritueel is an early, unsigned pre-release.',
+      'Sign git commits with a key on your card today, and keep your main GPG key safe. ritueel is an early, unsigned pre-release.',
     ...landing,
   },
   'ssh.md': {
@@ -62,6 +62,36 @@ export const pages = {
     ...landing,
   },
 
+  'guides/make-a-gpg-key.md': {
+    description: 'Make your own GPG key on YubiKeys, with two main keys on two root cards. What is built, and what each version has.',
+  },
+  'guides/make-a-certificate-root.md': {
+    description: 'Make your own certificate root on two root cards, in the app or on the command line, with test keys.',
+  },
+  'guides/sign-an-intermediate.md': {
+    description: 'Sign an intermediate certificate for sluis, OpenBao or cert-manager with your certificate root.',
+  },
+  'guides/publish-your-key.md': {
+    description: 'Put your public GPG key where others look for it, after one yes that names each server.',
+  },
+  'guides/renew.md': {
+    description: 'Renew your GPG key or your certificate root for one more year, with the same keys.',
+  },
+  'guides/add-a-card.md': {
+    description: 'Give one more day-to-day card its own signing and login keys under your main GPG key.',
+  },
+  'guides/a-lost-card.md': {
+    description: 'A card is lost or stolen: end its keys, put a new card in its place and tell the others.',
+  },
+  'guides/replace-a-key.md': {
+    description: 'Make a new key in the place of one that you have, and what of this is not in this version.',
+  },
+  'guides/end-a-key.md': {
+    description: 'Say for good that a key counts no more, and what of this is not in this version.',
+  },
+  'guides/practise.md': {
+    description: 'Do the steps with test keys and spare cards before you make a real key.',
+  },
   'guides/openpgp-sign-git.md': {
     description:
       'Sign git commits and tags with an OpenPGP signing subkey on a card, so that GitHub and GitLab show them as verified. It works today, without ritueel.',
@@ -79,13 +109,34 @@ export const pages = {
       'Make the recovery pair that your backups are closed to, on your own computer: the passphrase on paper, the closed file and its check.',
   },
 
+  'install.md': {
+    description:
+      'Install ritueel on Linux: download the unsigned pre-release 0.2.0, check it, start it, and see which computer and which cards you need.',
+  },
+  'reference/commands.md': {
+    description: 'The commands that are built in ritueel 0.2.0, one line each, and the exit codes.',
+    tableOfContents: false,
+  },
+  'help.md': {
+    description: 'The short codes that the app of ritueel shows when a step cannot go on: what is unchanged, and what to do.',
+    tableOfContents: false,
+  },
+  'guides/index.md': {
+    description: "The guides of ritueel in the order of a key's life, with what is built today and what is not built yet.",
+    tableOfContents: false,
+  },
+  'learn/index.md': {
+    description: 'Three questions about a root key: what it is, where it lives and what happens to it over its life.',
+    tableOfContents: false,
+  },
+
   'learn/what-is-a-root.mdx': {
     description:
       'A root is what outsiders trust without further proof. What it is in X.509 and in OpenPGP, and what is at stake if it is lost or stolen.',
   },
   'learn/life-of-a-root.md': {
     description:
-      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, re-sign, rotate, revoke and recover, and when each step happens.',
+      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, renew, replace, revoke and recover, and when each step happens.',
   },
   'learn/choosing-where-a-root-lives.mdx': {
     description:
@@ -97,7 +148,7 @@ export const pages = {
   },
   'learn/chain-openpgp.md': {
     description:
-      'The custody chain of OpenPGP. A primary key that only certifies, subkeys on a card for signing, encryption and login, and how verifiers learn your fingerprint.',
+      'The custody chain of OpenPGP. A main GPG key that only certifies, subkeys on a card for signing, encryption and login, and how verifiers learn your fingerprint.',
   },
   'learn/chain-ssh.md': {
     description:
@@ -110,11 +161,11 @@ export const pages = {
 
   'how-it-works/index.mdx': {
     description:
-      'ritueel in pictures: the ceremony, signing an intermediate certificate, binding the subkeys of your card, and the cards. The pictures show the design.',
+      'How ritueel leads you: the result, the plan, the steps. Then in pictures, the ceremony, signing an intermediate and the cards.',
   },
 
   'glossary.md': {
-    description: "The words that ritueel's pages and records use in one fixed sense each, and the record that decides each one.",
+    description: 'The words of the app, each with the word of the standards beside it, and the words of the decision records.',
   },
   'tested.md': {
     description:

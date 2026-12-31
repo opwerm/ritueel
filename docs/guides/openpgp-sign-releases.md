@@ -1,6 +1,6 @@
 # Sign a release with a key on a card
 
-At the end, your release has a checksum file, a signature and a public key, and a user can check them. This guide is for a person or a small project that signs releases by hand. It starts from an OpenPGP signing subkey that is already on a card, such as a YubiKey. A *subkey* is a daily key that your primary key vouches for ([OpenPGP](../learn/chain-openpgp.md)). Every step works today, without ritueel.
+At the end, your release has a checksum file, a signature and a public key, and a user can check them. This guide is for a person or a small project that signs releases by hand. It starts from an OpenPGP signing subkey that is already on a card, such as a YubiKey. A *subkey* is a daily key that your main GPG key vouches for ([OpenPGP](../learn/chain-openpgp.md)). Every step works today, without ritueel.
 
 ## Before you start
 
@@ -12,7 +12,7 @@ You need:
 - a website of your project that is served over HTTPS;
 - the program sqv, a small signature checker from the Sequoia project.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the main key offline. GnuPG calls it the primary key. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. ritueel can make the subkeys on a day-to-day card too, tried with test keys only: [main keys on cards](main-keys-on-cards.md) (on GitHub).
 
 ## Steps
 
@@ -36,15 +36,15 @@ You need:
 
    The result is a new file, `SHA256SUMS.asc`. The release files do not change.
 
-4. Write the public key to a file. Name the primary key here, so that the file holds the subkeys too.
+4. Write the public key to a file. Name the main key here, so that the file holds the subkeys too.
 
    ```
-   gpg --output release-key.pgp --export <primary key fingerprint>
+   gpg --output release-key.pgp --export <main key fingerprint>
    ```
 
 5. Publish the release files, the checksum file, the signature and the public key.
 
-6. Publish the full fingerprint of the primary key in a second place, such as your website. An attacker who changes the download page must then change both places.
+6. Publish the full fingerprint of the main key in a second place, such as your website. An attacker who changes the download page must then change both places.
 
 7. Tell your users how to check a download. Give them the commands of the next section.
 
@@ -83,7 +83,7 @@ Then ask for the status lines:
 gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS
 ```
 
-Accept the file only if there is a line with GOODSIG, and a line with VALIDSIG that ends with your primary fingerprint. A line with REVKEYSIG or EXPKEYSIG means a revoked or an expired key.
+Accept the file only if there is a line with GOODSIG, and a line with VALIDSIG that ends with the fingerprint of your main key. A line with REVKEYSIG or EXPKEYSIG means a revoked or an expired key.
 
 ## If something goes wrong
 

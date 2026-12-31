@@ -1,7 +1,7 @@
 // The three stores of a root, side by side, and the two questions that choose one (the page "Choosing
 // where a root lives"). Three panels say what each store holds, where it runs and when its key ends;
 // under them the two questions of that page lead to a store. Words are the page's own and the records':
-//   Key file: record 0002 rules 7, 8 and 15; 0005 rules 22 and 26; 0008 rule 6.
+//   Key file: record 0019 rules 5 and 9; 0002 rule 15.
 //   Two root cards: 0003 rules 1 and 3; 0005 rules 23 and 24; 0002 rule 16.
 //   Cloud key: 0004 rules 1, 2, 5 and 8; 0005 rules 23 and 24; 0002 rule 16.
 //   "Partly built" (the file and the cards) is the list "Built so far" of the command reference;
@@ -24,9 +24,9 @@ const STORES = [
     copyable: true,
     planned: 'Partly built',
     rows: [
-      ['Holds', ['test roots, drills, development,', 'a person’s own primary']],
-      ['Runs on', ['the offline system', '(a test root: also the workstation)']],
-      ['Ends', ['replaced at most every three years']],
+      ['Holds', ['test roots; also a root that others', 'rely on, with its risk']],
+      ['Runs on', ['your workstation, in a ceremony', 'only, or the offline system']],
+      ['Ends', ['replaced within three years']],
     ],
   },
   {
@@ -94,15 +94,15 @@ const qBox = (x, y, w, h, lines) =>
 
 const Q1 = ['Will other people or systems', 'rely on this root?'];
 const Q2 = ['Can your organisation set up a', 'separate cloud account used', 'only for the root?'];
-const EXCEPTION = 'One exception: a person’s own primary.';
+const EXCEPTION = 'After a yes it is possible too, with its risk.';
 
 const LABEL =
   'Three panels and two questions. The panels show the three key stores. ' +
-  'The key file can be copied. It holds test roots, drills, development and a person’s own primary. It runs on the offline system. It is replaced at most every three years. ' +
+  'The key file can be copied. It holds test roots, and also a root that others rely on, with its risk. It is opened on the workstation in a ceremony only, or on the offline system. It is replaced within three years. ' +
   'Two root cards cannot be copied. They hold keys A and B of the roots, one key on each card. They run on the workstation under four conditions, or on the offline system. Their keys end on an event. ' +
   'The cloud key cannot be copied out. It is one key for each kind of root, in an account kept for them. It runs on the workstation through the ceremony role that signs. Its keys end on an event. ' +
   'The key file and the root cards are marked partly built; the cloud key is marked planned. Under the panels, two questions choose a key store, and the first has a mark that says start. ' +
-  'The first asks whether other people or systems rely on the root. No leads to the key file, with the note that a person’s own primary is the one exception. Yes leads to the second question. ' +
+  'The first asks whether other people or systems rely on the root. No leads to the key file, with the note that a key file is possible after a yes too, with its risk. Yes leads to the second question. ' +
   'The second asks whether the organisation can set up a separate cloud account used only for the root. Yes leads to the cloud key. No leads to two root cards.';
 
 const PH = 197;
@@ -145,7 +145,7 @@ function narrow() {
   const qh = 50;
   s += qBox(1.5, q1y, 204.5, qh, Q1) + nameBox(254, q1y + 13, 104, 24, 'Key file', true);
   s += arrow(206, q1y + qh / 2, 254, q1y + qh / 2, 'no', { ly: q1y + qh / 2 - 7 });
-  s += ['One exception:', 'a person’s own', 'primary.'].map((l, k) => text(256, q1y + 58 + k * 15, l, 't t-s t-dim t-long')).join('');
+  s += ['After a yes too,', 'with its risk.'].map((l, k) => text(256, q1y + 58 + k * 15, l, 't t-s t-dim t-long')).join('');
   const q2y = q1y + qh + 36;
   const q2h = 62;
   s += qBox(1.5, q2y, 204.5, q2h, Q2) + nameBox(254, q2y + 19, 104, 24, 'Cloud key', false);
@@ -161,7 +161,7 @@ export default {
   id: 'three-stores',
   kind: 'layout',
   label: 'The three key stores of a root, side by side, and two questions that choose one',
-  caption: 'Ask the two questions in order. The first answer that fits is your key store.',
+  caption: 'Ask the two questions in order. The first answer that fits is the usual key store.',
   wide: wide(),
   narrow: narrow(),
 };

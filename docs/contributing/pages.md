@@ -9,24 +9,35 @@ The site is slim: it leads a reader from a goal or a case to a step, and gives t
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-three written pages, about 14,000 words in all, and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-eight written pages and the hand-off contract:
 
 | Pages | How many |
 |---|---|
 | The start page | 1 |
+| Install, and the overviews of Guides and Understand | 3 |
 | Cases: `pki`, `sign-releases`, `commits`, `ssh`, `logins` | 5 |
 | Do it today: the guides `openpgp-sign-git`, `openpgp-sign-releases`, `openpgp-ssh-authentication`, `make-a-recovery-pair` | 4 |
 | Understand: `what-is-a-root`, `life-of-a-root`, `choosing-where-a-root-lives`, `chain-private-pki`, `chain-openpgp`, `chain-ssh`, `revoke` | 7 |
 | How it works | 1 |
 | Roadmap, glossary, the design in brief | 3 |
 | What was tested on real cards | 1 |
+| The short page of the commands | 1 |
+| Help: one entry for each short code of a stop | 1 |
 | About: what ritueel is and who maintains it | 1 |
 
-Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
+Two pages are not written by hand: "Try it" (`/try/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
+
+`/help/` is `docs/help.md`. The app links it as `help#<code>`, so each heading there is a code. The app may link only a page and a place that exist; `ui/src/app/site.test.tsx` holds that. The guides that the app may link are the list `GUIDES_ONLINE` in `ui/src/app/lib/links.ts`. For a guide that is not on the site the app shows no link.
+
+`/reference/commands/` is a short page, `docs/reference/commands.md`: the commands that are built, one line each. The full reference, `docs/reference/cli.md`, is read on GitHub. A test holds that the short page has every command that the reference calls built, and no other.
+
+A guide that a page names and that the site does not publish is read on GitHub at the tag of the newest release. The list and the tag are in `site/lib/published.mjs` (`GUIDES_AT_TAG`, `TAG`), and the words "on GitHub" stand beside each such link. Change `TAG` with each release. Take a guide off the list when it is published.
 
 Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader with a goal or a case needs it for a step, or for the reason behind a step ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 12). A guide for a goal is added when that goal works in a release, and any other guide when each step uses a tool that exists. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
 
-The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page, About and the hand-off contract are not in the menu; the link "About" stands in the header of every page, and the design page links the contract.
+The menu has five entries, the same on top of every page: Guides, Understand, Try it, Status and About. On a phone the menu button shows them first. Each section has its own side list. Both are written in `site/lib/menu.mjs`. A page is added to a side list there, and its slug must also be a line of `site/published.txt`. The foot of every page links About and The design. The start page, the case pages and the hand-off contract are in no side list; the design page links the contract.
+
+"Try it" leads to the app with made-up cards, at `/try/`. Its address is the constant `TRY_IT` in `site/lib/menu.mjs`. The old demo is not on the site any more: its address, `/demo/`, is a forward to `/try/`, and its code stays in `ui/` until a later change removes it.
 
 ## Where a page lives
 
@@ -35,12 +46,12 @@ Docs live in `docs/`, next to the thing they describe. When the thing changes, i
 | Kind | Where | For | Published? |
 |---|---|---|---|
 | Cases | `docs/pki.md`, `docs/sign-releases.md`, `docs/commits.md`, `docs/ssh.md`, `docs/logins.md` | The five case pages. Each page stands alone: it starts with the reader's own words, says what to do, what not to do and what ritueel does for you, and ends with links to read next. | Yes: the five pages |
-| Learn | `docs/learn/` | The teaching: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. | Seven pages, under "Understand" in the menu; the long explanations are read on GitHub |
+| Learn | `docs/learn/` | The teaching: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. | The overview and seven pages, under "Understand" in the menu; the long explanations are read on GitHub |
 | How it works | `docs/how-it-works/` | ritueel in pictures: the ceremony, the two major use cases and the cards. Few words, each picture with its caption. Only [part of ritueel is built](/reference/cli/#built-so-far), so each page says once that the pictures show the design. | One page; the kinds of card, and the bundle and the USB stick, are read on GitHub |
-| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | The three guides that work today, under "Do it today" |
+| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | The overview and four guides, under "Guides" in the menu |
 | Tools | `docs/tools/` | What the command line and the wizard do, and whether each is built. | No |
 | Principles | `docs/principles.md` | The rules the design follows, each linked to the record that decides it. | No |
-| Reference | `docs/reference/` | Commands, file formats and the hand-off contract. Exact, versioned, no reasoning. | Only the hand-off contract |
+| Reference | `docs/reference/` | Commands, file formats and the hand-off contract. Exact, versioned, no reasoning. | The hand-off contract and the short page of the commands |
 | Research | `docs/research/` | Dated results of spikes and research, verdict first ([Spikes and research](/contributing/research/)). The name ends in the date. | No |
 | Decisions | `docs/decisions/` | The decision records. They cite research and reference pages and do not repeat them. | No: the design page states them; they are read in the repository |
 
@@ -100,11 +111,11 @@ A link to another page is a relative link to its Markdown file, anchor kept: `ke
 
 Write this form for every page, published or not. The build (`site/lib/links.mjs`) gives a published page its site address, and a page that is not published, any other file or a folder its address on GitHub. A link comes back to the site by itself when the page is published. `site/scripts/check-github-links.mjs` checks that the file and the heading of each GitHub link exist.
 
-Three addresses stay site paths, because no Markdown file is behind them: `/` (the start page), `/status/` and `/demo/`. The build stops, and names the file and the line, on a link to nothing, a reference-style definition (`[label]: target`), a target in angle brackets, a picture file next to the page and a relative address in raw HTML (`href="x.md"`).
+Three addresses stay site paths, because no Markdown file is behind them: `/` (the start page), `/status/` and `/try/`. The build stops, and names the file and the line, on a link to nothing, a reference-style definition (`[label]: target`), a target in angle brackets, a picture file next to the page and a relative address in raw HTML (`href="x.md"`).
 
 ## Start page and case pages
 
-The start page is six pieces. Its title is the name mark, which stands there once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 explains the primary key in one sentence and holds the links into the site, because the page has no sidebar. A few lines under the title say what ritueel is, which state it has and what it cannot do yet. The question "Which case is yours?" stands directly above the pieces. One line under the pieces says what works without ritueel, and "Lost or exposed a key? Revoke." At the foot, in small type, stand the neighbour projects and what passes between ritueel and other systems. The page fits one screen with no scroll at 1920x970 and at 1440x900, and need not fit other sizes. On a phone the pieces stack in one column and the page scrolls. It carries no figure; the pictures are on How it works.
+The start page is six pieces. Its title is the name mark, which stands there once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 explains the primary key in one sentence and holds the links into the site, because the page has no sidebar. A few lines under the title say what ritueel is, which state it has and what it cannot do yet. "What do you want to do?" holds three cards with an honest mark each, and the buttons "Try it in your browser" and "Install ritueel". Below it, the question "Which case is yours?" stands directly above the pieces. One line under the pieces says what works without ritueel, and "Lost or exposed a key? Revoke." At the foot, in small type, stand the neighbour projects and what passes between ritueel and other systems. The start page need not fit one screen. At 1440x900, without scrolling, the whole block "What do you want to do?" with both buttons, and the heading "Which case is yours?" below it, are in view; the check holds the same at 1920x970. On a phone the cards and the pieces stack in one column and the page scrolls. It carries no figure with a caption; the only drawings are the three on the goal cards (`site/figures/goal-*.mjs`), and the other pictures are on How it works.
 
 A case page stands alone, because a reader may arrive by a shared link. It has at most 250 words, counted with its title, headings, box, table and button. It fits one screen at the same two sizes. It has no side menu. Its blocks are:
 
@@ -163,9 +174,36 @@ Each kind of reader page has one shape, so a reader knows where to look.
 
 A guide has no `###` heading. A guide never describes a command that does not exist as if it did ([What is built](#what-is-built)).
 
-**The start page and the case pages** keep their own shape ([Start page and case pages](#start-page-and-case-pages)). They fit one screen, have their own blocks and have no "Sources" section. The sentence rules apply to them. A page that only links other pages, such as the Learn index, needs no "Sources" section.
+**A guide of a goal** (make, renew and so on) is built differently; see [Guides of a goal](#guides-of-a-goal).
+
+**The start page and the case pages** keep their own shape ([Start page and case pages](#start-page-and-case-pages)). A case page fits one screen, the start page shows its first question on one screen. Both have their own blocks and have no "Sources" section. The sentence rules apply to them. A page that only links other pages, such as the Learn index, needs no "Sources" section.
 
 **The design in brief** says what the decision records decide. So it keeps the link to each record in the line, as a reference page does. The other rules of a reader page apply to it, and it ends with "Sources".
+
+## Guides of a goal
+
+One goal, one guide ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rules 7 to 9). [Make your GPG key](../guides/make-a-gpg-key.md) is the example.
+
+1. The order is: the title (the name of the goal), "In short", "Where is this?", the empty line `<div data-switches></div>`, the steps, "If it stops" (help codes), "Sources" with what was tested, on which card, and the day.
+2. A switch is made by parts: `<div data-place="cards">` (`cards`, `cloud`, `file`, or two with a space) and `<div data-way="app">` or `"cli"`, each with a blank line inside both ends and `</div>`. Without script, on paper and on GitHub every part shows, so each part names itself in a heading or a bold line. A kind of key is never a switch.
+3. The app part says what to prepare, what happens, what comes after and when it stops, with two or three pictures of "Try it". The command line part gives each step, its command and what you see.
+4. What is built and not yet released is marked `<span data-until="next-release">Not in 0.2.0.</span>`. These marks are removed at the release; search `docs/` for `data-until`. What this version does not hold is a plain `**Not in this version**`.
+5. A text that two guides show is its own file in `docs/guides/`, included between `<!-- include: file.md -->` and `<!-- /include -->` with a link to it inside (`site/lib/include.mjs`).
+
+A picture is not in a guide yet: a comment `<!-- picture: <walk> <name> | <caption> -->` says which one belongs there, because the site cannot show a picture file beside a page.
+
+What the new guides take over. The old files stay until the new ones are online.
+
+| New guide | Takes over |
+|---|---|
+| `make-a-gpg-key` | `main-keys-on-cards`, `personal-openpgp` |
+| `make-a-certificate-root` | `company-root-on-two-cards`, `root-adoption`, `prepare-the-cloud-root` |
+| `renew` | `re-sign-yearly` |
+| `prepare-your-cards` (shared) | `prepare-a-root-card` |
+| `a-lost-card` | `lost-root-card` |
+| `sign-an-intermediate` | `leaf-keys`, `root-adoption` |
+| `replace-a-key` | `rotate-a-key` |
+| `end-a-key` | `revoke-a-key` |
 
 ## Teaching pages
 
@@ -215,9 +253,9 @@ The `site-change` skill is the checklist for a change to `site/`, `site/public/`
 - **The Worker runs first for `/api/*` only.** Every other request is a static asset and never invokes the Worker, which keeps the site off the Free plan's daily Worker request limit. Never widen `assets.run_worker_first` in `site/wrangler.jsonc`, and never turn on Workers Cache. The page script of the live status stays a file of this site (`vite.build.assetsInlineLimit` is 0), so the Content-Security-Policy needs no new entry.
 - **No remote assets:** no font, script, image, style or embed from another host. Use inline SVG, or a CC0 icon (for example from simple-icons) inlined and used only to name the product it stands for, or an asset in the repository.
 - **Edit links point at the real file.** `site/scripts/sync-content.mjs` writes the "Edit page" URL of each page as `editUrl`, the file `docs/<id>.md` (or `.mdx`), and `site/scripts/check-edit-links.mjs` (run by `check-built.sh`) fails when a link in the built site is not a file in the checkout or not the source of its page. Do not point `editLink.baseUrl` back at `docs/`.
-- **A moved or renamed page:** every link to it is updated in the same pull request. An address that was online and leaves gets a forward to the page that took its place ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 14). Forwards are not built yet, so today the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
+- **A moved or renamed page:** every link to it is updated in the same pull request. An address that was online and leaves gets a forward to the page that took its place ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 14): one line in `site/public/_redirects`, such as `/demo/ /try/ 301`, and a second line for the old address without its last slash. `site/scripts/check-forwards.mjs` (run by `check-built.sh`) fails when a forward leads to a page that does not exist, or hides a page that does. A file that was never on the site has no page and no forward; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
 - **Link checking is bounded.** `lychee` runs with a timeout, bounded retries, a limit on redirects and a wall-clock `timeout` around the whole run, and with `-v` so a stall names its URL. A host that loops on redirects, such as `www.rfc-editor.org`, is excluded in `lychee.toml`. A job that runs past its usual time is a finding: cancel one run, read its log, fix the bound, then rerun.
 - **A strict build fails on one warning.** A slow external fetch is such a warning. Retry that one failure; keep strict mode for everything else.
 - **Rerunning an old run uses its old merge commit** and so its old configuration. After a fix lands on `main`, a stuck pull request needs a fresh push or a rebuilt branch ([Branches and pull requests](/contributing/workflow/#rebuild-instead-of-rewriting)).
 - **A change you can see is seen.** Build and serve the site, then take screenshots with headless Chrome at 1440 px and 390 px wide, in the light and the dark theme. Look at all four and fix what is off before the pull request. There is no horizontal scroll at 375 px.
-- **After every deploy,** check with `curl`: the page answers 200, the old address of a moved or unpublished page answers 404, and the `Strict-Transport-Security` and `Content-Security-Policy` headers are intact.
+- **After every deploy,** check with `curl`: the page answers 200, the old address of a page that left answers 301 and names the new address, and the `Strict-Transport-Security` and `Content-Security-Policy` headers are intact.

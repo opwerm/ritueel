@@ -1,8 +1,8 @@
 # Help codes
 
-When a step cannot go on, the app of ritueel is designed to say first what is unchanged, then what to do, and then a short code. This page has one part for each code.
+When a step cannot go on, the app of ritueel says first what is unchanged, then what to do, and then a short code. This page has one part for each code. A *bundle* is the folder of the keys of one owner.
 
-The app is not built yet, and the commands of ritueel 0.2.0 show no help code. Some messages of the command line name a longer reason, and `--output json` lists it. Search this page for that name. Some steps that this page speaks of are not built yet.
+The app was tried on simulated cards only<span data-until="next-release">. Version 0.2.0 has no app, and its commands show no help code</span>. Some messages of the command line name a longer reason, and `--output json` lists it. Search this page for that name. Some steps that this page speaks of are not built yet.
 
 ## touch-late
 

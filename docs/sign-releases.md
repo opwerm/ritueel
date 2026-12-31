@@ -9,19 +9,18 @@
 
 - Today: [sign a release with an OpenPGP key on a card](guides/openpgp-sign-releases.md).
 - Sign with cosign together with OpenPGP, never instead: RPM and DEB need OpenPGP.
-- Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
-
-M4 and M6 are milestones on the [roadmap](roadmap.md).
+- Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (not built yet).
+- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (works today, in part).
+- Or in a locked file, with a risk: a copy leaves no trace (not built yet).
 
 ## What not to do
 
-- A root key in a file: a copy leaves no trace.
+- A root key in an unlocked file: whoever copies it can sign.
 - One card alone: no second key.
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes a root on two cards, so far with test keys only. It cannot yet certify or renew a release key, and it does not publish releases.
+ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes the two main keys of a release key on two root cards, tried on simulated cards only<span data-until="next-release">; not in 0.2.0</span>. It cannot yet make the signing key below them or renew them, and it does not publish releases.
 
 ---
 
@@ -40,9 +39,9 @@ Aim: in three years, another person repeats the ceremony, and a yearly drill tri
 
 **ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
-Built today: [the list of commands](reference/cli.md#built-so-far).
+Built today: [the list of commands](reference/commands.md).
 
-**[Sign a release today](guides/openpgp-sign-releases.md)**
+**[Sign a release with a key on a card](guides/openpgp-sign-releases.md)**
 
 ## Read next
 

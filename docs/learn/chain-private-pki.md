@@ -6,7 +6,7 @@ A private PKI is a certificate chain that you run from end to end. No browser in
 
 | Key | Held by | Lives in | Authority came from |
 |---|---|---|---|
-| Root | You, the holder | Two cards in two places, or a cloud key with a replica | Signed by itself; extended at each yearly ceremony |
+| Root | You, the owner | Two cards in two places, or a cloud key with a replica | Signed by itself; extended at each yearly ceremony |
 | Intermediate, one per environment | The system that issues for that environment | A cloud key service or a card, close to the system | A certificate signed by the root at a ceremony |
 | Leaf, the certificate of a workload or a host | The workload or the host | Its memory or its disk | Issued automatically by the intermediate |
 
@@ -48,7 +48,7 @@ Making the root is the easy part. The hard part is to get it everywhere it is ne
 
 Check these commands and policies for your versions.
 
-A change of root takes as long as the slowest client. So the old and the new root stay trusted together for a time ([moving from one root to another](transitions.md)). Every client you forgot is a client that breaks.
+A change of root takes as long as the slowest client. So the old and the new root stay trusted together for a time ([changing from one root to another](transitions.md)). Every client you forgot is a client that breaks.
 
 ## Revocation
 
@@ -62,10 +62,10 @@ Another system holds the intermediate and issues the leaves. It meets ritueel th
 
 ## Not built yet
 
-- Revoking an intermediate, and signing the same key of one again.
-- Moving from one root to another.
+- Renewing or revoking an intermediate.
+- Changing from one root to another.
 
-Root keys on two root cards, and an intermediate that they sign, are built and proven with test keys only. A root key in AWS KMS is built too, and was never run against the real service.
+Built, with limits: root keys on two root cards, tried with test keys only. Signing an intermediate, tried on simulated cards only<span data-until="next-release">, not in 0.2.0</span>. A root key in AWS KMS, never run against the real service<span data-until="next-release">, not in 0.2.0</span>.
 
 ## Sources
 

@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// One screen: the start page (/) and the five case pages must fit the window with no scroll at 1440x900
-// and at 1920x970, in the light and in the dark theme, with 5 percent of the window's height to spare.
-// A real render in headless Chrome, the same launch and the same small CDP client as check-render.mjs.
+// One screen, at 1440x900 and at 1920x970, in the light and in the dark theme, with 5 percent of the
+// window's height to spare. A real render in headless Chrome, the same launch and the same small CDP
+// client as check-render.mjs.
 //
-// What is measured: the bottom of the page's footer, the last element of the page, in pixels from
-// the top of the document (its box plus the scroll position). The page fits when that bottom is at
-// most 95 percent of the window's height. scrollHeight is not used: Chrome never reports it below
+// What is measured: on a case page, the bottom of the page's footer, the last element of the page, so
+// the whole page fits with no scroll. On the start page (/), which may be taller than the window: the
+// whole block "What do you want to do?" with its two buttons, and the heading "Which case is yours?"
+// below it, are seen with no scroll. A start page without the block, without both buttons or without
+// that heading fails. Each bottom is in pixels from the top of the document (its box plus the scroll
+// position) and must be at most 95 percent of the window's height. scrollHeight is not used: Chrome never reports it below
 // the window's height, so it cannot say how much room is left. The headroom is for another font on
 // a CI runner, where a line may wrap one more time. A phone is not measured: its cards stack and
 // the page scrolls; only "no sideways scroll" is checked there (check-render.mjs does it for the
@@ -15,7 +18,8 @@
 //
 // The pages are "/" and the page of each case of docs/coverage.yaml (its field `page`, a short address
 // such as /pki/). The check fails when the file names no page, and when a page is not in the build (an
-// empty sweep proves nothing).
+// empty sweep proves nothing). "Try it" (/try/) is an app that may be taller than the window: it must be
+// in the build, start with one h1, and not scroll sideways, also at 400 px.
 //
 // Needs Chrome or Chromium (CHROME, or google-chrome / chromium on PATH) and Node 22+. No npm dependency.
 //
@@ -107,9 +111,18 @@ const MEASURE = `(async () => {
   await document.fonts.ready;
   const footer = [...document.querySelectorAll('footer')].pop();
   const last = footer ?? document.querySelector('main');
+  const end = (el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY);
+  // the start page: what must be seen at once
+  const first = [
+    document.querySelector('.want-frame'),
+    ...document.querySelectorAll('.want-frame .want > p a'),
+    document.getElementById('which-case-is-yours'),
+  ];
+  const firstSeen = first.length === 4 && first.every((el) => el && el.getBoundingClientRect().height > 0);
   return {
     innerHeight: window.innerHeight,
-    bottom: Math.round(last.getBoundingClientRect().bottom + window.scrollY),
+    bottom: end(last),
+    first: firstSeen ? Math.max(...first.map(end)) : null,
     scrollHeight: document.documentElement.scrollHeight,
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
@@ -133,7 +146,8 @@ async function measure(cdp, base, path, [width, height], mobile = false) {
 const cases = [...readFileSync(join(root, 'docs', 'coverage.yaml'), 'utf8').matchAll(/^ {2}page: (\/[a-z-]+\/)$/gm)].map((m) => m[1]);
 if (cases.length === 0) { console.error('check-fit: FAIL docs/coverage.yaml names no case page (an empty sweep proves nothing)'); process.exit(1); }
 const pages = ['/', ...cases];
-for (const path of pages) {
+const TRY_IT = '/try/';
+for (const path of [...pages, TRY_IT]) {
   if (!existsSync(join(dist, path, 'index.html'))) { console.error(`check-fit: FAIL ${path} is not in ${dist}; build the site first`); process.exit(1); }
 }
 
@@ -157,16 +171,30 @@ try {
         const m = await measure(cdp, base, path, size);
         const limit = Math.floor(m.innerHeight * HEADROOM);
         const problems = [];
-        if (m.bottom > limit) problems.push(`the page ends at ${m.bottom} px; the limit is ${limit} px (95 percent of ${m.innerHeight}); ${m.bottom - limit} px over`);
+        const start = path === '/';
+        const bottom = start ? m.first : m.bottom;
+        const what = start ? 'the block "What do you want to do?" and the heading "Which case is yours?" end' : 'the page ends';
+        if (bottom === null) problems.push('the block "What do you want to do?", one of its two buttons or the heading "Which case is yours?" is missing');
+        else if (bottom > limit) problems.push(`${what} at ${bottom} px; the limit is ${limit} px (95 percent of ${m.innerHeight}); ${bottom - limit} px over`);
         if (m.scrollW > m.clientW) problems.push(`the page scrolls sideways (${m.scrollW} > ${m.clientW})`);
         if (m.h1 !== 1) problems.push(`the page has ${m.h1} h1`);
         if (m.sidebar) problems.push('the page has the side menu; a case page and the start page stand alone');
-        rows.push({ path, theme, size: size.join('x'), window: m.innerHeight, bottom: m.bottom, limit, scrolls: m.scrollHeight > m.innerHeight, ok: problems.length === 0 });
+        rows.push({ path, theme, size: size.join('x'), window: m.innerHeight, bottom: bottom ?? '-', limit, scrolls: m.scrollHeight > m.innerHeight, ok: problems.length === 0 });
         if (problems.length) { failed++; for (const p of problems) console.error(`check-fit: FAIL ${path} at ${size.join('x')}, ${theme}: ${p}`); }
       }
       ran++;
       const m = await measure(cdp, base, path, PHONE, true);
       if (m.scrollW > m.clientW) { failed++; console.error(`check-fit: FAIL ${path} at ${PHONE.join('x')}, ${theme}: the page scrolls sideways (${m.scrollW} > ${m.clientW})`); }
+    }
+    for (const size of [...SIZES, PHONE]) {
+      ran++;
+      let m = await measure(cdp, base, TRY_IT, size, size === PHONE);
+      // The app draws its page itself; on a busy computer that takes longer than a page of the site.
+      for (let i = 0; m.h1 === 0 && i < 10; i++) m = await measure(cdp, base, TRY_IT, size, size === PHONE);
+      const problems = [];
+      if (m.h1 !== 1) problems.push(`the page has ${m.h1} h1`);
+      if (m.scrollW > m.clientW) problems.push(`the page scrolls sideways (${m.scrollW} > ${m.clientW})`);
+      if (problems.length) { failed++; for (const p of problems) console.error(`check-fit: FAIL ${TRY_IT} at ${size.join('x')}, ${theme}: ${p}`); }
     }
   }
   cdp.close();
@@ -180,4 +208,4 @@ console.log('check-fit: page              theme  size       window  bottom  limi
 for (const r of rows) console.log(`check-fit: ${r.path.padEnd(17)} ${r.theme.padEnd(5)}  ${r.size.padEnd(9)} ${String(r.window).padStart(6)} ${String(r.bottom).padStart(7)} ${String(r.limit).padStart(6)}  ${r.scrolls ? 'yes' : 'no'}${r.ok ? '' : '  FAIL'}`);
 if (ran === 0) { console.error('check-fit: no page was measured'); process.exit(1); }
 if (failed) { console.error(`check-fit: ${failed} of ${ran} measures failed`); process.exit(1); }
-console.log(`check-fit: ok (${pages.length} pages, ${ran} measures)`);
+console.log(`check-fit: ok (${pages.length} pages and ${TRY_IT},${ran} measures)`);

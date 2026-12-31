@@ -2,36 +2,34 @@
 
 ## The pain
 
-- My OpenPGP primary key is a file on my laptop.
-- A copy of that file would leave no trace.
-- If my primary key were lost tomorrow, I would have no tested way back.
+- I have no GPG key yet, or my main one is a file on my laptop.
+- If it were copied or lost, I would have no tested way back.
 
 ## What to do
 
 - Today: [sign git commits with a key on your card](guides/openpgp-sign-git.md).
-- Keep your [OpenPGP primary key](learn/chain-openpgp.md), the main key, offline in an encrypted file. Keep two copies in different places.
-- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (built, proven with test keys only, [M3](roadmap.md)). Never a file.
-- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card, [M3](roadmap.md)).
+- No GPG key yet? [Try it](/try/#/make/gpg) with made-up cards. A first key on two root cards was tried on simulated cards only<span data-until="next-release">, and is not in 0.2.0</span>.
+- Keep your [main GPG key](learn/chain-openpgp.md) offline in an encrypted file, with two copies.
+- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card), tried with test keys only.
+- Put signing and login subkeys on a [day-to-day card](how-it-works/index.mdx#day-to-day-card), tried with test keys.
 - Sign your own releases with cosign, and add OpenPGP where users need it.
-
-M3 is a milestone on the [roadmap](roadmap.md).
 
 ## What not to do
 
-- A primary key on one card alone: no second key.
-- A primary key or subkeys as files on your daily machine.
+- A main key on one card alone: no second key.
+- A main key or subkeys as files on your daily machine.
 
 ## What ritueel does for you
 
-ritueel adopts your primary key, or makes two new ones on root cards, and binds to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
+ritueel takes over your main key, or makes two new ones on root cards. It binds to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
 
 ---
 
 **ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
-Built today: [the list of commands](reference/cli.md#built-so-far).
+Built today: [the list of commands](reference/commands.md).
 
-**[Sign your commits today](guides/openpgp-sign-git.md)**
+**[Make your GPG key](guides/main-keys-on-cards.md)** on GitHub · [Install ritueel](install.md) · [Sign git commits and tags](guides/openpgp-sign-git.md)
 
 ## Read next
 

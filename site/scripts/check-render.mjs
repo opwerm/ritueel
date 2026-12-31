@@ -17,6 +17,11 @@
 //   and for every one: no exception, no console error, and nothing scrolls sideways.
 // The check fails when it ran no case.
 //
+// "Try it" (/try/) is rendered too, in light and dark and at the same widths: the app starts (one h1, the
+// words that say the cards are made up), with no exception, no console error, no violation of the policy
+// and no sideways scroll. The server here sends the headers of the built _headers with every answer, so
+// both pages are tried under the policy of the site.
+//
 // Before it asserts, the check waits until the page script has finished: the live parts are in, or
 // the note is shown. With scripts off it waits until the document is loaded and the parts are
 // there. It waits at most 15 s. The assertions are never retried.
@@ -31,6 +36,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { headerRules, headersFor } from '../lib/forwards.mjs';
 import { settled } from '../lib/render-wait.mjs';
 
 const { milestoneRows } = await import('../src/lib-milestones.ts');
@@ -73,6 +79,7 @@ function liveBlock() {
 }
 
 function serve() {
+  const rules = headerRules(readFileSync(join(dist, '_headers'), 'utf8'));
   const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://x').pathname;
     if (path === LIVE) {
@@ -84,7 +91,7 @@ function serve() {
     if (!file.startsWith(dist)) { res.writeHead(403).end(); return; }
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
     if (!existsSync(file)) { res.writeHead(404).end('not found'); return; }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+    res.writeHead(200, { ...headersFor(rules, path), 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
 }
@@ -155,24 +162,66 @@ const STATE = `(() => ({
   clientW: document.documentElement.clientWidth,
 }))()`;
 
-async function checkCase(cdp, base, { state, scheme, width }) {
-  const problems = [];
+// Listen for errors, set the theme and the width, and open the page. `expected` names a log line that does not count.
+async function open(cdp, url, problems, { scheme, width, nojs = false, expected = () => false }) {
   cdp.clear();
   cdp.on((m) => {
     if (m.method === 'Runtime.exceptionThrown') problems.push(`exception: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(' ')}`);
     else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') {
-      if (state === 'down' && (m.params.entry.url ?? '').endsWith(LIVE)) return;
+      if (expected(m.params.entry)) return;
       problems.push(`log: ${m.params.entry.text} ${m.params.entry.url ?? ''}`);
     }
   });
-  route = state === 'live' ? 'live' : 'down';
-  await cdp.send('Emulation.setScriptExecutionDisabled', { value: state === 'nojs' });
+  await cdp.send('Emulation.setScriptExecutionDisabled', { value: nojs });
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
   // A fresh profile has no stored theme choice, so the emulated colour scheme applies.
   await cdp.send('Page.navigate', { url: 'about:blank' });
-  await cdp.send('Page.navigate', { url: `${base}/status/` });
+  await cdp.send('Page.navigate', { url });
+}
+
+async function shoot(cdp, name, width) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  const png = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: width < 600 });
+  writeFileSync(join(shots, `${name}.png`), Buffer.from(png.data, 'base64'));
+}
+
+const TRY_STATE = `(() => ({
+  ready: document.readyState,
+  h1: document.querySelectorAll('h1').length,
+  madeUp: document.body.innerText.includes('Made-up cards'),
+  dark: document.documentElement.hasAttribute('data-dark'),
+  scrollW: document.documentElement.scrollWidth,
+  clientW: document.documentElement.clientWidth,
+}))()`;
+
+async function checkTry(cdp, base, { scheme, width }) {
+  const problems = [];
+  await open(cdp, `${base}/try/`, problems, { scheme, width });
+  const t0 = Date.now();
+  const read = async () => (await cdp.send('Runtime.evaluate', { expression: TRY_STATE, returnByValue: true })).result.value;
+  let st;
+  do {
+    await sleep(250);
+    st = await read();
+  } while (!(st?.h1 && st.madeUp) && Date.now() - t0 < WAIT_MS);
+  await sleep(500); // let a late error surface
+  st = await read();
+  if (!st) return [...problems, 'the page did not load'];
+  if (st.h1 !== 1) problems.push(`the page has ${st.h1} h1: did the app start?`);
+  if (!st.madeUp) problems.push('the page does not say "Made-up cards"');
+  if (st.dark !== (scheme === 'dark')) problems.push(`the page is ${st.dark ? 'dark' : 'light'}`);
+  if (st.scrollW > st.clientW) problems.push(`the page scrolls sideways at ${width} px (${st.scrollW} > ${st.clientW})`);
+  await shoot(cdp, `try-${scheme}-${width}`, width);
+  return problems;
+}
+
+async function checkCase(cdp, base, { state, scheme, width }) {
+  const problems = [];
+  route = state === 'live' ? 'live' : 'down';
+  await open(cdp, `${base}/status/`, problems, { scheme, width, nojs: state === 'nojs', expected: (e) => state === 'down' && (e.url ?? '').endsWith(LIVE) });
   const t0 = Date.now();
   let st;
   for (;;) {
@@ -201,24 +250,27 @@ async function checkCase(cdp, base, { state, scheme, width }) {
     if (st.tags.some((t) => t !== 'snapshot')) problems.push(`the snapshot's tags: ${st.tags.join()}`);
   }
   if (st.scrollW > st.clientW) problems.push(`the page scrolls sideways at ${width} px (${st.scrollW} > ${st.clientW})`);
-  if (shots) {
-    mkdirSync(shots, { recursive: true });
-    const png = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: width < 600 });
-    writeFileSync(join(shots, `status-${state}-${scheme}-${width}.png`), Buffer.from(png.data, 'base64'));
-  }
+  await shoot(cdp, `status-${state}-${scheme}-${width}`, width);
   if (problems.length > 0) problems.push(`waited ${waited} ms for the page to settle; document.readyState ${st.ready}`);
   return problems;
 }
 
+for (const f of ['status/index.html', 'data/status.json', 'try/index.html', '_headers']) {
+  if (!existsSync(join(dist, f))) { console.error(`check-render: FAIL ${f} is not in ${dist}; build the site first`); process.exit(1); }
+}
 const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;
 let chrome;
 let failed = 0;
 let ran = 0;
+const judge = (what, problems) => {
+  ran++;
+  if (problems.length === 0) return console.log(`check-render: ok   ${what}`);
+  failed++;
+  console.error(`check-render: FAIL ${what}`);
+  for (const p of problems) console.error(`  ${p}`);
+};
 try {
-  for (const f of ['status/index.html', 'data/status.json']) {
-    if (!existsSync(join(dist, f))) { console.error(`check-render: FAIL ${f} is not in ${dist}; build the site first`); process.exit(1); }
-  }
   chrome = await launch(findChrome());
   const target = await (await fetch(`http://127.0.0.1:${chrome.port}/json/new?about:blank`, { method: 'PUT' })).json();
   const cdp = await connect(target.webSocketDebuggerUrl);
@@ -226,13 +278,10 @@ try {
   await cdp.send('Runtime.enable');
   await cdp.send('Log.enable');
   for (const state of STATES) for (const scheme of SCHEMES) for (const width of WIDTHS) {
-    ran++;
-    const problems = await checkCase(cdp, base, { state, scheme, width });
-    if (problems.length) {
-      failed++;
-      console.error(`check-render: FAIL /status/ (${state}, ${scheme}, ${width} px)`);
-      for (const p of problems) console.error(`  ${p}`);
-    } else console.log(`check-render: ok   /status/ (${state}, ${scheme}, ${width} px)`);
+    judge(`/status/ (${state}, ${scheme}, ${width} px)`, await checkCase(cdp, base, { state, scheme, width }));
+  }
+  for (const scheme of SCHEMES) for (const width of WIDTHS) {
+    judge(`/try/ (${scheme}, ${width} px)`, await checkTry(cdp, base, { scheme, width }));
   }
   cdp.close();
 } finally {

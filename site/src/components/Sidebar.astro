@@ -1,0 +1,11 @@
+---
+// The menu of a phone shows the five entries of the site first, then Starlight's list of the section.
+// From 50rem the five are in the header (SiteTitle.astro) and this copy is hidden.
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import SiteMenu from './SiteMenu.astro';
+---
+
+<nav class="side-site-menu" aria-label="Site">
+  <SiteMenu />
+</nav>
+<Default />

@@ -37,7 +37,7 @@ const withClass = (n, cls) => ({ ...n, data: { ...n.data, hName: 'p', hPropertie
 // A case page has no side menu, so its closing row also leads to the glossary.
 const GLOSSARY = [
   { type: 'text', value: ' · ' },
-  { type: 'link', url: '/glossary/', children: [{ type: 'text', value: 'Glossary' }] },
+  { type: 'link', url: '/glossary/', children: [{ type: 'text', value: 'Words' }] },
 ];
 
 /** One node of the stage segment: the button, the bold label of the stage, or a line under it. */

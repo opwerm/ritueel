@@ -48,16 +48,16 @@
   page: /pki/
   rows:
     - way: Root in a cloud key
-      state: tool-planned
-      why: The recommended path with a cloud account.
-      milestone: M4
+      state: built
+      why: The recommended path with a cloud account. Built for AWS KMS, never run against the real service.
     - way: Root on two root cards
-      state: tool-planned
-      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; nothing is certified under them yet.
-      milestone: M6
+      state: built
+      why: The choice when no root-only account exists. Root and renewal tried with test keys. Intermediates tried on simulated cards only.
     - way: Root key in a file
-      state: rejected
-      why: Unsafe for a real root. Allowed for test roots and drills.
+      advice: possible
+      state: tool-planned
+      why: A copy leaves no trace. Replaced within three years (record 0019, rule 9). Only a test root in a file is built.
+      milestone: after the first version (proposed)
     - way: One card, no second
       state: rejected
       why: No second independent key.
@@ -87,14 +87,16 @@
       milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; no release is signed yet.
+      why: The choice when no root-only account exists. The two main keys can be made, tried on simulated cards only; the signing key below them is not built, so no release is signed.
       milestone: M6
     - way: cosign together with OpenPGP
       state: no-tool
       why: OpenPGP stays for RPM, DEB and old systems.
     - way: Root key in a file, anywhere
-      state: rejected
-      why: A software root never anchors a release.
+      advice: possible
+      state: tool-planned
+      why: A copy leaves no trace. Replaced within three years (record 0019, rule 9). No release root in a file is built.
+      milestone: after the first version (proposed)
     - way: One key, no second
       state: rejected
       why: On cards, no second independent key.
@@ -121,20 +123,20 @@
   title: Commits and releases
   page: /commits/
   rows:
-    - way: Primary keys born on two root cards
+    - way: Main GPG keys born on two root cards
       state: built
-      why: They are never a file. One key is published, the other stands by. Proven with test keys only.
-    - way: Primary key in an encrypted file, kept offline
+      why: They are never a file. One key is published, the other stands by. Tried with test keys only.
+    - way: Main GPG key in an encrypted file, kept offline
       state: built
       why: For a key that you already have, until the keys on cards take over.
-    - way: Primary key in a cloud key of a personal account
+    - way: Main GPG key in a cloud key of a personal account
       state: planned
       why: Planned, not yet designed. Record 0008, rule 8.
       milestone: after the first version (proposed)
-    - way: Primary key on one card, no second
+    - way: Main GPG key on one card, no second
       state: rejected
       why: No second independent key.
-    - way: Primary key as a file on the daily machine
+    - way: Main GPG key as a file on the daily machine
       state: rejected
       why: A copy leaves no trace.
     - way: HSM
@@ -142,7 +144,7 @@
       why: An HSM is not a key store of ritueel now.
     - way: "Daily: signing subkey on a day-to-day card"
       state: built
-      why: Born on the card; the primary binds it. Renewed under a published key on a root card, proven on a real card with test keys.
+      why: Born on the card; the main key binds it. Renewed under a published key on a root card, tried on a real card with test keys.
     - way: "Daily: subkeys as files on the daily machine"
       state: rejected
       why: A copy leaves no trace.

@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-*Design phase. ritueel prints the list of next steps after an adoption of a person's own key and after a later ceremony that adds subkeys to that key, when it completed, and after nothing else. `ritueel keys publish` is built, and no real server was asked with it yet. Everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
+*Partly built. ritueel prints a list of next steps after an adoption of a person's own key, after a later ceremony that changes that key, and after a revocation of a main key. `ritueel keys publish` is built <span data-until="next-release">(not in 0.2.0)</span>, and no real server was asked with it yet. Everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
 
 The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to two known keyservers or to your own list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
 
@@ -28,7 +28,7 @@ After a later ceremony that adds subkeys to that key ([adding a subkey](/referen
 4. **Run `ritueel status`.** It shows the key, its subkeys and when they end.
 5. **Publishing is optional,** with `ritueel keys publish` or by hand. A program that verifies what the new subkey signs needs the new certificate.
 
-After any other ceremony nothing is printed yet; the list is proposed: each line says what changed, who needs it and how, and its name, NEXT STEPS, is proposed.
+A revocation of a main key prints its own steps: what to publish and what to make again. After other ceremonies a list of next steps is proposed: each line says what changed, who needs it and how, and its name, NEXT STEPS, is proposed.
 
 ## Your public OpenPGP key to the keyservers
 
@@ -108,9 +108,9 @@ Reload sshd (send it `SIGHUP`, or use the service manager's reload). Undo: remov
 
 ## Certificates for clusters come from the issuing system
 
-cert-manager in the company's clusters gets its certificates from the system that issues every day (sluis). It holds no intermediate of its own, so there is nothing to build ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). What a team may choose for those certificates: [Leaf keys under your intermediate](/guides/leaf-keys/) and, for a database, [PostgreSQL with CloudNativePG](/guides/postgresql-with-cloudnativepg/).
+Where a system such as sluis issues every day, cert-manager in the company's clusters gets its certificates from it, and that stays the recommended way. cert-manager or OpenBao may also hold an intermediate of its own ([record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md), rule 13): see [Sign an intermediate](/guides/sign-an-intermediate/). <span data-until="next-release">Not in 0.2.0.</span> What a team may choose for those certificates: [Leaf keys under your intermediate](/guides/leaf-keys/) and, for a database, [PostgreSQL with CloudNativePG](/guides/postgresql-with-cloudnativepg/).
 
-Some other programs send bare requests, without a proof and without the limits that the hand-off contract demands. ritueel refuses such a request, unless you allow it for that one service and set its limits yourself ([a plain request](/reference/hand-off-contract/#plain-requests), [record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). This is proven with test keys only.
+Some other programs send bare requests, without a proof and without the limits that the hand-off contract demands. ritueel refuses such a request, unless you allow it for that one service and set its limits yourself ([a plain request](/reference/hand-off-contract/#plain-requests), [record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). This is proven with test keys only. <span data-until="next-release">Not in 0.2.0.</span>
 
 ## The trust store of one machine
 
