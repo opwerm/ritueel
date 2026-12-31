@@ -363,7 +363,7 @@ One second word of `files` writes a file: **`ritueel files calendar [--out FILE]
 
 The app offers the same file after it made or renewed keys, and saves it into your folder Documents.
 
-Three second words of `cards` are not words that only show. `ritueel cards lost` is a goal: it ends the keys of a lost day-to-day card. The other two are of the PIN of a root card:
+Three second words of `cards` are not words that only show. `ritueel cards lost` is a goal: it ends the keys of a lost or stolen card. The other two are of the PIN of a root card:
 
 - **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
 - **`ritueel cards unlock CARD`** gives a root card that is locked a new PIN. It asks for the passphrase of the sealed file of the card, the new PIN twice and the name of the card as the yes ([a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)).
@@ -418,16 +418,19 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 
 ### `ritueel keys add` and `ritueel cards lost`
 
-These are two goals of [`ritueel app`](#ritueel-app) for a person's own GPG key, at a terminal. Each says what ends, what stays and the plan first, and then asks for a yes.
+These are two goals of [`ritueel app`](#ritueel-app), at a terminal. Each says what ends, what stays and the plan first, and then asks for a yes.
 
-- **`ritueel keys add`** makes one more day-to-day card beside the others. The other cards stay as they are.
-- **`ritueel cards lost [CARD]`** is for a lost day-to-day card. It revokes the keys of that card as compromised, which cannot be taken back, and can make a new day-to-day card after that. Without `CARD` it asks which card. A lost root card is not built yet.
+- **`ritueel keys add`** makes one more day-to-day card for a person's own GPG key, beside the others. The other cards stay as they are.
+- **`ritueel cards lost [CARD]`** is for a card that is lost or stolen. Without `CARD` it asks which card. It revokes keys as compromised, which cannot be taken back.
+  - **A day-to-day card:** its keys are revoked, and a new day-to-day card can be made after that.
+  - **A root card with a main key of your GPG key:** the other root card takes over, and a new root card gets a new standby. When the published key was on the lost card, the day-to-day cards are new ones.
+  - **A root card of a certificate root:** the lost key goes off the root list, and the new files are saved for your machines. A new root key in its place is not built yet.
 
 They take test keys on test cards only, and they are tested with model cards only. You can type `stop` and run the same command again. At the end they print the `ritueel` commands that do the same. They take a terminal, no `--dir` and no JSON output (exit code 2). Their exit codes are those of `keys make gpg`.
 
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads three goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, a certificate root on two new cards, and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)). For keys that are there it also [adds a day-to-day card, handles a lost one](#ritueel-keys-add-and-ritueel-cards-lost) and [renews for a year](#ritueel-keys-renew).
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads these goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one; a certificate root on two new cards or on the two cards of that key; and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)). For keys that are there it also [adds a day-to-day card, handles a lost card](#ritueel-keys-add-and-ritueel-cards-lost), [renews for a year](#ritueel-keys-renew) and [publishes your public GPG key](#publish). You can also [practise a goal](#ritueel-practise), and add a folder of keys that lies elsewhere.
 
 - **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and for a GPG key one whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
@@ -438,14 +441,19 @@ They take test keys on test cards only, and they are tested with model cards onl
 - **What it takes.** No argument, and no `--dir` yet (exit code 2). It protects its memory first, as the commands that open a key do (70 when swap appears).
 - **Refusals** (exit code 1): the program was built without its window page, no browser can show the window safely, or the home folder is not known.
 
+### `ritueel practise`
+
+`ritueel practise` leads you through a whole goal with test keys on spare cards, at a terminal: your own GPG key, or your own certificate root. It asks which one first. What it makes is kept apart from your real keys, and it publishes nothing. At the end it says how to empty the cards. It is tested with model cards only. It takes no argument. Its exit codes are those of `keys make gpg`.
+
 ### Built so far
 
+- `practise`: a goal with test keys on spare cards ([above](#ritueel-practise)) (exit codes 0, 1, 2, 5 and 70).
 - `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
 - `keys make gpg`: the GPG goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
 - `keys make root`: the certificate root goal at a terminal, for test keys ([above](#ritueel-keys-make-root)) (exit codes 0, 1, 2, 5 and 70).
 - `keys sign intermediate`: the signature of an intermediate at a terminal, for test keys ([above](#ritueel-keys-sign-intermediate)) (exit codes 0, 1, 2, 5 and 70).
 - `keys renew`: the yearly renewal, for test keys ([above](#ritueel-keys-renew)) (exit codes 0, 1, 2, 5 and 70).
-- `keys add` and `cards lost`: one more day-to-day card, and a lost one, for test keys ([above](#ritueel-keys-add-and-ritueel-cards-lost)) (exit codes 0, 1, 2, 5 and 70).
+- `keys add` and `cards lost`: one more day-to-day card, and a lost or stolen card, for test keys ([above](#ritueel-keys-add-and-ritueel-cards-lost)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `cards unlock`: gives a locked root card a new PIN with the PUK of its sealed file (exit codes 0, 1, 2, 3, 4, 5 and 70; [a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)). It writes nothing into the bundle. Tried with simulated cards only.
