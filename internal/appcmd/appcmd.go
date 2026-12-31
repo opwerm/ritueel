@@ -22,6 +22,7 @@ import (
 
 	"ritueel.id/ritueel/internal/app"
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/places"
 	"ritueel.id/ritueel/internal/publish"
@@ -189,11 +190,15 @@ func Run(ctx context.Context, s Setup) error {
 	return win.Close()
 }
 
-// faultLine says that something went wrong, without the text of the error: that can hold a path or a serial number.
+// faultLine says that something went wrong, without the text of the error: that can hold a path or a serial number. An error that
+// the window has no words for is the exception: without its text nobody learns the cause, and this terminal is the person's own.
 func faultLine(err error) string {
 	var refused *ceremony.RefusedError
 	var backend *ceremony.BackendError
+	var unworded *app.Unworded
 	switch {
+	case errors.As(err, &unworded):
+		return "a step did not finish: " + jsonset.Escape(unworded.Error())
 	case errors.As(err, &refused) && len(refused.Reasons) > 0:
 		return "a step did not finish: " + refused.Reasons[0]
 	case errors.As(err, &backend) && len(backend.Reasons) > 0:
