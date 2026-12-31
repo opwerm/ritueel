@@ -21,8 +21,9 @@ func runApp(ctx context.Context, c *Call) (*Result, error) {
 	case c.Global.Dir != "":
 		return nil, UsageError{Msg: "app takes no --dir yet: it shows the keys of your list of owners"}
 	}
-	_, _ = fmt.Fprintln(c.Env.Stderr, appcmd.TestOnly)
+	// Protected first: the program may start again for it, and the line below is then said once, by the second start.
 	ctx, err := c.protect(ctx)
+	_, _ = fmt.Fprintln(c.Env.Stderr, appcmd.TestOnly)
 	if err != nil {
 		return nil, err
 	}

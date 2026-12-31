@@ -18,7 +18,7 @@ For six months, or as long as you choose, both `A` and `B` are alive. This is th
 
 ## Before you start
 
-Use a Linux computer. `apply` keeps its memory out of swap: switch swap off, or give the program the right to lock its memory ([protection of secrets](/reference/cli/#protection-of-secrets)).
+Use a Linux computer. `apply` keeps its memory out of swap by itself on a usual desktop, and says what to do where it cannot ([protection of secrets](/reference/cli/#protection-of-secrets)).
 
 You need:
 

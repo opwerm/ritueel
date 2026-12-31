@@ -43,19 +43,30 @@ func (c *Call) protect(ctx context.Context) (context.Context, error) {
 	})
 	if err != nil {
 		stop()
-		return nil, hardenFault(err)
+		var step *harden.StepError
+		var again error
+		if c.Env.Again != nil && errors.As(err, &step) && step.Step == harden.StepMemoryLock {
+			// Nothing was read and nothing was said yet. This returns only when the program could not start again.
+			again = c.Env.Again()
+		}
+		return nil, hardenFault(err, again)
 	}
 	return run, nil
 }
 
-// hardenFault is the text of a failed step of the protection.
-func hardenFault(err error) error {
+// hardenFault is the text of a failed step of the protection. again is why the program could not start again out of
+// swap, or nil.
+func hardenFault(err, again error) error {
 	var step *harden.StepError
 	switch {
 	case errors.Is(err, harden.ErrUnsupported):
 		return fmt.Errorf("a key is opened on Linux only, and this system is not Linux; %s: %w", nothingDone, err)
 	case errors.As(err, &step) && step.Step == harden.StepMemoryLock:
-		return fmt.Errorf("this computer has swap, or it cannot be ruled out, so an opened key could be written to its disk; switch swap off, or give the program the right to lock its memory; %s: %w", nothingDone, err)
+		why := ""
+		if again != nil {
+			why = "ritueel could not start itself again without swap: " + again.Error() + "; "
+		}
+		return fmt.Errorf("this computer has swap, or it cannot be ruled out, so an opened key could be written to its disk; switch swap off with: sudo swapoff -a (afterwards sudo swapon -a switches it on again), then run the command again; %s%s: %w", why, nothingDone, err)
 	case step != nil:
 		return fmt.Errorf("the step %s of the protection of the process failed: %w; %s", step.Step, step.Err, nothingDone)
 	}
