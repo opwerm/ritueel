@@ -81,6 +81,10 @@ type AdoptionParams struct {
 	// is not weak. A ceremony sets it from the basis (DirectHave and DirectWeak),
 	// after the person confirmed that signature, and never as a blanket yes.
 	ResignWeakDirect bool
+	// Release is true for the primary of a release key ([NewPrimary]), which is signed again in the one form that
+	// [ReadKeyring] reads, that of [ExtendPrimary]: its one user ID gets no primary flag, so PrimaryUserID is empty.
+	// A key of another form is refused, and so is every other change beside it.
+	Release bool
 	// Reasons are the reasons of the key revocations to make ahead, in the order in which they are planned.
 	Reasons []Reason
 }
@@ -439,6 +443,10 @@ func planAdoption(s *fkSnapshot, p AdoptionParams) (*AdoptionPlan, error) {
 	}
 	primary, newPrimary := -1, -1
 	switch i, have := at[p.PrimaryUserID]; {
+	case p.Release:
+		if err := checkRelease(s, p); err != nil {
+			return nil, err
+		}
 	case have && !s.users[i].revoked && !retiring[i]:
 		primary = i
 	case !have && added[p.PrimaryUserID]:
@@ -552,6 +560,23 @@ func planAdoption(s *fkSnapshot, p AdoptionParams) (*AdoptionPlan, error) {
 		plan.Signatures = append(plan.Signatures, ps.PlannedSignature)
 	}
 	return plan, nil
+}
+
+// checkRelease holds the key of an extension with [AdoptionParams.Release] to what [NewPrimary] makes: one user ID in the
+// shape of [UserID], whose newest self-signature says certify only and nothing more, and no direct-key signature. What is
+// signed from such a source is what [ExtendPrimary] signs.
+func checkRelease(s *fkSnapshot, p AdoptionParams) error {
+	if len(p.Adding)+len(p.Retiring)+len(p.ResignWeak)+len(p.Reasons) != 0 || p.PrimaryUserID != "" || p.TemplateUserID != "" || p.ResignWeakDirect {
+		return fail(ErrParams, "Release is set, and the extension of a release key changes nothing else")
+	}
+	if len(s.users) != 1 || s.attrs != 0 || s.direct.have {
+		return fail(ErrParams, "Release is set, and the key has not exactly one user ID and nothing beside it")
+	}
+	u := s.users[0]
+	if checkUserID(string(u.text)) != nil || u.revoked || u.primary || !u.flagsPresent || u.flagsLong || u.flags != flagCertify || len(u.prefs) != 0 {
+		return fail(ErrParams, "Release is set, and the newest self-signature of the key is not that of a release key")
+	}
+	return nil
 }
 
 // ErrAdoptionLimit marks an adoption, or a new subkey of an adopted key, whose merged certificate would pass a

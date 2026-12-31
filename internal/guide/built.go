@@ -49,8 +49,13 @@ func builtToday() []working {
 			steps: (*list).dailyCard,
 		},
 		{
-			goal: GoalRenew, key: KeyGPG, built: cards(), today: []string{"ritueel apply"},
-			limit: "Only with the main keys on two cards.",
+			goal: GoalRenew, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel apply"},
+			limit: "Not with the main key in a cloud key service. In a locked file, only a GPG key that you already had, and only with ritueel apply.",
+			steps: (*list).renewal,
+		},
+		{
+			goal: GoalRenew, key: KeySoftware, built: cards(), today: []string{"ritueel apply"},
+			limit: "Only with the main keys on two cards, and only with ritueel apply. Tested on simulated cards only.",
 			steps: (*list).renewal,
 		},
 		{

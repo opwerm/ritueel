@@ -570,7 +570,7 @@ func (l *list) cardSecrets(cards []string, after ...string) []string {
 	return answers
 }
 
-// renewal is the yearly renewal, with the keys on cards or in a cloud key service. The keys stay, so no day-to-day card is needed.
+// renewal is the yearly renewal, with the keys on cards, in a cloud key service or in a locked file. The keys stay, so no day-to-day card is needed.
 func (l *list) renewal() {
 	a := l.a
 	if a.Place == PlaceCloud {
@@ -578,6 +578,10 @@ func (l *list) renewal() {
 			Kind: KindRenewElsewhere, At: AtCloud, Change: files.ChangeRenew, After: []string{l.you(KindCheckCloud, "")},
 			Command: "ritueel apply --ceremony-profile CEREMONY",
 		}))
+		return
+	}
+	if a.Place == PlaceFile {
+		l.finish(false, l.add(Step{Kind: KindRenewElsewhere, At: AtFile, Change: files.ChangeRenew, Command: "ritueel apply --key-dir KEYS"}))
 		return
 	}
 	st := Step{Kind: KindRenew, At: AtCard, Change: files.ChangeRenew, Command: "ritueel apply"}

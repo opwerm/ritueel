@@ -177,6 +177,9 @@ func (c *Ceremony) rootSigner() (card, serial string, ok bool) {
 	var s *files.RootSigner
 	switch p := c.plan; {
 	case p.Renews():
+		if !p.SignsOnRootCard() {
+			return "", "", false
+		}
 		// the plan of a renewal names its card by the card file alone
 		card = rootCardFile(p.Wanted)
 		if k, err := wanted.LoadCard(c.b.w.FS, card); err == nil {

@@ -72,7 +72,7 @@ func sbCards(t *testing.T) *mrW {
 func sbWords(t testing.TB, what, text string) {
 	t.Helper()
 	fbWords(t, what, text)
-	for _, s := range []string{"your daily keys", "your encryption key", "you had no key before", "personal bundle", "apply --with"} {
+	for _, s := range []string{"your daily keys", "your encryption key", "you had no key before", "personal bundle"} {
 		if strings.Contains(text, s) {
 			t.Errorf("%s: the words say %q:\n%s", what, s, text)
 		}

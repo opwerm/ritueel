@@ -157,7 +157,8 @@ func mergeAdoption(k *ForeignKey, ext *Extension) ([]byte, error) {
 				return bad("the set of live user IDs")
 			}
 		}
-		if i, ok := rk.snap.primaryUserID(); !ok || string(rk.snap.users[i].text) != primary {
+		// the user ID of a release key has no primary flag, and every other key has one user ID with it
+		if i, ok := rk.snap.primaryUserID(); ok != (primary != "") || ok && string(rk.snap.users[i].text) != primary {
 			return bad("the primary user ID")
 		}
 		return nil

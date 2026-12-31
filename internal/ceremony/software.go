@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/history"
@@ -20,9 +21,14 @@ import (
 // of both public keys. A signing key below it is made on a
 // day-to-day card; one that is not on a card is not built: [refuseSigningKey] says so.
 
-// errSoftwareExtension refuses a ceremony that would have to extend a main key of a software key: its self-signature is that of a release key, and no
-// ceremony writes a second one.
-var errSoftwareExtension = fmt.Errorf("%w: the main key of a software key would have to be extended for this ceremony, and extending it is not built yet; nothing was written", ErrNotBuilt)
+// mainKeyExtension are the parameters that extend a main key fk on a root card at t to the end ends. The self-signature of a software key stays that of
+// a release key, so that the keyring file stays one that its reader takes.
+func mainKeyExtension(st *personalstate.State, fk *openpgp.ForeignKey, t, ends time.Time) (openpgp.AdoptionParams, error) {
+	if SoftwareKey(st) {
+		return openpgp.ReleaseExtension(fk, t, ends)
+	}
+	return openpgp.RenewalExtension(fk, t, ends)
+}
 
 // softwareBirth reports whether the birth of the plan is that of a key for software. The plan says it with for_software, and nothing else does: a
 // person's user ID may look like that of a release key.
@@ -79,7 +85,7 @@ func refuseSigningKey(delegations []*wanted.Delegation, requests requestFolders,
 
 // findSoftware is Find for a key for software. Before its birth the root cards are adopted and the two keys are born. After it, the wanted files are
 // held to the keys that were born, and a delegation is bound under the published key as under that of a person: the card is set up, makes the key and
-// signs its cross-signature, and the root card binds it. A renewal that is due goes first.
+// signs its cross-signature, and the root card binds it. A renewal that is due goes first, and the card of the standby extends its key in a visit.
 func findSoftware(in FindInput, settings *wanted.Settings, rf rootFiles, pf personalFiles, insp *history.Inspection) (*Found, error) {
 	st, root := insp.State, wanted.SoftwareRoot(settings, rf.roots)
 	if err := refuseWhileOpenPersonal(in.FS, st); err != nil {
@@ -108,11 +114,19 @@ func findSoftware(in FindInput, settings *wanted.Settings, rf rootFiles, pf pers
 		if err != nil {
 			return nil, err
 		}
-		if err := planRenewal(found, in.FS, st.Chain, pf); err != nil {
+		if in.With != "" { // the visit of the standby's card, as for the key of a person (record 0008, rule 39)
+			err = planStandbyVisit(found, in.FS, st.Chain, pf, in.With)
+		} else {
+			err = planRenewal(found, in.FS, st.Chain, pf)
+		}
+		if err != nil {
 			return nil, err
 		}
 		found.State = st
 		return found, nil
+	}
+	if in.With != "" {
+		return nil, &UsageError{Msg: standbyWords(true) + "; this bundle has no standby key yet"}
 	}
 	found := &Found{Settings: settings, State: st, Facts: facts, Root: root, now: in.Now}
 	found.Wanted = []wanted.File{settings.File, root.File}

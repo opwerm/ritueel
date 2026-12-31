@@ -147,7 +147,10 @@ type Found struct {
 	standbyEnd  time.Time
 	// now is the clock that a personal Find was given.
 	now func() time.Time
-	// renewal is what a renewal under the published key would sign again, nil without one. It is apart from Applies:
+	// notBuilt is set when the wanted files ask for nothing but a change of the adopted key itself: the error of [Find]
+	// when no renewal is due.
+	notBuilt error
+	// renewal is what a renewal under the active main key would sign again, nil without one. It is apart from Applies:
 	// its changes are those of its plan. renewalNow is set when this apply is that renewal, and every other change then
 	// waits for the next one. renewalWanted are the wanted files of the plan that was made of it.
 	renewal       *dueRenewal
@@ -191,9 +194,13 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	software := wanted.SoftwareRoot(settings, rf.roots) != nil
 	switch {
 	case in.Reason != "" && settings.Personal:
 		return nil, &UsageError{Msg: standbyReasonWords}
+	case in.Reason != "" && software:
+		return nil, &UsageError{Msg: softwareReasonWords}
+	case software && len(in.WithoutRequest) == 0:
 	case (in.With != "" || in.Reason != "") && !settings.Personal && len(settings.RootKeys()) == 0:
 		return nil, &UsageError{Msg: noCompanyRenewalWith}
 	case len(in.WithoutRequest) != 0 && (settings.Personal || len(settings.RootKeys()) == 0):
@@ -231,6 +238,18 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
+			if found.notBuilt != nil {
+				if in.With == "" {
+					if err := planRenewal(found, in.FS, st.Chain, pf); err != nil {
+						return nil, err
+					}
+				}
+				if !found.Renews() {
+					return nil, found.notBuilt
+				}
+				found.State = st
+				return found, nil
+			}
 			if in.With != "" { // the visit of the standby's card: that renewal and nothing else (record 0008, rule 39)
 				if err := planStandbyVisit(found, in.FS, st.Chain, pf, in.With); err != nil {
 					return nil, err
@@ -267,7 +286,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			return nil, err
 		}
 	} else {
-		if wanted.SoftwareRoot(settings, rf.roots) != nil {
+		if software {
 			return findSoftware(in, settings, rf, pf, insp)
 		}
 		if len(settings.RootKeys()) > 0 {

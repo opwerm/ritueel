@@ -1,0 +1,7 @@
+renew-without-card (file, renew)
+  run: ritueel apply --key-dir KEYS
+check-result (you)
+  after: renew-without-card
+  run: ritueel check history
+publish (you)
+  after: check-result

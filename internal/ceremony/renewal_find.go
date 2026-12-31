@@ -20,8 +20,8 @@ import (
 )
 
 // This file finds that a renewal of a person's keys is due (record 0007, rules 18 and 19; record 0008, rules 7, 30
-// and 37): the bindings of the live subkeys of the published key and its certification of the standby. A due renewal
-// is planned (renewal_plan.go) and run (renewal_run.go) as an apply of its own.
+// and 37): the bindings of the live subkeys of the published key and its certification of the standby, or the bindings
+// that ceremonies made under the adopted key while there is no published one. A due renewal is planned (renewal_plan.go) and run (renewal_run.go) as an apply of its own.
 
 const (
 	// renewalDueMonths is the window of record 0007, rule 18: a renewal is due from this long before an end.
@@ -40,7 +40,6 @@ const (
 	// ReasonRenewalTooLarge is a renewal that a certificate or a vouch file has no room for (exit code 3).
 	ReasonRenewalTooLarge = "renewal-too-large"
 	// The codes of what a renewal leaves out. They are shown in words and refuse nothing.
-	ReasonRenewalNotOnCard     = "renewal-not-on-card"
 	ReasonRenewalNotWanted     = "delegation-not-wanted"
 	ReasonRenewalEncryptionOff = "encryption-not-wanted"
 	ReasonRenewalStandbyEnded  = "standby-ended"
@@ -79,10 +78,13 @@ type renewalStandby struct {
 	keyEnd  time.Time
 }
 
-// dueRenewal is what Find read for a renewal of the keys under the published key.
+// dueRenewal is what Find read for a renewal of the keys under the active main key: the published key, or the adopted key
+// while there is no published one.
 type dueRenewal struct {
 	label, fingerprint string
-	// own is the certificate of the published key without the certifications of others, and full as the set holds it.
+	// byFile is true under the adopted key, whose key file signs and no root card.
+	byFile bool
+	// own is the certificate of that key without the certifications of others, and full as the set holds it.
 	own, full []byte
 	things    []renewalThing
 	// newest is the newest certification of the standby by the published key.
@@ -155,25 +157,31 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 		return err
 	}
 	p := publishedOf(key)
-	if p == nil {
-		return noteNotOnCard(found, bound, at)
+	byFile := p == nil // the adopted key is the active one, and its key file signs
+	if byFile {
+		p = key.Adopted()
 	}
-	if p.Revoked || key.Revoked {
+	if p == nil || p.Revoked || key.Revoked {
 		return nil // Find refused it before
 	}
-	r := &dueRenewal{label: p.Label, fingerprint: p.Fingerprint, own: p.OwnCertificate, full: p.Certificate, setDir: key.SetDir, at: at}
-	k, err := readOwnCertificate(p.OwnCertificate)
+	r := &dueRenewal{label: p.Label, fingerprint: p.Fingerprint, own: p.OwnCertificate, full: p.Certificate, setDir: key.SetDir, at: at, byFile: byFile}
+	if byFile {
+		if r.own, _, err = openpgp.SplitCertifications(p.Certificate); err != nil {
+			return ownErr(err, "the certificate of the adopted key does not split; nothing was written")
+		}
+	}
+	k, err := readOwnCertificate(r.own)
 	if err != nil {
-		return ownErr(err, "the certificate of the published key cannot be read again; nothing was written")
+		return ownErr(err, "the certificate of %s cannot be read again; nothing was written", signerWords(key))
 	}
 	// the subkeys that a ceremony of this bundle made: only those are renewed with no new request
 	born, err := personalstate.BornKeys(fsys, chain)
 	if err != nil {
 		return err
 	}
-	held, err := boundKeys(p.OwnCertificate)
+	held, err := boundKeys(r.own)
 	if err != nil {
-		return ownErr(err, "the subkeys of the published key cannot be read again; nothing was written")
+		return ownErr(err, "the subkeys of %s cannot be read again; nothing was written", signerWords(key))
 	}
 	made := map[string]bool{}
 	for digest, fingerprint := range held {
@@ -191,6 +199,8 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 		}
 		thing := renewalThing{key: s.Fingerprint, end: s.Expires}
 		switch {
+		case byFile && len(bound[s.Fingerprint]) == 0 && !strings.EqualFold(s.Fingerprint, encryption):
+			continue // a subkey that the key had when it was brought along ends as it is
 		case s.Flags == renewFlagSign || s.Flags == renewFlagAuthenticate:
 			capability := "sign"
 			if s.Flags == renewFlagAuthenticate {
@@ -229,11 +239,13 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 		return err
 	}
 	r.wanted = personalWanted(found.Settings, found.Root, pf)
-	i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.Name == found.publishedCard })
-	if i < 0 {
-		return errors.New("the card file of the published key was not read, so no renewal is planned; nothing was written")
+	if !byFile {
+		i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.Name == found.publishedCard })
+		if i < 0 {
+			return errors.New("the card file of the published key was not read, so no renewal is planned; nothing was written")
+		}
+		r.wanted = append(r.wanted, pf.cards[i].File)
 	}
-	r.wanted = append(r.wanted, pf.cards[i].File)
 
 	due, left, err := r.at4(at)
 	if err != nil {
@@ -420,19 +432,6 @@ func (r *dueRenewal) readSet(fsys fsx.FS) error {
 		return err
 	}
 	slices.Sort(r.setFiles)
-	return nil
-}
-
-// noteNotOnCard says, with no published key, that a subkey of the adopted key that ends soon is not renewed here.
-func noteNotOnCard(found *Found, bound map[string][]personalstate.BoundFor, at time.Time) error {
-	window := mustMonths(at, renewalDueMonths)
-	for _, s := range found.Key.Subkeys {
-		if len(bound[s.Fingerprint]) > 0 && !s.Revoked && s.HasEnd && !s.End.After(window) {
-			found.Notes = append(found.Notes, renewalNotePrefix+"a subkey of the adopted key ends soon and is not renewed ("+ReasonRenewalNotOnCard+
-				"): ritueel renews the subkeys of a published key on a root card; the adopted key is extended only by a ceremony that adds a subkey")
-			return nil
-		}
-	}
 	return nil
 }
 

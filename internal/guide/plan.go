@@ -163,6 +163,9 @@ func ready(a Answers, steps []Step) []string {
 	if has(KindGetRequest) {
 		add("the service, and the files of its request")
 	}
+	if a.Goal == GoalRenew && a.Key == KeyGPG && a.Place == PlaceFile {
+		add("the folder with your key file, and its passphrase")
+	}
 	if len(out) == 0 {
 		add("nothing but this computer")
 	}

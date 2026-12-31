@@ -189,7 +189,7 @@ func TestEncryptionKeyPlanOfANewKey(t *testing.T) {
 		"until a later apply has put it on a card, mail to it opens only with the backup",
 		"do not import or publish the new certificate before that",
 		"after the end date nobody can encrypt to this key; old mail stays readable",
-		"the renewal of this key is not built yet",
+		"ritueel apply --key-dir DIR renews this key with your key file when that is due, from 4 months before its end",
 		"a passphrase of its own locks the backup: you type it twice, at the terminal",
 		"do not use the one of your key file",
 		"write it down, apart from the bundle: without it this key never reaches a card",

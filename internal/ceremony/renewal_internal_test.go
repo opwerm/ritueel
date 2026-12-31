@@ -286,15 +286,6 @@ func TestASubkeyMadeElsewhereNeedsARequest(t *testing.T) {
 	pbHas(t, strings.Join(after.Notes, "\n"), says...)
 }
 
-func TestASubkeyOfTheAdoptedKeyIsNotRenewedHere(t *testing.T) {
-	now := prAt(2027, time.January, 1)
-	found := &Found{Key: &personalstate.State{Subkeys: []personalstate.Subkey{{Fingerprint: "F", HasEnd: true, End: now.AddDate(0, 1, 0)}}}}
-	if err := noteNotOnCard(found, map[string][]personalstate.BoundFor{"F": {{Delegation: "work"}}}, now); err != nil {
-		t.Fatal(err)
-	}
-	pbHas(t, strings.Join(found.Notes, "\n"), ReasonRenewalNotOnCard)
-}
-
 func TestARenewalIsRefused(t *testing.T) {
 	t.Run("a clock behind the newest certification", func(t *testing.T) {
 		w := prNew(t)

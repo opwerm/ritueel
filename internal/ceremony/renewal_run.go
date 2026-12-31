@@ -78,6 +78,9 @@ func renewalTouch(s BindSignature, standby bool) string {
 
 // announceRenewal has the root card expect the next signature of the plan, which the line of its touch then names.
 func (r *run) announceRenewal(m *changeMaker) error {
+	if m.plan.renewsByFile() {
+		return nil // no card: nobody is asked for a touch
+	}
 	i := len(m.made)
 	if m.touch == nil || i >= len(m.plan.BindSignatures) {
 		return ownf("the signature %d is not one that the root card can be asked for", i+1)
@@ -85,8 +88,8 @@ func (r *run) announceRenewal(m *changeMaker) error {
 	return m.touch(renewalTouch(m.plan.BindSignatures[i], m.plan.renewsStandby()))
 }
 
-// renew signs what the plan of a renewal lists and returns the certificate of the published key in the next trust set,
-// which it leaves in m.set.
+// renew signs what the plan of a renewal lists and returns the certificate of the key that signs in the next trust set,
+// which it leaves in m.set when a root card signed.
 func (r *run) renew(ctx context.Context, m *changeMaker, p *renewalPlanned) ([]byte, error) {
 	k := m.plan.changeKey()
 	var ext *openpgp.Extension
@@ -112,6 +115,17 @@ func (r *run) renew(ctx context.Context, m *changeMaker, p *renewalPlanned) ([]b
 	m.merging = true
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if m.plan.renewsByFile() { // the set under a key file is the certificate and its armoured form
+		cert, err := openpgp.MergeRenewal(m.old, ext, bindings...)
+		if err != nil {
+			return nil, ownErr(err, "the new signatures were not added to the certificate of the adopted key")
+		}
+		name := k.fingerprint + personalset.CertificateExt
+		if err := checkRenewedFiles(map[string][]byte{name: m.old}, map[string][]byte{name: cert}, m.plan, m.made); err != nil {
+			return nil, err
+		}
+		return cert, nil
 	}
 	in, err := r.newestRootSet()
 	if err != nil {
@@ -337,6 +351,11 @@ func checkRenewalSet(present map[string][]byte, set *MainSet, p *PlanOut, made [
 	for _, f := range set.Files {
 		next[strings.TrimPrefix(f.Path, set.Dir+"/")] = f.Data
 	}
+	return checkRenewedFiles(present, next, p, made)
+}
+
+// checkRenewedFiles is [checkRenewalSet] for the files of a set by their names in it.
+func checkRenewedFiles(present, next map[string][]byte, p *PlanOut, made []MadeAdoptSignature) error {
 	if !slices.Equal(slices.Sorted(maps.Keys(present)), slices.Sorted(maps.Keys(next))) {
 		return ownf("the new trust set does not hold the files of the one before it")
 	}

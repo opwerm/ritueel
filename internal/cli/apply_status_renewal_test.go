@@ -287,10 +287,14 @@ func TestStatusSaysWhyASubkeyIsNotRenewed(t *testing.T) {
 		status.NotRenewedRequest: "its maker has to send a new request",
 		"subkey-not-recorded":    "no ceremony record says for which delegation it was bound",
 	} {
-		got := findingWords(status.Finding{Kind: status.KindIntermediate, Name: status.NameSubkeyEnds, Object: "delegations/x", NotRenewed: code, ExpiresAt: "2028-01-01T00:00:00Z"})
+		got := findingWords(status.Finding{Kind: status.KindIntermediate, Name: status.NameSubkeyEnds, Object: "delegations/x", NotRenewed: code, ExpiresAt: "2028-01-01T00:00:00Z", Published: true})
 		if !strings.Contains(got, "the subkey of delegations/x ends on 2028-01-01T00:00:00Z") || !strings.Contains(got, words) {
 			t.Errorf("%q: %q", code, got)
 		}
+	}
+	got := findingWords(status.Finding{Kind: status.KindIntermediate, Name: status.NameSubkeyEnds, Object: "delegations/x", ExpiresAt: "2028-01-01T00:00:00Z"})
+	if !strings.Contains(got, "ritueel apply --key-dir DIR renews it, with the key file of the adopted key") {
+		t.Errorf("below the adopted key: %q", got)
 	}
 }
 

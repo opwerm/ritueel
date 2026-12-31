@@ -601,12 +601,18 @@ func TestALoadKeyRunRefusesAnExpiredKey(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "raise encryption_generation") {
 		t.Errorf("the words: %v", err)
 	}
-	// a plan that was made just before the end is not run after it
-	w.now = ends.Add(-3 * time.Second)
+	// near the end and after it the renewal comes first
+	for _, at := range []time.Time{ends.Add(-3 * time.Second), ends.Add(time.Hour)} {
+		if w.now = at; !w.suFind().Renews() {
+			t.Errorf("no renewal is due at %s", at)
+		}
+	}
+	// a plan that was made before the renewal was due is not run after the end
+	w.now = ends.AddDate(0, -5, 0)
 	p, before := w.ldPlan()
 	w.now = ends.Add(time.Second)
 	done, err := w.ldRunPlan(p, before, h, ldPerson())
-	cgRefused(t, "the run", err, ceremony.ReasonKeyExpired)
+	cgRefused(t, "the run", err, ceremony.ReasonPlanStale)
 	if done != nil || w.exists("history/"+p.Name) || h.sent(0xDB) != 0 {
 		t.Error("something was written or sent")
 	}

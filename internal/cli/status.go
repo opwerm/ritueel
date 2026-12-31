@@ -317,9 +317,6 @@ func statusText(r *status.Result) string {
 		if r.Company != nil {
 			words = companyFindingWords(f, r.Company)
 		}
-		if words == "" && r.Software {
-			words = softwareKeyWords(f)
-		}
 		if words == "" && r.NoEarlierKey {
 			words = noEarlierKeyWords(f.Name)
 		}
@@ -350,18 +347,7 @@ func statusText(r *status.Result) string {
 const softwareNoKeyWords = "this bundle of a key for software holds no main key yet: its two are made on the two root cards"
 
 // softwareNotBuilt says what a key for software does not have yet, on a line of its own after its keys.
-const softwareNotBuilt = "a signing key that is not on a card is not built yet, and neither is extending, replacing or revoking a main key"
-
-// softwareKeyWords are the words of a finding of a key for software whose words would name a command that is not built for it, and "" for every other.
-func softwareKeyWords(f status.Finding) string {
-	switch f.Name {
-	case status.NameStandbyKeyEnded:
-		return "a standby key ended on " + f.ExpiresAt + daysWords(f)
-	case status.NameStandbyKeyEnds:
-		return "a standby key ends on " + f.ExpiresAt + daysWords(f)
-	}
-	return ""
-}
+const softwareNotBuilt = "a signing key that is not on a card is not built yet, and neither is replacing or revoking a main key"
 
 // noEarlierKeyWords are the words of a finding or of an information line for a person who had no key before (record 0027), and "" for one whose words
 // are those of every bundle. Nothing of such a bundle was adopted, so its words speak of the main keys.
@@ -472,6 +458,9 @@ const standbyExtensionWords = "; only its own card can extend it: bring the stan
 // renewCommand is what renews what ends under the published key.
 const renewCommand = "ritueel apply renews it, with the root card of the published key"
 
+// renewKeyFileCommand is what renews what ends under the adopted key while there is no published one.
+const renewKeyFileCommand = "ritueel apply --key-dir DIR renews it, with the key file of the adopted key"
+
 // renewalWords says a finding of what ends under the published key; "" for every other finding.
 func renewalWords(f status.Finding, days string) string {
 	what := ""
@@ -491,6 +480,9 @@ func renewalWords(f status.Finding, days string) string {
 		ends = " ended on "
 	}
 	next := renewCommand
+	if !f.Published {
+		next = renewKeyFileCommand
+	}
 	switch f.NotRenewed {
 	case "":
 	case status.NotRenewedRequest:
@@ -508,11 +500,18 @@ func infoWords(i status.Info) string {
 		if i.From != "" {
 			return "a renewal is due from " + i.From + ": the first to end is " + jsonset.Escape(i.Object) + ", on " + i.At + "; run ritueel apply --plan-only to see what it takes"
 		}
-		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; run ritueel apply with the root card of the published key (ritueel apply --plan-only shows what it takes)"
+		run := "run ritueel apply with the root card of the published key"
+		if i.KeyFile {
+			run = "run ritueel apply --key-dir DIR with the key file of the adopted key"
+		}
+		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; " + run + " (ritueel apply --plan-only shows what it takes)"
 	case status.InfoStandbyVisit:
 		return "only its own card can extend your standby key, whose end is " + i.At + ": bring the standby's card home once and run ritueel apply --with " +
 			jsonset.EscapeExact(i.Object) + " (record 0008, rule 39)"
 	case status.InfoRenewalNotJudged:
+		if i.KeyFile {
+			return "the wanted files could not be judged, so status warns of every subkey that was added to the adopted key; ritueel apply --plan-only says why"
+		}
 		return "the wanted files could not be judged, so status warns of every subkey of the published key; ritueel apply --plan-only says why"
 	case status.InfoNoAdoption:
 		return "this personal bundle has no completed adoption of a key yet"

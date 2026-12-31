@@ -294,7 +294,7 @@ func (r *run) writeChangeTranscript(made *ChangeMade) error {
 	if e := r.encryption(); e != nil && e.doc.Finishes == nil {
 		writes = append([]string{jsonset.EscapeExact(e.path)}, writes...)
 	}
-	if r.plan.Renews() {
+	if r.plan.Renews() && made.set != nil {
 		writes = writes[:0]
 		for _, f := range made.set.Files {
 			writes = append(writes, jsonset.EscapeExact(f.Path))
@@ -485,7 +485,7 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 		}
 		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " changed, " + by
 	}
-	if r.plan.Renews() {
+	if r.plan.Renews() && r.underRoot() {
 		holds = "the certificates of the main keys with the new signatures of key " + done.Roots[0].Label + ", and the vouch files"
 	}
 	if r.plan.renewsStandby() {
@@ -685,7 +685,10 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	}
 	words += r.cardWords(w)
 	if r.plan.Renews() {
-		words += "; a renewal makes no key, and nothing on the root card changed"
+		words += "; a renewal makes no key"
+		if r.underRoot() {
+			words += ", and nothing on the root card changed"
+		}
 	}
 	switch {
 	case w.recordTried:
