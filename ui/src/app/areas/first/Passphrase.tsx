@@ -1,6 +1,7 @@
 import { useOutfit } from '../../engine/context';
 import type { Goal } from '../../engine/types';
-import { H1, Lead } from '../../ui/bits';
+import { PASSPHRASE_APART } from '../../lib/words';
+import { H1, Lead, Quiet } from '../../ui/bits';
 import type { StepProps } from '../area';
 
 /** What the passphrase locks, and what is not possible without it. */
@@ -25,6 +26,8 @@ export function Passphrase({ goal, now }: StepProps<'passphrase'>) {
       <H1>Choose one passphrase.</H1>
       <Lead>{`It locks what ritueel keeps on this computer: ${locks}. Without it you cannot ${without}. Write it on paper.`}</Lead>
       {now.ask && <Question ask={now.ask} go="Continue" />}
+      {/* Under the form: the button stays in the window. */}
+      {goal.place === 'cards' && <Quiet>{PASSPHRASE_APART}</Quiet>}
     </>
   );
 }

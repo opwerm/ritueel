@@ -345,6 +345,12 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	case a.word == actEndPlan && s.job != nil && s.lead == nil:
 		s.endPlan()
 		return nil
+	case a.word == actUnlock && s.lead == nil:
+		if _, root := s.facts.Book.rootCard(a.card); !root {
+			return window.ErrNotNow
+		}
+		s.beginUnlock(a.card)
+		return nil
 	case a.word == actCardPlaced:
 		n := len(s.left)
 		s.left = slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool { return l.Kind == leftCardPlace && l.Card == a.card })
@@ -434,12 +440,11 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	f := l.Facts()
 	out := s.job.Outline(f)
-	kept := List[string]{}
+	finished := List[Step]{}
+	made := false // a step that leaves no trace has made nothing
 	for _, w := range out.Steps[:out.first(f)] {
-		// A step that leaves no trace has nothing that stays.
-		if w.Done != nil && w.Done(f) {
-			kept = append(kept, w.View.base().Title)
-		}
+		finished = append(finished, w.View)
+		made = made || w.Done != nil && w.Done(f)
 	}
 	// the words are asked before a file is taken back, because they say what was there
 	var words ending
@@ -456,13 +461,13 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	left := append(slices.Clone(s.left), words.left...)
-	dated := len(kept) > 0 && s.goal.ID != signID
+	dated := made && s.goal.ID != signID
 	s.mu.Unlock()
 	if dated {
 		left = s.withCalendar(context.WithoutCancel(s.life), left) // what was made has dates, also when the plan is ended
 	}
 	s.update(func() {
-		s.just, s.left = &Just{Ended: &Ended{Title: out.Title, Kept: kept, Notes: append(List[string]{}, words.stays...)}}, left
+		s.just, s.left = &Just{Ended: &Ended{Title: out.Title, Steps: finished, Notes: append(List[string]{}, words.stays...)}}, left
 		s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
 	})
 	return s.look(context.WithoutCancel(s.life))

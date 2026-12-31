@@ -3,6 +3,7 @@ import { useEngine, useView } from '../engine/context';
 import { swapTo, to } from '../lib/route';
 import { Actions, Button, Dashed, GoTo, H1, Lead, Quiet } from '../ui/bits';
 import { Doing, Doings } from '../ui/layout';
+import { LockedCard } from './LockedCard';
 
 export function WrongCard({ rest }: { rest: string[] }) {
   const [name = '', what] = rest;
@@ -10,9 +11,9 @@ export function WrongCard({ rest }: { rest: string[] }) {
   const engine = useEngine();
   const card = cards.find((c) => c.name === name);
   const here = to.area('wrong-card', name);
-  const back = (
-    <GoTo to={what ? here : to.keys}>{what ? `Back to what is wrong with ${name}` : 'Back to the plan'}</GoTo>
-  );
+  const { goal } = useView();
+  const out = goal ? to.keys : to.cards;
+  const back = <GoTo to={what ? here : out}>{what ? `Back to what is wrong with ${name}` : goal ? 'Back to the plan' : 'Back to your cards'}</GoTo>;
   if (!card) {
     return (
       <section>
@@ -26,10 +27,7 @@ export function WrongCard({ rest }: { rest: string[] }) {
   if (what === 'locked') {
     return (
       <section className="max-w-[720px]">
-        <H1>{`${name} is locked.`}</H1>
-        <Lead>Its keys are still on it. Nothing is erased, and the plan waits.</Lead>
-        <Dashed>Unlocking a card is not part of the app yet.</Dashed>
-        <Quiet>Do not guess more codes on the card. If you cannot unlock it, treat it as a card that is lost.</Quiet>
+        <LockedCard name={name} />
         <Actions>{back}</Actions>
       </section>
     );
@@ -44,7 +42,14 @@ export function WrongCard({ rest }: { rest: string[] }) {
     return (
       <section className="max-w-[720px]">
         <H1>{`${name} is lost or broken.`}</H1>
-        {facts?.lost ? (
+        {facts?.lost && !goal ? (
+          <Actions>
+            <GoTo tone="main" to={to.area('card', card.id, 'lost')}>
+              See what to do
+            </GoTo>
+            {back}
+          </Actions>
+        ) : facts?.lost ? (
           <>
             <Lead>{`First this plan is ended. Then ritueel shows how to end the keys of ${name}, and how a new card takes its place.`}</Lead>
             <Quiet>Nothing else changes now: you read the new plan before you start it.</Quiet>

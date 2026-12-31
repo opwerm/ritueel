@@ -218,9 +218,9 @@ func TestAWrongPINSaysHowManyTriesAreLeft(t *testing.T) {
 	}{
 		{CardPIN{GPGPIN, "day-a", 2, true}, []string{"<span>Wrong GPG PIN. 2 tries left.</span>", "No try is spent: 2 tries left."}},
 		{CardPIN{RootCardPIN, "root-a", 1, true}, []string{
-			"<span>Wrong PIN. 1 try left. If the next try is wrong, the card locks. Find the paper with your PIN first.</span>", "No try is spent: 1 try left.",
+			"<span>Wrong PIN. One try left. Stop and look up the PIN. If the next try is wrong, the card locks.</span>", "No try is spent: 1 try left.",
 		}},
-		{CardPIN{RootCardPIN, "root-a", 1, false}, []string{"1 try left. Not the PIN you use for websites."}},
+		{CardPIN{RootCardPIN, "root-a", 1, false}, []string{"One try left. Stop and look up the PIN. Not the PIN you use for websites."}},
 	} {
 		end := pinsOf(t.Context(), d, PINs{Title: "x", PINs: []CardPIN{c.pin}})
 		number := take(t, s.shown)

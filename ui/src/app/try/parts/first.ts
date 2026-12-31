@@ -412,6 +412,17 @@ export const first: TryPart = {
       title: 'GPG, coming back after three weeks',
       set: (m) => closed(m, upTo(m, isRun('main-keys')), '8 Dec 2026'),
     },
+    {
+      id: 'locked',
+      title: 'GPG, stopped: root-a is locked',
+      set: (m) => {
+        closed(m, upTo(m, isRun('main-keys')), TODAY);
+        const root = m.world.cards.find((c) => c.name === 'root-a');
+        if (!root || !m.world.goal) return;
+        Object.assign(root, { tries: 0, plugged: true });
+        m.world.goal.now = { phase: 'form', stop: { why: 'locked', card: 'root-a' } };
+      },
+    },
     { id: 'day-two', title: 'GPG, second day-to-day card: make its keys', set: (m) => m.start(upTo(m, isRun('day-keys', 'day-b'), TWO_CARDS)) },
     { id: 'day-two-cloud', title: 'GPG, main key in the cloud: the second day-to-day card', set: (m) => m.start(upTo(m, isRun('day-keys', 'day-b'), { ...TWO_CARDS, place: 'cloud' })) },
     {

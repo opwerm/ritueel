@@ -104,9 +104,8 @@ function textOf(line: TouchLine, facts: Facts): string {
     case 'revoke-subkey':
       return `${who} ends ${below(line, facts)}${rest}`;
     case 'unlock-pin':
-      return `${who} gets the new PIN and checks it once`;
     case 'read-keys':
-      return `${who}: ritueel looks whether the keys are the same`;
+      return unlockLine(line.code, who);
     case 'end-key':
       return run === 'end-card-key' ? `${who} ends ${first} on ${step.card}${rest}` : `${who} ends the old ${first}${rest}`;
     case 'sign-certificate':
@@ -150,6 +149,9 @@ export function rowsOf(lines: TouchLine[], step: LinesStep): Row[] {
   }
   return rows;
 }
+
+/** The two lines of an unlock, on its own page too: it is no step of a plan. */
+export const unlockLine = (code: LineCode, card: string): string => (code === 'read-keys' ? `${card}: ritueel looks whether the keys are the same` : `${card} gets the new PIN and checks it once`);
 
 /* ---- after a stop: what is kept, and where the goal goes on ---- */
 
@@ -206,6 +208,18 @@ function keptOf(step: Step, later: Step[], doneOf: (step: TouchStep) => string):
   }
 }
 export const keptLines = (finished: Step[], doneOf: (step: TouchStep) => string): string[] => finished.map((step, i) => keptOf(step, finished.slice(i + 1), doneOf)).filter(Boolean);
+
+const LOCKS: ReadonlySet<string> = new Set(['new-card', 'touch', 'make-key', 'root-make']);
+
+/**
+ * What stays when a plan is ended: the one list of the page before and the page after. It is what a stopped page keeps,
+ * and the passphrase when something was made that it locks.
+ */
+export const staysOf = (finished: Step[], doneOf: (step: TouchStep) => string): string[] => {
+  const lines = keptLines(finished, doneOf);
+  const locked = lines.length > 0 && finished.some((step) => LOCKS.has(step.kind));
+  return locked ? [...lines, 'Your passphrase. It opens the locked files that ritueel wrote.'] : lines;
+};
 
 /** Why a step that stopped in the middle of its touches starts again. */
 export const whyAgain = (step: TouchStep): string =>

@@ -47,6 +47,12 @@ describe('a stopped plan', () => {
     expect(page.indexOf('What is lost')).toBeGreaterThan(page.indexOf('What stays'));
     expect(page).toContain('ritueel erases no card and deletes no file');
     expect(page).toContain('Back to the plan');
+    // The same lines as after it: what really stays, never a question that was answered.
+    const stays = page.slice(page.indexOf('What stays'), page.indexOf('What is lost'));
+    expect(stays).toContain('root-a is ready');
+    expect(stays).toContain('Your passphrase');
+    expect(stays).not.toContain('Say yes to this plan');
+    expect(stays).not.toContain('Choose two places');
     for (const secret of SECRETS) expect(page).not.toContain(secret);
   });
 
@@ -57,8 +63,8 @@ describe('a stopped plan', () => {
     const view = me.engine.view();
     expect(view.goal).toBeUndefined();
     expect(view.cards.map((c) => c.name)).toEqual(names);
-    expect(view.just?.ended?.kept.length).toBeGreaterThan(0);
     expect(words()).toContain(`The plan “${view.just?.ended?.title}” is ended.`);
+    expect(words()).toContain('root-a is ready');
   });
 
   it('is not ended while its steps are open', () => {

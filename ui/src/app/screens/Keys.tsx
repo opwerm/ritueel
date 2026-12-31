@@ -79,13 +79,17 @@ function whyOf(stop: Goal['now']['stop']): string {
 function Stopped({ goal }: { goal: Goal }) {
   const engine = useEngine();
   const { Question } = useOutfit();
-  const free = freeOwners(useView());
+  const view = useView();
+  const free = freeOwners(view);
+  const { cards } = view;
   const step = goal.steps[goal.at];
   if (!step) return null;
   const at = placeOf(step);
   const go = at ? `Continue with ${at}` : 'Continue';
   const done = madeIn(goal.steps.slice(0, goal.at));
   const { stop } = goal.now;
+  // A locked root card is unlocked before the plan can go on.
+  const locked = stop?.why === 'locked' && cards.some((c) => c.name === stop.card && c.role === 'root') ? stop.card : '';
   // The cards that the step needs. A locked card is the one to speak of.
   const wrong = stop?.why === 'locked' ? [stop.card] : step.kind === 'new-card' ? [step.card] : step.kind === 'touch' ? step.cards : [];
   return (
@@ -95,7 +99,11 @@ function Stopped({ goal }: { goal: Goal }) {
         <H1>{at ? `Your plan stopped at ${at}.` : `You are in part ${step.part + 1} of ${goal.parts.length}: ${goal.parts[step.part]}.`}</H1>
         {done.length > 0 && <Lead>{`${list(done)} ${done.length > 1 ? 'are' : 'is'} done.`}</Lead>}
         <Next title={`Next: ${lower(step.title)}.`} text={`You need ${step.needs}.`}>
-          {goal.now.ask ? (
+          {locked ? (
+            <GoTo tone="main" to={to.area('wrong-card', locked, 'locked')}>
+              {`Unlock ${locked}`}
+            </GoTo>
+          ) : goal.now.ask ? (
             <Question ask={goal.now.ask} go={go} />
           ) : (
             <Button tone="main" onClick={() => void engine.act({ do: 'continue' })}>
