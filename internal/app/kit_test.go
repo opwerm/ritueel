@@ -124,6 +124,14 @@ func (m *memory) DropPlan() error {
 	return nil
 }
 
+// ForgetCard drops one card that the list knows, as an ended plan does.
+func (m *memory) ForgetCard(serial openpgpapp.Serial) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.book.Cards = slices.DeleteFunc(slices.Clone(m.book.Cards), func(k KnownCard) bool { return k.Serial == serial })
+	return nil
+}
+
 // ForgetCards drops the cards that the list knows, as a practice list does before a new practice.
 func (m *memory) ForgetCards() error {
 	m.mu.Lock()

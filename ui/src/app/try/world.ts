@@ -83,6 +83,8 @@ export interface MadeGoal {
   finish: (world: World) => void;
   /** The thing that the goal is about, which stands after its title. */
   about?: string;
+  /** A practice run: its pages offer to stop practising. */
+  practising?: boolean;
   /** The owners whose keys the goal touches. Without them it counts for everybody. */
   owners?: string[];
 }

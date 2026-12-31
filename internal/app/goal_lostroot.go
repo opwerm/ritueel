@@ -170,7 +170,7 @@ func (j *lostRootJob) gpgDone(f *Facts) bool {
 
 // Preview implements [Job].
 func (j *lostRootJob) Preview(f *Facts) (any, error) {
-	p := ChangesPreview{Guide: &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}, NotBuilt: notPublished,
+	p := ChangesPreview{Guide: &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards},
 		Lead: fmt.Sprintf("%s holds a key that can end everything below it. After this goal everybody who gets the new files stops trusting it.", j.card),
 		Warn: "This cannot be taken back. A lost, broken or stolen card is treated the same way."}
 	var rows []ChangeRow
@@ -232,7 +232,10 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 			return p.cannot(realRefused), nil
 		}
 	}
-	p.Who = List[Who]{{Text: "Everybody who trusts these keys needs the new files at once. ritueel does not send them."}}
+	if !f.Publishes && p.NotBuilt == "" {
+		p.NotBuilt = notPublished
+	}
+	p.Who = List[Who]{{Text: "Everybody who trusts these keys needs the new files at once. ritueel sends nothing by itself."}}
 	p.Ready, p.CanStart = strings.Join(slices.Compact(ready), ", ")+".", true
 	return p, nil
 }
@@ -382,7 +385,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 					l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: cards[1-i]})
 				}
 			}
-			l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayGPG})
+			l.left = append(l.left, publishEndedLeft(l.Facts().Book, j.gpg.Dir, l.Facts().Publishes))
 			return nil
 		}})
 }
@@ -413,6 +416,16 @@ func (j *lostRootJob) rootSteps(out *Outline, part int) {
 }
 
 func (j *lostRootJob) rootEnded() bool { return j.root != nil && j.root.Ended[j.card] != "" }
+
+// publishEndedLeft is the line of "Left to do" after a main key of the bundle of dir was ended. It leads to the Publish page of
+// that key, when this program has one.
+func publishEndedLeft(book Book, dir string, publishes bool) Left {
+	l := Left{Kind: leftPublishEnded, Key: wayGPG}
+	if i := slices.IndexFunc(book.Owners, func(o BookOwner) bool { return slices.Contains(o.Bundles, dir) }); publishes && i >= 0 {
+		l.Publish = book.Owners[i].ID + "/" + mainTile
+	}
+	return l
+}
 
 // keep writes the plan of the goal.
 func (j *lostRootJob) keep(l *Leader) error {
@@ -544,7 +557,11 @@ func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
 		if err := takeOver(l.s.dir, label, j.publishedLost()); err != nil {
 			return err
 		}
-		return l.publishEnded(ctx, folder, done, "Everybody who has your public key needs these at once: put them where your key is published.")
+		who := []string{"Everybody who has your public key needs these at once: put them where your key is published."}
+		if l.Facts().Publishes {
+			who = append(who, "“Left to do” leads to the Publish page of your key, for your public key.")
+		}
+		return l.publishEnded(ctx, folder, done, who...)
 	}
 }
 
@@ -653,7 +670,7 @@ func (l *Leader) publishEnded(ctx context.Context, folder Spot, done *ceremony.R
 	if err != nil {
 		lead = "ritueel could not copy the new files to the folder that you chose. They are in your bundle, in " + filepath.ToSlash(filepath.Dir(done.Artifacts[0].Path)) + "."
 	}
-	return l.Say(ctx, "Publish the new files now", append([]string{lead}, append(who, "ritueel does not send or publish them.")...)...)
+	return l.Say(ctx, "Publish the new files now", append([]string{lead}, append(who, "ritueel sends nothing by itself.")...)...)
 }
 
 const publishFolderName = "files-to-publish"

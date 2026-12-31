@@ -115,7 +115,12 @@ function Shell() {
           </nav>
         )}
         {onStep && (
-          <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
+            {goal.practising && (
+              <Button small onClick={() => void engine.act({ do: 'stop-practising' })}>
+                Stop practising
+              </Button>
+            )}
             <Button small onClick={() => void engine.act({ do: 'stop' })}>
               Stop for now
             </Button>

@@ -74,6 +74,8 @@ export interface ChangesWorld {
   lacks: Record<string, string>;
   done: { day: string; text: string }[];
   folder?: string;
+  /** The folder that is chosen holds the person's own GPG key with its day-to-day card, as on another computer. */
+  elsewhere?: boolean;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -471,7 +473,11 @@ export function look(world: World, view: View): View {
     settings: '~/.config/ritueel',
     backups: world.places,
     done,
-    found: folder ? { folder, owner: 'Example Club', keys: 'Certificate root “Example Club Root”', place: 'cloud', until: LONG } : undefined,
+    found: !folder
+      ? undefined
+      : world.areas.changes.elsewhere
+        ? { folder, owner: world.person?.name ?? 'Example Person', keys: 'GPG key', place: 'cards', until: LONG, days: ['day-a'] }
+        : { folder, owner: 'Example Club', keys: 'Certificate root “Example Club Root”', place: 'cloud', until: LONG },
   };
   return {
     ...view,

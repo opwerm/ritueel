@@ -42,6 +42,8 @@ type PublishFacts struct {
 	Ask         *PublishAsk         `json:"ask,omitempty"`
 	// NoYes says why there is no yes now, in place of the words of the page.
 	NoYes string `json:"noYes,omitempty"`
+	// Practice is true while the person practises: nothing is published then, and NoYes says so.
+	Practice bool `json:"practice,omitempty"`
 	// NoCopy is true where nothing can be copied: the window has no right to the clipboard.
 	NoCopy bool `json:"noCopy,omitempty"`
 }
@@ -343,7 +345,8 @@ const (
 // facts is what the page shows. several is true when this computer has keys of more than one owner.
 func (p *pubPage) facts(network, several bool, now time.Time) PublishFacts {
 	f := PublishFacts{ID: p.id, Way: wayGPG, File: fileName(p.owner), Looked: dayText(now), Again: p.again, NotAdded: p.notAdded,
-		Backups: p.backups, GitHub: PublishGitHub{Name: p.github, Unused: p.noGitHub, GPG: p.gitHubEntry()}, Older: p.older(), NoCopy: true}
+		Backups: p.backups, GitHub: PublishGitHub{Name: p.github, Unused: p.noGitHub, GPG: p.gitHubEntry()}, Older: p.older(), NoCopy: true,
+		Practice: p.refusal == refusalPractice}
 	if !p.looked.IsZero() {
 		f.Looked = dayText(p.looked)
 	}

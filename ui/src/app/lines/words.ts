@@ -196,7 +196,8 @@ function keptOf(step: Step, later: Step[], doneOf: (step: TouchStep) => string):
     case 'files':
       return step.title.replace(/^Save your (.*) in two places$/, 'Your $1 is saved in two places').replace(/^Save the (.*)$/, 'The $1 are saved');
     case 'publish':
-      return `Published: ${step.title.replace(/^Publish /, '')}`;
+      // The person can go on without sending: the words of the plan say what a key server shows.
+      return '';
     case 'root-certificate':
       return step.title.replace(/^Take your (.*)$/, 'Your $1 is saved');
     case 'sign-compare':

@@ -11,6 +11,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -90,6 +91,8 @@ type Sitting struct {
 	kept       List[Left]
 	real       realKeys
 	practice   *PracticeView
+	// stopping is true from "Stop practising" in a led goal until that goal has stopped and is being ended.
+	stopping bool
 	// opened is the folder with keys that lies elsewhere and was chosen, and refusedFolder why one was not taken. See openkeys.go.
 	opened        *openedFolder
 	refusedFolder string
@@ -337,6 +340,7 @@ func (s *Sitting) view() View {
 		}
 		if s.practising {
 			g.Title = "Practice: " + g.Title
+			g.Practising = true
 		}
 		v.Goal = &g
 	}
@@ -470,6 +474,15 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	case a.word == actEndPlan && s.job != nil && s.lead == nil:
 		s.endPlan()
 		return nil
+	case a.word == actStopPractising && s.practising && s.job != nil:
+		// A led goal stops first, and then ends as a stopped one does.
+		if s.lead != nil {
+			s.stopping = true
+			s.lead(errStopped)
+			return nil
+		}
+		s.endPlan()
+		return nil
 	case a.word == actUnlock && s.lead == nil:
 		if _, root := s.facts.Book.rootCard(a.card); !root {
 			return window.ErrNotNow
@@ -526,7 +539,8 @@ func (s *Sitting) link(to Link) error {
 const (
 	leftCardPlace = "card-place"
 	leftNoDayCard = "no-day-card"
-	// leftPublishEnded says that the files after the end of a key are not published by ritueel. Key is the way of the key.
+	// leftPublishEnded says that the files after the end of a key are not published yet. Key is the way of the key, and Publish the
+	// page of a GPG key, when there is one.
 	leftPublishEnded = "publish-ended"
 )
 
@@ -551,6 +565,12 @@ func (s *Sitting) begin() {
 		l.wipe()
 		cancel(nil)
 		s.end(l, err, why)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.stopping && s.practising && s.job != nil && s.lead == nil {
+			s.endPlan() // "Stop practising" goes the way of "End this plan"
+		}
+		s.stopping = false
 	}()
 }
 
@@ -600,10 +620,9 @@ func (l *Leader) drop(ctx context.Context) error {
 		made = made || w.Done != nil && w.Done(f)
 	}
 	// the words are asked before a file is taken back, because they say what was there
-	var words ending
-	if e, ok := s.job.(ender); ok {
-		words = e.ending(f)
-	}
+	s.mu.Lock()
+	words, free := s.endingOf(s.job, f, out)
+	s.mu.Unlock()
 	if a, ok := s.job.(abandoner); ok {
 		if err := a.abandon(f); err != nil {
 			return err
@@ -612,15 +631,39 @@ func (l *Leader) drop(ctx context.Context) error {
 	if err := s.cfg.Keeper.DropPlan(); err != nil {
 		return err
 	}
+	// a card without a finished key can be used again once it is empty, so its name is free again
+	if k, can := s.cfg.Keeper.(interface {
+		ForgetCard(openpgpapp.Serial) error
+	}); can {
+		for _, card := range free {
+			if err := k.ForgetCard(card.Serial); err != nil {
+				return err
+			}
+		}
+	}
 	s.mu.Lock()
-	left := append(slices.Clone(s.left), words.left...)
-	dated := made && s.goal.ID != signID
+	practised := s.practising
+	left := slices.Clone(s.left)
+	for _, l := range words.left {
+		if !slices.Contains(left, l) {
+			left = append(left, l)
+		}
+	}
+	dated := made && s.goal.ID != signID && !practised
 	s.mu.Unlock()
 	if dated {
 		left = s.withCalendar(context.WithoutCancel(s.life), left) // what was made has dates, also when the plan is ended
 	}
+	var practice *PracticeView
+	if practised {
+		practice = s.practiceSummary(context.WithoutCancel(s.life))
+	}
 	s.update(func() {
 		s.just, s.left = &Just{Ended: &Ended{Title: out.Title, Steps: finished, Notes: append(List[string]{}, words.stays...)}}, left
+		if practised {
+			s.leavePractice() // gives back what was left of the real keys
+			s.practice = practice
+		}
 		s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
 	})
 	return s.look(context.WithoutCancel(s.life))
@@ -703,10 +746,8 @@ func (s *Sitting) rest(now Now) {
 		out := s.job.Outline(s.facts)
 		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))
 		s.goal.Open, s.goal.Stopped = false, dayText(s.cfg.Now())
-		if e, ok := s.job.(ender); ok {
-			words := e.ending(s.facts)
-			s.goal.End = &EndWords{Stays: append(List[string]{}, words.stays...), Later: words.later}
-		}
+		words, _ := s.endingOf(s.job, s.facts, out)
+		s.goal.End = &EndWords{Stays: append(List[string]{}, words.stays...), Later: words.later}
 		now.Phase = PhaseForm
 		if s.facts.Open != "" && now.Stop == nil { // the program ended in the middle of a ceremony
 			now.Stop = &StopView{Why: StopStopped}

@@ -35,6 +35,8 @@ type FoundKeys struct {
 	Keys   string `json:"keys"`
 	Place  string `json:"place"`
 	Until  string `json:"until"`
+	// Days are the names of the day-to-day cards of the keys: after they are opened, the page leads to their use on this computer.
+	Days List[string] `json:"days,omitempty"`
 }
 
 // openedFolder is the folder that was chosen and found good, until the person opens its keys or chooses another.
@@ -190,7 +192,7 @@ func (s *Sitting) look4(ctx context.Context, book Book, dir string) (*openedFold
 	if o.owner == "" {
 		o.owner = "My keys"
 	}
-	o.FoundKeys = FoundKeys{Owner: o.owner, Keys: "GPG key", Place: placeCards, Until: f.Until}
+	o.FoundKeys = FoundKeys{Owner: o.owner, Keys: "GPG key", Place: placeCards, Until: f.Until, Days: f.dayCards()}
 	if group.Way == wayRoot {
 		o.Keys, o.Until = "certificate root “"+f.Name+"”", f.Root.Until
 		if f.Root.Cloud {

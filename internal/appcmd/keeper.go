@@ -330,6 +330,21 @@ func (k *keeper) KeepCard(c app.KnownCard) error {
 	})
 }
 
+// ForgetCard takes the name from one card, as an ended plan does with a card that holds no finished key: once it is emptied it can
+// be used again.
+func (k *keeper) ForgetCard(serial openpgpapp.Serial) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	key := wanted.SerialKey(serial.String())
+	return k.edit(func(l *owners.List) error {
+		c, known := l.Card(key)
+		if !known {
+			return nil
+		}
+		return l.SetCard(key, "", c.Colour)
+	})
+}
+
 // ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since.
 func (k *keeper) ForgetCards() error {
 	k.mu.Lock()

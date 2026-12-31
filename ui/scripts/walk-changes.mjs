@@ -420,12 +420,47 @@ async function small() {
   await shot('83-practise');
 }
 
+/** A practice run on its steps and stopped, its step "Publish", and keys that came from another computer. */
+async function joined() {
+  await jump('practising');
+  await see('Open your old key.');
+  await shot('84-practising');
+  await press('Stop for now');
+  await press('Keys').catch(() => {});
+  await sleep(120);
+  await has('Practising ends here.', 'a stopped practice says what stopping does');
+  await shot('85-practising-stopped');
+  await press('Stop practising');
+  await sleep(120);
+  await shot('86-practising-ended');
+  await jump('practising');
+  await see('Open your old key.');
+  await press('Stop practising');
+  await sleep(120);
+  await has('Practice: Make my GPG key', 'the button in the head ends a practice');
+  await jump('practising-publish');
+  await see('Publishing is not part of practising.');
+  await has('ritueel publishes nothing and asks no server', 'the page of a practice says why nothing is published');
+  await shot('87-practising-publish');
+  await jump('elsewhere');
+  await press('Files and settings');
+  await see('Files and settings.');
+  await press('Use my keys on another computer');
+  await see('Use my keys on another computer.');
+  await press('Open these keys');
+  await see('Your keys are on your list.');
+  await shot('88-opened');
+  await press('Use day-a on this computer');
+  await sleep(120);
+  await shot('89-use-day-a');
+}
+
 try {
   await send('Emulation.setDeviceMetricsOverride', { width: +width, height: +height, deviceScaleFactor: 1, mobile: +width < 600 });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('ritueel-mode', ${JSON.stringify(light)})` });
   await send('Page.navigate', { url: base });
   await see('What do you want to make?');
-  for (const part of [sheets, lostDay, addCard, shared, newKey, endOld, small]) {
+  for (const part of [sheets, lostDay, addCard, shared, newKey, endOld, small, joined]) {
     try {
       await part();
       expect(true, part.name);

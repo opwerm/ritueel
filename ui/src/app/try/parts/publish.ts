@@ -102,6 +102,10 @@ function factsOf(world: World, id: string, step?: PublishStep): PublishFacts {
   const { name = '', unused = false } = world.areas.publish.github[ownerId(id)] ?? {};
   const entry = ({ has, lines }: At, remove?: string) => ({ which: name ? has : 'ask', lines: name ? lines : [], remove: name && has === 'old' ? remove : undefined }) as const;
   const days = (key?.days.length ?? 0) > 0 || !!step?.names.some((one) => one.startsWith('day-'));
+  if (world.goal?.practising) {
+    const noYes = 'You are practising. While you practise, ritueel publishes nothing and asks no server.';
+    return { id, way, fingerprint: '', file: `${slug(who)}-public-key.asc`, looked: now(world), servers: [], github: { name: '', unused: false, gpg: entry(sent.gpg) }, backups: [], practice: true, noYes };
+  }
   return {
     id,
     way,

@@ -37,6 +37,7 @@ const (
 	refusalSettings = "It is not known whether the bundle names key servers of its own, because its settings cannot be read. No server is asked."
 	neverTest       = "This is a test key (TEST ONLY). A test key is never sent: nobody could take it back."
 	neverOpen       = "A ceremony of these keys is not finished, so the public key may change. Nothing is sent before it is finished."
+	refusalPractice = "You are practising. While you practise, ritueel publishes nothing and asks no server."
 )
 
 // readPublic reads the public keys from the verified history of a bundle, never from the wanted files. An error is a folder that
@@ -92,6 +93,9 @@ func (s *Sitting) pageOf(ctx context.Context, id, dir string) (*pubPage, error) 
 		p = &pubPage{id: id, dir: dir, ctx: s.life, seen: map[string]publish.ServerSeen{}, refused: map[string]string{}, mailed: map[string]bool{}}
 		p.fresh()
 		s.pages[id] = p
+	}
+	if s.practising {
+		b.refusal = refusalPractice // so no server is asked and there is nothing to send
 	}
 	p.publicBundle, p.list, p.listFault = b, list, listErr != nil
 	return p, nil
