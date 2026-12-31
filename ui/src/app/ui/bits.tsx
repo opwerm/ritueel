@@ -77,11 +77,14 @@ const STICKS = 'stick:sticky stick:bottom-[var(--bar,0px)] stick:z-2 stick:mt-3.
 export const Stuck = ({ children }: { children: ReactNode }) => <div className={STICKS}>{children}</div>;
 
 /**
- * The buttons of a page stand in one place on every page: at its foot, at the right, the main one first. `stick`: on a desktop
- * they stay in sight at the foot of a long page. `close`: right under a field, where they belong to the field.
+ * The buttons of a page stand in one place on every page: at its foot, in one row that starts at the left edge of the text, the
+ * main one first. `stick`: on a desktop they stay in sight at the foot of a long page. `close`: right under a field, where they
+ * belong to the field. The walks hold every other row to the left edge of the heading (scripts/cdp.mjs, by `data-row`).
  */
 export const Actions = ({ stick, close, children }: { stick?: boolean; close?: boolean; children: ReactNode }) => (
-  <div className={`flex flex-wrap gap-3 ${close ? '' : 'mt-6.5 justify-end'} ${stick ? STICKS : ''}`}>{children}</div>
+  <div data-row={close ? undefined : ''} className={`flex flex-wrap gap-3 ${close ? '' : 'mt-6.5'} ${stick ? STICKS : ''}`}>
+    {children}
+  </div>
 );
 
 const NOTE: Record<'warn' | 'stop' | 'ok', [AlertColor, MarkName]> = { warn: ['warning', 'warn'], stop: ['error', 'stop'], ok: ['success', 'tick'] };

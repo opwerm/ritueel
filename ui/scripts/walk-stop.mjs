@@ -6,7 +6,7 @@
 // usage: node scripts/walk-stop.mjs http://127.0.0.1:PORT/try/ [width height light|dark [folder for pictures]]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch, sleep } from './cdp.mjs';
+import { astray, launch, sleep } from './cdp.mjs';
 
 const [base, width = '1280', height = '800', light = 'light', folder] = process.argv.slice(2);
 if (!base) throw new Error('give the base URL');
@@ -48,6 +48,7 @@ const shot = async (name) => {
   await sleep(450);
   const wide = await evalJs('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
+  for (const button of await astray(evalJs)) expect(false, `${name}: ${button}`);
   if (!folder) return;
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(folder, `${name}.png`), Buffer.from(data, 'base64'));
@@ -201,6 +202,47 @@ async function root() {
   await see('The two root keys are made.');
 }
 
+/** A locked root card: its page and its unlock, with a plan and without, and the two pages that end a plan. */
+async function lockedCard() {
+  const go = async (hash) => {
+    await evalJs(`location.hash = ${JSON.stringify(hash)}`);
+    await sleep(100);
+  };
+  const unlock = async () => {
+    await press('Unlock root-a');
+    await see('Unlock root-a.');
+    await shot('41-unlock-form');
+    await type('#passphrase', PHRASE);
+    await type('#pin-root-a', '246802');
+    await type('#pin-again', '246802');
+    await type('#yes-name', 'root-a');
+    await press('Unlock root-a');
+  };
+  await jump('locked');
+  await see('Your plan stopped at root-a and root-b.');
+  await shot('39-locked-home');
+  await press('Unlock root-a');
+  await see('root-a is locked.');
+  await shot('40-locked');
+  await unlock();
+  await sleep(200);
+  expect((await heading()) !== 'Unlock root-a.', 'the unlock is done, and the plan goes on');
+
+  await jump('locked');
+  await go('#/end-plan');
+  await see('End this plan?');
+  await shot('42-end-plan');
+  await press('End this plan');
+  await see('What do you want to make?');
+  await shot('43-ended');
+  await go('#/wrong-card/root-a/locked');
+  await see('root-a is locked.');
+  await shot('44-locked-no-plan');
+  await unlock();
+  await see('root-a is unlocked.');
+  await shot('45-unlocked');
+}
+
 const stored = () => evalJs('JSON.stringify([Object.keys(localStorage), sessionStorage.length, document.cookie])');
 async function stopForNow() {
   await jump('main');
@@ -246,7 +288,7 @@ try {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('ritueel-mode', ${JSON.stringify(light)})` });
   await send('Page.navigate', { url: base });
   await see('What do you want to make?');
-  for (const part of [mainKeys, secondDayCard, root, stopForNow]) {
+  for (const part of [mainKeys, secondDayCard, root, stopForNow, lockedCard]) {
     try {
       await part();
       expect(true, part.name);
