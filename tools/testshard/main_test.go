@@ -148,6 +148,16 @@ func TestRefused(t *testing.T) {
 			body: "func TestBad(t *testing.T) { t.Run(\"x\", func(t *testing.T) { t.Error(\"the clue\") }) }\n",
 			want: []string{"TestBad: failed", "the clue"},
 		},
+		"a failing test among parallel ones": {
+			body: "func TestBad(t *testing.T) { t.Parallel(); t.Error(\"the clue\") }\nfunc TestGood(t *testing.T) { t.Parallel() }\n",
+			args: []string{"-j", "1"},
+			want: []string{"TestBad: failed", "the clue"},
+		},
+		"a failing subtest among parallel ones": {
+			body: "func TestBad(t *testing.T) { t.Parallel(); t.Run(\"x\", func(t *testing.T) { t.Parallel(); t.Error(\"the clue\") }) }\nfunc TestGood(t *testing.T) { t.Parallel() }\n",
+			args: []string{"-j", "1"},
+			want: []string{"TestBad: failed", "the clue"},
+		},
 		"a failing example": {
 			body: "func ExampleSprint() {\n\tfmt.Println(2)\n\t// Output: 1\n}\n",
 			want: []string{"ExampleSprint: failed"},
