@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/cli"
+	"ritueel.id/ritueel/internal/passfd/passfdtest"
 )
 
 // H, one step more: where the words of a stop and of close promise "run ritueel apply again in this bundle with a fresh key directory", it is done.
@@ -17,16 +17,7 @@ import (
 // qwPipe gives lines to a descriptor and returns its number; the command closes the file.
 func qwPipe(t testing.TB, lines ...string) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
-	t.Cleanup(func() { _ = r.Close() })
-	return strconv.Itoa(int(r.Fd()))
+	return passfdtest.Lines(t, lines...)
 }
 
 // qwNewPlan makes the plan of the bundle of the world, in the form of --output json, and returns its path in the bundle and its digest.

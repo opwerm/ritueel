@@ -22,6 +22,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/passfd/passfdtest"
 	"ritueel.id/ritueel/internal/personalset"
 )
 
@@ -53,16 +54,7 @@ func quRun(t testing.TB, now time.Time, args ...string) (cli.ExitCode, string, s
 // quPipe gives the lines to a descriptor and returns its number; the command closes it.
 func quPipe(t testing.TB, lines ...string) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
-	t.Cleanup(func() { _ = r.Close() })
-	return strconv.Itoa(int(r.Fd()))
+	return passfdtest.Lines(t, lines...)
 }
 
 // quKeyOf makes the exported key of the variant.
