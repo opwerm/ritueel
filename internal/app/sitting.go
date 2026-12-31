@@ -468,6 +468,8 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		}
 		s.begin()
 		return nil
+	case s.stopping && s.lead == nil && (a.word == actContinue || a.word == actEndPlan || a.word == actStopPractising):
+		return window.ErrNotNow // the goal has stopped, and its end is on the way: nothing may come between
 	case a.word == actContinue && s.job != nil && s.lead == nil:
 		s.begin()
 		return nil
