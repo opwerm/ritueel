@@ -41,9 +41,11 @@ type dueCompanyRenewal struct {
 	// card of the year and yearCard its card file; reason says why another signs, and is empty when label is year.
 	label, card, serial, year, yearCard, reason string
 	row                                         int64
-	pin, fingerprint                            string
-	name, address                               string
-	test                                        bool
+	// endDay is the day on which the key that renews is to end, or "" when it has none.
+	endDay           string
+	pin, fingerprint string
+	name, address    string
+	test             bool
 	// certificateOnly is the marker of the plan of the birth: a root without an OpenPGP primary.
 	certificateOnly bool
 	minFirmware     string
@@ -306,7 +308,7 @@ func findCompanyRenewal(w companyWanted) (*Found, error) {
 	added, same := turn.asksForMade()
 	if !same {
 		msg := "the root of this company is made, in the ceremony history/" + jsonset.EscapeExact(past.madeIn) +
-			", and the wanted files ask for another: a renewal changes no name, address, test mark, label or card, and no other change of a company's root than a new key beside the others is built"
+			", and the wanted files ask for another: a renewal changes no name, address, test mark, label or card, and no other change of a company's root than a new key beside the others, and the end of a key, is built"
 		if due {
 			msg += "; a renewal is due: put ritueel.yaml, the root files and the card files back to what the birth was made from, and run apply again"
 		}
@@ -325,13 +327,20 @@ func findCompanyRenewal(w companyWanted) (*Found, error) {
 			"the next renewal is due from %s, %d months before %s ends on %s, and the card of the year is %s (key %s)",
 			jsonset.EscapeExact(past.madeIn), timeText(mustMonths(r.first, -renewalDueMonths)), renewalDueMonths, r.firstWhat, timeText(r.first),
 			jsonset.EscapeExact(year.Card), jsonset.EscapeExact(r.year))}
+		found.Notes = append(found.Notes, turn.endNotes("other work")...)
 		return found, nil
 	}
-	found, err := turn.sign()
+	found, err := turn.sign(false)
 	if err != nil {
 		return nil, err
 	}
-	found.Notes = append(r.dueNotes(), newRootKeyWaits(added, "the renewal")...)
+	found.Notes = r.dueNotes()
+	if r.endDay != "" && r.label == r.year {
+		found.Notes = append(found.Notes, fmt.Sprintf("root key %s has the end day %s, and this renewal extends it all the same, because the card of the year renews. To let another root key renew, use --with CARD --reason TEXT",
+			r.label, r.endDay))
+	}
+	found.Notes = append(found.Notes, newRootKeyWaits(added, "the renewal")...)
+	found.Notes = append(found.Notes, turn.endNotes("the renewal")...)
 	return found, nil
 }
 
@@ -344,9 +353,9 @@ func newRootKeyWaits(added []wanted.CompanyKey, first string) (notes []string) {
 	return notes
 }
 
-// sign says which card signs, the card of the year or the one of --with, and what its renewal applies. The one key of a
-// root in the cloud key service signs every time.
-func (c *companyTurn) sign() (*Found, error) {
+// sign says which card signs ([companyTurn.pick]), and what its renewal applies. request is true when it signs an
+// intermediate too. The one key of a root in the cloud key service signs every time.
+func (c *companyTurn) sign(request bool) (*Found, error) {
 	// the names that the renewal goes on without, and the intermediates that they are judged by (record 0007, rule 19):
 	// of a root on cards and of one in the cloud alike
 	c.r.without = slices.Clone(c.in.WithoutRequest)
@@ -363,9 +372,14 @@ func (c *companyTurn) sign() (*Found, error) {
 	}
 	past, r := c.past, c.r
 	found := &Found{Settings: c.s, State: c.st, company: &dueCompany{made: true, renewal: r}}
-	signer, reason, err := pickCompanyCard(c.in, past, c.year)
+	signer, reason, err := c.pick(request)
 	if err != nil {
 		return nil, err
+	}
+	for _, e := range namedEnds(past, c.s) {
+		if e.Label == signer.Label && len(past.active()) > 1 {
+			r.endDay = e.dayText()
+		}
 	}
 	r.reason = reason
 	r.label, r.card, r.serial, r.row = signer.Label, signer.Card, signer.Serial, signer.Row
@@ -405,6 +419,48 @@ func (r *dueCompanyRenewal) dueNotes() []string {
 		notes = append(notes, fmt.Sprintf("renewal: the root list ended on %s: a host refuses it until the new list is published", timeText(r.listEnd)))
 	}
 	return notes
+}
+
+// pick is the key that signs this ceremony, and the reason that is recorded when it is not the card of the year. A renewal is
+// signed with the card of the year (record 0007, rule 16). A certificate that a key with an end day gives keeps that key,
+// so another active key signs a request by itself, with a reason that ritueel writes: the one that signed longest ago
+// among those that have no end day.
+func (c *companyTurn) pick(request bool) (signer files.CompanyKeyPlan, reason string, err error) {
+	if request && c.in.Reason == "" {
+		own, why, err := c.spareCard()
+		if err != nil || why != "" && (c.in.With == "" || c.in.With == own.Card) {
+			return own, why, err
+		}
+	}
+	return pickCompanyCard(c.in, c.past, c.year)
+}
+
+// spareCard is the key that signs a request in the place of the card of the year when that one has an end day, and why. The
+// reason is empty when the card of the year has none, or when no other key without an end day can sign.
+func (c *companyTurn) spareCard() (spare files.CompanyKeyPlan, why string, err error) {
+	ends := namedEnds(c.past, c.s)
+	at := slices.IndexFunc(ends, func(e namedEnd) bool { return e.Label == c.year.Label })
+	if at < 0 {
+		return c.year, "", nil
+	}
+	used := maps.Clone(c.past.used)
+	maps.DeleteFunc(used, func(label string, _ int) bool {
+		return slices.ContainsFunc(ends, func(e namedEnd) bool { return e.Label == label })
+	})
+	active := c.past.active()
+	for len(used) > 0 {
+		label := cardOfTheYear(used)
+		delete(used, label)
+		now, err := readCompanyKey(c.r, label)
+		if err != nil {
+			return c.year, "", err
+		}
+		i := slices.IndexFunc(active, func(k files.CompanyKeyPlan) bool { return k.Label == label })
+		if first, _ := firstEnd(now.cert, now.primary, now.list, ""); i >= 0 && first.After(c.r.at) {
+			return active[i], fmt.Sprintf("root key %s, the card of the year, has the end day %s", c.year.Label, ends[at].dayText()), nil
+		}
+	}
+	return c.year, "", nil
 }
 
 // pickCompanyCard is the key whose card does the work of the card of the year: the key year, or the one that --with names,

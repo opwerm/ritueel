@@ -88,12 +88,36 @@ func TestTheKeysOfAMadeRootMayBeThree(t *testing.T) {
 	four := three
 	four.settings = swap(t, three.settings, third, third+"  - {label: D, card: root-d}\n")
 	_ = wantFault(t, four.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 4 entries, and a company root has two keys, and three while one replaces another: remove an entry")
+	// The entry of a key that ended may go, and its card file with it. How many keys still sign is for the history to say.
 	one := goodCompany()
 	one.settings = swap(t, one.settings, "  - {label: B, card: root-b}\n", "")
-	_ = wantFault(t, one.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 1 entries")
+	delete(one.cards, "root-b")
+	if err := one.checkWith(t, wanted.CheckCompanyKeys); err != nil {
+		t.Errorf("a made root with one entry: %v", err)
+	}
+	_ = wantFault(t, one.check(t), "ritueel.yaml", -1, "root_keys holds 1 entries, and a company root is born as two keys")
+	gone := three
+	gone.settings = swap(t, three.settings, "  - {label: B, card: root-b}\n", "")
+	if err := gone.checkWith(t, wanted.CheckCompanyKeys); err != nil {
+		t.Errorf("replaces names a key whose entry is gone: %v", err)
+	}
 	same := three
 	same.settings = swap(t, three.settings, "card: root-c", "card: root-a")
 	_ = wantFault(t, same.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "are on one card, root-a")
+}
+
+// A key that is made may be given the day of its end, for one more reason than the day of the key that replaces it.
+func TestAKeyOfAMadeRootMayHaveTheDayOfItsEnd(t *testing.T) {
+	b := goodCompany()
+	b.settings = swap(t, b.settings, "card: root-b", `card: root-b, retire_on: "2027-05-26", retire_reason: the card is old`)
+	if err := b.checkWith(t, wanted.CheckCompanyKeys); err != nil {
+		t.Fatal(err)
+	}
+	k := mustSettings(t, b.settings).RootKeys()
+	if !k[0].RetireOn.IsZero() || k[0].RetireReason != "" || k[1].RetireOn.String() != "2027-05-26" || k[1].RetireReason != "the card is old" {
+		t.Errorf("%+v", k)
+	}
+	_ = wantFault(t, b.check(t), "ritueel.yaml", -1, "a key of the birth does not end yet")
 }
 
 func sortedNames(m map[string]string) []string {
@@ -199,14 +223,20 @@ func TestTheKeysOfACompanyRootAreRefused(t *testing.T) {
 		refusal{"replaces alone", false, with("replaces: A"), settings, "root_keys[2].replaces needs overlap_until: write the day the overlap ends"},
 		refusal{"overlap_until alone", false, with(`overlap_until: "2027-05-26"`), settings, "root_keys[2].overlap_until stands only with replaces"},
 		refusal{"a day of another form", false, with(`replaces: A, overlap_until: "May 2027"`), settings, "root_keys[2].overlap_until is a date written"},
-		refusal{"itself", false, with(`replaces: B, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces must be the label of another entry"},
-		refusal{"a key with no entry", false, with(`replaces: C, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces must be the label of another entry; when that key signs no more, remove replaces and overlap_until here"},
+		refusal{"a birth that ends", false, with(`retire_on: "2027-05-26", retire_reason: old`), settings, "root_keys[2] has retire_on, and a key of the birth does not end yet: remove retire_on and retire_reason"},
+		refusal{"retire_on alone", false, with(`retire_on: "2027-05-26"`), settings, "root_keys[2].retire_on needs retire_reason: say why the key retires"},
+		refusal{"retire_reason alone", false, with("retire_reason: old"), settings, "root_keys[2].retire_reason stands only with retire_on"},
+		refusal{"an end of another form", false, with(`retire_on: "2027-02-30", retire_reason: old`), settings, "root_keys[2].retire_on is not a day of the calendar"},
+		refusal{"an empty reason", false, with(`retire_on: "2027-05-26", retire_reason: ""`), settings, "root_keys[2].retire_reason is 1 to"},
+		refusal{"itself", false, with(`replaces: B, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces names the key itself: write the label of the key that this one replaces, or remove replaces and overlap_until"},
+		refusal{"no label", false, with(`replaces: old, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces is one letter from A to Z"},
+		refusal{"a birth that replaces a key with no entry", false, with(`replaces: C, overlap_until: "2027-05-26"`), settings, "root_keys[2] replaces another key, and a key of the birth replaces none"},
 		refusal{"two that replace", false, set(companyKeyLines, `  - {label: A, card: root-a, replaces: B, overlap_until: "2027-05-26"}`+"\n"+
 			`  - {label: B, card: root-b, replaces: A, overlap_until: "2027-05-26"}`+"\n"), settings, "root_keys[2].replaces: entry 1 replaces a key too, and one key is replaced at a time"},
 	)
-	for _, m := range []string{"role: standby", "user_ids: [a@example.org]", `retire_on: "2027-05-26"`, "retire_reason: old", "fingerprint: " + adoptedFP, `valid_until: "2029-11-26"`} {
+	for _, m := range []string{"role: standby", "user_ids: [a@example.org]", "fingerprint: " + adoptedFP, `valid_until: "2029-11-26"`} {
 		name, _, _ := strings.Cut(m, ":")
-		cases = append(cases, refusal{"the member " + name, false, set("card: root-b", "card: root-b, "+m), settings, "root_keys[2]: the member " + name + " is a member of a person's key, and a key of a company has a label and a card, and replaces and overlap_until when it replaces another key; remove it"})
+		cases = append(cases, refusal{"the member " + name, false, set("card: root-b", "card: root-b, "+m), settings, "root_keys[2]: the member " + name + " is a member of a person's key, and a key of a company has a label and a card, replaces and overlap_until when it replaces another key, and retire_on and retire_reason when it is to end; remove it"})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -44,6 +44,8 @@ func TestCompanyCeremonyOfARecordAndAPlan(t *testing.T) {
 			&files.Plan{Renewal: renewal(files.RenewRootList).Renewal, Intermediate: &files.IntermediatePlan{}}, "a ceremony that signs an intermediate"},
 		"an added key": {&files.Record{Applied: []any{change(files.ChangeAddCompanyKey, "C")}},
 			&files.Plan{CompanyAdd: &files.CompanyAddPlan{}}, "the adding of a root key"},
+		"the end of a key": {&files.Record{Applied: []any{change(files.ChangeRetireCompanyKey, "A")}},
+			&files.Plan{CompanyRetire: &files.CompanyRetirePlan{}}, "the end of a root key"},
 		"a person's renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A")}}, renewal("vouches/x.asc"), ""},
 		"nothing":            {&files.Record{}, &files.Plan{}, ""},
 	} {
@@ -94,6 +96,14 @@ func TestCompanyCeremonyHoldsItsAttempt(t *testing.T) {
 	}
 	if keys, set := k.companyKeysOf(added), k.setFilesOf(added); len(keys) != 1 || keys[0].Label != "C" || len(set) != 7 {
 		t.Errorf("%+v %q", keys, set)
+	}
+	ended := &files.Plan{CompanyRetire: &files.CompanyRetirePlan{Label: "A", Writes: []string{"trust/3-*/crl-B.pem", "trust/3-*/root-list.json", "trust/3-*/vouches/x509-C-by-B.pem"}}}
+	k = companyCeremonyOfPlan(ended)
+	if why := k.attemptDiffers(&files.Attempt{Root: "A"}, ended); why != "its attempt names a root, and every root key signs the end of one" {
+		t.Errorf("%q", why)
+	}
+	if why, keys, set := k.attemptDiffers(&files.Attempt{}, ended), k.companyKeysOf(ended), k.setFilesOf(ended); why != "" || keys != nil || len(set) != 6 {
+		t.Errorf("%q %+v %q", why, keys, set)
 	}
 	renewal := &files.Plan{Renewal: &files.RenewalPlan{Items: []files.RenewalItem{{Object: files.RenewRootList}}}}
 	k = companyCeremonyOfPlan(renewal)

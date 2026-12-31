@@ -166,6 +166,11 @@ func windowCards(p *PlanOut) []WindowCard {
 		}
 		add(a.Key.Card, a.Key.Serial)
 	}
+	if r := d.CompanyRetire; r != nil {
+		for _, k := range r.Signers {
+			add(k.Card, k.CardSerial)
+		}
+	}
 	if s := d.CardSetup; s != nil {
 		add(s.Card, s.Serial)
 	}

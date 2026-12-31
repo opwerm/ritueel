@@ -46,6 +46,7 @@ func TestAPlanOfTwoKindsIsRefused(t *testing.T) {
 	}{
 		{"cloud_birth", cloudPlan},
 		{"company_add", addPlanDoc},
+		{"company_retire", retireDoc},
 		{"intermediate", intermediatePlanDoc},
 		{"renewal", renewalDoc},
 		{"card_revocation", cardRevocationDoc},

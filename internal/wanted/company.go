@@ -39,9 +39,11 @@ var (
 		{name: keyCard, required: true},
 		{name: keyReplaces},
 		{name: keyOverlapUntil},
+		{name: keyRetireOn},
+		{name: keyRetireReason},
 	}
 	// personKeyMembers are the members of a person's key that a key of a company does not have.
-	personKeyMembers = []string{"fingerprint", "valid_until", "role", keyRetireOn, keyRetireReason, keyUserIDs}
+	personKeyMembers = []string{"fingerprint", "valid_until", "role", keyUserIDs}
 )
 
 // CompanyKey is one entry of root_keys in ritueel.yaml: a label and the card that the keys of this label are born
@@ -57,6 +59,10 @@ type CompanyKey struct {
 	// holder wants that done (record 0007, rules 3 and 5). They stand together. A key that replaces none has neither.
 	Replaces     string
 	OverlapUntil Date
+	// RetireOn is the day, in UTC, after which this key itself is to end, and RetireReason why (record 0007, rule 5). They
+	// stand together: for an end before the day of the overlap, or for a key that no other one replaces.
+	RetireOn     Date
+	RetireReason string
 
 	line int
 }
@@ -165,7 +171,7 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 		if e.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(e.Content); j += 2 {
 				if name := e.Content[j].Value; slices.Contains(personKeyMembers, name) {
-					return nil, m.d.fail(e.Content[j], at+": the member "+name+" is a member of a person's key, and a key of a company has a label and a card, and replaces and overlap_until when it replaces another key; remove it")
+					return nil, m.d.fail(e.Content[j], at+": the member "+name+" is a member of a person's key, and a key of a company has a label and a card, replaces and overlap_until when it replaces another key, and retire_on and retire_reason when it is to end; remove it")
 				}
 			}
 		}
@@ -202,6 +208,9 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 		if err := km.companyOverlap(&k, at); err != nil {
 			return nil, err
 		}
+		if err := km.retirement(&k.RetireOn, &k.RetireReason, at); err != nil {
+			return nil, err
+		}
 		out = append(out, k)
 	}
 	return out, m.checkCompanyOverlap(out)
@@ -231,8 +240,9 @@ func (km *mapping) companyOverlap(k *CompanyKey, at string) (err error) {
 	return nil
 }
 
-// checkCompanyOverlap judges replaces of the entries against each other: one key at a time replaces another, which has an
-// entry of its own while it signs.
+// checkCompanyOverlap judges replaces of the entries against each other: one key at a time replaces another. The entry of
+// the key that is replaced may be gone, because that key may have ended. Only the history knows that, so a later step says
+// whether the key still signs.
 func (m *mapping) checkCompanyOverlap(keys []CompanyKey) error {
 	first := -1
 	for i, k := range keys {
@@ -242,10 +252,12 @@ func (m *mapping) checkCompanyOverlap(keys []CompanyKey) error {
 		at := fmt.Sprintf("%s[%d].replaces", settingsRootKeys, i+1)
 		fail := func(msg string) error { return errorf(m.d.file.Path, k.line, at+msg) }
 		switch {
-		case k.Replaces == k.Label || !slices.ContainsFunc(keys, func(o CompanyKey) bool { return o.Label == k.Replaces }):
-			return fail(" must be the label of another entry; when that key signs no more, remove replaces and overlap_until here")
+		case !isKeyLabel(k.Replaces):
+			return fail(" is one letter from A to Z: the label of the key that this one replaces")
+		case k.Replaces == k.Label:
+			return fail(" names the key itself: write the label of the key that this one replaces, or remove replaces and overlap_until")
 		case first >= 0:
-			return fail(fmt.Sprintf(": entry %d replaces a key too, and one key is replaced at a time", first+1))
+			return fail(fmt.Sprintf(": entry %d replaces a key too, and one key is replaced at a time; when the key that it names has ended, remove replaces and overlap_until there", first+1))
 		}
 		first = i
 	}
@@ -267,8 +279,9 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 	return checkCompanyKeys(s, roots, cards, false)
 }
 
-// CheckCompanyKeys is [CheckCompanyBirth] for a company whose root is made: root_keys holds two keys, or three while a
-// key that is added stands beside the first ones, and one of them may replace another.
+// CheckCompanyKeys is [CheckCompanyBirth] for a company whose root is made: root_keys holds one key, two, or three while a
+// key that is added stands beside the first ones, and one of them may replace another. The entry of a key that signs no
+// more may be gone. That each key that still signs has its entry is the caller's check, because it needs the history.
 func CheckCompanyKeys(s *Settings, roots []*Root, cards []*Card) error {
 	return checkCompanyKeys(s, roots, cards, true)
 }
@@ -294,7 +307,7 @@ func checkCompanyKeys(s *Settings, roots []*Root, cards []*Card, made bool) erro
 		return err
 	}
 	switch n := len(s.rootKeys); {
-	case n < companyKeys, !made && n != companyKeys:
+	case !made && n != companyKeys:
 		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root is born as two keys, each on a root card of its own: write two entries", settingsRootKeys, n))
 	case n > maxCompanyKeys:
 		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root has two keys, and three while one replaces another: remove an entry", settingsRootKeys, n))
@@ -302,6 +315,9 @@ func checkCompanyKeys(s *Settings, roots []*Root, cards []*Card, made bool) erro
 	for i, b := range s.rootKeys {
 		if !made && b.Replaces != "" {
 			return errorf(SettingsPath, b.line, fmt.Sprintf("%s[%d] replaces another key, and a key of the birth replaces none: remove replaces and overlap_until", settingsRootKeys, i+1))
+		}
+		if !made && !b.RetireOn.IsZero() {
+			return errorf(SettingsPath, b.line, fmt.Sprintf("%s[%d] has retire_on, and a key of the birth does not end yet: remove retire_on and retire_reason", settingsRootKeys, i+1))
 		}
 		if slices.ContainsFunc(s.rootKeys[:i], func(a CompanyKey) bool { return a.Card == b.Card }) {
 			return errorf(SettingsPath, b.line, "the two keys of "+settingsRootKeys+" are on one card, "+b.Card+": each needs a root card of its own, so name a second card")

@@ -228,7 +228,7 @@ func TestAnEndedVouchIsNotCarriedOn(t *testing.T) {
 }
 
 func TestACRLThatDoesNotSayWhatTheHistorySaysIsFound(t *testing.T) {
-	const want = "does not revoke the cross-certificates of the revoked keys that have not ended, and no other certificate"
+	const want = "does not revoke the cross-certificates that are still valid for the keys that were revoked or that ended, and no other certificate"
 	for name, change := range map[string]func(e []pki.CRLEntry) []pki.CRLEntry{
 		"no entry":       func([]pki.CRLEntry) []pki.CRLEntry { return nil },
 		"another reason": func(e []pki.CRLEntry) []pki.CRLEntry { e[0].Reason = pki.CRLSuperseded; return e },

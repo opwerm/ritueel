@@ -70,6 +70,13 @@ func findCompanyAdd(w companyWanted) (*Found, error) {
 	if err := checkNewCompanyLabel(w, key.Label); err != nil {
 		return nil, err
 	}
+	// The set of root keys does not change while the entries say another thing of an overlap than the history does.
+	if faults := madeReplaces(past, s); len(faults) > 0 {
+		return nil, settings("the new root key %s is not added yet. %s", key.Label, faults[0].text())
+	}
+	if !key.RetireOn.IsZero() {
+		return nil, settings("the new root key %s has retire_on and retire_reason, and a key that is not made yet has no end: remove both there", key.Label)
+	}
 	if key.Replaces != "" {
 		// Two days of this form are in the order of their texts.
 		switch day := r.at.UTC().Format(time.DateOnly); {
@@ -95,8 +102,8 @@ func findCompanyAdd(w companyWanted) (*Found, error) {
 	}
 	found, secrets, err := secretsOfNewCard(w, card, key.Label)
 	if err != nil || secrets == nil {
-		// while only the adoption of the new card is due, no card of a root key signs
-		if err == nil && found.rootCard != nil && (in.With != "" || in.Reason != "") {
+		// while only the adoption of the new card is due, or the request for its secrets, no card of a root key signs
+		if err == nil && (in.With != "" || in.Reason != "") {
 			return nil, &UsageError{Msg: noCompanyRenewalWith}
 		}
 		return found, err

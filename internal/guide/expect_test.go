@@ -81,6 +81,8 @@ func TestLists(t *testing.T) {
 		"lost-root-card-published": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-a"},
 		"lost-root-card-standby":   {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-b"},
 		"lost-root-card-company":   {Goal: guide.GoalLostCard, Key: guide.KeyRoot, Place: cards, Lost: "root-a"},
+		// docs/guides/rotate-a-key.md, "Rotate a root"
+		"replaced-root-key": {Goal: guide.GoalReplace, Key: root, Place: cards, NewPlace: cards},
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps, err := guide.Expect(a)
@@ -184,6 +186,8 @@ func TestNotBuilt(t *testing.T) {
 		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
 		"a renewal of a software key, file":    {Goal: guide.GoalRenew, Key: soft, Place: file},
 		"a key that is replaced":               {Goal: guide.GoalReplace, Key: gpg, Place: cards},
+		"a root key that goes to the cloud":    {Goal: guide.GoalReplace, Key: root, Place: cards, NewPlace: cloud},
+		"a root key in the cloud, replaced":    {Goal: guide.GoalReplace, Key: root, Place: cloud, NewPlace: cloud},
 		"a key that is ended":                  {Goal: guide.GoalEnd, Key: root, Place: cards},
 		"a public key that is published":       {Goal: guide.GoalPublish, Key: gpg},
 		"a lost card, the key in a file":       {Goal: guide.GoalLostCard, Key: gpg, Place: file, DailyCards: 1, Lost: "day-a"},
@@ -264,7 +268,7 @@ func everyAnswer(do func(guide.Answers)) {
 					for _, test := range yesNo {
 						for daily := 0; daily <= guide.MaxDailyCards; daily++ {
 							for _, lost := range []string{"", "root-a", "root-b", "day-a", "day-i"} {
-								do(guide.Answers{Goal: g.ID, Key: key, Place: place, OldKey: old, Test: test, DailyCards: daily, Lost: lost, Request: request})
+								do(guide.Answers{Goal: g.ID, Key: key, Place: place, NewPlace: guide.PlaceCards, OldKey: old, Test: test, DailyCards: daily, Lost: lost, Request: request})
 							}
 						}
 					}
@@ -385,7 +389,10 @@ func TestAnswersThatAreNotAsked(t *testing.T) {
 			return slices.ContainsFunc(goal.Questions(key), func(q guide.Question) bool { return q.ID == id })
 		}
 		plain := a
-		plain.Below, plain.NewPlace = guide.PlaceCloud, guide.PlaceFile // no list reads them yet
+		plain.Below = guide.PlaceCloud // no list reads it yet
+		if !asked(guide.AskNewPlace) {
+			plain.NewPlace = guide.PlaceFile
+		}
 		if !asked(guide.AskKey) {
 			plain.Key = ""
 		}

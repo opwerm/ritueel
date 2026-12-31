@@ -15,13 +15,20 @@ const StoreAWSKMS = "aws-kms"
 
 const keyStore = "store"
 
-// cloudKeyMembers is the table of an entry of root_keys that has the member store. card is in it so that an entry
-// with both is refused in words.
+// cloudKeyMembers is the table of an entry of root_keys that has the member store. card and the members of [overlapMembers]
+// are in it so that an entry with one of them is refused in words.
 var cloudKeyMembers = []member{
 	{name: "label", required: true},
 	{name: keyStore, required: true, enum: []string{StoreAWSKMS}},
 	{name: keyCard},
+	{name: keyReplaces},
+	{name: keyOverlapUntil},
+	{name: keyRetireOn},
+	{name: keyRetireReason},
 }
+
+// overlapMembers are the members of a key on a card that replaces another one, or that is to end.
+var overlapMembers = []string{keyReplaces, keyOverlapUntil, keyRetireOn, keyRetireReason}
 
 // isCloudKey reports whether the entry of root_keys has the member store.
 func isCloudKey(e *yaml.Node) bool {
@@ -37,6 +44,11 @@ func isCloudKey(e *yaml.Node) bool {
 func (m *mapping) cloudStore(at string) (string, error) {
 	if m.has(keyCard) {
 		return "", m.fail(keyCard, at+": a key of the store "+StoreAWSKMS+" is on no card; remove "+keyCard)
+	}
+	for _, name := range overlapMembers {
+		if m.has(name) {
+			return "", m.fail(name, at+": a root in AWS KMS has one key, which replaces no other and does not end while the root is used; remove "+name)
+		}
 	}
 	return m.enumStr(keyStore, []string{StoreAWSKMS})
 }

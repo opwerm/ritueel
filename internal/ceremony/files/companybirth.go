@@ -507,11 +507,11 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		}
 	}
 	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
-		if r.CertificateOnly && holdsChange(r.Applied, ChangeAddCompanyKey) {
-			return nil // companyAddRecord holds it
+		if r.CertificateOnly && (holdsChange(r.Applied, ChangeAddCompanyKey) || holdsChange(r.Applied, ChangeRetireCompanyKey)) {
+			return nil // companyAddRecord and companyRetireRecord hold it
 		}
 		if r.CertificateOnly && !r.RevokesCompanyKey() && !holdsChange(r.Applied, ChangeMakeCloudKey) {
-			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth, of an added key and of a revoked key of its root")
+			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth, of an added key, of a key that ends and of a revoked key of its root")
 		}
 		if r.CertificateOnly { // companyRevokeRecord refused a value, and an empty one is not taken for a member that is absent
 			for _, m := range [][2]string{{"root", "openpgp"}, {"revokes", "fingerprint"}, {"revokes", "revocation_sha256"}} {

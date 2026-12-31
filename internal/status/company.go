@@ -12,6 +12,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keyend"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -21,7 +22,7 @@ import (
 // which reads them as apply does: status has no second rule.
 
 // KindRootList is the kind of a finding of the root list of a company, and KindRootSet that of a finding of the number
-// of its active root keys. KindRootOverlap is that of a finding of two active root keys of which one replaces the other.
+// of its active root keys. KindRootOverlap is that of the findings of an active root key that has a day on which it ends.
 const (
 	KindRootList    = "root-list"
 	KindRootSet     = "root-set"
@@ -40,14 +41,18 @@ const (
 	// NameRootSet is a set of root keys with fewer active keys than the birth made: a key was revoked, and none is in its
 	// place. Its key is the label of the revoked key.
 	NameRootSet = "root-set"
-	// NameRootOverlap is an overlap that runs, or that is over and whose old key still signs. Its key is the label of the
-	// old key, and its date the day that ritueel.yaml gives.
+	// NameRootOverlap is a root key that is to end on a day that is not over, or that still signs after it: mostly an old
+	// key beside the one that replaces it. Its key is the label of the old key, and its date the day that ritueel.yaml
+	// gives, which is over at the end of that day in UTC.
 	NameRootOverlap = "root-overlap"
+	// NameStillNeeded is one thing that depends on such a key alone, so the key does not end (record 0007, rule 8). Its key
+	// and its date are those of the overlap, and Object is the thing, as delegations/<name>, or "" when it is not known.
+	NameStillNeeded = keyend.StillNeeded
 	// NameClockBeforeCeremony is a clock that stands before the root list of the bundle was signed.
 	NameClockBeforeCeremony = "clock-before-ceremony"
 	// The findings of an intermediate have the kind intermediate and "delegations/<name>" in [Finding.Object]. They warn
-	// at 60, 30 and 14 days (record 0007, rule 18). NameIntermediateRootRevoked is one that only a revoked root key
-	// signed (record 0007, rule 11).
+	// at 60, 30 and 14 days (record 0007, rule 18). NameIntermediateRootRevoked is one that only a root key signed that is
+	// revoked or ended (record 0007, rule 11).
 	NameIntermediateEnds        = "intermediate-ends"
 	NameIntermediateEnded       = "intermediate-ended"
 	NameIntermediateRootRevoked = "intermediate-root-revoked"
@@ -79,17 +84,11 @@ type Company struct {
 	State *ceremony.CompanyState
 	// Open is true while an attempt is open, so that apply plans nothing.
 	Open bool
-	// Overlap is the overlap of two active root keys, or nil.
-	Overlap *CompanyOverlap
+	// Ends are the active root keys that ritueel.yaml gives a day on which they end, by label, with what holds each one, as
+	// apply judges it.
+	Ends []ceremony.CompanyKeyEnd
 	// Intermediates are those of State whose delegation has its wanted file still.
 	Intermediates []ceremony.CompanyIntermediate
-}
-
-// CompanyOverlap is the time in which the root key New and the root key Old that it replaces both sign, until the moment
-// Until.
-type CompanyOverlap struct {
-	Old, New string
-	Until    time.Time
 }
 
 // companyKeyTarget is how many root keys a company has when none is short: the reader of ritueel.yaml takes two, and a third
@@ -137,7 +136,9 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	}
 	if made {
 		res.judgeCompanySet(state)
-		res.judgeCompanyOverlap(settings, now)
+		if err = res.judgeKeyEnds(fsys, settings, hs, now); err != nil {
+			return nil, err
+		}
 		res.tellNewKeys(settings)
 		err = res.judgeCompanyEnds(state, now)
 		res.Company.Intermediates = wantedIntermediates(fsys, state.Intermediates)
@@ -190,12 +191,22 @@ func (r *Result) judgeIntermediates(list []ceremony.CompanyIntermediate, signedA
 }
 
 // judgeCompanySet adds the finding of a set of root keys that is short after a revocation (record 0007, rule 6). What only
-// the revoked key had certified is critical by the same rule: [Result.judgeIntermediates] says it.
+// the revoked key had certified is critical by the same rule: [Result.judgeIntermediates] says it. A set that is small
+// because the holder ended a key and named none in its place is as the holder wanted it.
 func (r *Result) judgeCompanySet(c *ceremony.CompanyState) {
 	if len(c.Keys) >= companyKeyTarget {
-		return // a key that was added since is in the place of the revoked one
+		return // no key is missing, whatever left the list before
+	}
+	smaller := "" // the last ceremony that made the set smaller: its name starts with its time
+	for _, k := range c.Retired {
+		if k.ReplacedBy == "" {
+			smaller = k.Ceremony
+		}
 	}
 	for _, k := range c.Revoked {
+		if k.Ceremony < smaller {
+			continue
+		}
 		r.add(Alert, KindRootSet, NameRootSet, nil, time.Time{})
 		r.nameRoot(k.Label)
 	}
@@ -207,28 +218,38 @@ func (r *Result) nameRoot(label string) {
 	f.Key, f.Object = jsonset.EscapeExact(label), "roots/"+jsonset.EscapeExact(label)
 }
 
-// judgeCompanyOverlap adds the finding of a root key that signs beside the key that replaces it (record 0007, rule 6). The
-// day is that of ritueel.yaml, which the holder may change (rule 5), and not that of the ceremony that added the key.
-func (r *Result) judgeCompanyOverlap(settings *wanted.Settings, now time.Time) {
-	if now.Before(r.Company.State.SignedAt.Add(-ClockSkewTolerance)) {
-		return // no date is judged with a clock that is behind, which has a finding of its own
+// judgeKeyEnds adds the findings of each root key that has a day on which it ends (record 0007, rules 6 and 8): a notice
+// until that day is over, an alert when the key still signs after it, and with it each thing that depends on the key alone.
+// The day is that of ritueel.yaml, which the holder may change (rule 5), and not that of the ceremony that added the key.
+func (r *Result) judgeKeyEnds(fsys fsx.FS, settings *wanted.Settings, st *history.State, now time.Time) error {
+	if settings == nil || now.Before(r.Company.State.SignedAt.Add(-ClockSkewTolerance)) {
+		return nil // no date is judged with a clock that is behind, which has a finding of its own
 	}
-	signs := func(label string) bool {
-		return slices.ContainsFunc(r.Company.State.Keys, func(k ceremony.CompanyStateKey) bool { return k.Label == label })
+	ends, err := ceremony.CompanyKeyEnds(fsys, settings, st, now)
+	if err != nil {
+		return err
 	}
-	for _, k := range settings.RootKeys() {
-		if k.Replaces == "" || !signs(k.Replaces) || !signs(k.Label) {
-			continue
-		}
-		until := k.OverlapUntil.Time()
-		r.Company.Overlap = &CompanyOverlap{Old: k.Replaces, New: k.Label, Until: until}
+	r.Company.Ends = ends
+	for _, k := range ends {
 		level := Notice
-		if !now.Before(until) {
+		if k.Over {
 			level = Alert
 		}
-		r.add(level, KindRootOverlap, NameRootOverlap, daysUntil(now, until), until)
-		r.nameRoot(k.Replaces)
+		left := daysUntil(now, k.Day.AddDate(0, 0, 1)) // the key signs until the day is over
+		r.add(level, KindRootOverlap, NameRootOverlap, left, k.Day)
+		r.nameRoot(k.Label)
+		told := map[string]bool{}
+		for _, o := range k.Obstacles {
+			if o.Code != keyend.StillNeeded || told[o.Object] {
+				continue // the words of the overlap say another obstacle
+			}
+			told[o.Object] = true
+			r.add(level, KindRootOverlap, NameStillNeeded, left, k.Day)
+			r.nameRoot(k.Label)
+			r.Findings[len(r.Findings)-1].Object = jsonset.EscapeExact(o.Object)
+		}
 	}
+	return nil
 }
 
 // tellNewKeys adds the information of each root key that ritueel.yaml asks for and that no list of this company ever had.
@@ -243,7 +264,8 @@ func (r *Result) tellNewKeys(settings *wanted.Settings) {
 	}
 	for _, k := range settings.RootKeys() {
 		if slices.ContainsFunc(c.Keys, func(x ceremony.CompanyStateKey) bool { return x.Label == k.Label }) ||
-			slices.ContainsFunc(c.Revoked, func(x ceremony.CompanyRevokedKey) bool { return x.Label == k.Label }) {
+			slices.ContainsFunc(c.Revoked, func(x ceremony.CompanyRevokedKey) bool { return x.Label == k.Label }) ||
+			slices.ContainsFunc(c.Retired, func(x ceremony.CompanyRetiredKey) bool { return x.Label == k.Label }) {
 			continue
 		}
 		r.Info = append(r.Info, Info{Code: InfoRootKeyNotMade, Object: "roots/" + jsonset.EscapeExact(k.Label)})

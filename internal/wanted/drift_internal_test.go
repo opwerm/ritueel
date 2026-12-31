@@ -196,7 +196,7 @@ func TestTheTablesAreComplete(t *testing.T) {
 	if !slices.Equal(more, []string{"backup_recovery", "certificate_only", "root_keys", "software_recovery_pair"}) || !slices.Equal(requiredOf(companySettingsMembers), requiredOf(settingsMembers)) {
 		t.Errorf("the company settings add %v", more)
 	}
-	if !slices.Equal(names(companyKeyMembers), []string{"card", "label", "overlap_until", "replaces"}) || !slices.Equal(requiredOf(companyKeyMembers), []string{"card", "label"}) {
+	if !slices.Equal(names(companyKeyMembers), []string{"card", "label", "overlap_until", "replaces", "retire_on", "retire_reason"}) || !slices.Equal(requiredOf(companyKeyMembers), []string{"card", "label"}) {
 		t.Errorf("the members of a company key %v", names(companyKeyMembers))
 	}
 	// The members of a root file, with version and kind required.

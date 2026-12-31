@@ -102,7 +102,7 @@ func (b *bundleLook) finding(f status.Finding, renews bool) thing {
 		case status.NameIntermediateEnded:
 			says = "The intermediate of " + service + " ended on "
 		case status.NameIntermediateRootRevoked:
-			says = "Only a revoked root key signed the intermediate of " + service + ", which ends on "
+			says = "Only a root key that is revoked or ended signed the intermediate of " + service + ", which ends on "
 		}
 		t.words = says + dayOf(f.ExpiresAt) + ". Bring a new request of that service into a new folder under requests/."
 		t.next = nextPlan
@@ -134,6 +134,11 @@ func (b *bundleLook) finding(f status.Finding, renews bool) thing {
 		words = findingWords(f)
 	}
 	t.words = sentence(words)
+	if c := b.res.Company; c != nil && f.Name == status.NameRootOverlap && !c.Open {
+		if k := keyEndOf(f, c); k != nil && k.Over && len(k.Obstacles) == 0 {
+			t.next = nextPlan
+		}
+	}
 	return t
 }
 

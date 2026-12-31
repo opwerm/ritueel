@@ -290,6 +290,9 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := c.companyAddRecord(data, &r); err != nil {
 		return nil, err
 	}
+	if err := c.companyRetireRecord(data, &r); err != nil {
+		return nil, err
+	}
 	for _, kind := range []struct {
 		word  string
 		check func([]byte, *Record) error

@@ -158,7 +158,7 @@ func TestTheRecordedBundle(t *testing.T) {
     {
      "do": "replace",
      "built": false,
-     "why": "This is not built yet."
+     "why": "One root key at a time, on a new card, and proven with test keys only. The old key ends after the day that you name."
     },
     {
      "do": "end",

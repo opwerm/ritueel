@@ -221,6 +221,8 @@ type checker struct {
 	madeAfter map[string]map[string]bool
 	// companyKeys are the keys of a company's labels on cards, by label.
 	companyKeys map[string]companyKey
+	// companyBorn is the plan of the completed birth of a company's root on cards, or nil.
+	companyBorn *files.CompanyBirthPlan
 	// setVouches are the vouch files of each set with several keys that was judged whole.
 	setVouches map[string]map[string]personalset.Vouch
 	// setPublished is the fingerprint of the published key of each of those sets.
@@ -256,8 +258,9 @@ type checker struct {
 	companyRenewals []*companyRenewal
 	companyRevokes  []*companyRevoke
 	companyUses     []companyUse
-	// companyAdditions are the completed ceremonies that added a root key.
-	companyAdditions []*companyAddition
+	// companyAdditions are the completed ceremonies that added a root key, and companyRetirements those that ended one.
+	companyAdditions   []*companyAddition
+	companyRetirements []*companyRetirement
 	// closedCrosses are the cross-certificates that closing records list.
 	closedCrosses []closedCross
 

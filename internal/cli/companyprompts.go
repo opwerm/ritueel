@@ -23,6 +23,10 @@ const (
 	renewKeyDir           = "this apply renews a company's root on a root card, and it reads and writes no key file: leave --key-dir out"
 	renewNoDescriptor     = "this apply renews a company's root on a root card, and the PIN is typed at a terminal: leave --passphrase-fd out"
 	renewNoTerminal       = "this apply renews a company's root on a root card, whose PIN is only typed at a terminal, and standard input is not a terminal: run it at a terminal"
+	retireKeyDir          = "this apply ends a root key of a company's root, and it reads and writes no key file: leave --key-dir out"
+	retireNoDescriptor    = "this apply ends a root key of a company's root, and the PIN of each root card is typed at a terminal: leave --passphrase-fd out"
+	retireImport          = "this apply ends a root key of a company's root, and no key is imported: leave --import out"
+	retireNoTerminal      = "this apply ends a root key of a company's root and asks for the PIN of each root card at a terminal only, and standard input is not a terminal: run it at a terminal"
 	companyCardPort       = "--card-port names one USB port, and a company's birth uses two root cards: ritueel finds each card by its serial number, so leave the flag out"
 	companyNoDescriptor   = "this apply makes a company's root on two root cards, and each passphrase and PIN is typed at a terminal: leave --passphrase-fd out"
 	companyImport         = "a company's root is made on the two root cards, and no key is imported: leave --import out"
@@ -84,6 +88,30 @@ func companyRenewRunIn(r *applyRun) error {
 	}
 	r.in.Cards.CompanyRenew = c.Env.CompanyRenewOpener
 	return r.askAt(terminal)
+}
+
+// companyRetireRunIn is [companyRenewRunIn] for the end of a root key, which every active root card signs: a card that is
+// not connected is asked for.
+func companyRetireRunIn(r *applyRun) error {
+	c := r.c
+	switch {
+	case c.FlagSet(flagKeyDir):
+		return UsageError{Msg: retireKeyDir}
+	case c.FlagSet(flagPassphraseFD):
+		return UsageError{Msg: retireNoDescriptor}
+	case c.FlagSet(flagImport):
+		return UsageError{Msg: retireImport}
+	}
+	terminal := terminalOf(c)
+	if !terminal.IsTerminal() {
+		return UsageError{Msg: retireNoTerminal}
+	}
+	if err := r.askAt(terminal); err != nil {
+		return err
+	}
+	r.in.Cards.CompanyRenew = c.Env.CompanyRenewOpener
+	r.in.Swap = companyPrompts{src: r.ask.src}.SwapCard
+	return nil
 }
 
 // companyRunIn gives the run of a company's birth, or of the adding of a root key, the way to reach the root cards and to ask the person. It judges,

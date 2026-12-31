@@ -468,6 +468,10 @@ func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 			companyRevokedSteps(in.Env.Out, p.past.revoked[j], active)
 			return refused(ReasonKeyRevoked, "key %s is revoked already", p.past.revoked[j].Label)
 		}
+		if j := slices.IndexFunc(p.past.retired, func(k CompanyRetiredKey) bool { return k.Label == in.Label }); j >= 0 {
+			return refused(ReasonNoBornKey, "key %s ended in good order in the ceremony history/%s: it is on no root list since, and no key that left is revoked; "+
+				"publish the newest trust set, so that no host trusts it any more", p.past.retired[j].Label, jsonset.EscapeExact(p.past.retired[j].Ceremony))
+		}
 		var labels []string
 		for _, k := range active {
 			labels = append(labels, k.Label)

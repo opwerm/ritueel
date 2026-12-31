@@ -128,6 +128,8 @@ func judge(goal Goal, a Answers) (Answers, error) {
 		return not("A certificate root in a locked file is not built yet. Only test keys can be made in files.")
 	case !slices.Contains(way.Built, a.Place) && !testFiles:
 		return not("This is not built yet with the key in a locked file. It works with the keys on two cards.")
+	case a.NewPlace != "" && !slices.Contains(way.Built, a.NewPlace):
+		return not("A new key in another place than the old one is not built yet. The new key is made on a card.")
 	case goal.asks(AskOldKey, a.Key) && !a.OldKey && !a.cards():
 		return not("Making a first GPG key in a locked file is not built yet. It works on two cards, or with a GPG key that you already have.")
 	}
@@ -668,6 +670,28 @@ func (l *list) lostCompanyRootCard() {
 		Cards: l.only(a.Names.NewRoot, left), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
 	})
 	l.finish(true, l.you(KindKeepRevocationFiles, "", made))
+}
+
+// replaceRootKey is one root key of a certificate root that a new one on an empty card replaces: the new key is made beside the
+// two that stand, all three sign until the day that the person wrote, and then every root card signs the list without the old
+// key. For the second card the person does the same again.
+func (l *list) replaceRootKey() {
+	l.a.Names.NewPair = l.a.Names.NewPair[:1]
+	a := l.a
+	fresh, all := a.Names.NewPair[0], slices.Concat(a.Names.NewPair, a.Names.Root)
+	ready := l.you(KindWriteWanted, "", l.you(KindPrepareCards, ""))
+	made := l.add(Step{
+		Kind: KindMakeRootKey, At: AtCard, Change: files.ChangeAddCompanyKey, Card: fresh, After: []string{l.adoptRootCard(fresh, ready)},
+		Cards: l.only(all...), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
+	})
+	last := l.you(KindKeepRevocationFiles, "", made)
+	if !a.Test {
+		last = l.you(KindPublish, "", last)
+	}
+	l.finish(true, l.add(Step{
+		Kind: KindEndOldKey, At: AtCard, Change: files.ChangeRetireCompanyKey, Card: a.Names.Root[0], After: []string{last},
+		Cards: with(PresenceIn, all...), Command: "ritueel apply",
+	}))
 }
 
 // lostDailyCard is a lost day-to-day card: its keys are ended and published first, then a new card takes its place.

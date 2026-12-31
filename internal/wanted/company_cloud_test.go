@@ -70,6 +70,9 @@ func TestACompanyRootInTheCloudRefusesWhatDoesNotFit(t *testing.T) {
 		says     string
 	}{
 		{"a card too", "store: aws-kms}", "store: aws-kms, card: root-a}", "root_keys[1]: a key of the store aws-kms is on no card; remove card"},
+		{"a key that ends", "store: aws-kms}", `store: aws-kms, retire_on: "2027-05-26", retire_reason: old}`,
+			"root_keys[1]: a root in AWS KMS has one key, which replaces no other and does not end while the root is used; remove retire_on"},
+		{"a key that replaces", "store: aws-kms}", `store: aws-kms, replaces: B, overlap_until: "2027-05-26"}`, "does not end while the root is used; remove replaces"},
 		{"another store", "store: aws-kms}", "store: piv}", "root_keys[1].store"},
 		{"a second label", cloudKeyLine, cloudKeyLine + "  - {label: B, store: aws-kms}\n", "a company root in AWS KMS is one entry of root_keys"},
 		{"a card beside it", cloudKeyLine, cloudKeyLine + "  - {label: B, card: root-b}\n", "a company root in AWS KMS is one entry of root_keys"},

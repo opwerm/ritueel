@@ -55,6 +55,8 @@ const (
 	CompanyIntermediate
 	// CompanyAdd makes one root key more, beside those that a company's root has.
 	CompanyAdd
+	// CompanyRetire ends a root key of a company's root that another one replaced.
+	CompanyRetire
 )
 
 // Bundle is a bundle folder that this program holds alone. One is for one ceremony and for one goroutine.

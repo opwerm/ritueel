@@ -28,8 +28,10 @@ import (
 // whose root.json says that it is one.
 type companyKey struct {
 	pin, print string
-	// inCloud is true for a key in the cloud key service, and false for one on a card.
+	// inCloud is true for a key in the cloud key service, and false for one on a card. card is the name of the card file that
+	// the plan of its ceremony has for the card.
 	inCloud bool
+	card    string
 }
 
 // The kinds of signature of a company's keys on cards, by the key that makes them.
@@ -136,6 +138,7 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 		bad("its trust_sequence is not that of its plan")
 	}
 	plan := p.CompanyBirth.Keys
+	ck.companyBorn = p.CompanyBirth
 
 	roots := make([]*files.RootJSON, len(labels))
 	for i, label := range labels {
@@ -164,7 +167,7 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 			bad("%s", err)
 			continue
 		}
-		ck.noteCompanyKey(label, companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint}, bad)
+		ck.noteCompanyKey(label, companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint, card: plan[i].Card}, bad)
 	}
 	a, b := roots[0], roots[1]
 	if a.StoreRef.Serial == b.StoreRef.Serial {

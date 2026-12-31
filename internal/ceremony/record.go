@@ -398,7 +398,7 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	rec.Root = in.Root
 	rec.Confirmation = in.Confirmation
 	rec.CertificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.CloudBirth != nil && p.CloudBirth.CertificateOnly ||
-		p.CompanyAdd != nil && p.CompanyAdd.CertificateOnly
+		p.CompanyAdd != nil && p.CompanyAdd.CertificateOnly || p.CompanyRetire != nil && p.CompanyRetire.CertificateOnly
 	inCloud := p.Renewal != nil && p.Renewal.Cloud != nil
 	if (in.CloudRoot != nil) != (p.CloudBirth != nil || inCloud) {
 		return nil, newError(r.op, ErrInvalidInput, nil, "the record says what was read of the keys in the cloud key service exactly when the plan makes them or signs with them")
@@ -746,7 +746,7 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		m := maps.Clone(planned)
 		if label, byLabel := files.SignerLabel(planned); byLabel {
 			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
-			if (p.CompanyBirth != nil || p.CloudBirth != nil || p.CompanyAdd != nil) && len(l.Key) != companyKeyDigits(l.Kind) {
+			if (p.CompanyBirth != nil || p.CloudBirth != nil || p.CompanyAdd != nil || p.CompanyRetire != nil) && len(l.Key) != companyKeyDigits(l.Kind) {
 				return nil, r.mismatch("signature %d: the key of the journal is not the pin of the X.509 key or the fingerprint of the OpenPGP key that its kind asks", i+1)
 			}
 			if err := r.labelKey(i+1, label, l.Kind, l.Key); err != nil {

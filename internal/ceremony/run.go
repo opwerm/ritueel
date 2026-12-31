@@ -110,6 +110,8 @@ type RunIn struct {
 	// CompanyRenewal is for the plan of the renewal of a company's root, and is required then. So it is for a plan that signs
 	// an intermediate, which takes Change too: its request is judged again from it.
 	CompanyRenewal CompanyRenewalRunIn
+	// CompanyRetire is for the plan of the end of a root key of a company, and is required then.
+	CompanyRetire CompanyRetireRunIn
 	// CloudRoot is for the plan of the birth of a company's root in the cloud key service, and is required then.
 	CloudRoot CloudRootRunIn
 	// RevokeCard names a lost day-to-day card. With it the run takes no Plan and no Wanted: it judges the revocation
@@ -440,6 +442,8 @@ const (
 	kindCloudRoot
 	// kindCompanyAdd is the adding of a root key beside those of a company's root.
 	kindCompanyAdd
+	// kindCompanyRetire is the end of a root key of a company.
+	kindCompanyRetire
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

@@ -135,7 +135,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := turn.sign()
+	found, err := turn.sign(true)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,8 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	if turn.due() {
 		found.Notes = []string{fmt.Sprintf("renewal: the renewal of the company's root is due too, since %s ends on %s: this ceremony renews the key that signs", r.firstWhat, timeText(r.first))}
 	}
-	found.Notes = append(found.Notes, newRootKeyWaits(added, "the request "+jsonset.EscapeExact(next.Name))...)
+	first := "the request " + jsonset.EscapeExact(next.Name)
+	found.Notes = append(append(found.Notes, newRootKeyWaits(added, first)...), turn.endNotes(first)...)
 	return found, nil
 }
 

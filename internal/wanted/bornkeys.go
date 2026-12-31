@@ -68,8 +68,8 @@ func (km *mapping) requireMembers(at string, role KeyRole, names ...string) erro
 	return nil
 }
 
-// retirement reads retire_on and retire_reason of the adopted key, which stand together.
-func (km *mapping) retirement(k *Key, at string) error {
+// retirement reads retire_on and retire_reason of the adopted key, or of a root key of a company, which stand together.
+func (km *mapping) retirement(on *Date, reason *string, at string) error {
 	switch {
 	case !km.has(keyRetireOn) && !km.has(keyRetireReason):
 		return nil
@@ -83,17 +83,25 @@ func (km *mapping) retirement(k *Key, at string) error {
 		return err
 	}
 	var why string
-	if k.RetireOn, why = parseDate(day); why != "" {
+	if *on, why = parseDate(day); why != "" {
 		return km.fail(keyRetireOn, at+".retire_on "+why)
 	}
-	if k.RetireReason, err = km.str(keyRetireReason); err != nil {
+	if *reason, err = km.str(keyRetireReason); err != nil {
 		return err
 	}
-	r := k.RetireReason
-	if r == "" || len(r) > MaxRetireReason || strings.TrimSpace(r) != r || strings.ContainsFunc(r, func(c rune) bool { return c < 0x20 || c > 0x7e }) {
-		return km.fail(keyRetireReason, at+fmt.Sprintf(".retire_reason is 1 to %d characters of printable ASCII, with no space at the start or the end", MaxRetireReason))
+	if why := RetireReasonFault(*reason); why != "" {
+		return km.fail(keyRetireReason, at+".retire_reason "+why)
 	}
 	return nil
+}
+
+// RetireReasonFault says what is wrong with the reason of a key that retires, after the name of its member, or "". The
+// reader of a plan asks it too, so a plan holds no reason that ritueel.yaml cannot have.
+func RetireReasonFault(r string) string {
+	if r == "" || len(r) > MaxRetireReason || strings.TrimSpace(r) != r || strings.ContainsFunc(r, func(c rune) bool { return c < 0x20 || c > 0x7e }) {
+		return fmt.Sprintf("is 1 to %d characters of printable ASCII, with no space at the start or the end", MaxRetireReason)
+	}
+	return ""
 }
 
 // bornKey reads the members of a key of the role published or standby. It has no fingerprint and no day of

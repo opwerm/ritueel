@@ -67,6 +67,8 @@ type dueCompany struct {
 	cloud *files.CloudBirthPlan
 	// add is the new root key that is made next, or nil.
 	add *dueCompanyAdd
+	// retire is the root key that ends next, or nil.
+	retire *dueCompanyRetire
 }
 
 // companyPast is what the closed births of a company left in its bundle.
@@ -84,7 +86,7 @@ type companyPast struct {
 	// closed are the ceremonies that a closing record settled, in the order of the chain.
 	closed []CompanyClosed
 	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
-	// key: the birth counts for both (record 0007, rule 16). A revoked key has none.
+	// key: the birth counts for both (record 0007, rule 16). A key that was revoked, or that ended, has none.
 	used map[string]int
 	// added are the plans of the completed ceremonies that added a root key, in the order of the chain. handled is the
 	// last ceremony that made root keys: what a closed one before it left on a card, its plan dealt with.
@@ -92,12 +94,14 @@ type companyPast struct {
 	handled string
 	// revoked are the keys that a later record revoked, in the order of the chain.
 	revoked []CompanyRevokedKey
+	// retired are the keys that a later ceremony ended in good order, in the order of the chain.
+	retired []CompanyRetiredKey
 	// signed are the intermediates that a completed ceremony signed, in the order of the chain.
 	signed []pastIntermediate
 }
 
-// keys are the keys of the birth, on cards or in the cloud key service, and those that were added later, with the revoked
-// ones.
+// keys are the keys of the birth, on cards or in the cloud key service, and those that were added later, with the ones
+// that were revoked or that ended.
 func (p companyPast) keys() []files.CompanyKeyPlan {
 	made := p.root()
 	if made == nil {
@@ -140,7 +144,8 @@ func (f *Found) CompanyRootMade() bool { return f != nil && f.company != nil && 
 
 // sameCompany reports whether the wanted files still ask for the root that the history made: the same name, release address, test mark, keys,
 // cards, recovery keys and, for a pair in software that was taken over, its label. A certificate root stays one, and a root with a GPG release
-// key keeps it. The entry of a revoked key may be gone. added are the entries of root_keys whose keys the history never made.
+// key keeps it. The entry and the card file of a key that was revoked, or that ended, may be gone. added are the entries of root_keys whose keys the
+// history never made.
 func sameCompany(fsys fsx.FS, past companyPast, s *wanted.Settings, test bool, cardFiles []*wanted.Card) (added []wanted.CompanyKey, same bool) {
 	made := past.made
 	if made.CertificateOnly != s.CertificateOnly() || made.TakesSoftwarePair() != (s.SoftwarePair() != "") {
@@ -163,8 +168,9 @@ func sameCompany(fsys fsx.FS, past companyPast, s *wanted.Settings, test bool, c
 		i := slices.IndexFunc(added, func(w wanted.CompanyKey) bool { return w.Label == k.Label && w.Card == k.Card })
 		if i >= 0 {
 			added = slices.Delete(added, i, i+1)
-		} else if !past.isActive(k.Label) {
-			continue
+		}
+		if !past.isActive(k.Label) {
+			continue // neither its entry nor its card file is held to anything: the key signs no more
 		}
 		if i < 0 || (k.Slots.BackupRecovery != "") != s.BackupRecovery() ||
 			!slices.ContainsFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == k.Card && c.SerialKey() == k.Serial }) {

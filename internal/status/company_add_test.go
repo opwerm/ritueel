@@ -44,8 +44,8 @@ root_keys:
 	}
 }
 
-// While two keys sign of which one replaces the other, status notes it until the day that the holder wrote, and warns from
-// that day on. Once the old key signs no more there is nothing to say.
+// While two keys sign of which one replaces the other, status notes it until the day that the holder wrote is over, and
+// warns after it. Once the old key signs no more there is nothing to say.
 func TestACompanyWithARunningOverlap(t *testing.T) {
 	b := companytest.New(t)
 	b.Birth("A", "B")
@@ -55,24 +55,30 @@ func TestACompanyWithARunningOverlap(t *testing.T) {
 	overlap := func(now time.Time) []string { return coFound(coRun(t, b.Dir, now), status.NameRootOverlap) }
 
 	keys(`, replaces: A, overlap_until: "2027-12-01"`)
-	r := coRun(t, b.Dir, day.Add(-time.Second))
+	over := day.AddDate(0, 0, 1)
+	r := coRun(t, b.Dir, over.Add(-time.Second))
 	if got := coFound(r, status.NameRootOverlap); !slices.Equal(got, []string{"notice root-overlap root-overlap A roots/A"}) {
 		t.Errorf("%v", got)
 	}
-	if o := r.Company.Overlap; o == nil || o.Old != "A" || o.New != "C" || !o.Until.Equal(day) {
+	for _, f := range r.Findings {
+		if f.Name == status.NameRootOverlap && (f.ExpiresAt != "2027-12-01T00:00:00Z" || *f.DaysLeft != 0) {
+			t.Errorf("%+v", f)
+		}
+	}
+	if o := r.Company.Ends; len(o) != 1 || o[0].Label != "A" || o[0].ReplacedBy != "C" || !o[0].Day.Equal(day) || o[0].Over || len(o[0].Obstacles) != 0 {
 		t.Errorf("%+v", o)
 	}
-	if got := overlap(day); !slices.Equal(got, []string{"alert root-overlap root-overlap A roots/A"}) {
+	if got := overlap(over); !slices.Equal(got, []string{"alert root-overlap root-overlap A roots/A"}) {
 		t.Errorf("%v", got)
 	}
 	// the holder gives another day, and the wanted file is what counts
 	keys(`, replaces: A, overlap_until: "2028-02-01"`)
-	if got := overlap(day); !slices.Equal(got, []string{"notice root-overlap root-overlap A roots/A"}) {
+	if got := overlap(over); !slices.Equal(got, []string{"notice root-overlap root-overlap A roots/A"}) {
 		t.Errorf("%v", got)
 	}
-	// a wanted file that does not name the new key with its replaces says nothing of an overlap
+	// when the wanted file does not name the new key with its replaces any more, the day of its ceremony counts
 	keys("")
-	if got := overlap(day); got != nil {
+	if got := overlap(over); !slices.Equal(got, []string{"alert root-overlap root-overlap A roots/A"}) {
 		t.Errorf("%v", got)
 	}
 }
@@ -82,7 +88,7 @@ func TestAWantedRootKeyIsNoOverlapYet(t *testing.T) {
 	b := companytest.New(t)
 	b.Birth("A", "B")
 	coWants(t, b, `, replaces: A, overlap_until: "2027-12-01"`)
-	if r := coRun(t, b.Dir, companytest.Born.AddDate(0, 1, 0)); len(r.Findings) != 0 || r.Company.Overlap != nil {
+	if r := coRun(t, b.Dir, companytest.Born.AddDate(0, 1, 0)); len(r.Findings) != 0 || r.Company.Ends != nil {
 		t.Errorf("%v", coFound(r))
 	}
 }

@@ -111,9 +111,9 @@ func screenTexts() []StepText {
 		},
 		{
 			Kind: KindEndOldKey, Title: "End the old key",
-			Does:    "You choose the day on which the old key counts no more. ritueel proposes none. You type the name to say yes.",
+			Does:    "You choose the day on which the old key counts no more. ritueel proposes none. You type the name to say yes. For a root key you write the day in ritueel.yaml when the new key is made. After that day every root card signs a list without the old key, once each service has a certificate from another root key.",
 			After:   "The old key ends on that day. This cannot be taken back once it is published.",
-			Stopped: "Choose the day again. Until the end is published, the old key counts.",
+			Stopped: "Choose the day again. Until the end is published, the old key counts. For a root key, run ritueel status and then ritueel close, and run the step again.",
 			Learn:   "guides/revoke-a-key",
 		},
 		{

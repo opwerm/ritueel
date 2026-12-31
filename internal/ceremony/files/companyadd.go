@@ -138,7 +138,8 @@ func (c checker) companyAddPlan(data []byte, p *Plan) error {
 		return c.missing("trust_sequence")
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of an added root key", "root", "requests", "adoption", "bindings", "card_setup",
-		"encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth", "company_birth", "cloud_birth", "card_revocation", "renewal", "intermediate"); err != nil {
+		"encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth", "company_birth", "cloud_birth", "card_revocation", "renewal", "intermediate",
+		"subkey_changes", memberCompanyRetire); err != nil {
 		return err
 	}
 	if n, ok := setNumber(a.PreviousSet); !ok || n >= *p.TrustSequence {

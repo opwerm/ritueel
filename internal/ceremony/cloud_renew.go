@@ -80,7 +80,7 @@ func (c *companyTurn) cloudRenewal() (*Found, error) {
 			timeText(mustMonths(r.first, -renewalDueMonths)), renewalDueMonths, r.firstWhat, timeText(r.first))}
 		return found, nil
 	}
-	found, err := c.sign()
+	found, err := c.sign(false)
 	if err != nil {
 		return nil, err
 	}

@@ -5,7 +5,7 @@ sidebar:
   order: 9.6
 ---
 
-*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. [Adding a root key](#add-a-root-key), also after a card was lost, is tested with simulated cards only and is in no release yet.*
+*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. [Adding a root key](#add-a-root-key), also after a card was lost, and [ending an old one](#end-the-old-root-key) are tested with simulated cards only and are in no release yet.*
 
 At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. With recovery keys, a third recovery pair is made in software, in one file outside the bundle. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
 
@@ -179,13 +179,35 @@ You need **the card of every root key** and its PIN, the new card and its PIN, a
      - {label: C, card: root-c}
    ```
 
-   To replace a key that still works, leave its entry there and say so in the new one: `{label: C, card: root-c, replaces: A, overlap_until: "2027-12-31"}`. Until that day both keys are to sign. Choose the time that your slowest host needs. Retiring the old key after it is not built yet.
+   To replace a key that still works, leave its entry there and say so in the new one: `{label: C, card: root-c, replaces: A, overlap_until: "2027-12-31"}`. Until that day both keys are to sign. Choose the time that your slowest host needs. After that day you [end the old key](#end-the-old-root-key).
 2. **Get the secrets of the new card,** as at the birth: run `ritueel --dir DIR apply`, let the bundle that adopted the card answer the request, and copy the answer back. A personal bundle adopts a card only when a main key of its own is on it: after a loss, make [your new standby](main-keys-on-cards.md#make-a-new-standby) on the new card first. In a [certificate root](#a-certificate-root-without-a-gpg-release-key) whose bundle prepares its own cards, `apply` adopts the new card instead.
 3. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Its first line names the cards that you need. It also says which old key vouches for the new one: the key on the card of the year. For another card, give `--with CARD --reason "<why>"`.
 4. **Run it.** Run `ritueel --dir DIR apply --revocation-dir REV`. The cards are used one after the other, and the screen names each. Each old card is asked for its PIN first. Then the new card makes its keys. Compare them and type `yes`. After that the old cards and the new one sign.
 5. **Keep and publish.** Store the files of `REV` in two places, apart from the cards. Copy the bundle. Publish the files that the last words name: every host that trusts the root needs the new root list.
 
 If the run stops, the old keys have lost nothing. Close it with `ritueel --dir DIR close NAME --reason "<why>"`, take a new label for the new key, and run `apply` again. Publish nothing from the stopped run.
+
+## End the old root key
+
+*Built, and tested with simulated cards only. No release has it yet.*
+
+Do this when the day that you wrote for the old key is over. The key then leaves the root list for ever, and its label never returns. It is not revoked: what it signed before is not called false.
+
+You need **the card of every root key** and its PIN, the old one too. No new folder is needed: no key is made. When the card of the old key is lost, [revoke that key](lost-root-card.md#steps-for-a-companys-root) instead.
+
+1. **Move every service first.** Run `ritueel --dir DIR status`. It names each service that still depends on the old key alone (`still-needed`). Bring a new request of that service over the same key and run `ritueel --dir DIR apply`. Another root key signs it: a key that has an end day signs no request by itself while another key can. The plan and the record say why another card signs. Do not name the old card with `--with`: the new certificate would keep the old key for as long as it is valid, and the plan warns of that. The certificate must be valid for 30 more days when the old key ends. Take out the wanted file of a service that is gone; its last certificate holds the old key until it ends.
+
+   The yearly renewal still goes by the card of the year, the old one too. To keep the old card out of it, give `--with CARD --reason "<why>"`.
+2. **Check your machines.** ritueel cannot see which machines trust only the old certificate. Every one needs the files that you published when the new key was added.
+3. **Read the plan.** When the day is over in UTC, run `ritueel --dir DIR apply --plan-only`. It says which key ends, which keys stay, and the cards that you need. It also names each certificate that another root key gave to the old one, and that is now revoked, so that nobody trusts the old key through another. A request, a new root key and a renewal that are due come first.
+4. **Run it.** Run `ritueel --dir DIR apply`. The cards are used one after the other, and the screen names each. Type each PIN once.
+5. **Publish.** Commit the bundle, and publish the files that the last words name. A host that holds the old list takes the new one, and trusts the old key until then. Keep this root list published. A host that is behind takes it first.
+
+To end a key on another day, or to have one root key less, write the day and the reason at the key itself: `{label: A, card: root-a, retire_on: "2027-10-31", retire_reason: "The office moves"}`. The last root key never ends.
+
+If the run stops, the old key is as good as before. Close it with `ritueel --dir DIR close NAME --reason "<why>"` and run `apply` again. Publish nothing from the stopped run.
+
+After this, nothing on the old card has changed: its key is still there and signs nothing for the company. Keep that card, or destroy it by the rules of your company. The entry of the old key in `ritueel.yaml` and the file of its card may stay or go, also when the entry of the new key still says `replaces`.
 
 ## When it stops
 

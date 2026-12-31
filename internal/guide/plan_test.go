@@ -53,8 +53,8 @@ func TestEveryPlaceHasAPlan(t *testing.T) {
 		}
 		seen[string(a.Goal)+" "+string(a.Key)+" "+string(a.Place)] = true
 		_, expectErr := guide.Expect(a)
-		// A key for software has a list for its two main keys only, so the plan of the whole goal is not built.
-		part := a.Goal == guide.GoalMakeSoftware && a.Place == guide.PlaceCards
+		// A key for software has a list for its two main keys only, and a root for one new root key, so the plan of the whole goal is not built.
+		part := (a.Goal == guide.GoalMakeSoftware || a.Goal == guide.GoalReplace && a.Key == guide.KeyRoot) && a.Place == guide.PlaceCards
 		if p.Built != (expectErr == nil && !part) || p.Built != (p.Why == "") {
 			t.Errorf("%+v: built is %v, the reason %q and the list says %v", a, p.Built, p.Why, expectErr)
 		}

@@ -100,7 +100,20 @@ func companyCeremonies() []companyCeremony {
 			},
 			setFiles: func(p *files.Plan) []string { return p.Renewal.SetFiles() },
 		},
-		// The end of a root key gets its entry here, with setFiles when its set can hold a CRL or a vouch.
+		{
+			name:   "the end of a root key",
+			record: companyRetireRecord,
+			judge:  (*checker).judgeCompanyRetire,
+			held:   (*checker).companyRetirementsHeld,
+			plan:   func(p *files.Plan) bool { return p.CompanyRetire != nil },
+			attempt: func(a *files.Attempt, _ *files.Plan) string {
+				if a.Root != "" {
+					return "its attempt names a root, and every root key signs the end of one"
+				}
+				return ""
+			},
+			setFiles: func(p *files.Plan) []string { return p.CompanyRetire.SetFiles() },
+		},
 	}
 }
 

@@ -1,0 +1,29 @@
+prepare-cards (you)
+write-wanted (you)
+  after: prepare-cards
+adopt-root-card:root-c (card, adopt-card)
+  after: write-wanted
+  in: root-c
+  out: root-a, root-b
+  no other card
+  run: ritueel apply
+make-root-key:root-c (card, add-company-key)
+  after: adopt-root-card:root-c
+  in: root-c, root-a, root-b
+  no other card
+  run: ritueel apply --revocation-dir REV
+keep-revocation-files (you)
+  after: make-root-key:root-c
+publish (you)
+  after: keep-revocation-files
+end-old-key:root-a (card, retire-company-key)
+  after: publish
+  in: root-c, root-a, root-b
+  run: ritueel apply
+check-result (you)
+  after: end-old-key:root-a
+  run: ritueel check history
+publish:2 (you)
+  after: check-result
+store-cards (you)
+  after: publish:2

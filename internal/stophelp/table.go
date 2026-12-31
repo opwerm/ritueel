@@ -59,6 +59,7 @@ func NotMet() map[string]string {
 		"compromised":           revokes,
 		"superseded":            revokes,
 		"retired":               revokes,
+		"cessation":             revokes,
 		"no-reason":             revokes,
 		"root-removal":          "the kind of a file that takes a root key off a list; it is not a stop",
 		"signing-key-missing":   signs,
@@ -339,6 +340,16 @@ var table = []Entry{
 			"If `ritueel check history` says this, do not edit or delete anything in the bundle, and compare it " +
 			"with another copy.",
 		Reasons: []string{"root-returns"},
+	},
+	{
+		Code: "root-key-stays",
+		What: "The day of an old root key is over, and ritueel does not end the key.",
+		Kept: "Every root key counts as before, the old one too. Your yearly renewal goes on.",
+		Do: "Run `ritueel status`. It names each service that still depends on the old key alone. Bring a new " +
+			"request of that service over the same key and run `ritueel apply`. Another root key must sign it: " +
+			"when the plan names the old one, name the other card with `--with CARD` and a reason. Take out " +
+			"the wanted file of a service that is gone. Then run `ritueel apply` with the card of every root " +
+			"key at hand, the old one too. When its card is lost, revoke the key instead.",
 	},
 	{
 		Code: "plan-out-of-date",

@@ -34,6 +34,9 @@ type Inputs struct {
 	// Cards are the ways to the cards, and Ask is the person.
 	Cards Cards
 	Ask   Asker
+	// Swap asks for a root card that is not there, in a ceremony that signs with every root card and makes no key. Nil
+	// refuses the run when one of the cards is not plugged in.
+	Swap func(ctx context.Context, swap ceremony.CompanySwap) error
 	// Events hears what the run does, line by line: see the member of [ceremony.RunIn] with this name.
 	Events func(ceremony.Event)
 }
@@ -79,8 +82,8 @@ type Asker interface {
 	Load() ceremony.LoadPrompts
 	// CardSetup are the questions of the set-up of the card.
 	CardSetup(setup *files.CardSetup) ceremony.SetupPrompts
-	// RootSigner asks for the PIN of a root card that signs: for a change under the published key and for the renewal of
-	// a company's root.
+	// RootSigner asks for the PIN of a root card that signs: for a change under the published key, for the renewal of a
+	// company's root and for the end of one of its keys.
 	RootSigner() ceremony.RootSignerPrompts
 	// RootCard are the questions of the adoption of a root card.
 	RootCard() ceremony.RootCardPrompts
