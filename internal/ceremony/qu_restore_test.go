@@ -130,6 +130,30 @@ func TestQuStepKeyRevokedAndOpenAttemptsSayEachFaultOnce(t *testing.T) {
 	}
 }
 
+// A key that the person ended with revoke does not fail the step, whatever its end: revoked before and after its end, and with no end. An open attempt
+// still fails it, and then the words hold the attempt alone.
+func TestQuStepKeyOfAnEndedKeyFailsForAnOpenAttemptOnly(t *testing.T) {
+	for _, as := range []string{"compromised", "superseded"} {
+		for name, st := range map[string]*personalstate.State{
+			"far":    {Certificate: []byte{1}, Revoked: true, HasEnd: true, End: quNow.Add(1000 * time.Hour * 24)},
+			"ending": {Certificate: []byte{1}, Revoked: true, HasEnd: true, End: quNow.Add(time.Hour)},
+			"past":   {Certificate: []byte{1}, Revoked: true, HasEnd: true, End: quNow.Add(-1000 * time.Hour * 24)},
+			"no end": {Certificate: []byte{1}, Revoked: true},
+		} {
+			s := RestoreStep{N: RestoreStepKey}
+			stepKey(&s, restoreFacts{st: st, endedAs: as}, quNow)
+			if s.Result != RestorePassed || s.Reason != "" || len(s.Codes) != 0 {
+				t.Errorf("%s, %s: %+v", as, name, s)
+			}
+			s = RestoreStep{N: RestoreStepKey}
+			stepKey(&s, restoreFacts{st: st, endedAs: as, open: true, unfinished: 1}, quNow)
+			if s.Result != RestoreFailed || s.Reason != "1 ceremony attempt is open: no record settles it" || !slices.Equal(s.Codes, []string{ReasonAttemptOpen}) {
+				t.Errorf("%s, %s, with an open attempt: %+v", as, name, s)
+			}
+		}
+	}
+}
+
 // The facts of a history that was judged clean are there when the files of the bundle did not verify, and the end of the key is not:
 // an open attempt still fails the step, with the words of the attempt only.
 func TestQuStepKeyFactsOfAHistoryWithNoVerifiedState(t *testing.T) {

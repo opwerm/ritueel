@@ -24,6 +24,18 @@ import (
 // bound as a self-certification. The exact shape is about 150 bytes (proposed).
 const maxRevocationBody = maxCertificationBody
 
+// maxRSARevocationBody is that bound for a signature with RSA: an adopted key may be RSA with 4096 bits, and its one number has
+// 512 bytes. The exact shape is about 580 bytes.
+const maxRSARevocationBody = maxRevocationBody + 128
+
+// revocationBound is the bound of the body of a revocation signature. The third byte of it names the algorithm.
+func revocationBound(body []byte) int {
+	if len(body) > 2 && body[2] == algoRSA {
+		return maxRSARevocationBody
+	}
+	return maxRevocationBody
+}
+
 // Revocation is what [ReadRevocation] read: the reason (code and word), the signature creation time,
 // the issuer and the SHA-256 of the packet, which is the digest that the bundle keeps. The zero
 // value holds nothing.
@@ -35,7 +47,7 @@ type Revocation struct {
 }
 
 // readRevocationPacket reads the frame of one revocation signature packet: whole, no byte after
-// it, a body of at most maxRevocationBody bytes (judged before any byte is copied or compared), the
+// it, a body within [revocationBound] (judged before any byte is copied or compared), the
 // shortest new-format header, version 4, and both subpacket areas counted (at most 32 subpackets in
 // each) before the shared reader, which has no limit, reads them. It returns the body and its
 // areas. Every fault is an [ErrRevocation].
@@ -45,8 +57,8 @@ func readRevocationPacket(pkt []byte) ([]byte, sigAreas, error) {
 	if err != nil || tag != tagSignature || len(rest) != 0 {
 		return nil, a, fail(ErrRevocation, "the bytes are not one signature packet")
 	}
-	if len(body) > maxRevocationBody {
-		return nil, a, fail(ErrRevocation, "the signature is longer than %d bytes", maxRevocationBody)
+	if bound := revocationBound(body); len(body) > bound {
+		return nil, a, fail(ErrRevocation, "the signature is longer than %d bytes", bound)
 	}
 	if !bytes.Equal(pkt, wrap(tagSignature, body)) {
 		return nil, a, fail(ErrRevocation, "the header of the packet is not the shortest one of the new format")
@@ -74,8 +86,8 @@ func issuerOf(a sigAreas) ([]byte, error) {
 // RevocationIssuer returns the fingerprint that a revocation signature names in its Issuer
 // Fingerprint subpacket (hashed area): 40 lower-case hexadecimal digits, so that a caller picks the
 // primary before it verifies. It reads the frame of the packet as [ReadRevocation] does (one whole
-// signature packet of version 4, the shortest header, a body of at most 512 bytes, at most 32
-// subpackets in each area) and verifies nothing: it does not look at the reason or the algorithms,
+// signature packet of version 4, the shortest header, a body of at most 512 bytes, 640 with RSA, at
+// most 32 subpackets in each area) and verifies nothing: it does not look at the reason or the algorithms,
 // which are for ReadRevocation. It names the issuer of a key revocation only: a signature of
 // another type than 0x20 is an [ErrRevocation], as ReadRevocation gives for it. A packet with no
 // issuer fingerprint of version 4, or with two, is an ErrRevocation. Nothing is returned with an
@@ -100,14 +112,16 @@ func RevocationIssuer(packet []byte) (fingerprint string, err error) {
 	return hex.EncodeToString(fp), nil
 }
 
-// ReadRevocation reads exactly what [RevocationSignature] writes and verifies it with primary. The
-// checks run in this order, the cheapest first, and the first that fails gives the error:
+// ReadRevocation reads exactly what [RevocationSignature] writes, and what [RevokeAdoptedKey] writes
+// for an adopted key, and verifies it with primary. The checks run in this order, the cheapest first,
+// and the first that fails gives the error:
 //
 //  1. The packet is one whole signature packet with the shortest new-format header and no byte
-//     after it, a body of at most 512 bytes, version 4, with at most 32 subpackets in each area,
-//     counted before the shared reader or go-crypto reads them.
-//  2. It is of type 0x20 (key revocation), with ECDSA (19) and SHA-384 (9); after the two bytes of
-//     the hash tag it holds two numbers and no byte after them.
+//     after it, a body of at most 512 bytes, or 640 with RSA, version 4, with at most 32 subpackets in
+//     each area, counted before the shared reader or go-crypto reads them.
+//  2. It is of type 0x20 (key revocation), with the algorithm of the primary and SHA-384 (9): ECDSA
+//     (19), and for an adopted primary also RSA (1) and EdDSA (22). After the two bytes of the hash
+//     tag it holds the numbers of the algorithm and no byte after them.
 //  3. Its hashed area holds one issuer fingerprint of version 4, and it is the primary's.
 //  4. Its hashed area holds one reason for revocation subpacket, with the code and the word of one of
 //     the four reasons ([Compromised], [Superseded], [Retired], [NoReason]). No such subpacket, or a
@@ -139,11 +153,12 @@ func ReadRevocation(packet []byte, primary *PrimaryKey) (rev *Revocation, err er
 	if err != nil {
 		return nil, err
 	}
-	if a.sigType != sigKeyRevocation || a.algo != algoECDSA || a.hash != hashSHA384 {
+	verify := verifyRevocationSignature
+	if primary.k.ec == nil {
+		verify = verifyAdoptedRevocation
+	} else if a.sigType != sigKeyRevocation || a.algo != algoECDSA || a.hash != hashSHA384 {
 		return nil, fail(ErrRevocation, "the signature is not a type 0x20 signature with ECDSA and SHA-384")
-	}
-	tag, r, s, err := readValuesOf(ErrRevocation, a.rest)
-	if err != nil {
+	} else if _, _, _, err := readValuesOf(ErrRevocation, a.rest); err != nil {
 		return nil, err
 	}
 	issuer, err := issuerOf(a)
@@ -164,7 +179,7 @@ func ReadRevocation(packet []byte, primary *PrimaryKey) (rev *Revocation, err er
 	if created.Before(primary.k.created) {
 		return nil, fail(ErrRevocation, "the signature is dated before the creation of the primary")
 	}
-	if err := verifyRevocationSignature(a, tag, r, s, primary.k); err != nil {
+	if err := verify(a, primary.k); err != nil {
 		return nil, err
 	}
 	if err := readRevocationAgain(packet, reason, created, primary.k); err != nil {
@@ -226,9 +241,9 @@ func checkRevocationShape(a sigAreas, k *key) (time.Time, error) {
 	return time.Unix(int64(binary.BigEndian.Uint32(created)), 0).UTC(), nil
 }
 
-// verifyRevocationSignature is check 7: the hash tag and the signature of the primary over its key
-// packet, the fields of the signature and its trailer.
-func verifyRevocationSignature(a sigAreas, tag, r, s []byte, k *key) error {
+// revocationDigest is the digest of a revocation of the primary: its key packet, the fields of the
+// signature and its trailer. The hash tag of the signature, the start of a.rest, must be its start.
+func revocationDigest(a sigAreas, k *key) ([]byte, error) {
 	trailer := []byte{4, 0xFF, 0, 0, 0, 0}
 	binary.BigEndian.PutUint32(trailer[2:], uint32(len(a.fields)))
 	h := sha512.New384()
@@ -236,8 +251,45 @@ func verifyRevocationSignature(a sigAreas, tag, r, s []byte, k *key) error {
 	h.Write(a.fields)
 	h.Write(trailer)
 	digest := h.Sum(nil)
-	if !bytes.Equal(tag, digest[:2]) {
-		return fail(ErrRevocation, "the hash tag of the signature is not the start of its digest")
+	if !bytes.HasPrefix(a.rest, digest[:2]) {
+		return nil, fail(ErrRevocation, "the hash tag of the signature is not the start of its digest")
+	}
+	return digest, nil
+}
+
+// verifyAdoptedRevocation is checks 2 and 7 for a primary that is not on P-384: the key packet of an
+// adopted key says what the algorithm is.
+func verifyAdoptedRevocation(a sigAreas, k *key) error {
+	pub, err := parseForeignPublic("the primary key", k.body, true, true)
+	if err != nil {
+		return fail(ErrRevocation, "the primary key does not read: %v", err)
+	}
+	sk, _, err := signKeyOf(pub)
+	if err != nil {
+		return fail(ErrRevocation, "the primary key does not read: %v", err)
+	}
+	if a.sigType != sigKeyRevocation || a.algo != sk.algo || a.hash != hashSHA384 {
+		return fail(ErrRevocation, "the signature is not a type 0x20 signature with the algorithm of the primary and SHA-384")
+	}
+	digest, err := revocationDigest(a, k)
+	if err != nil {
+		return err
+	}
+	if verifyPlanned(sk, digest, a.rest[2:]) != nil {
+		return fail(ErrRevocation, "the signature does not verify with the key of the primary")
+	}
+	return nil
+}
+
+// verifyRevocationSignature is check 7 for a primary on P-384.
+func verifyRevocationSignature(a sigAreas, k *key) error {
+	digest, err := revocationDigest(a, k)
+	if err != nil {
+		return err
+	}
+	_, r, s, err := readValuesOf(ErrRevocation, a.rest)
+	if err != nil {
+		return err
 	}
 	der, err := asn1.Marshal(struct{ R, S *big.Int }{new(big.Int).SetBytes(r), new(big.Int).SetBytes(s)})
 	if err != nil || k.ec == nil || !ecdsa.VerifyASN1(k.ec, digest, der) {

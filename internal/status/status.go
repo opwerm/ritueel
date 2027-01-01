@@ -178,6 +178,8 @@ type Key struct {
 	Created, End       time.Time
 	// HasEnd is false for a certificate that states no end; End is then the zero time.
 	HasEnd bool
+	// Revoked is true when the certificate carries a revocation of the key: its end is then no day to act on.
+	Revoked bool
 	// Test is true for a test key.
 	Test bool
 	// UserIDs are the live user IDs. They are personal data, and bytes of the certificate: shown only escaped.
@@ -480,7 +482,8 @@ func Judge(in Input, now time.Time) (*Result, error) {
 			res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
 		case dated && !st.NoEarlierKey:
 			// a restore check opens the key file, which holds the adopted key; with no earlier key there is no key file
-			if err := res.judgeRestore(st.AdoptedState(), in.Reports, now); err != nil {
+			a := st.Adopted()
+			if err := res.judgeRestore(st.AdoptedState(), a != nil && a.Revoked && a.Ended, in.Reports, now); err != nil {
 				return nil, err
 			}
 		}
@@ -553,8 +556,9 @@ func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated boo
 }
 
 // judgeOtherKey makes the findings of a main key that is not the active one. A revoked key has no finding of its end.
-// The adopted key that is revoked as superseded or retired has none once the published key has taken its place; when
-// dated is false that cannot be told. A former key, which is revoked, has a finding until sign, authenticate and
+// The adopted key that is revoked as superseded or retired has none once the published key has taken its place, and the
+// one that revoke ended, as compromised too, has none once nothing is missing under the published key (record 0007,
+// rule 11); when dated is false neither can be told. A former key, which is revoked, has a finding until sign, authenticate and
 // encrypt are live under the published key: critical for a compromised one.
 func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey, now time.Time, dated bool) error {
 	if k.Role == personalstate.RoleFormer {
@@ -580,6 +584,11 @@ func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey
 	}
 	level := Alert
 	if k.Role == personalstate.RoleAdopted {
+		// revoke takes compromised and superseded only. The day of the overlap does not count: a stolen key ends on any
+		// day, and for the other the person may have given another day in place of the recorded one.
+		if dated && k.Ended && st.NothingMissingUnderPublished(now) {
+			return nil
+		}
 		switch k.Reason {
 		case openpgp.Compromised.Text:
 			level = Critical
@@ -625,7 +634,7 @@ func daysUntil(now, at time.Time) *int {
 // 3, critical within 30 days or past. A certificate that states no end and one that is revoked are critical. When dated is false (the clock
 // is before the adoption) no date is judged and only what needs no date is said.
 func (r *Result) judgeKey(st *personalstate.State, now time.Time, dated bool) error {
-	r.Key = &Key{Label: st.Label, Fingerprint: st.Fingerprint, Created: st.Created, End: st.End, HasEnd: st.HasEnd, Test: st.Test, UserIDs: slices.Clone(st.UserIDs),
+	r.Key = &Key{Label: st.Label, Fingerprint: st.Fingerprint, Created: st.Created, End: st.End, HasEnd: st.HasEnd, Revoked: st.Revoked, Test: st.Test, UserIDs: slices.Clone(st.UserIDs),
 		Subkeys: slices.Clone(st.Subkeys), Ceremonies: slices.Clone(st.Sets)}
 	if st.Revoked {
 		r.add(Critical, KindRoot, NameKeyRevoked, nil, time.Time{})
@@ -670,7 +679,9 @@ func (r *Result) judgeEnd(names endNames, end time.Time, hasEnd bool, now time.T
 // the verified fingerprint of the adopted key, its last digest is the digest of a record of this bundle's chain, and it did not finish after
 // the clock. The newest report that counts is a notice when the clock is after the date 13 calendar months after its finished_at; with none, there is
 // information until the clock is after the date 13 calendar months after the adoption, and then a notice. A newer report for this key that failed or is incomplete is a notice too.
-func (r *Result) judgeRestore(st *personalstate.State, reports *drills.Listing, now time.Time) error {
+// For a key that the person ended with revoke, ended, the newest report that counts stays a fact and no check is due: its key file signs nothing
+// any more and opens no old mail.
+func (r *Result) judgeRestore(st *personalstate.State, ended bool, reports *drills.Listing, now time.Time) error {
 	// counted is the newest report that counts; unsettled is the newest valid report for this key that is not passed. A report that does not
 	// count (its last digest is no record of this chain) never hides anything: it is neither of the two.
 	var counted, unsettled *time.Time
@@ -694,11 +705,16 @@ func (r *Result) judgeRestore(st *personalstate.State, reports *drills.Listing, 
 			}
 		}
 	}
+	if counted != nil {
+		r.Restore = &Restore{FinishedAt: counted.UTC()}
+	}
+	if ended {
+		return nil
+	}
 	// One direction only: the date is 13 calendar months after the report (or after the adoption), the date that the finding prints, and a
 	// report is old when the clock is after that date. A date that no time can hold is not reached.
 	switch {
 	case counted != nil:
-		r.Restore = &Restore{FinishedAt: counted.UTC()}
 		due, ok, err := restoreDue(*counted)
 		if err != nil {
 			return err

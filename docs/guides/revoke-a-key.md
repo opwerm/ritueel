@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-*Mostly not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. Two parts are built, and proven with test keys only: [`revoke` of a person's primary born on a card, and of the subkeys of a lost day card](/reference/cli/#revoke-for-a-persons-key). A third is built, and tested on simulated cards only: [`revoke` of a company's root key](/reference/cli/#revoke-for-a-companys-root-key). For a lost day card, follow [these steps](/guides/main-keys-on-cards/#a-day-card-is-lost). Read [Revoke](/learn/revoke/) first.*
+*Mostly not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. Two parts are built, and proven with test keys only: [`revoke` of a person's primary born on a card, and of the subkeys of a lost day card](/reference/cli/#revoke-for-a-persons-key). A third is built, and tested on simulated cards only: [`revoke` of a company's root key](/reference/cli/#revoke-for-a-companys-root-key). A fourth is built, and tested with test keys only: [the end of the main key that you brought along](/guides/main-keys-on-cards/#end-the-old-key). For a lost day card, follow [these steps](/guides/main-keys-on-cards/#a-day-card-is-lost). Read [Revoke](/learn/revoke/) first.*
 
 ## What you start with
 

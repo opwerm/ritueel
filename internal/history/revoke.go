@@ -10,9 +10,10 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// The record of revoke of a born main key (record 0008, rule 31). Its trust set is judged as every set with several
-// keys is. What is held here is the difference to the set before it in the chain of records: one key revocation, the
-// one of the birth, in the certificate of the key that the record names, and nothing else.
+// The record of revoke of a main key: a born one (record 0008, rule 31), or the adopted one (rule 23 of it). Its trust set
+// is judged as every set of its kind is. What is held here is the difference to the set before it in the chain of records:
+// one key revocation, the one of the birth or of the adoption, in the certificate of the key that the record names, and
+// nothing else.
 
 // revokeNote is what one record of revoke says, and whether its set was held to it.
 type revokeNote struct {
@@ -48,15 +49,22 @@ func (ck *checker) holdRevokes(name, base string, before, certs map[string][]byt
 // revokeDiffers says what is wrong with a record of revoke, or "".
 func (ck *checker) revokeDiffers(n *revokeNote, base string, before, certs map[string][]byte, beforeVouches, vouches map[string]personalset.Vouch) string {
 	k := n.key
-	born := func(o personalset.MainKey) bool {
-		return !o.Adopted && o.Label == k.Label && o.Fingerprint == k.Fingerprint
+	adopted := false
+	revoked := func(o personalset.MainKey) bool {
+		if o.Label != k.Label || o.Fingerprint != k.Fingerprint {
+			return false
+		}
+		adopted = o.Adopted
+		return true
 	}
 	published := func(o personalset.MainKey) bool { return o.Label == n.root.Label && o.Fingerprint == n.root.OpenPGP }
+	known := slices.ContainsFunc(ck.mainKeys, revoked)
 	switch {
-	case len(before) < 2 || k.BaseSet != "trust/"+base:
-		return "base_set is not the trust set with several keys before its own in the chain of records"
-	case !slices.ContainsFunc(ck.mainKeys, born):
-		return "revokes does not name a main key that was born on a card, by its label and fingerprint"
+	// the adopted key may be the only one of its bundle, and a born key never is
+	case len(before) == 0 || (len(before) < 2 && !adopted) || k.BaseSet != "trust/"+base:
+		return "base_set is not the trust set of the keys before its own in the chain of records"
+	case !known:
+		return "revokes does not name a main key of the bundle, by its label and fingerprint"
 	case !slices.ContainsFunc(ck.mainKeys, published):
 		return "root is not the label and the fingerprint of one main key"
 	case !slices.Equal(slices.Sorted(maps.Keys(before)), slices.Sorted(maps.Keys(certs))) || before[k.Fingerprint] == nil:
@@ -89,7 +97,8 @@ type placedCerts struct {
 
 // holdNewRevocations refuses a set that brings the revocation of a born key with no record of revoke that names the
 // key and the set. before are the certificates of the set before in the chain of records, nil for the first. A set
-// that only carries a revocation on brings none. The adopted key is revoked at its retirement by another way.
+// that only carries a revocation on brings none. The adopted key is not held to it: a bundle may show it as revoked with no
+// record of revoke, and must still read. A record of revoke that names it is held whole, as every other one.
 func (ck *checker) holdNewRevocations(name string, before, certs map[string][]byte) {
 	revoked := func(cert []byte) bool {
 		held, err := openpgp.HoldsKeyRevocation(cert)

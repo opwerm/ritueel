@@ -260,7 +260,7 @@ func TestRevokeRefusalsWriteNothing(t *testing.T) {
 	good := file("B", "B", openpgp.Compromised, nil)
 	for _, tc := range []c{
 		{name: "an unknown label", want: "no main key of that label", code: ExitRefused, args: file("Q", "B", openpgp.Compromised, nil)},
-		{name: "the adopted key", want: "is the adopted key", code: ExitRefused, args: file("A", "B", openpgp.Compromised, nil)},
+		{name: "the adopted key", want: "give --key-dir DIR", code: ExitRefused, args: file("A", "B", openpgp.Compromised, nil)},
 		{name: "a file of another key", want: "of another key", code: ExitRefused, args: file("B", "C", openpgp.Compromised, nil)},
 		{name: "another reason", want: "holds another reason", code: ExitRefused, args: file("B", "B", openpgp.Superseded, nil)},
 		{name: "not a revocation", want: "not a revocation file", code: ExitRefused,

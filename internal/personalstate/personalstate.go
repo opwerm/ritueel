@@ -700,7 +700,7 @@ func (st *State) readChanges(fsys fsx.FS, from int, cert []byte, key *openpgp.Fo
 	one := MainKey{
 		Label: st.Label, Fingerprint: st.Fingerprint, Role: RoleAdopted, Active: true, Created: st.Created, MadeAt: st.AdoptedAt,
 		End: st.End, HasEnd: st.HasEnd, Revoked: st.Revoked, UserIDs: st.UserIDs, PrimaryUserID: st.PrimaryUserID,
-		RetiredUserIDs: st.RetiredUserIDs, Subkeys: st.Subkeys, Delegations: walk.bound[st.Fingerprint],
+		RetiredUserIDs: st.RetiredUserIDs, Subkeys: st.Subkeys, Delegations: walk.bound[st.Fingerprint], Ended: st.Facts.ended(st.Fingerprint),
 		Certificate: st.Certificate, OwnCertificate: st.Certificate, CertificateSHA256: st.CertificateSHA256, Revocations: st.Revocations,
 	}
 	if one.Revoked {

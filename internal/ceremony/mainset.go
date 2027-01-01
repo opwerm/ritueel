@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalset"
@@ -16,7 +17,8 @@ import (
 
 // This file makes the next trust set of a person with several main keys from the present one, after a change of the
 // certificate of one key: new subkeys of the published key, revocations of subkeys of the published or the adopted
-// key, or the revocation made at birth of a born key. It reads no file and no clock and asks no card. Only the two files of the changed key change: each other file
+// key, or the revocation of a key that its birth or its adoption made. A set that holds the adopted key alone gets the last of
+// them too. It reads no file and no clock and asks no card. Only the two files of the changed key change: each other file
 // of the set, the vouch files too, is the file of the present set.
 
 // ErrMainSet marks a next trust set that is not made.
@@ -47,9 +49,9 @@ type MainSetIn struct {
 // revocation of the key, and only one of the three.
 type MainKeyChange struct {
 	// Key is the fingerprint of the key whose certificate changes: "" or that of the published key, or for
-	// revocations of subkeys that of the adopted key. For the revocation of a key it is named, and the key is a born one.
+	// revocations of subkeys that of the adopted key. For the revocation of a key it is named: a born key or the adopted one.
 	Key string
-	// Revocation is the revocation of the key that was made at its birth, Reason the one that is asked for, and
+	// Revocation is the revocation of the key that was made at its birth or its adoption, Reason the one that is asked for, and
 	// RevocationSHA256 the digest that revocations of its root.json holds for that reason.
 	Revocation       *openpgp.KeyRevocationFile
 	Reason           openpgp.Reason
@@ -94,8 +96,8 @@ func noMainSet(format string, args ...any) error {
 // set holds. The revocations must be of subkeys of the changed key that are not revoked yet, verify with it and name
 // each subkey once. A standby key gets no subkey and no revocation of one.
 //
-// The revocation of a key is of a born key that is not revoked, holds compromised or superseded as asked, has the
-// digest of the birth and verifies with that key. The set is then named after the published key that
+// The revocation of a key is of a key that is not revoked, holds compromised or superseded as asked, has the digest of
+// the birth or the adoption and verifies with that key. The set is then named after the published key that
 // [personalset.JudgeSeveral] derives from it. The new set is judged in the same way before it is returned. It
 // returns no set with an error, and it changes nothing of in. It refuses more than the history check does.
 //
@@ -116,6 +118,9 @@ func NextMainSet(in MainSetIn) (*MainSet, error) {
 
 // nextMainSet is [NextMainSet] with the packets of the bindings, and it holds them to its own checks.
 func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
+	if len(in.Keys) == 1 && in.Keys[0].Adopted {
+		return nextOnlySet(in, bindings)
+	}
 	present := map[string][]byte{}
 	for name, data := range in.Files {
 		present[name] = bytes.Clone(data)
@@ -210,23 +215,9 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 	if in.Change.Extension != nil && (len(bindings) == 0 || key != judged.Published) {
 		return "", nil, noMainSet("the published key is extended only together with new subkeys of it")
 	}
-	if r := in.Change.Revocation; r != nil {
-		born := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return !k.Adopted && k.Fingerprint == in.Change.Key })
-		switch {
-		case !born:
-			return "", nil, noMainSet("the key that is revoked is not a key of the set that was born on a card")
-		case len(bindings) > 0 || len(revocations) > 0 || len(in.Change.Found) > 0:
-			return "", nil, noMainSet("the revocation of a key is a change of its own")
-		case in.Change.Reason != openpgp.Compromised && in.Change.Reason != openpgp.Superseded:
-			return "", nil, noMainSet("a key on a card is revoked as compromised or superseded")
-		case r.SHA256() != in.Change.RevocationSHA256:
-			return "", nil, noMainSet("the revocation is not the one that was made at the birth of the key: its digest differs")
-		}
-		cert, err := openpgp.MergeKeyRevocation(judged.Certificates[key], r, in.Change.Reason)
-		if err != nil {
-			return "", nil, noMainSet("the revocation is not added: %w", err)
-		}
-		return key, cert, nil
+	if in.Change.Revocation != nil {
+		cert, err := revokedCertificate(in, judged.Certificates, bindings)
+		return key, cert, err
 	}
 	switch {
 	case key != judged.Published && !adopted:
@@ -264,6 +255,89 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 	}
 	return key, cert, nil
 }
+
+// revokedCertificate is the certificate of the key that the change names, with the revocation of the change. certs are the
+// certificates of the present set, by fingerprint.
+func revokedCertificate(in MainSetIn, certs map[string][]byte, bindings [][]byte) ([]byte, error) {
+	c := in.Change
+	switch {
+	case !slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return k.Fingerprint == c.Key }):
+		return nil, noMainSet("the key that is revoked is not a main key of the set")
+	case len(bindings) > 0 || len(c.Revocations) > 0 || len(c.Found) > 0:
+		return nil, noMainSet("the revocation of a key is a change of its own")
+	case c.Reason != openpgp.Compromised && c.Reason != openpgp.Superseded:
+		return nil, noMainSet("a main key is revoked as compromised or superseded")
+	case c.Revocation.SHA256() != c.RevocationSHA256:
+		return nil, noMainSet("the revocation is not the one that was made at the birth or the adoption of the key: its digest differs")
+	}
+	cert, err := openpgp.MergeKeyRevocation(certs[c.Key], c.Revocation, c.Reason)
+	if err != nil {
+		return nil, noMainSet("the revocation is not added: %w", err)
+	}
+	return cert, nil
+}
+
+// nextOnlySet is [nextMainSet] for a bundle that holds the adopted key and no other: its set is the two files of that key, and the one
+// change made here is the revocation of the key.
+func nextOnlySet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
+	fp := in.Keys[0].Fingerprint
+	pgp, asc := fp+personalset.CertificateExt, fp+personalset.ArmouredExt
+	cert := bytes.Clone(in.Files[pgp])
+	if err := judgeOnlySet(in.Dir, in.Files, in.Sequence, in.Listed[pgp]); err != nil {
+		return nil, noMainSet("the present set does not pass the rules of a set with one key: %w", err)
+	}
+	switch want := max(in.Sequence, in.Closed) + 1; {
+	case in.Published != fp:
+		return nil, noMainSet("the key that changes is not the key of the set")
+	case in.Next != want:
+		return nil, noMainSet("the trust number of the new set is %d, and the next one is %d", in.Next, want)
+	case in.Change.Revocation == nil:
+		return nil, noMainSet("a set with one key gets a revocation of the key and no other change here")
+	}
+	cert, err := revokedCertificate(in, map[string][]byte{fp: cert}, bindings)
+	if err != nil {
+		return nil, err
+	}
+	armoured, err := openpgp.ArmourPublicKey(cert)
+	if err != nil {
+		return nil, noMainSet("the armoured form of the certificate was not made: %w", err)
+	}
+	digest := digestHex(cert)
+	name, err := trustset.SetName(in.Next, digest)
+	if err != nil {
+		return nil, noMainSet("the set has no name that a trust set can have: %w", err)
+	}
+	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: digest, Published: fp}
+	if err := judgeOnlySet(out.Dir, map[string][]byte{asc: armoured, pgp: cert}, in.Next, digest); err != nil {
+		return nil, noMainSet("the new set does not pass the rules of a set with one key: %w", err)
+	}
+	out.Files = []MainSetFile{{Path: out.Dir + "/" + asc, SHA256: digestHex(armoured), Data: armoured}, {Path: out.Dir + "/" + pgp, SHA256: digest, Data: cert}}
+	return out, nil
+}
+
+// judgeOnlySet judges the two files of a set with one key, which are in memory, by [personalset.Judge]. digest is the one that the
+// caller holds for the certificate.
+func judgeOnlySet(dir string, set map[string][]byte, sequence int64, digest string) error {
+	var ents []fs.DirEntry
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		ents = append(ents, fs.FileInfoToDirEntry(memoryFile{name: name, size: int64(len(set[name]))}))
+	}
+	_, err := personalset.Judge(dir, ents, func(name string) ([]byte, error) { return bytes.Clone(set[name]), nil }, sequence, digest)
+	return err
+}
+
+// memoryFile is a plain file of a set that is in memory, as the listing of a folder shows one.
+type memoryFile struct {
+	name string
+	size int64
+}
+
+func (f memoryFile) Name() string       { return f.name }
+func (f memoryFile) Size() int64        { return f.size }
+func (f memoryFile) Mode() fs.FileMode  { return fileMode }
+func (f memoryFile) ModTime() time.Time { return time.Time{} }
+func (f memoryFile) IsDir() bool        { return false }
+func (f memoryFile) Sys() any           { return nil }
 
 // addFound puts found subkeys at the end of the certificate of their main key. A key that any certificate of the set has
 // is refused, as one that is there already.

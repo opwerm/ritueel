@@ -66,8 +66,9 @@ const (
 	// KindRevocation is a completed apply whose changes are all revoke-subkey and whose trust set has several keys: subkeys of the
 	// published or of the adopted key are revoked.
 	KindRevocation
-	// KindTakeover is a completed revoke of a born main key: its certificate gets the revocation that was made at its
-	// birth. When it is the published key, the standby takes over (record 0008, rule 31).
+	// KindTakeover is a completed revoke of a main key: its certificate gets the revocation that was made at its birth or
+	// its adoption. When it is the published key, the standby takes over (record 0008, rule 31). The adopted key alone in
+	// its bundle ends in this way too.
 	KindTakeover
 	// KindCardAnswer is a completed apply that holds card_secrets_answer: a second bundle gets a copy of the secrets of a root card. It changes
 	// nothing of the key.
@@ -124,7 +125,7 @@ func KindOf(rec *files.Record) Kind {
 	if rec.Command == files.CommandClose && rec.Outcome == files.OutcomeClosed {
 		return KindClose
 	}
-	if rec.Command == files.CommandRevoke && rec.Outcome == files.OutcomeCompleted && severalRecord(rec) {
+	if rec.Command == files.CommandRevoke && rec.Outcome == files.OutcomeCompleted && !rec.RevokesCompanyKey() && rec.Revokes != nil {
 		return KindTakeover
 	}
 	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
@@ -330,6 +331,13 @@ func (f *Facts) BornBeside(label string) []files.RevocationEntry {
 // completed or closed, and one more. The sequence of the newest completed set stays the base that the change is made on ([Facts.TrustSequence]). With no closed
 // set it is the base plus one.
 func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSequence) + 1 }
+
+// ended reports whether a completed record of revoke names the main key with the fingerprint.
+func (f *Facts) ended(fingerprint string) bool {
+	return slices.ContainsFunc(f.completed, func(c completedRecord) bool {
+		return c.info.Kind == KindTakeover && c.rec.Revokes.Fingerprint == fingerprint
+	})
+}
 
 // ReadFacts reads the records of the chain of a history that was judged clean and whose order was settled (the State of its inspection), once
 // each, and returns the facts. The digest of every record that is read is held to the digest that the chain gives. More than

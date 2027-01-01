@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/rsa"
 	"fmt"
 	"io"
 	"io/fs"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp/ecdsa"
+	"github.com/ProtonMail/go-crypto/openpgp/eddsa"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"golang.org/x/sys/unix"
 
@@ -638,11 +640,16 @@ func qtSecret(t testing.TB, file []byte) []byte {
 	if !ok || pk.Encrypted {
 		t.Fatalf("the first packet is %T", pkt)
 	}
-	d, ok := pk.PrivateKey.(*ecdsa.PrivateKey)
-	if !ok {
-		t.Fatalf("the secret is %T", pk.PrivateKey)
+	switch d := pk.PrivateKey.(type) {
+	case *ecdsa.PrivateKey:
+		return d.D.Bytes()
+	case *eddsa.PrivateKey:
+		return d.D
+	case *rsa.PrivateKey:
+		return d.D.Bytes()
 	}
-	return d.D.Bytes()
+	t.Fatalf("the secret is %T", pk.PrivateKey)
+	return nil
 }
 
 // qtOpenPty makes a pseudo-terminal; a system without one skips the test.

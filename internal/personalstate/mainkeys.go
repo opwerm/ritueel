@@ -53,6 +53,8 @@ type MainKey struct {
 	// Revoked is true when the certificate carries a revocation of the primary, and Reason then says why in fixed words.
 	Revoked bool
 	Reason  string
+	// Ended is true when a completed record of revoke added that revocation: the person ended the key with ritueel.
+	Ended bool
 	// TookOver is true for a revoked standby that was the published key of an earlier trust set of a completed ceremony.
 	TookOver bool
 	// CardSerial and Row say where a born key is: its root card and the row of the slot map. They are "" and 0 for the
@@ -545,7 +547,7 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 			}
 		}
 		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations
-		k.Delegations = w.bound[k.Fingerprint]
+		k.Delegations, k.Ended = w.bound[k.Fingerprint], st.Facts.ended(k.Fingerprint)
 		k.TookOver = role == RoleStandby && k.Revoked && w.published[k.Fingerprint]
 		if r.StoreRef != nil {
 			k.CardSerial, k.Row = r.StoreRef.Serial, r.StoreRef.Row

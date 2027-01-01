@@ -142,8 +142,8 @@ func TestThePlanOfTwoMainKeysHasACommandForEach(t *testing.T) {
 	mkWant(t, out, "  ritueel revoke --unused "+old+" --key-dir DIR\n", "  ritueel revoke --lost "+born+"\n", "Run them one after the other: one run changes the keys of one main key.")
 }
 
-// Somebody else can use the main key that was brought along: no command ends it, and the words say what is missing.
-func TestAStolenKeyThatWasBroughtAlongHasNoCommand(t *testing.T) {
+// Somebody else can use the main key that was brought along: the plan names the command that ends it, also in a bundle that holds this key alone.
+func TestAStolenKeyThatWasBroughtAlongHasACommand(t *testing.T) {
 	p := pubNew(t)
 	before := filepath.Join(t.TempDir(), "before")
 	if err := os.CopyFS(before, os.DirFS(p.b.Dir)); err != nil {
@@ -152,13 +152,11 @@ func TestAStolenKeyThatWasBroughtAlongHasNoCommand(t *testing.T) {
 	extra := p.b.BindCard("A", "sign", "old", severaltest.Card{Name: "day-old", Serial: "7000002"}, false, severaltest.Born.Add(-time.Hour))
 	p.w.At(publish.Ubuntu).Put(p.b.Certificate("A"))
 	got, stdout, stderr := p.runIn(before, "publish", "--find-older", "--not-mine", extra)
-	if got != cli.ExitFailure {
+	if got != cli.ExitOK {
 		t.Errorf("exit code %d", got)
 	}
-	mkWant(t, stderr+stdout, "Somebody else can use your main key A.", "Ending a main key that you brought along is not built yet.", "What is missing is the command that puts it into your public key.")
-	if strings.Contains(stderr+stdout, "Next:") {
-		t.Errorf("a command is named:\n%s", stdout)
-	}
+	mkWant(t, stderr+stdout, "Somebody else can use your main key A.", "Next:\n  ritueel revoke A --reason compromised --key-dir DIR\n", "that you brought along", "its revocation is there",
+		"Then ritueel keys publish sends the new public key.")
 	// with only the key that was brought along, no ceremony adds a key
 	got, stdout, _ = p.runIn(before, "publish", "--find-older", "--mine", extra)
 	if want := "Adding a day-to-day key of the main key A is not built yet"; got != cli.ExitFailure || !strings.Contains(stdout, want) {

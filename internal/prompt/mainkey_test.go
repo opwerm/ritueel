@@ -4,7 +4,23 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"ritueel.id/ritueel/internal/keystore/software"
 )
+
+// The question names the stored revocation, and not the key file, and says which passphrase it is.
+func TestTheStoredRevocationPassphraseSaysWhatIsOpened(t *testing.T) {
+	term := newPM(pmGood)
+	got, err := pmSource(t, term).StoredRevocationPassphrase(context.Background(), software.Purpose{Role: software.KeyFile, Label: "A"}, "A")
+	if err != nil || string(got) != pmGood {
+		t.Fatalf("%q, %v", got, err)
+	}
+	asked := strings.Join(term.written(), "")
+	if !strings.HasPrefix(asked, "The passphrase of the stored revocation of key A (it is not shown).\nIt is the passphrase that you chose for the key directory when you brought this key along: ") ||
+		strings.Contains(asked, "key file") || strings.Contains(asked, pmGood) {
+		t.Errorf("asked %q", asked)
+	}
+}
 
 // The question for a change of the connected cards before a birth. The names have BirthCards.
 

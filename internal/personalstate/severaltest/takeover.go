@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -16,8 +17,8 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// RevocationFile is the revocation file of the born key with the label for the reason, as its birth makes it: one for
-// each key and reason.
+// RevocationFile is the revocation file of the key with the label for the reason, as its birth makes it, or for A its
+// adoption: one for each key and reason.
 func (b *Bundle) RevocationFile(label string, reason openpgp.Reason) *openpgp.KeyRevocationFile {
 	b.t.Helper()
 	k := b.keys[label]
@@ -25,8 +26,11 @@ func (b *Bundle) RevocationFile(label string, reason openpgp.Reason) *openpgp.Ke
 		return r
 	}
 	// dated at the birth, as a revocation that was made ahead is
-	created := Adopted.Add(-time.Hour) // the creation time of every key of the bundle
-	pkt, err := openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{Key: k.signer, CreationTime: created, CeremonyTime: Born}, reason)
+	created, at := Adopted.Add(-time.Hour), Born // the creation time of every key of the bundle
+	if label == "A" {
+		at = Adopted
+	}
+	pkt, err := openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{Key: k.signer, CreationTime: created, CeremonyTime: at}, reason)
 	pkt = must(b, pkt, err)
 	var buf bytes.Buffer
 	w, err := armor.Encode(&buf, openpgp.RevocationArmourType, nil)
@@ -51,7 +55,16 @@ func (b *Bundle) RevocationArmour(label string, reason openpgp.Reason) []byte {
 	return bytes.Clone(b.keys[label].armoured[reason.Text])
 }
 
-// RevokeKey writes the record of revoke of the born key with the label, with the reason, and its trust set. While B is
+// RevocationPacket is the bare packet of the file of [Bundle.RevocationFile], as a key store keeps it.
+func (b *Bundle) RevocationPacket(label string, reason openpgp.Reason) []byte {
+	b.t.Helper()
+	block, err := armor.Decode(bytes.NewReader(b.RevocationArmour(label, reason)))
+	block = must(b, block, err)
+	pkt, err := io.ReadAll(block.Body)
+	return must(b, pkt, err)
+}
+
+// RevokeKey writes the record of revoke of the key with the label, with the reason, and its trust set. While B is
 // revoked and the standby C is not, the sets from then on are those of C, and else those of B.
 func (b *Bundle) RevokeKey(label string, reason openpgp.Reason) {
 	b.t.Helper()
@@ -129,8 +142,16 @@ func (b *Bundle) publish() {
 }
 
 // setName is the name of the trust set of the keys as they are now, with the number of the set that is written.
-func (b *Bundle) setName() string {
-	return "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(b.published)))
+func (b *Bundle) setName(root string) string {
+	return "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(root)))
+}
+
+// revokeRoot is the root that a record of revoke of the key with the label names: the published key, and A when A is the only key.
+func (b *Bundle) revokeRoot(label string) *files.PlanRoot {
+	if !b.born && label == "A" {
+		return &files.PlanRoot{Label: "A", Store: files.StoreSoftware, OpenPGP: b.Fingerprint("A"), Copyable: true}
+	}
+	return &files.PlanRoot{Label: b.published, Store: files.StorePIV, OpenPGP: b.Fingerprint(b.published)}
 }
 
 // revoke writes the folder of a revoke: its trust set, its transcript and its record, with no plan and no attempt.
@@ -140,7 +161,8 @@ func (b *Bundle) revoke(label, reason, digest, base string, edit func(*files.Rec
 	b.sequence++
 	folder := fmt.Sprintf("2026%04dT100000Z-revoke", b.made)
 	artifacts := map[string][]byte{}
-	set := b.setName()
+	root := b.revokeRoot(label)
+	set := b.setName(root.Label)
 	for _, l := range b.labels {
 		cert := b.full(l)
 		armoured, err := openpgp.ArmourPublicKey(cert)
@@ -160,7 +182,7 @@ func (b *Bundle) revoke(label, reason, digest, base string, edit func(*files.Rec
 	record := files.Record{Version: 1, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted, Ceremony: folder,
 		PrevRecordSHA256: b.end, TranscriptSHA256: files.Digest(transcript), TrustSequence: b.sequence, Artifacts: listed,
 		Applied: []any{map[string]any{"change": files.ChangeRevokeMainKey, "object": "openpgp/" + label}},
-		Root:    &files.PlanRoot{Label: b.published, Store: files.StorePIV, OpenPGP: b.Fingerprint(b.published)},
+		Root:    root,
 		Revokes: &files.RevokedKey{Label: label, Fingerprint: b.Fingerprint(label), Reason: reason, RevocationSHA256: digest, BaseSet: base, TrustSet: set},
 	}
 	if edit != nil {

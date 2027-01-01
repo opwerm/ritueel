@@ -126,6 +126,9 @@ type RestoreReport struct {
 	// the bundle was read and verified without a fault: a fingerprint that was not verified is never shown.
 	Fingerprint string
 	Last        string
+	// EndedAs is the reason of the revocation when the person ended the adopted key with revoke, and "" when not. Such a key does not
+	// fail the step 4: that it is revoked, and when it ends, is no fault of the copy. The caller says it in words.
+	EndedAs string
 }
 
 // CheckRestore runs the check. A bundle that has no adopted key to check is a *[RefusedError] (not-personal, no-adoption); a
@@ -167,10 +170,14 @@ func CheckRestore(ctx context.Context, in RestoreIn) (*RestoreReport, error) {
 	if st != nil && st.NoEarlierKey {
 		return nil, &RefusedError{Reasons: []string{ReasonNoAdoption}, Msg: "the main keys of this bundle were born on root cards and no earlier key was adopted, so there is no key file to restore-check; nothing was read from the key directory"}
 	}
+	endedAs := ""
 	if st != nil {
+		if a := st.Adopted(); a != nil && a.Revoked && a.Ended {
+			endedAs = a.Reason
+		}
 		st = st.AdoptedState() // the key file holds the adopted key, whichever main key is the active one
 	}
-	facts := restoreFacts{st: st}
+	facts := restoreFacts{st: st, endedAs: endedAs}
 	if st != nil {
 		facts.last, facts.open, facts.unfinished = st.Last, st.AttemptOpen, len(st.Unfinished)
 	} else {
@@ -211,7 +218,7 @@ func CheckRestore(ctx context.Context, in RestoreIn) (*RestoreReport, error) {
 	step(RestoreStepCommits).skip("the check of signed commits is not built yet")
 	rep := &RestoreReport{Steps: steps, Passed: true, Outcome: files.ReportPassed, StartedAt: started}
 	if st != nil {
-		rep.Fingerprint, rep.Last = st.Fingerprint, st.Last
+		rep.Fingerprint, rep.Last, rep.EndedAs = st.Fingerprint, st.Last, endedAs
 	}
 	for i := range steps {
 		s := &steps[i]
@@ -303,6 +310,8 @@ type restoreFacts struct {
 	open       bool
 	unfinished int
 	st         *personalstate.State
+	// endedAs is the reason of the adopted key that the person ended with revoke, as in [RestoreReport.EndedAs].
+	endedAs string
 }
 
 // set records the result of a step that ran: passed when ok, otherwise failed with the code and the reason.
@@ -348,7 +357,8 @@ func stepLast(s *RestoreStep, f restoreFacts, expect string) {
 }
 
 // stepKey is the step 4: no attempt is open, the key is not revoked, and its end is not within 30 days. The clock is the one
-// that the caller read once. The end and the revocation come only from a verified state.
+// that the caller read once. The end and the revocation come only from a verified state. A key that the person ended with revoke
+// is held to neither: it is revoked for ever, so its copy could never pass again.
 func stepKey(s *RestoreStep, f restoreFacts, now time.Time) {
 	var codes, words []string
 	if f.open {
@@ -364,7 +374,7 @@ func stepKey(s *RestoreStep, f restoreFacts, now time.Time) {
 			s.skip("the certificate could not be read (step 7), so the end of the key is not known")
 			return
 		}
-	} else {
+	} else if f.endedAs == "" {
 		if st.Revoked {
 			codes = append(codes, ReasonKeyEnding)
 			words = append(words, "the key is revoked")

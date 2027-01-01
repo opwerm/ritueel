@@ -126,6 +126,50 @@ func TestTheStandbyTakesOverFromARevokedPublishedKey(t *testing.T) {
 	}
 }
 
+// The key that the person brought along ends by a record of revoke: beside born keys nothing else changes, and as the only key the
+// bundle reads as one that has nothing to sign with.
+func TestTheAdoptedKeyIsEnded(t *testing.T) {
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	b.RevokeKey("A", openpgp.Superseded)
+	st := mkState(t, b)
+	a := st.Adopted()
+	if got := tkRoles(st); got != "A adopted, B published active, C standby" || !a.Revoked || a.Reason != "superseded" || !a.Ended || st.Revoked || st.StandbyDue() {
+		t.Errorf("beside born keys: %s, %+v", got, a)
+	}
+	if st.MainKeys[1].Ended || st.MainKeys[2].Ended {
+		t.Error("a born key reads as ended")
+	}
+	if r, err := st.RetirementAt(mkNow); r != nil || err != nil {
+		t.Errorf("a retirement is due after the end: %+v %v", r, err)
+	}
+	b.BindCard("B", "sign", "daily", severaltest.Card{Name: "day", Serial: "7000001"}, false, mkNow)
+	if st = mkState(t, b); !st.Adopted().Ended {
+		t.Error("a later ceremony forgets the end")
+	}
+
+	one := severaltest.New(t)
+	one.Adopt()
+	one.RevokeKey("A", openpgp.Compromised)
+	st = mkState(t, one)
+	a = st.Adopted()
+	if got := tkRoles(st); got != "A adopted active" || !st.Revoked || a.Reason != "compromised" || !a.Ended || len(st.Sets) != 2 || st.Published() != nil {
+		t.Errorf("the only key: %s, %d sets, %+v", got, len(st.Sets), a)
+	}
+	if last := st.Sets[1]; last.Kind != personalstate.KindTakeover || last.Kind.Words() != "a revocation of a main key" {
+		t.Errorf("the set of the end is of %s", last.Kind.Words())
+	}
+
+	// An earlier way to show the end, with no record of revoke, still reads.
+	old := mkBorn(t)
+	old.SetRevocation("A", openpgp.Superseded)
+	old.BindCard("B", "sign", "daily", severaltest.Card{Name: "day", Serial: "7000001"}, false, mkNow)
+	if a = mkState(t, old).Adopted(); !a.Revoked || a.Ended {
+		t.Errorf("a set that shows the end alone: %+v", a)
+	}
+}
+
 // A history that holds as many completed applies as are read is read after a takeover too: a revoke is not one of
 // them, and history takes one for each born key at most.
 func TestAFullHistoryIsReadAfterATakeover(t *testing.T) {

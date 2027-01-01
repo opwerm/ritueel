@@ -1,6 +1,7 @@
 package files_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -64,6 +65,23 @@ func TestTheRecordOfRevokeIsStrict(t *testing.T) {
 	} {
 		if _, err := files.ReadRecord(encode(t, revokeDoc(), c.change)); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A key file is the root only when it is the key that is revoked: the key that a person brought along, alone in its bundle.
+	own := map[string]any{"label": "B", "store": "software", "openpgp": strings.Repeat("b", 40), "copyable": true}
+	if _, err := files.ReadRecord(encode(t, revokeDoc(), set("root", own))); err != nil {
+		t.Errorf("the only key: %v", err)
+	}
+	for name, change := range map[string]func(map[string]any){
+		"another label":       in("root", "label", "C"),
+		"another fingerprint": in("root", "openpgp", strings.Repeat("c", 40)),
+		"not copyable":        in("root", "copyable", false),
+		"an X.509 key":        in("root", "x509", dg('6')),
+		"a cloud key":         in("root", "store", "aws-kms"),
+	} {
+		both := func(m map[string]any) { set("root", maps.Clone(own))(m); change(m) }
+		if _, err := files.ReadRecord(encode(t, revokeDoc(), both)); err == nil || !strings.Contains(err.Error(), "root") {
+			t.Errorf("the only key, %s: %v", name, err)
 		}
 	}
 	if _, err := files.ReadRecord(encode(t, applyDoc(), set("revokes", revokeDoc()["revokes"]))); err == nil || !strings.Contains(err.Error(), "revokes") {

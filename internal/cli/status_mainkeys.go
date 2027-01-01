@@ -140,6 +140,9 @@ func writeDue(b *strings.Builder, r *status.Result) {
 		may = "it may retire"
 	}
 	fmt.Fprintf(b, "retirement of key %s: the overlap %s %s; %s; %s\n", x.Label, over, x.OverlapEnds.UTC().Format(time.RFC3339), live, may)
+	if x.Over && len(x.Missing) == 0 {
+		fmt.Fprintf(b, "  ritueel revoke %s --reason superseded --key-dir DIR ends it; DIR is the key directory of its adoption\n", x.Label)
+	}
 }
 
 // publishedWords says a finding of the published key; "" when the finding has the words of any key.

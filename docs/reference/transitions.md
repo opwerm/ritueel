@@ -140,7 +140,7 @@ It is **not in the keyring package**: that package holds only the primaries' own
 
 ### A person's primary
 
-The adopted primary's certification of each new primary is also inside the new public certificate. The adopted primary ends by publishing its "superseded" revocation, made at adoption, not by expiry ([record 0008](../decisions/0008-a-persons-own-key.md), rules 22 and 23). Proposed, and not decided: that revocation is made fresh at the retirement instead.
+The adopted primary's certification of each new primary is also inside the new public certificate. The adopted primary ends by publishing its "superseded" revocation, made at adoption, not by expiry ([record 0008](../decisions/0008-a-persons-own-key.md), rules 22 and 23). [`ritueel revoke` with `--key-dir`](/reference/cli/#end-the-main-key-that-you-brought-along) does that, and ends a stolen one as `compromised`. Built, and tested with test keys only. Proposed, and not decided: that revocation is made fresh at the retirement instead.
 
 A published primary on a card that is lost, broken or stolen is revoked with `compromised`, and the standby takes over ([the steps](/reference/personal-openpgp/#when-the-published-primary-is-lost)). `revoke` writes the trust set with the revoked certificate still in it; no root list is involved. Built, and proven with test keys only ([rehearsals](../research/rehearsals-on-real-cards-2026-12-27.md)).
 

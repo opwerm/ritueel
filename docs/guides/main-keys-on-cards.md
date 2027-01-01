@@ -14,7 +14,7 @@ At the end you have two new main keys on two root cards: one to publish and its 
 - The certification between main keys, and the new daily and encryption keys, end after about 13 months. `ritueel apply` [renews them](../reference/ceremony-record.md#a-renewal) when they are due, from 4 months before the end, with the root card of the published key. `ritueel status` says then that a renewal is due, and warns at 60, 30 and 14 days before an end. It only speaks when you run it, so write the date down.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
 
-For six months, or as long as you choose, both `A` and `B` are alive. This is the *overlap*: people move to `B` while your old cards still work. Retiring `A` is not built.
+For six months, or as long as you choose, both `A` and `B` are alive. This is the *overlap*: people move to `B` while your old cards still work. After that you [end `A`](#end-the-old-key).
 
 ## Before you start
 
@@ -101,6 +101,23 @@ One `apply` works with one card. Give each card its own card file and delegation
 | The bundle | its git repository and a backup | It holds the certificates, the sealed files and the history. |
 
 A certification between main keys ends after 13 months. `ritueel apply` renews it when it is due ([a renewal](../reference/ceremony-record.md#a-renewal)). Run `ritueel apply --plan-only` from time to time, and before the first year ends.
+
+## End the old key
+
+*Built, and tested with test keys only. Not tried on a person's own key.*
+
+`A` stays valid until you end it. This cannot be taken back. You need the key directory of its adoption and its passphrase, and no card.
+
+1. Run `ritueel --dir DIR status`. Result: it says that `A` may retire. If the day is not over, or `B` has no key yet for some work, it says so.
+2. Run `ritueel --dir DIR revoke A --reason superseded --key-dir KEYS`, with the folder of the key directory. Type the passphrase that you chose for it when you brought `A` along. Read what stops being valid, then type the first eight characters of the fingerprint of `A`. Commit the bundle.
+3. Run `ritueel --dir DIR keys publish`. Result: people get the ended public key of `A`. No server learns of it before this step.
+4. Leave the entry of `A` in the root file. To read old mail, keep the old cards, and the old encryption key where you have it: in your GnuPG, in an exported file, or in a backup in the bundle. The key directory opens no old mail: it holds the main key only.
+
+**You wrote a day that is too far away?** Write `retire_on` with a day that is over, and `retire_reason`, at the entry of `A` in the root file. Then do step 2.
+
+**`A` is stolen?** Do not wait. Run step 2 with `--reason compromised`. It works on any day, and also before `B` and `C` exist. Then do step 3 at once.
+
+Afterwards, GnuPG shows every signature of `A` as made by a revoked key, older ones too. Your old Git commits and releases stay as they are.
 
 ## Extend the standby
 
