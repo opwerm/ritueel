@@ -1,6 +1,6 @@
 # 0022 — The commands follow the goals, and the present commands stay below them for scripts
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0037
 **Date:** 2026-12-30
 
 ## Decision
