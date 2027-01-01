@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { NameSaid } from '../../areas/root/Name';
+import { drawn, wordsOf } from '../../testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Act, Place, View, Want } from '../../engine/types';
-import { rootNameProblem } from '../../engine/root';
+import { endsInRoot, rootCertificateNames, rootNameProblem } from '../../engine/root';
 import { goalOf, planOf } from '../../lists/catalogue';
 import { goTo as goOn, person, SECRETS, TYPED, type Person } from '../testkit';
 import { NOT_IN_THE_APP, stepsOf } from './root';
@@ -295,5 +298,31 @@ describe('the lists and a root', () => {
     expect(fresh.notBuilt?.[0]).toBe('A certificate root on two new cards is not built yet.');
     expect(fresh.plan.ready).toContain('an empty card for root-c');
     expect(fresh.plan.minutes).toBeGreaterThan(same.plan.minutes);
+  });
+});
+
+describe('the name of a root', () => {
+  it.each([
+    ['Example', false, 'Example Root A'],
+    ['Example Root', true, 'Example Root Root A'],
+    ['example root ', true, 'example root Root A'],
+    ['Root', true, 'Root Root A'],
+    ['Beetroot', false, 'Beetroot Root A'],
+  ])('“%s”: the hint and the names of the certificates', (name, hint, first) => {
+    expect(endsInRoot(name)).toBe(hint);
+    expect(rootCertificateNames(name, ['A', 'B'])[0]).toBe(first);
+    const said = wordsOf(drawn(me.engine.view(), createElement(NameSaid, { name, labels: ['A', 'B'] })));
+    expect(said).toContain(`Your certificates will be called: ${first} and `);
+    expect(said.includes('ritueel adds the word Root itself')).toBe(hint);
+  });
+
+  it('is taken as it was typed, also with the hint', () => {
+    start();
+    goOn(me, 'Name your root', wait);
+    expect(me.goal().steps[me.goal().at]).toMatchObject({ kind: 'root-name', labels: ['A', 'B'] });
+    void me.engine.act({ do: 'root-name', name: 'Example Root' });
+    walk();
+    expect(rootOf(me.engine.view())).toBeDefined();
+    expect(JSON.stringify(me.engine.view())).toContain('"Example Root"');
   });
 });

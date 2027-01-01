@@ -155,7 +155,7 @@ func (j *rootJob) Outline(f *Facts) Outline {
 	places := Work{View: plain(StepEndPlaces, 0, "Choose two places for files", "two places for files, for example two USB sticks"),
 		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }}
 
-	add(Work{View: plain(StepRootName, 0, "Name your root", "a name for it"), Done: func(f *Facts) bool { return f.Root != nil && f.Name != "" }, Do: j.name})
+	add(rootNameWork(func(f *Facts) bool { return f.Root != nil && f.Name != "" }, j.name, "A", "B"))
 	add(passphrase)
 	add(places)
 	for i, name := range j.cards {
@@ -235,6 +235,21 @@ func (j *rootJob) adoptCard(i int, name string) Work {
 var rootName = regexp.MustCompile(`^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$`)
 
 const longestRootName = 45
+
+// ValidRootName reports whether a root can have the name.
+func ValidRootName(name string) bool {
+	return rootName.MatchString(name) && len(name) <= longestRootName && name != starterName
+}
+
+// rootNameWork is the step "name your root". labels are those of the keys that the goal makes: the page shows with them
+// what the certificates will be called.
+func rootNameWork(done func(*Facts) bool, ask func(context.Context, *Leader) error, labels ...string) Work {
+	step := &RootNameStep{Base: Base{Kind: StepRootName, Part: 0, Title: "Name your root", Needs: "a name for it"}, Labels: labels}
+	return Work{View: step, Done: done, Do: func(ctx context.Context, l *Leader) error {
+		l.s.update(func() { step.Test = !l.s.cfg.RealRootCards })
+		return ask(ctx, l)
+	}}
+}
 
 // name asks the name of the root and makes its bundle.
 func (j *rootJob) name(ctx context.Context, l *Leader) error {

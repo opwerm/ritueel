@@ -345,7 +345,7 @@ const firstSteps = {
   'use-card': { ...base, card: text },
 };
 const rootSteps = {
-  'root-name': base,
+  'root-name': { ...base, labels: maybe(texts), test: maybe(flag) },
   'root-make': { ...base, thing },
   'root-certificate': { ...base, colour: maybe(colour), both: flag, newOf: maybe(text) },
   'root-away': { ...base, cards: texts, useNotSaved: maybe(text) },

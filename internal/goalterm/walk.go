@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -248,7 +249,7 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	case app.StepWho:
 		return w.who(ctx)
 	case app.StepRootName:
-		return w.rootName(ctx)
+		return w.rootName(ctx, step.(*app.RootNameStep))
 	case app.StepProject:
 		return w.project(ctx)
 	case app.StepKeyring:
@@ -335,19 +336,61 @@ func (w *walker) who(ctx context.Context) error {
 // stepCertificate is the kind of the step "take your root certificate".
 const stepCertificate = "root-certificate"
 
-// rootName is the step "name your root".
-func (w *walker) rootName(ctx context.Context) error {
+// rootName is the step "name your root". It sends the name as it was typed.
+func (w *walker) rootName(ctx context.Context, step *app.RootNameStep) error {
 	w.c.say("The name of your root is written into its certificates. People see it.")
 	w.c.say("Type a name and press Enter, or type stop.")
 	line, err := w.c.line()
 	if err != nil || line == "stop" {
 		return w.stop(ctx)
 	}
+	for app.ValidRootName(line) {
+		called, hint := rootNameSaid(line, step.Labels, step.Test)
+		w.c.say("%s", called)
+		if hint == "" {
+			break
+		}
+		w.c.say("%s", hint)
+		w.c.say("Press Enter to keep this name, or type another one, or type stop.")
+		next, err := w.c.line()
+		if err != nil || next == "stop" {
+			return w.stop(ctx)
+		}
+		if next == "" {
+			break
+		}
+		line = next
+	}
 	text, err := json.Marshal(map[string]string{"do": "root-name", "name": line})
 	if err != nil {
 		return err
 	}
 	return w.act(ctx, string(text))
+}
+
+// endsInRoot matches a name whose last word is "Root".
+var endsInRoot = regexp.MustCompile(`(?i)(^|[ -])root *$`)
+
+// rootNameSaid is what is said of a typed name: what the certificates will be called, and a hint when the name ends in
+// the word that ritueel adds, else "".
+func rootNameSaid(name string, labels []string, test bool) (called, hint string) {
+	mark := ""
+	if test {
+		mark = " (TEST ONLY)"
+	}
+	names := make([]string, len(labels))
+	for i, label := range labels {
+		names[i] = strings.TrimRight(name, " ") + " Root " + label + mark
+	}
+	if len(names) == 1 {
+		called = "Your certificate will be called: " + names[0]
+	} else {
+		called = "Your certificates will be called: " + strings.Join(names, " and ")
+	}
+	if endsInRoot.MatchString(name) {
+		hint = "ritueel adds the word Root itself. Leave it out of the name."
+	}
+	return called, hint
 }
 
 // certificate is the step "take your root certificate", before the file is saved.

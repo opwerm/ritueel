@@ -79,7 +79,7 @@ func (j *rootJob) sharedOutline(key *theKey) Outline {
 	j.owner = key.owner
 	out := Outline{Title: "Make my own certificate root", Way: wayRoot, Place: placeCards, Parts: []string{"Prepare", "Root cards", "Root certificate", "Put away"}}
 	add := func(w Work) { out.Steps = append(out.Steps, w) }
-	add(Work{View: plain(StepRootName, 0, "Name your root", "a name for it"), Done: func(f *Facts) bool { return f.Root != nil && f.Name != "" }, Do: j.name})
+	add(rootNameWork(func(f *Facts) bool { return f.Root != nil && f.Name != "" }, j.name, "A", "B"))
 	places := Work{View: plain(StepEndPlaces, 0, "Choose two places for files", "two places for files, for example two USB sticks"),
 		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }}
 	add(places)
