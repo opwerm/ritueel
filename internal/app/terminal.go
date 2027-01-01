@@ -18,6 +18,17 @@ type Ran struct {
 	Bundle, KeyDir, EndNotices, ExportFile string
 	// Revoked is the name of the card whose keys the run ended, and Reason why, as the command line says it.
 	Revoked, Reason string
+	// AdminProfile and CeremonyProfile are the profiles of the sessions of a run for a root in AWS KMS.
+	AdminProfile, CeremonyProfile string
+}
+
+// profiles adds the profiles that a run in AWS KMS took its sessions from.
+func (l *Leader) profiles(ran Ran) Ran {
+	if j, ok := l.s.job.(cloudJob); ok {
+		a := j.access()
+		ran.AdminProfile, ran.CeremonyProfile = a.admin, a.ceremony
+	}
+	return ran
 }
 
 // confirm says how a run is confirmed, and gives its environment. In the window the person types a name. At a terminal the

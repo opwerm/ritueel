@@ -180,6 +180,15 @@ type KeyFacts struct {
 	Out          List[string]       `json:"out"`
 	Cards        List[KeyCard]      `json:"cards"`
 	Places       List[ChangedPlace] `json:"places"`
+	// Cloud is set for a key in AWS KMS: where it is, for the person's own screen.
+	Cloud *KeyCloud `json:"cloud,omitempty"`
+}
+
+// KeyCloud is where a key in AWS KMS is.
+type KeyCloud struct {
+	Account       string `json:"account"`
+	Region        string `json:"region"`
+	ReplicaRegion string `json:"replicaRegion"`
 }
 
 // NamedText is a text under a name.

@@ -232,7 +232,7 @@ const MAKES_PAIR: ReadonlySet<string> = new Set(['main-keys', 'root-keys', 'new-
  */
 export function askPlaces(steps: MadeStep[]): MadeStep[] {
   const files = steps.map((s) => s.step).find((step) => step.kind === 'files' && step.second);
-  const makes = steps.findIndex(({ step }) => (step.kind === 'touch' ? MAKES_PAIR.has(step.run) : step.kind === 'make-key' || step.kind === 'root-make'));
+  const makes = steps.findIndex(({ step }) => (step.kind === 'touch' ? MAKES_PAIR.has(step.run) : step.kind === 'make-key' || step.kind === 'root-make' || (step.kind === 'aws-run' && step.run === 'cloud-root')));
   if (files?.kind !== 'files' || makes < 0) return steps;
   const yes = steps.findIndex((s) => s.step.kind === 'yes');
   const at = yes >= 0 && yes < makes ? yes : makes;

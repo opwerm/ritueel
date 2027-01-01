@@ -1,44 +1,11 @@
-// Signing an intermediate with a root that is on no card: its account or its passphrase, right before it signs. And the files
-// of the answer. With a root card the page of the touches comes instead (runs.ts).
+// Signing an intermediate with a root in a locked file: its passphrase, right before it signs. And the files of the answer.
+// With a root card the page of the touches comes instead (runs.ts), and with a root in AWS KMS the pages of the area "aws".
 import { Desk, KeyLane } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
-import { Actions, Button, DoneLine, H1, Lead, Quiet } from '../../ui/bits';
-import { Fact, Facts, PlaceList, PlaceRow } from '../../ui/layout';
+import { Actions, Button, DoneLine, H1, Lead } from '../../ui/bits';
+import { PlaceList, PlaceRow } from '../../ui/layout';
 import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
-
-export function RootAccount({ step, now }: StepProps<'sign-cloud'>) {
-  const engine = useEngine();
-  const { account } = now;
-  if (!account) return null;
-  return (
-    <>
-      <H1>Is this the account of your root?</H1>
-      <Facts>
-        <Fact name="Account">
-          {`${account.name}, `}
-          <span className="whitespace-nowrap">
-            <Mono>{account.number}</Mono>
-          </span>
-        </Fact>
-        <Fact name="Key service">{account.service}</Fact>
-        <Fact name="Your root key">
-          <Mono>{step.thing.name}</Mono>
-        </Fact>
-        <Fact name="May sign">
-          <Mono>{account.signs}</Mono>
-        </Fact>
-      </Facts>
-      <Lead>You are signed in to it on this computer. After your yes the cloud service signs the certificate with your root key.</Lead>
-      <Quiet>Another account here? Press “Stop for now”, sign in to the account of your root, and go on.</Quiet>
-      <Actions>
-        <Button tone="main" onClick={() => void engine.act({ do: 'sign-cloud-yes' })}>
-          Yes, sign
-        </Button>
-      </Actions>
-    </>
-  );
-}
 
 export function Unlock({ step, now }: StepProps<'sign-unlock'>) {
   const { Question } = useOutfit();

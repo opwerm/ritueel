@@ -72,7 +72,8 @@ describe('the walk through an intermediate', () => {
   it('meets every page and every refusal', () => {
     const steps = views.flatMap((v) => (v.goal?.open ? [{ kind: v.goal.steps[v.goal.at]?.kind, now: v.goal.now }] : []));
     const met = new Set(steps.map((s) => `${s.kind} ${s.now.phase}`));
-    for (const state of ['program form', 'get form', 'open form', 'limits form', 'compare form', 'cloud form', 'unlock form', 'answer form', 'answer done', 'install form']) expect(met, state).toContain(`sign-${state}`);
+    for (const state of ['program form', 'get form', 'open form', 'limits form', 'compare form', 'unlock form', 'answer form', 'answer done', 'install form']) expect(met, state).toContain(`sign-${state}`);
+    for (const state of ['aws-sign-in form', 'aws-run form']) expect(met, state).toContain(state);
     const refused = new Set(steps.map((s) => s.now.root?.sign?.refused?.why).filter(Boolean));
     expect([...refused].sort()).toEqual(['damaged', 'key-type', 'no-proof', 'other-program', 'other-service', 'several']);
     expect(steps.some((s) => s.now.root?.sign?.differs)).toBe(true);

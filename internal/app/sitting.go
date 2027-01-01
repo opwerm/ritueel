@@ -42,6 +42,8 @@ type Config struct {
 	Now    func() time.Time
 	// Env is the program for the records of the ceremonies. Its Now, In and Out are not read.
 	Env ceremony.Env
+	// Cloud takes the sessions in AWS KMS. The zero value is the real service.
+	Cloud CloudConnect
 	// RealRootCards lets the app use root cards that are no test cards. Until it is true, the app makes test keys only.
 	RealRootCards bool
 	// Link opens a page outside the app in the normal browser. The page asks for it by name, and whoever opens it holds the

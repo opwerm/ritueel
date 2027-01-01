@@ -314,8 +314,9 @@ export function createTryEngine(): TryEngine {
       goal.at -= 1;
       return next();
     }
-    // Before there is a passphrase nothing can be kept, so the goal starts again from its first step.
-    if (!world.locked) goal.at = 0;
+    // Before there is a passphrase nothing can be kept, so the goal starts again from its first step. A key that is made in
+    // AWS KMS is kept without one.
+    if (!world.locked && !goal.steps.slice(0, goal.at).some((made) => made.step.kind === 'aws-run')) goal.at = 0;
     closeAll();
     world.choosing = undefined;
     goal.open = false;
@@ -489,6 +490,12 @@ export function createTryEngine(): TryEngine {
         return begin(ask, fields);
       case 'yes':
         if ((fields['yes-name'] ?? '').trim() !== ask.name) return [{ field: 'yes-name', why: 'other-name' }];
+        // A ceremony in AWS KMS asks the yes on its own page, and then works.
+        if (current()?.step.kind === 'aws-run') {
+          show({ phase: 'run' });
+          machine.later(2000, () => machine.finishStep(1900));
+          return [];
+        }
         next();
         return [];
       default:

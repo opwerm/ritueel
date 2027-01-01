@@ -10,7 +10,7 @@ import { InstallLine } from './left';
 import { MakeKey } from './MakeKey';
 import { Name } from './Name';
 import { RUNS } from './runs';
-import { Answer, RootAccount, Unlock } from './SignAnswer';
+import { Answer, Unlock } from './SignAnswer';
 import { Get, Install, Program } from './SignProgram';
 import { Compare, Limits, Open } from './SignRequest';
 
@@ -25,7 +25,6 @@ export const root = area({
     'sign-open': Open,
     'sign-limits': Limits,
     'sign-compare': Compare,
-    'sign-cloud': RootAccount,
     'sign-unlock': Unlock,
     'sign-answer': Answer,
     'sign-install': Install,

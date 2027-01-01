@@ -1,6 +1,9 @@
 package app
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // This file is what "Your keys" and "Cards" say of a bundle.
 
@@ -42,6 +45,9 @@ func groupOf(f *Facts) (g KeyGroup, ok bool) {
 
 // rootGroup are the keys of a certificate root that is made.
 func rootGroup(f *Facts) KeyGroup {
+	if f.Root.Cloud {
+		return cloudGroup(f)
+	}
 	tile := KeyTile{ID: "root", Title: f.Name, Named: true, Text: "Two root keys on two root cards. Either one signs."}
 	for _, name := range f.Root.Cards {
 		tile.Things = append(tile.Things, f.thing(name))
@@ -49,6 +55,21 @@ func rootGroup(f *Facts) KeyGroup {
 	return KeyGroup{Way: wayRoot, State: "Made.", Tiles: List[KeyTile]{tile},
 		About: "Valid until " + f.Root.Until + ". Give the root certificate file to every machine that must trust your root, " +
 			"and keep the two root cards in two different places."}
+}
+
+// cloudKeyThing is the drawn key of a root in AWS KMS.
+func cloudKeyThing() Thing {
+	return Thing{Name: cloudKeyName, Kind: kindCloud, Role: RoleRoot, Colour: colourOf(RoleRoot, 0)}
+}
+
+// cloudGroup is the key of a certificate root in AWS KMS. The account stands on the person's own screen only.
+func cloudGroup(f *Facts) KeyGroup {
+	tile := KeyTile{ID: "root", Title: f.Name, Named: true,
+		Text:   fmt.Sprintf("One root key in AWS KMS: account %s, Region %s, with a copy in %s.", f.Root.Account, f.Root.Region, f.Root.ReplicaRegion),
+		Things: List[Thing]{cloudKeyThing()}}
+	return KeyGroup{Way: wayRoot, State: "Made.", Tiles: List[KeyTile]{tile},
+		About: "Valid until " + f.Root.Until + ". Give the root certificate file to every machine that must trust your root. " +
+			"The key costs money until it is deleted."}
 }
 
 // thing is a card of the bundle, as it is drawn.

@@ -208,6 +208,13 @@ type rig struct {
 	want     string
 	// sign is set for a walk through "sign an intermediate".
 	sign *signer
+	// cloud is the made-up key service of a person with an account of AWS.
+	cloud *cloudWorld
+	// open gives another keeper in place of keeper, each time the program starts, as a computer has it. keeping is the one
+	// of now, and release lets go of what it holds.
+	open    func(now func() time.Time) (Keeper, func())
+	keeping Keeper
+	release func()
 	// change is the wish for keys that are there, and sent is true once the program took it. later answers "not now" to a new card.
 	change      string
 	sent, later bool
@@ -632,13 +639,16 @@ func (r *rig) start() *Sitting {
 	if r.practice != nil {
 		practice = r.practice
 	}
-	var keeper Keeper = r.keeper
+	r.keeping = r.keeper
 	if r.stored != nil {
-		keeper = r.stored()
+		r.keeping = r.stored()
+	}
+	if r.open != nil {
+		r.keeping, r.release = r.open(r.clock)
 	}
 	s, err := New(ctx, Config{
-		Publish: run, Lists: r.lists,
-		Window: r.person, Keeper: keeper, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
+		Publish: run, Lists: r.lists, Cloud: r.cloud.connect(),
+		Window: r.person, Keeper: r.keeping, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
 		Change: ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: verifier}},
 		Env: ceremony.Env{Self: func() (buildinfo.Program, error) {
 			return buildinfo.Program{Version: "v0.0.0-test", OSArch: "linux/amd64", SHA256: strings.Repeat("ab", 32)}, nil
@@ -707,6 +717,10 @@ func (r *rig) stop() {
 	r.end()
 	<-r.ended
 	r.s.Settle()
+	if r.release != nil {
+		r.release()
+		r.release = nil
+	}
 }
 
 // do sends an act of the page.
@@ -785,7 +799,7 @@ func (r *rig) react(v View) {
 		act(r.endFolder())
 		return
 	}
-	if r.signStep(v, act) || g == nil {
+	if r.signStep(v, act) || g == nil || r.cloudStep(g, act) {
 		return
 	}
 	if !g.Open {

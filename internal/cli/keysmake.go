@@ -31,10 +31,10 @@ var makeGPGSpec = spec{
 
 var makeRootSpec = spec{
 	name:      "root",
-	usage:     "make your own certificate root on two new cards, one question at a time (test keys on test cards only)",
-	argsUsage: "[--place cards]",
+	usage:     "make your own certificate root, on two cards or with its key in AWS KMS, one question at a time (test keys only)",
+	argsUsage: "[--place cards|cloud]",
 	flags: func() []ucli.Flag {
-		return []ucli.Flag{&ucli.StringFlag{Name: flagPlace, Usage: "where the root keys live: cards, cloud or file; asked when left out; only `PLACE` cards is built"}}
+		return []ucli.Flag{&ucli.StringFlag{Name: flagPlace, Usage: "where the root keys live: cards, cloud or file; asked when left out; only `PLACE` cards and cloud are built"}}
 	},
 	run:     runMakeRoot,
 	secrets: opensSecrets,
@@ -136,7 +136,7 @@ func runMake(ctx context.Context, c *Call, name string, lead func(context.Contex
 	}
 	done, err := lead(ctx, goalterm.Setup{
 		Computer: c.Env.Goals, Home: c.Env.Home, Settings: c.Env.ConfigDir, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
-		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout, Place: place,
+		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout, Place: place, Cloud: goalCloud(c),
 	})
 	var notBuilt *goalterm.NotBuilt
 	switch {

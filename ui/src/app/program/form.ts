@@ -3,6 +3,7 @@
 // fault, and nothing of it is drawn (engine.ts). The same tables look at the recorded states of the program in the tests.
 //
 // A View is JSON without null: a member that is not set is left out, and an empty list is a list.
+import type * as Aws from '../engine/aws';
 import type * as Changes from '../engine/changes';
 import type * as Choice from '../engine/choose';
 import type { TouchLine } from '../engine/lines';
@@ -235,7 +236,6 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'sign-limits': { names: texts, ranges: texts, use },
   'sign-compared': { same: flag },
   'sign-end': {},
-  'sign-cloud-yes': {},
   'sign-unlocked': {},
   'sign-answer-place': {},
   'sign-answer-save': {},
@@ -244,6 +244,10 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'account-yes': {},
   'account-other': {},
   'use-read': {},
+  'aws-settings': { account: text, region: text, replicaRegion: text, adminRole: text, ceremonyRole: text, breakGlassRole: text, deletionRole: text },
+  'aws-profiles': { admin: text, ceremony: text },
+  'aws-yes': {},
+  'aws-other': {},
 });
 
 /** What a page can ask the plan of. */
@@ -347,7 +351,6 @@ const rootSteps = {
   'sign-open': base,
   'sign-limits': base,
   'sign-compare': base,
-  'sign-cloud': { ...base, thing },
   'sign-unlock': { ...base, thing },
   'sign-answer': base,
   'sign-install': base,
@@ -367,7 +370,21 @@ const placeSteps = {
   'use-key': { ...base, key: thing, own: flag },
   keyring: base,
 };
-const step = kinds<App.Step, 'kind'>('kind', { ...firstSteps, ...rootSteps, ...changeSteps, ...placeSteps, publish: { ...base, ...sends } });
+const awsRole = word<Aws.AwsRole>({ admin: 1, ceremony: 1 });
+const awsSteps = {
+  'aws-settings': base,
+  'aws-sign-in': { ...base, account: text, region: text, replicaRegion: text, roles: list(members<{ key: Aws.AwsRole; name: string; arn: string; does: string }>({ key: awsRole, name: text, arn: text, does: text })) },
+  'aws-run': {
+    ...base,
+    run: word<Aws.AwsRun>({ 'cloud-root': 1, 'cloud-renew': 1, 'cloud-sign': 1 }),
+    account: text,
+    region: text,
+    replicaRegion: text,
+    facts: list(members<{ name: string; text: string }>({ name: text, text })),
+    sure: texts,
+  },
+};
+const step = kinds<App.Step, 'kind'>('kind', { ...firstSteps, ...rootSteps, ...changeSteps, ...placeSteps, ...awsSteps, publish: { ...base, ...sends } });
 
 /* ---- the step of now ---- */
 
@@ -485,7 +502,7 @@ const now = members<App.Now>({
   lines: maybe(list(line)),
   stop: maybe(
     either(
-      members<{ why: 'late' | 'stopped' }>({ why: word<'late' | 'stopped'>({ late: 1, stopped: 1 }) }),
+      members<{ why: 'late' | 'stopped' | 'signed-out' }>({ why: word<'late' | 'stopped' | 'signed-out'>({ late: 1, stopped: 1, 'signed-out': 1 }) }),
       members<{ why: 'unplugged' | 'locked'; card: string }>({ why: word<'unplugged' | 'locked'>({ unplugged: 1, locked: 1 }), card: text }),
     ),
   ),
@@ -502,6 +519,13 @@ const now = members<App.Now>({
         members<NonNullable<RootNow['certificate']>>({ root: text, until: text, savedIn: text, prints: list(members<{ name: string; text: string }>({ name: text, text })) }),
       ),
       sign: maybe(signNow),
+    }),
+  ),
+  cloud: maybe(
+    members<Aws.AwsNow>({
+      profiles: members<Aws.AwsNow['profiles']>({ admin: maybe(text), ceremony: maybe(text) }),
+      sessions: list(members<Aws.AwsNow['sessions'][number]>({ key: awsRole, profile: text, who: text })),
+      problem: maybe(text),
     }),
   ),
   account: maybe(
@@ -580,6 +604,7 @@ const key = members<Changes.KeyFacts>({
   service: maybe(
     members<Changes.ServiceFacts>({ program: text, plain: maybe(members<NonNullable<Changes.ServiceFacts['plain']>>({ names: texts, ranges: maybe(texts), which: use })), shared: flag, soon: flag }),
   ),
+  cloud: maybe(members<NonNullable<Changes.KeyFacts['cloud']>>({ account: text, region: text, replicaRegion: text })),
 });
 
 const changes = members<Changes.ChangesView>({

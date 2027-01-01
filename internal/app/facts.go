@@ -103,8 +103,8 @@ type Facts struct {
 	Cards map[string]CardFacts
 	// Published and Standby are the names of the cards with the main keys, "" while there are none.
 	Published, Standby string
-	// Company is a made certificate root on two cards, of a bundle of a root or of a company, as the renewal judges it. It is nil
-	// for a person's bundle, while no root is made, and for a root in a cloud key service.
+	// Company is a made certificate root of a bundle of a root or of a company, on two cards or in a cloud key service, as the
+	// renewal judges it. It is nil for a person's bundle and while no root is made.
 	Company *ceremony.CompanyState
 	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
 	Labels map[string]string
@@ -137,6 +137,8 @@ type Facts struct {
 type RootFacts struct {
 	// Cloud is true when the settings keep the keys of the root in a cloud key service.
 	Cloud bool
+	// Account, Region and ReplicaRegion say where the key of a root in a cloud key service is, for the person's own screen.
+	Account, Region, ReplicaRegion string
 	// Made is true once the two root keys were made.
 	Made bool
 	// Cards are the names of the two root cards, as ritueel.yaml has them.
@@ -202,6 +204,9 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	}
 	if settings.CertificateOnly() {
 		f.Root = &RootFacts{Cloud: settings.KMS != nil}
+		if k := settings.KMS; k != nil {
+			f.Root.Account, f.Root.Region, f.Root.ReplicaRegion = k.Account, k.Region, k.ReplicaRegion
+		}
 		if settings.Name != starterName {
 			f.Name = settings.Name
 		}
@@ -292,9 +297,7 @@ func (f *Facts) root(fsys fsx.FS, st *history.State) error {
 		return err
 	}
 	f.Root.Made, f.Root.Certificates = true, company.SetDir+"/"+trustset.CABundleFile
-	if !f.Root.Cloud {
-		f.company(company)
-	}
+	f.company(company)
 	var end time.Time
 	for _, k := range company.Keys {
 		if end.IsZero() || k.CertificateEnd.Before(end) {

@@ -243,11 +243,14 @@ func (j *rootJob) ending(f *Facts) ending {
 func (j *signJob) ending(f *Facts) ending {
 	stem := j.requestName()
 	if j.answeredFor(stem) {
-		return ending{
+		e := ending{
 			stays: []string{fmt.Sprintf("Your root has signed the certificate of %s, and it stays valid. It is in the folder of your keys, in requests/%s.", stem, stem)},
 			later: "Nothing has to be signed again.",
-			left:  []Left{{Kind: leftCardPlace}},
 		}
+		if !inCloud(f) {
+			e.left = []Left{{Kind: leftCardPlace}}
+		}
+		return e
 	}
 	e := ending{later: "To sign it, start “Sign an intermediate” again."}
 	switch {
@@ -382,10 +385,15 @@ func (j *renewJob) ending(f *Facts) ending {
 	if j.root {
 		said = "Your certificate root has its new last day, and that cannot be taken back. With a real root you would now publish its new files yourself."
 	}
+	e := ending{stays: []string{said}, later: "Nothing else is left to renew."}
+	if j.root && inCloud(f) { // no card was used
+		return e
+	}
 	cards := j.rootCards(f)
 	back := Left{Kind: leftCardPlace, Card: cards[0]}
 	if len(cards) == 2 {
 		back.ApartFrom = cards[1]
 	}
-	return ending{stays: []string{said}, later: "Nothing else is left to renew.", left: []Left{back}}
+	e.left = []Left{back}
+	return e
 }

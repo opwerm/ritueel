@@ -98,6 +98,7 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 /** Why the plan stopped, when ritueel knows more than that it did. */
 function whyOf(stop: Goal['now']['stop']): string {
   if (stop?.why === 'late') return ', because a touch came too late';
+  if (stop?.why === 'signed-out') return ', because the session in AWS ended';
   if (stop?.why === 'unplugged') return `, because ${stop.card} was pulled out`;
   if (stop?.why === 'locked') return `, because ${stop.card} is locked`;
   return '';

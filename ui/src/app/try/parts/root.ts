@@ -16,7 +16,7 @@ import { keysOf, pairOf, type MadeService } from './changesKeys';
 import { askPlaces, closed } from './first';
 import * as sign from './sign';
 import { SAVE_IN, type SignWorld } from './sign';
-import { softMainSteps } from './soft';
+import { awsRunStep, awsSettingsStep, awsSignInStep } from './aws';
 
 export interface RootWorld {
   /** The name that the person gave, also while the root is not made yet. */
@@ -99,7 +99,9 @@ function preview(world: World, want: Want): Preview {
   return {
     have,
     cards: { now: fresh, advised: fresh ? fresh + 2 : undefined },
-    also: 'Your root is valid for three years, and signs certificates for your services, wherever their keys live. Every year you renew those certificates; that extends your root too.',
+    also: `Your root is valid for three years, and signs certificates for your services, wherever their keys live. Every year you renew those certificates; that extends your root too.${
+      want.place === 'cloud' ? ' AWS asks USD 1 a month for the key and USD 1 for its copy, until they are deleted (AWS prices, read 30 Dec 2026).' : ''
+    }`,
     risk:
       want.place === 'file'
         ? 'A file can be copied without a trace. Whoever has a copy and its passphrase can act as your root. ritueel opens the file on this computer: whoever controls this computer in that moment can copy the key.'
@@ -124,11 +126,11 @@ function rows(world: World, want: Want, { names, pair }: Home): Preview['plan'][
     cards: pair
       ? { title: 'Root cards', does: `Make the two root keys on ${list(names)}.`, needs: `You need ${list(names)} with their PINs. About 20 touches, 5 minutes.` }
       : { title: 'Root cards', does: 'Make two root cards and the two root keys.', needs: 'You need two new cards. About 22 touches, 10 minutes.' },
-    cloud: { title: 'Root key', does: 'Check the cloud account. The cloud service makes the root key itself.', needs: 'You need to be signed in to the account. No touches, 5 minutes.' },
+    cloud: { title: 'Root key', does: 'Say the account and the roles, and sign in to AWS. AWS makes the root key itself.', needs: 'You need to be signed in to the admin role and the ceremony role. No touches, 5 minutes.' },
     file: { title: 'Root key', does: 'ritueel makes the root key in a locked file.', needs: 'No card and no touches. 1 minute.' },
   };
   return [
-    { title: 'Prepare', does: `Name your root.${world.locked ? '' : ' Choose one passphrase for ritueel.'}`, needs: 'No card yet.' },
+    { title: 'Prepare', does: `Name your root.${world.locked || want.place === 'cloud' ? '' : ' Choose one passphrase for ritueel.'}`, needs: 'No card yet.' },
     main[want.place],
     { title: 'Root certificate', does: 'Take the file that a machine needs to trust your root.', needs: 'You give it out yourself. 2 minutes.' },
     { title: 'Put away', does: cards ? 'The two root cards go to two different places.' : 'The two USB sticks go to two different places.', needs: 'You can also do this later.' },
@@ -145,14 +147,13 @@ export function stepsOf(from: ListStep, names: string[], place: Place): MadeStep
   const cards = place === 'cards';
   const twoPlaces = 'two places for files, for example two USB sticks';
   switch (from.kind) {
-    // The same step and the same page as for a GPG key: the area "places".
+    // A root in AWS KMS: the pages of the area "aws", as the app has them. The yes stands on the page that makes the key.
     case 'check-cloud-account':
-      return softMainSteps(from, { place: 'cloud', name: a });
+      return [awsSettingsStep(1), awsSignInStep(1, ['admin', 'ceremony'])];
     case 'make-cloud-key':
+      return [awsRunStep(1, 'Make the root key', 'cloud-root', ['A key in AWS KMS costs money until it is deleted.'])];
     case 'make-file-key':
-      return [
-        { step: { kind: 'root-make', part: 1, title: 'Make the root key', needs: place === 'cloud' ? 'nothing. The cloud service does it' : 'nothing. ritueel does it', thing: thingOf(a, place) } },
-      ];
+      return [{ step: { kind: 'root-make', part: 1, title: 'Make the root key', needs: 'nothing. ritueel does it', thing: thingOf(a, place) } }];
     case 'make-company-keys': {
       const lines = pairLines([a, b], 'root');
       const touches = touchesOf(lines);
@@ -198,7 +199,8 @@ export function goal(world: World, want: Want): MadeGoal {
   const fresh = cards && !pair ? names : [];
   const steps: MadeStep[] = [
     { step: { kind: 'root-name', part: 0, title: 'Name your root', needs: 'a name for it' } },
-    ...(world.locked ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
+    // A key in AWS KMS takes no passphrase of ritueel.
+    ...(world.locked || want.place === 'cloud' ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
     ...fresh.map(
       (name, i): MadeStep => ({ step: { kind: 'new-card', part: 1, title: `Make ${name} ready`, needs: 'a new card and 1 touch', card: name, role: 'root', colour: colourOf(name), nth: i + 1 } }),
     ),
@@ -207,9 +209,10 @@ export function goal(world: World, want: Want): MadeGoal {
   ];
   // One typed yes, right before the first step that makes a key.
   const makes = ({ step }: MadeStep) => step.kind === 'touch' || step.kind === 'root-make';
-  steps.splice(steps.findIndex(makes), 0, {
-    step: { kind: 'yes', part: 1, title: 'Say yes to this plan', needs: 'the name, typed', covers: steps.filter(makes).map((s) => s.step.title) },
-  });
+  const first = steps.findIndex(makes);
+  if (first >= 0) {
+    steps.splice(first, 0, { step: { kind: 'yes', part: 1, title: 'Say yes to this plan', needs: 'the name, typed', covers: steps.filter(makes).map((s) => s.step.title) } });
+  }
   return {
     id: 'first-root',
     title: 'Make my own certificate root',
@@ -341,7 +344,7 @@ export const root: TryPart = {
   jumps: [
     { id: 'root-keys', title: 'Root, two cards: make the root keys', set: (m) => m.start(upTo(m, 'touch')) },
     { id: 'closed-root', title: 'Root, started again: ritueel was closed while it made the root keys', set: (m) => closed(m, upTo(m, 'touch'), TODAY, 14) },
-    { id: 'root-account', title: 'Root, in the cloud: check the account', set: (m) => m.start(upTo(m, 'cloud-account', {...ROOT_WANT, place: 'cloud' })) },
+    { id: 'root-account', title: 'Root, in the cloud: sign in to AWS', set: (m) => m.start(upTo(m, 'aws-sign-in', {...ROOT_WANT, place: 'cloud' })) },
     { id: 'root-certificate', title: 'Root: take the root certificate', set: (m) => m.start(upTo(m, 'root-certificate')) },
     { id: 'root-away', title: 'Root: put the root cards away', set: (m) => m.start(upTo(m, 'root-away')) },
     { id: 'root-cards', title: 'Your keys: root on two cards', set: (m) => haveRoot(m.world, 'cards') },
@@ -362,7 +365,7 @@ export const root: TryPart = {
     { id: 'sign-limits', title: 'Sign an intermediate, cert-manager: set the limits', set: signAt('sign-limits', 'cert-manager') },
     { id: 'sign-compare', title: 'Sign an intermediate, OpenBao: compare the fingerprint', set: signAt('sign-compare', 'openbao') },
     { id: 'sign-touch', title: 'Sign an intermediate, root card: the touches', set: signAt('touch', 'sluis') },
-    { id: 'sign-cloud', title: 'Sign an intermediate, root in the cloud: its account', set: signAt('sign-cloud', 'sluis', 'cloud') },
+    { id: 'sign-cloud', title: 'Sign an intermediate, root in the cloud: sign in to AWS', set: signAt('aws-sign-in', 'sluis', 'cloud') },
     { id: 'sign-unlock', title: 'Sign an intermediate, root in a locked file: open it', set: signAt('sign-unlock', 'openbao', 'file') },
     { id: 'sign-answer', title: 'Sign an intermediate, sluis: save the answer', set: signAt('sign-answer', 'sluis') },
     { id: 'sign-install', title: 'Sign an intermediate, cert-manager: install the answer', set: signAt('sign-install', 'cert-manager') },

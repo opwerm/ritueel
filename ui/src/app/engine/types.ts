@@ -9,6 +9,7 @@
 //    a page of its own, outside this code. So no screen can see a secret.
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
+import type { AwsAct, AwsNow, AwsStep } from './aws';
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
@@ -179,7 +180,7 @@ export interface StepBase {
   needs: string;
 }
 
-export type Step = FirstStep | PublishStep | ChangesStep | RootStep | PlacesStep;
+export type Step = FirstStep | PublishStep | ChangesStep | RootStep | PlacesStep | AwsStep;
 export type StepKind = Step['kind'];
 /** The steps with touches: what is made or signed in them. */
 export type Run = FirstRun | PublishRun | ChangesRun | RootRun | PlacesRun;
@@ -219,13 +220,15 @@ export interface Now {
    * Why the step stopped, or why a card is asked for again. "stopped": the person stopped in the middle of the touches, or the
    * program was closed there.
    */
-  stop?: { why: 'late' | 'stopped' } | { why: 'unplugged' | 'locked'; card: string };
+  stop?: { why: 'late' | 'stopped' | 'signed-out' } | { why: 'unplugged' | 'locked'; card: string };
   /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. `none`: the person can say that they have no key yet. */
   oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey; none?: boolean };
   /** The two places where ritueel saves files. */
   places?: string[];
   /** What the pages of a certificate root show. */
   root?: RootNow;
+  /** The sessions of AWS that the step "Sign in to AWS" found. */
+  cloud?: AwsNow;
   /** The cloud account that the person looks at. */
   account?: CloudAccount;
   /** What a workflow needs to use a signing key. */
@@ -389,6 +392,7 @@ export type Act =
   | ChangesAct
   | RootAct
   | PlacesAct
+  | AwsAct
   | ChooseAct;
 
 export interface Engine {

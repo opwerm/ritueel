@@ -333,23 +333,6 @@ func TestTheGoalDoesNotRenewAnIntermediate(t *testing.T) {
 	}
 }
 
-// A root whose keys are in a cloud key service is not signed with: the plan says so.
-func TestARootInACloudKeyServiceIsNotSignedWith(t *testing.T) {
-	r, _ := aRoot(t)
-	settings := filepath.Join(r.bundle(), "ritueel.yaml")
-	data, err := os.ReadFile(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data = append(data, "aws_kms:\n  account: \"111122223333\"\n  region: eu-west-1\n  replica_region: eu-central-1\n  admin_role: arn:aws:iam::111122223333:role/a\n  ceremony_role: arn:aws:iam::111122223333:role/b\n"...)
-	if err := os.WriteFile(settings, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if p := r.signPlan(wishToSign); p.CanStart || p.Why != cloudNotBuilt {
-		t.Errorf("the plan %s", asJSON(t, p))
-	}
-}
-
 // The plan file keeps the name of the service, so a name that could be a serial number is not taken.
 func TestARequestNamedLikeASerialNumberIsNotTaken(t *testing.T) {
 	r, _ := aRoot(t)

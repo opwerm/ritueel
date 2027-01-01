@@ -42,8 +42,14 @@ export function doSignStep(me: Person, program: ProgramId, wait: (milliseconds: 
     case 'sign-compare':
       void act({ do: 'sign-compared', same: true });
       return true;
-    case 'sign-cloud':
-      void act({ do: 'sign-cloud-yes' });
+    case 'aws-sign-in':
+      if (!me.goal().now.cloud?.sessions.length) void act({ do: 'aws-profiles', admin: 'example-admin', ceremony: 'example-ceremony' });
+      void act({ do: 'aws-yes' });
+      return true;
+    case 'aws-run':
+      me.answer(me.asks('yes'), { 'yes-name': me.asks('yes').name });
+      wait(2000);
+      wait(1900);
       return true;
     case 'sign-unlock':
       me.answer(me.asks('open'), { passphrase: TYPED.passphrase });

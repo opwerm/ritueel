@@ -154,6 +154,11 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 			why = "A card waited for a touch too long."
 		} else if s != nil && s.Why == app.StopUnplugged {
 			why = "The card " + s.Card + " was taken out."
+		} else if s != nil && s.Why == app.StopSignedOut {
+			why = "The session in AWS has ended."
+		}
+		if run, ok := step.(*app.CloudRunStep); ok && run.Run == app.RunCloudRoot {
+			w.c.say("If the account, a Region or a role is wrong, do not try again: stop, end this plan and begin again.")
 		}
 		if _, err := w.enter(ctx, why+" Press Enter to try the step again, or type stop."); err != nil {
 			return err
@@ -166,6 +171,7 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPIN:
 		return w.ask(ctx, "The new card is in. Next you choose its PIN.", now.Ask.Kind)
 	case now.Ask != nil:
+		w.cloudSure(step)
 		return w.ask(ctx, "Next the plan of this step is shown.", now.Ask.Kind)
 	case now.Phase == app.PhasePlug:
 		w.once(plug(step, now))
@@ -219,6 +225,9 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	// every goal that uses a root card ends with this step
 	if base(step).Kind == app.StepCardBack {
 		return w.cardBack(ctx, step.(*app.CardBackStep))
+	}
+	if done, err := w.cloudForm(ctx, step, now); done {
+		return err
 	}
 	if w.way == waySign {
 		return w.signForm(ctx, base(step).Kind, now)

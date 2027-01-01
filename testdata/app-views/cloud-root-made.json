@@ -1,0 +1,207 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root. The key costs money until it is deleted.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "One root key in AWS KMS: account 111122223333, Region eu-central-1, with a copy in eu-west-1.",
+              "things": [
+                {
+                  "name": "Root key in AWS KMS",
+                  "kind": "cloud",
+                  "role": "root",
+                  "colour": "blue"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [],
+  "left": [
+    {
+      "kind": "install-root",
+      "root": "Quokka Lab Root"
+    },
+    {
+      "kind": "calendar",
+      "day": "30 Sep 2027"
+    }
+  ],
+  "just": {
+    "made": "root"
+  },
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/root-main",
+        "kind": "top",
+        "way": "root",
+        "place": "cloud",
+        "title": "Quokka Lab Root",
+        "names": [
+          "Root key in AWS KMS"
+        ],
+        "things": [
+          {
+            "name": "Root key in AWS KMS",
+            "kind": "cloud",
+            "role": "root",
+            "colour": "blue"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [],
+        "places": [],
+        "cloud": {
+          "account": "111122223333",
+          "region": "eu-central-1",
+          "replicaRegion": "eu-west-1"
+        }
+      }
+    ],
+    "cards": [],
+    "nextDay": {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
+  },
+  "goals": [
+    {
+      "id": "make-gpg",
+      "title": "Make my GPG key",
+      "summary": "Set up your own GPG key with day-to-day cards, for signing, logging in and mail.",
+      "ways": [
+        "gpg"
+      ],
+      "built": true
+    },
+    {
+      "id": "make-root",
+      "title": "Make my own certificate root",
+      "summary": "Make the root keys that your certificates go back to.",
+      "ways": [
+        "root"
+      ],
+      "built": true
+    },
+    {
+      "id": "make-software",
+      "title": "Make a GPG key for my software",
+      "summary": "Make a key that others check your releases with.",
+      "ways": [
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "add-card",
+      "title": "Add a day-to-day card",
+      "summary": "Give one more card its own day-to-day keys.",
+      "ways": [
+        "gpg"
+      ],
+      "built": true
+    },
+    {
+      "id": "sign-intermediate",
+      "title": "Sign an intermediate",
+      "summary": "Sign it so that a service can make its own certificates.",
+      "ways": [
+        "root"
+      ],
+      "built": true
+    },
+    {
+      "id": "renew",
+      "title": "Renew for a year",
+      "summary": "Sign again what ends soon, with the same keys.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "replace",
+      "title": "Replace a key",
+      "summary": "Make a new key in the place of one that you have, or in another place.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": false
+    },
+    {
+      "id": "end",
+      "title": "End a key",
+      "summary": "Say for good that a key counts no more.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": false
+    },
+    {
+      "id": "publish",
+      "title": "Publish my public key",
+      "summary": "Put your public key where others look for it.",
+      "ways": [
+        "gpg",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "lost-card",
+      "title": "A card is lost or stolen",
+      "summary": "End the keys of a lost, broken or stolen card, and put a new card in its place.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "practise",
+      "title": "Practise with test cards",
+      "summary": "Do every step with test keys and spare cards, before a real key is made.",
+      "ways": [
+        "gpg",
+        "root"
+      ],
+      "built": true
+    }
+  ]
+}

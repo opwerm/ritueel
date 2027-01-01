@@ -50,6 +50,9 @@ const (
 // answersOf are the answers that the plan file keeps of a plan (record 0028). The goal of a lost card names the card first in
 // its days, and the new card after it once the person wants one.
 func answersOf(p app.Plan) guide.Answers {
+	if a, ok := cloudAnswersOf(p); ok {
+		return a
+	}
 	a := guide.Answers{Key: guide.KeyGPG, Place: guide.PlaceCards, Names: guide.Names{Root: p.Roots}}
 	switch p.Goal {
 	case goalRoot:
@@ -92,6 +95,9 @@ func answersOf(p app.Plan) guide.Answers {
 
 // planOf is the plan of the answers that a plan file holds, and false for one that the app cannot go on with.
 func planOf(a guide.Answers) (app.Plan, bool) {
+	if a.Place == guide.PlaceCloud {
+		return cloudPlanOf(a)
+	}
 	p := app.Plan{Roots: a.Names.Root}
 	if a.Place != guide.PlaceCards || len(a.Names.Root) != 2 {
 		return p, false

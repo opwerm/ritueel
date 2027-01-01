@@ -18,8 +18,6 @@ export type SignStep = StepBase &
     /** Only for a plain request: it carries no limits that ritueel could trust, so the person sets them. */
     | { kind: 'sign-limits' }
     | { kind: 'sign-compare' }
-    /** A root key in the cloud: the account that it is in (Now.account), right before it signs. */
-    | { kind: 'sign-cloud'; thing: Thing }
     /** A root key in a locked file: the passphrase again, right before it signs. */
     | { kind: 'sign-unlock'; thing: Thing }
     | { kind: 'sign-answer' }
@@ -42,8 +40,6 @@ export type SignAct =
   | { do: 'sign-compared'; same: boolean }
   /** The end of a plan whose request is refused, or whose fingerprints differ. Nothing is signed. */
   | { do: 'sign-end' }
-  /** It is the account of the root. */
-  | { do: 'sign-cloud-yes' }
   /** What follows the passphrase of a locked file. It does nothing while the file is closed. */
   | { do: 'sign-unlocked' }
   | { do: 'sign-answer-place' }
