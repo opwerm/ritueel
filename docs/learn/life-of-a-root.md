@@ -66,9 +66,9 @@ You recover after a card is broken, stolen or left in a taxi. You revoke the los
 
 ## Not built yet
 
-- Root keys in the cloud, and their evidence.
-- Certifying an intermediate.
-- Rotating a company's roots, replacing a revoked root key, and the restore check of a company's roots.
+- The restore check of a company's roots.
+
+These are built and come with the next version: a root key in AWS KMS, certifying an intermediate, rotating the keys of a company's root on cards, and replacing a revoked one. The cloud root was never run against AWS.
 
 ## Sources
 

@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution[Partly built]
-The page itself and its [demo](/demo/) exist, as a design to look at and click through. **Planned, not built:** the program that serves the page from your own computer, and every call it makes. It comes with milestone M2 of the [roadmap](/roadmap/). Nothing on the demo reads a real bundle or a real card. The command line is built in part: see [Built so far](/reference/cli/#built-so-far).
+The page itself and its [demo](/demo/) exist, as a design to look at and click through. A program that serves this page is not built and no longer planned: the app replaced it ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md)). The app comes with the next version. Nothing on the demo reads a real bundle or a real card. The command line is built in part: see [Built so far](/reference/cli/#built-so-far).
 :::
 
 The local page is the third face of the program, beside the command line and the guided mode in the terminal ([The wizard](/tools/wizard/)). It is served by the one ritueel process on your own computer, to your own browser, only while you use it, and it is a **view**: it shows what is not applied yet, what is wrong, where every key is and what it is for, what happened, and what outsiders install. Its first build writes nothing; the one write it may get later is an inert proposal that nothing acts on. It never confirms anything, and it never asks for or receives a PIN, a passphrase or any secret. You write the wanted files in an editor, you run `ritueel apply` in the terminal, and you type the first eight characters of the plan's digest there.

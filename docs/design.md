@@ -45,16 +45,17 @@ Record [0005](decisions/0005-a-ceremony-and-where-it-runs.md).
 ## After a ceremony
 
 - ritueel changes only your bundle. For everything else it prints what to do next.
-- The one thing it may send out is your public OpenPGP key. A separate command will send it to two known keyservers, or to your own list, after a typed confirmation for each.
+- The one thing it may send out is your public OpenPGP key. A separate command sends it to two known keyservers, or to your own list, after a typed confirmation. It comes with the next version.
 
 Records [0011](decisions/0011-publishing-and-what-to-do-after-a-ceremony.md) and [0014](decisions/0014-ritueel-knows-two-keyservers.md).
 
-## The process and the page
+## The app and the command line
 
-- One process will serve the commands and a local page, on your own machine only. It will end after 15 idle minutes and keep no PIN.
-- The page shows and never runs a ceremony. Its demo with made-up data is [on this site](/demo/).
+- ritueel has two complete ways, the app and the command line. One engine does the work of both. The app comes with the next version.
+- The app is a window on your own computer. It opens no port, ends with its window and keeps no PIN.
+- The [demo](/demo/) on this site shows made-up data.
 
-Record [0010](decisions/0010-the-engine-the-process-and-the-page.md).
+Records [0010](decisions/0010-the-engine-the-process-and-the-page.md) and [0018](decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md).
 
 ## A person's key
 

@@ -80,10 +80,9 @@ The second table puts the same four kinds side by side again. Its last row, "Whe
 
 What is built is in [the list of commands](../reference/cli.md#built-so-far). This is not built yet:
 
-- Cloud keys as root keys.
 - The SSH CA key list, and SSH CA roots.
-- For a company: replacing a lost root card. Revoking its key is built.
-- Certifying an intermediate from a request.
+
+These are built and come with the next version: a company's root key in AWS KMS, never run against AWS; revoking and replacing a lost root card; and certifying an intermediate from a request.
 
 ## Sources
 

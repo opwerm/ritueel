@@ -9,7 +9,7 @@
 
 - Today: [sign a release with an OpenPGP key on a card](guides/openpgp-sign-releases.md).
 - Sign with cosign together with OpenPGP, never instead: RPM and DEB need OpenPGP.
-- Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)).
+- Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support comes with the next version, [M4](roadmap.md)).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
 
 M4 and M6 are milestones on the [roadmap](roadmap.md).
@@ -21,7 +21,7 @@ M4 and M6 are milestones on the [roadmap](roadmap.md).
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes a root on two cards, so far with test keys only. It cannot yet certify or renew a release key, and it does not publish releases.
+ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes a root on two cards, so far with test keys only. A release key and its renewal come with the next version. It does not publish releases.
 
 ---
 
