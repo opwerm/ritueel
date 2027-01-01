@@ -75,3 +75,4 @@ Every record has these parts, in this order:
 | [0032](0032-the-roles-of-a-cloud-account-of-one-person.md) | A cloud account of one person has the roles of a company's, and the role that makes a signing key signs with it once | Accepted |
 | [0033](0033-a-signed-intermediate-in-version-2-of-the-plan-and-the-record.md) | A signed intermediate is written in version 2 of the plan and the record, under fixed names | Accepted |
 | [0034](0034-three-sentences-of-records-0017-0020-and-0021-are-corrected.md) | Three sentences of records 0017, 0020 and 0021 are corrected | Accepted |
+| [0035](0035-a-person-replaces-their-main-keys-in-the-same-bundle.md) | A person replaces their main keys in the same bundle, one replacement at a time | Accepted |
