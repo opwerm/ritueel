@@ -177,8 +177,12 @@ func (f *Facts) askedSigning(name string) bool {
 
 // endedWords say what a person does with the entry of an ended key that ritueel did not write.
 func endedWords(name string) string {
-	return "Your signing key " + name + " is ended. Take the entry " + name + " out of signing_keys in ritueel.yaml in the folder of your keys, " +
-		"and then try again."
+	return "Your signing key " + name + " is ended. Take " + entryOutWords(name) + ", and then try again."
+}
+
+// entryOutWords say, after "take", how an entry goes out of ritueel.yaml: an empty list is refused there.
+func entryOutWords(name string) string {
+	return "the entry " + name + " out of signing_keys in ritueel.yaml in the folder of your keys, and the line signing_keys: too when it has no other entry"
 }
 
 /* ---- the entry in ritueel.yaml ---- */
@@ -626,7 +630,7 @@ func boundRefused(e SigningEntry, r *ceremony.RefusedError) []string {
 	}
 	return []string{
 		"ritueel cannot bind the signing key " + e.ARN + ". The reason: " + r.Error(),
-		"Your main key did not sign for this key yet. When somebody changed the key or its policy, change it back, and try again.",
+		"Your history does not say yet that your main key signed for this key. When somebody changed the key or its policy, change it back, and try again.",
 		"Or take the folder requests/" + e.Name + " out of the folder of your keys, and try again: ritueel then makes another key, and names this one so " +
 			"that you can delete it. Never take away the folder of a key that your main key signed for.",
 	}

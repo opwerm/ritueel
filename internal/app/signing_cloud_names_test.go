@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/cloudkms/kmstest"
@@ -387,6 +388,127 @@ func TestAFinishedKeyWithoutItsEntryIsNamed(t *testing.T) {
 	r.walk(r.over())
 	if e, _ := r.factsNow().cloudSigning(); e.ARN != first || len(r.cloud.ARNs()) != 1 {
 		t.Errorf("bound %q of %q", e.ARN, r.cloud.ARNs())
+	}
+}
+
+// The entry of a finished key was changed: the plan says which settings the key was made with, and both ways out work.
+func TestAChangedEntryOfAFinishedKeyIsSaidWithItsOldSettings(t *testing.T) {
+	t.Parallel()
+	r := aSoftwareKeyWithoutSigning(t)
+	without := settingsText(t, r)
+	r.wish(r.addSigningKey())
+	r.walk(r.requestMade)
+	r.stop()
+	first, with := r.cloud.ARNs()[0], settingsText(t, r)
+	// a person changes the signing role and the deletion role
+	writeSettings(t, r, strings.NewReplacer(cloudRoleARN("signing"), cloudRoleARN("other"), cloudRoleARN("deletion"), cloudRoleARN("gone")).Replace(with))
+	r.start()
+	p := r.preview(r.addSigningKey())
+	if p.CanStart {
+		t.Fatalf("the plan can start: %s", asJSON(t, p))
+	}
+	for _, want := range []string{first, "signing_role: " + cloudRoleARN("signing"), "deletion_role: " + cloudRoleARN("deletion"),
+		"Or take the entry release-2026-12 out of signing_keys", "the line signing_keys: too", "another key"} {
+		if !strings.Contains(p.Why, want) {
+			t.Errorf("no %q in %q", want, p.Why)
+		}
+	}
+	for _, not := range []string{"admin_role", "region: ", "account: ", cloudRoleARN("other")} {
+		if strings.Contains(p.Why, not) {
+			t.Errorf("%q in %q", not, p.Why)
+		}
+	}
+
+	// the first way: the old settings again
+	r.stop()
+	writeSettings(t, r, with)
+	r.start()
+	if p := r.preview(r.addSigningKey()); !p.CanStart || !strings.Contains(p.Lead, first) {
+		t.Errorf("with the old settings: %s", asJSON(t, p))
+	}
+
+	// the other way: without the entry a new key is made, and the plan names the old one with the settings of its entry
+	r.stop()
+	writeSettings(t, r, without)
+	r.start()
+	p = r.preview(r.addSigningKey())
+	if words := asJSON(t, p); !p.CanStart || !strings.Contains(words, first) || !strings.Contains(words, "signing_role: "+cloudRoleARN("signing")) {
+		t.Errorf("without the entry: %s", words)
+	}
+	r.wish(r.addSigningKey())
+	r.walk(r.over())
+	if e, ok := r.factsNow().cloudSigning(); !ok || e.ARN == first || e.Name != "release-2026-12-2" || len(r.cloud.ARNs()) != 2 {
+		t.Errorf("bound %v %q with the name %s, of %q", ok, e.ARN, e.Name, r.cloud.ARNs())
+	}
+}
+
+// The program ended after the new set of files and before the record: the main key signed for the key already, and the
+// history does not say it. No text may say that it did not sign.
+func TestAKeyThatWasSignedForWithoutARecordIsNotCalledUnsigned(t *testing.T) {
+	t.Parallel()
+	r := aSoftwareKeyWithoutSigning(t)
+	r.wish(r.addSigningKey())
+	r.walk(r.over())
+	e, _ := r.factsNow().cloudSigning()
+	r.stop()
+	records, err := filepath.Glob(filepath.Join(r.bundle(), "history", "*", files.RecordFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(records)
+	if err := os.Remove(records[len(records)-1]); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	p := asJSON(t, r.preview(r.addSigningKey()))
+	if !strings.Contains(p, e.ARN) || strings.Contains(p, "did not sign") {
+		t.Errorf("the plan of %s: %s", e.ARN, p)
+	}
+	if words := strings.Join(boundRefused(e, &ceremony.RefusedError{}), " "); strings.Contains(words, "did not sign") {
+		t.Errorf("a refusal says %s", words)
+	}
+}
+
+// The start holds the signing keys of all owners beside each other: an older copy of the folder, from before the key was
+// signed for, does not call the good key left.
+func TestAnOldCopyOfAnotherOwnerDoesNotCallTheGoodKeyLeft(t *testing.T) {
+	t.Parallel()
+	r := aSoftwareKeyWithoutSigning(t)
+	r.wish(r.addSigningKey())
+	r.walk(r.requestMade)
+	r.stop()
+	old := r.bundle() + "-old"
+	if err := os.CopyFS(old, os.DirFS(r.bundle())); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	r.wish(r.addSigningKey())
+	r.walk(r.over())
+	good, ok := r.factsNow().cloudSigning()
+	if !ok {
+		t.Fatal("no key is bound")
+	}
+	r.stop()
+	second := r.keeper.book.Owners[0]
+	second.ID, second.Name, second.Bundles = "owner-2", "Second", []string{old}
+	r.keeper.book.Owners = append(r.keeper.book.Owners, second)
+	r.start()
+	v := r.view0()
+	r.s.mu.Lock()
+	n := 0
+	for _, f := range r.s.bundles {
+		if f.Software != nil {
+			n++
+		}
+	}
+	r.s.mu.Unlock()
+	if len(v.Owners) != 2 || n != 2 {
+		t.Fatalf("%d owners with %d folders of a software key", len(v.Owners), n)
+	}
+	for _, l := range leftKeys(v) {
+		if l.Key == good.ARN {
+			t.Errorf("the good key is called left: %s", asJSON(t, l))
+		}
 	}
 }
 

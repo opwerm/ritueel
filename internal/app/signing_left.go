@@ -12,6 +12,7 @@ import (
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file is what the app says of the keys in AWS KMS that a run asked for and that the main key did not sign for. The
@@ -124,6 +125,28 @@ func (sw *SoftwareFacts) hasEntry(k SigningLeftover) bool {
 	})
 }
 
+// oldEntry are the settings that the key was made with, as its plan has them and as ritueel.yaml writes them: those that differ
+// from now, or all when now is nil.
+func (k SigningLeftover) oldEntry(now *wanted.SigningKey) string {
+	if now == nil {
+		now = &wanted.SigningKey{}
+	}
+	var out []string
+	for _, s := range []struct{ name, was, is string }{
+		{"name", k.Name, now.Name},
+		{"account", k.Plan.Account, now.Account},
+		{"region", k.Plan.Region, now.Region},
+		{"admin_role", k.Plan.AdminRole, now.AdminRole},
+		{"signing_role", k.Plan.SigningRole, now.SigningRole},
+		{"deletion_role", k.Plan.DeletionRole, now.DeletionRole},
+	} {
+		if s.was != s.is {
+			out = append(out, s.name+": "+s.was)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 // isNot notes the good keys in the place of this one.
 func (k *SigningLeftover) isNot(good []string) {
 	for _, arn := range good {
@@ -211,7 +234,7 @@ func (k SigningLeftover) words() []string {
 		return []string{first, "Another signing key signs already, so only ritueel apply goes on with this one." + unwanted}
 	case signingEntry:
 		return []string{first, "The entry " + k.Name + " of this key in ritueel.yaml is gone or was changed. Put it back as it was, and “Add a signing key” on the " +
-			"page of your key goes on with this key." + unwanted}
+			"page of your key goes on with this key. It had " + k.oldEntry(nil) + "." + unwanted}
 	}
 	return []string{first + " ritueel does not use it.", deleteWords(k.Plan.DeletionRole)}
 }
@@ -238,7 +261,8 @@ func (f *Facts) secondKeyWords() (out []string) {
 				" This run does not use it, and makes a key with another name. "+k.foundWords())
 		case k.Finished:
 			out = append(out, "An earlier run left "+k.ARN+". The entry "+k.Name+" of this key in ritueel.yaml is gone or was changed, so this run does not use it "+
-				"and makes a second key. To use the first one, stop here and put the entry back as it was. When you do not want it, delete it. "+deleteWords(k.Plan.DeletionRole))
+				"and makes a second key. To use the first one, stop here and put the entry back as it was: "+k.oldEntry(nil)+
+				". When you do not want it, delete it. "+deleteWords(k.Plan.DeletionRole))
 		default:
 			out = append(out, "An earlier run left "+k.ARN+". This run does not use it and makes a second key. "+deleteWords(k.Plan.DeletionRole))
 		}
