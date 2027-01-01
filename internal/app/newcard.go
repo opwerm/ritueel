@@ -233,7 +233,7 @@ func (l *Leader) spare(ctx context.Context, serial openpgpapp.Serial) error {
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(state.Slots, func(s rootcard.SlotState) bool { return s.Key == rootcard.Yes }) {
+	if ceremony.HoldsKey(state) { // any of the 24 slots, also one that does not say
 		return errHoldsKey
 	}
 	card, err := l.s.cfg.Readers.Cards.Day(ctx, serial)

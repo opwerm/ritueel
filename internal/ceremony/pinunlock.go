@@ -177,8 +177,9 @@ func UnlockRootPIN(ctx context.Context, in PINUnlockIn) (PINUnlocked, error) {
 	if err := holdsKnownKeys(name, before, known.Keys); err != nil {
 		return out, err
 	}
-	for _, s := range before.Slots {
-		if s.Key == rootcard.Yes {
+	// A slot that does not say, or whose certificate cannot be read, counts: the words never say "no key" of it.
+	for _, s := range before.AllSlots() {
+		if s.Key != rootcard.No || s.Certificate == rootcard.OtherCertificate {
 			out.Keys++
 		}
 	}
@@ -223,7 +224,7 @@ func UnlockRootPIN(ctx context.Context, in PINUnlockIn) (PINUnlocked, error) {
 		tell.stopped()
 		return out, ownErr(err, "the root card %s is unlocked and took the new PIN, but its keys could not be read again: "+
 			"put the card in and look at it once more with ritueel cards check-pin %s", name, name)
-	case after.Serial != before.Serial || !reflect.DeepEqual(after.Slots, before.Slots):
+	case after.Serial != before.Serial || !reflect.DeepEqual(after.AllSlots(), before.AllSlots()):
 		tell.stopped()
 		return out, ownf("the root card %s took the new PIN, but its keys do not read the same as before: "+
 			"do not use this card, and compare it with your records first", name)

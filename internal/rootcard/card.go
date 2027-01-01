@@ -341,12 +341,12 @@ func (c Certificate) String() string {
 	return "another certificate"
 }
 
-// SlotState is one root slot: a slot of rows 2 to 6 of the layout of record 0003.
+// SlotState is one key slot of the card.
 type SlotState struct {
 	Slot string
 	Row  int
 	// Column is the job of the slot in its row: "x509-root", "openpgp-primary", "ssh-break-glass" or
-	// "backup-recovery".
+	// "backup-recovery". It is empty for a slot of row 1, which ritueel does not use.
 	Column string
 	// Key is whether the slot holds a key. The members that follow are set when it does.
 	Key                    Answer
@@ -371,16 +371,26 @@ type State struct {
 	Firmware             string
 	PIN, PUK             Secret
 	ManagementKeyFactory Answer
-	Slots                []SlotState
+	// Slots are the 20 root slots: rows 2 to 6 of the layout of record 0003.
+	Slots []SlotState
+	// Other are the slots 9a, 9c, 9d and 9e of row 1, where other programs keep their keys.
+	Other []SlotState
 }
 
-// String writes the state, one line for the card and one for each root slot.
+// AllSlots is every key slot that was read, the 24 of a card: a question whether the card holds a key asks them all.
+func (s State) AllSlots() []SlotState { return slices.Concat(s.Other, s.Slots) }
+
+// String writes the state, one line for the card and one for each slot.
 func (s State) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "card %d, firmware %s; PIN: factory %v, tries %d; PUK: factory %v, tries %d; management key: factory %v\n",
 		s.Serial, s.Firmware, s.PIN.Factory, s.PIN.TriesLeft, s.PUK.Factory, s.PUK.TriesLeft, s.ManagementKeyFactory)
-	for _, t := range s.Slots {
-		fmt.Fprintf(&b, "slot %s (row %d, %s): ", t.Slot, t.Row, t.Column)
+	for _, t := range s.AllSlots() {
+		column := t.Column
+		if column == "" {
+			column = "not of ritueel"
+		}
+		fmt.Fprintf(&b, "slot %s (row %d, %s): ", t.Slot, t.Row, column)
 		switch t.Key {
 		case No:
 			b.WriteString("no key")
@@ -412,18 +422,24 @@ func (c *Card) Look(ctx context.Context) (State, error) {
 	for _, s := range d.Slots {
 		bySlot[s.Slot] = s
 	}
-	// The slots of the layout are taken four at a time; row 1 is the card's own.
-	for i, name := range evidencepiv.Slots()[4:] {
+	// The slots are taken four at a time, one row each. A slot that the card did not describe is not reported.
+	for i, name := range evidencepiv.Slots() {
 		s := bySlot[name]
 		cert, err := c.certificate(ctx, name)
 		if err != nil {
 			return State{}, err
 		}
-		out.Slots = append(out.Slots, SlotState{
-			Slot: name, Row: i/4 + 2, Column: columns[i%4], Key: answerOf(s.Key), Algorithm: s.Algorithm,
+		state := SlotState{
+			Slot: name, Row: i/4 + 1, Key: answerOf(s.Key), Algorithm: s.Algorithm,
 			PINPolicy: s.PINPolicy, TouchPolicy: s.TouchPolicy, Origin: s.Origin, SPKI: slices.Clone(s.SPKI),
 			Certificate: cert,
-		})
+		}
+		if state.Row == 1 {
+			out.Other = append(out.Other, state)
+			continue
+		}
+		state.Column = columns[i%4]
+		out.Slots = append(out.Slots, state)
 	}
 	return out, nil
 }
