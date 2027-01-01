@@ -511,7 +511,7 @@ The standby key ends 36 months after its birth, and only its own card can extend
 
 It may be asked at any time while the standby is not revoked, as long as the new end is later than the present one. A standby that has ended is extended too. When a renewal under the published key is due, the visit still plans the standby alone, and `leaves_out` says so (`object` `renewal`, `renewal-due`).
 
-The run is that of a renewal with the standby's card alone: its key and attestation are checked, one PIN, one touch for each signature. The card of the published key is not needed. The new trust set holds the standby's certificate with the signatures added; every other key and every vouch file is as it was. Then publish the certificate of the standby, and take its card back to its place.
+The run is that of a renewal with the standby's card alone: its key and attestation are checked, one PIN, one touch for each signature. The card of the published key is not needed. The new trust set holds the standby's certificate with the signatures added; every other key and every vouch file is as it was. Take its card back to its place afterwards. The certificate of the standby goes to others only if you published it before: `ritueel keys publish --key LABEL` sends it.
 
 ### What `check history` holds of a renewal
 

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/publish"
@@ -191,6 +192,62 @@ func TestAYesSendsToTheTickedServers(t *testing.T) {
 	r.until(func(p PublishFacts) bool { return rows(p) == onPGP+" mail, "+ubuntu+" ok" })
 	if len(r.faults) != 0 {
 		t.Errorf("faults: %v", r.faults)
+	}
+}
+
+// The page sends no standby key (record 0008, rule 21), and a server without it lacks nothing.
+func TestThePageSendsNoStandbyKey(t *testing.T) {
+	t.Parallel()
+	r, b := published(t, (*severaltest.Bundle).Birth)
+	r.start()
+	r.must(openPage)
+	r.until(pageShows(bothNone))
+	r.must(sayYes)
+	p := r.until(func(p PublishFacts) bool { return p.Sent != nil && len(p.Sent.To) == 2 })
+	if rows(p) != onPGP+" mail, "+ubuntu+" ok" {
+		t.Errorf("after the send: %s", asJSON(t, p))
+	}
+	said := strings.Join(r.person.yes[0].Lines, "\n")
+	for _, label := range []string{"A", "B"} {
+		if !strings.Contains(said, b.Fingerprint(label)) || r.world.At(ubuntu).Keys[b.Fingerprint(label)] == nil {
+			t.Errorf("key %s was not named and sent:\n%s", label, said)
+		}
+	}
+	if strings.Contains(said, b.Fingerprint("C")) || strings.Contains(said, "standby") || r.world.At(ubuntu).Keys[b.Fingerprint("C")] != nil {
+		t.Errorf("the standby key was named or sent:\n%s", said)
+	}
+	for _, s := range p.Servers {
+		if len(s.Standby) != 0 {
+			t.Errorf("%s: %q", s.Name, s.Standby)
+		}
+	}
+}
+
+// A standby key that is on a server or in the list on GitHub is named, whatever else they have. Nothing is to be done for it.
+func TestThePageNamesAStandbyKeyThatIsPublished(t *testing.T) {
+	t.Parallel()
+	r, b := published(t, (*severaltest.Bundle).Birth)
+	old := b.Certificate("C")
+	b.Renew(severaltest.Renewal{By: "C", At: severaltest.Born.Add(24 * time.Hour), Self: true})
+	r.world = servertest.New(onPGP, ubuntu, publish.GitHub)
+	r.world.At(onPGP).Put(b.Certificate("C"))
+	for _, one := range [][]byte{b.Certificate("A"), b.Certificate("B"), old} {
+		r.world.At(ubuntu).Put(one)
+	}
+	r.world.At(publish.GitHub).Lists["quokka"] = [][]byte{b.Certificate("B"), b.Certificate("C")}
+	r.start()
+	r.must(openPage)
+	p := r.until(pageShows(onPGP + " none +, " + ubuntu + " ok"))
+	for i, want := range []string{"Your standby key C is there.", "An older copy of your standby key C is there."} {
+		if s := p.Servers[i]; len(s.Lines) != 0 || len(s.Standby) != 2 || s.Standby[0] != want || s.Standby[1] != "Others do not need it before it takes over, and this page does not send it." {
+			t.Errorf("%s: %q %q", s.Name, s.Lines, s.Standby)
+		}
+	}
+	r.must(`{"do":"publish-github","id":"owner-1/main","name":"quokka"}`)
+	p = r.until(func(p PublishFacts) bool { return p.GitHub.GPG.Which == hasOK })
+	id := strings.ToUpper(b.Fingerprint("C")[24:])
+	if s := p.GitHub.GPG.Standby; len(s) != 2 || s[0] != "Your standby key C is in the list." || !strings.Contains(s[1], "delete the entry with the key ID "+id) {
+		t.Errorf("GitHub: %q", s)
 	}
 }
 
@@ -380,7 +437,11 @@ func TestATestKeyIsNeverSent(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.start()
-	r.walk(at("publish", PhaseForm))
+	v := r.walk(at("publish", PhaseForm))
+	// the standby key of root-b is not among what the page names as sent
+	if step, ok := v.Goal.Steps[v.Goal.At].(*PublishStep); !ok || !slices.Equal(step.Names, []string{"root-a", "day-a"}) {
+		t.Errorf("the step: %s", asJSON(t, v.Goal.Steps[v.Goal.At]))
+	}
 	p := r.until(pageShows(onPGP + " none, " + ubuntu + " none"))
 	if p.Ask != nil || p.NoYes != neverTest {
 		t.Errorf("the page of a test key: %s", asJSON(t, p))

@@ -171,9 +171,28 @@ func TestRevokeOfAReplacedKeyAfterTheNewPublishedKeyIsLost(t *testing.T) {
 	rr2New(b, "B", openpgp.Superseded, raOver).refused(t, []string{keyend.StillNeeded}, "key E", "no live key to sign, and none to authenticate, and none to encrypt")
 
 	// and both of the pair: B is not taken back, and it ends as compromised only
-	rr2New(b, "E", openpgp.Compromised, severaltest.Reborn.AddDate(0, 0, 4)).ends(t, "no standby can take over")
+	const noOther = "there is no other main key"
+	e := rr2New(b, "E", openpgp.Compromised, severaltest.Reborn.AddDate(0, 0, 4))
+	e.ends(t, "no standby can take over", "what is left: key B, which your new main keys replaced, fingerprint "+b.Fingerprint("B")+", ", "the old key is not taken back; start a new bundle",
+		"ritueel revoke B --reason compromised --material FILE, on any day", "as superseded it does not end")
 	rr2New(b, "B", openpgp.Superseded, raOver).refused(t, []string{keyend.TargetRequired}, "--reason compromised")
-	rr2New(b, "B", openpgp.Compromised, raOver).ends(t, "WARNING: nothing is left to sign with")
+	last := rr2New(b, "B", openpgp.Compromised, raOver)
+	last.ends(t, "WARNING: nothing is left to sign with. After this only key C is valid, a standby key that never takes over", "what is left: key C, a standby key that never takes over",
+		"start a new bundle", "ritueel revoke C --reason superseded --material FILE, on any day")
+	c := rr2New(b, "C", openpgp.Superseded, raOver.AddDate(0, 0, 1))
+	c.ends(t, "every main key of this bundle is ended; start a new bundle")
+	for name, r := range map[string]*rr2Run{"E": e, "B": last, "C": c} {
+		if strings.Contains(r.said.String(), noOther) || name != "C" && strings.Contains(r.said.String(), "every main key of this bundle is ended") {
+			t.Errorf("after the end of %s:\n%s", name, r.said.String())
+		}
+	}
+}
+
+// The next step after the end of a born key is the command that the guide names, and the files are for a person who publishes by hand.
+func TestRevokeOfABornKeyNamesKeysPublish(t *testing.T) {
+	b := rr2Bundle(t, "", rr2All...)
+	rr2New(b, "B", openpgp.Superseded, raOver).ends(t, "1. run ritueel keys publish: it asks first, and then sends the ended public key of key B", "by hand these are the files, from ",
+		b.Fingerprint("B")+".asc (key B, with its revocation)", b.Fingerprint("D")+".asc (key D, the published key)")
 }
 
 // The entry of B that stays beside that of D may give another day, with a reason.

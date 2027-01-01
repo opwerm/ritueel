@@ -9,16 +9,17 @@ import { Mono, said, T } from '../../ui/T';
 
 export const P = ({ children }: { children: ReactNode }) => <p className="mb-3 max-w-[60ch] wrap-anywhere">{said(children)}</p>;
 
-/** What differs, one line for each thing. */
-export const Lines = ({ lines }: { lines: string[] }) => (
-  <ul className="mb-3 list-disc pl-[1.2em]">
-    {lines.map((line, i) => (
-      <li key={i} className="mb-[3px]">
-        <T>{line}</T>
-      </li>
-    ))}
-  </ul>
-);
+/** What differs, or what a place has of a standby key, one line for each thing. */
+export const Lines = ({ lines }: { lines?: string[] }) =>
+  lines?.length ? (
+    <ul className="mb-3 list-disc pl-[1.2em]">
+      {lines.map((line, i) => (
+        <li key={i} className="mb-[3px]">
+          <T>{line}</T>
+        </li>
+      ))}
+    </ul>
+  ) : null;
 
 /** A link to a page outside the app, with its address beside it as text. */
 export function Out({ to, children }: { to: LinkName; children: string }) {

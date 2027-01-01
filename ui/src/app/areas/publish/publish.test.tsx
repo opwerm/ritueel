@@ -6,7 +6,7 @@ import { drawn, safePages, wordsOf, type Walked } from '../../testkit';
 import type { Person } from '../../try/testkit';
 import { at, begin, cardId, doChange } from '../changes/testkit';
 import { PublishPage } from './Publish';
-import { countOf } from './words';
+import { countOf, whatIsSent } from './words';
 
 // The Publish page in each state that the made-up servers and GitHub can have. Its rows are closed: a closed row is in the
 // markup too, so the tests read all of it.
@@ -109,11 +109,35 @@ describe('the page', () => {
     expect(text).not.toContain('Copy the fingerprint');
   });
 
+  // A standby key is not sent, so a place with everything else is up to date, and what it has of the standby key is still named.
+  it('names a standby key that is on a server or in the list on GitHub', () => {
+    const me = at('made');
+    act(me, { do: 'publish-open', id: MAIN });
+    const view = structuredClone(me.engine.view());
+    const facts = view.publish!.find((f) => f.id === MAIN)!;
+    facts.servers = [
+      { name: 'one.example.org', which: 'ok', lines: [], standby: ['Your standby key C is there.'] },
+      { name: 'two.example.org', which: 'none', lines: [], ticked: true, standby: ['An older copy of your standby key C is there.'] },
+    ];
+    facts.github = { name: 'example-person', unused: false, gpg: { which: 'ok', lines: [], standby: ['Your standby key C is in the list.'] } };
+    const text = wordsOf(drawn(view, Main)).replace(/\s+/g, ' ');
+    for (const want of ['This server has your newest public key.', 'Your standby key C is there.', 'An older copy of your standby key C is there.', 'Your standby key C is in the list.']) expect(text).toContain(want);
+  });
+
+  it('says of a lost root card that the new standby key is not sent', () => {
+    const lost = { card: 'root-a', standby: 'root-c', took: true, ended: ['day-a'], days: ['day-b'] };
+    const sends = { id: MAIN, which: 'lost-card', main: 'root-b', names: ['root-b'] } as const;
+    const took = whatIsSent({ ...sends, names: ['root-b'], lost });
+    expect(took).toContain('the public key of root-b as your published main key. The new standby key on root-c is not sent: others do not need it before it takes over.');
+    const stays = whatIsSent({ ...sends, names: ['root-a'], main: 'root-a', lost: { ...lost, card: 'root-b', took: false, ended: [], days: [] } });
+    expect(stays).toContain('the end of the standby main key on root-b. Your published main key stays on root-a. The new standby key on root-c is not sent');
+  });
+
   it('says what is sent, that it cannot be taken back, and names every server in the yes', () => {
     const text = words(at('publish'));
     expect(text).toContain('Publish your new keys?');
     expect(text).toContain('This is the only step that you cannot take back.');
-    expect(text).toContain('What is sent: the public keys of root-a, root-b and day-a.');
+    expect(text).toContain('What is sent: the public keys of root-a and day-a.');
     expect(text).toContain('Yes: send my new keys to keys.openpgp.org and keyserver.ubuntu.com. What is sent can never be taken back.');
   });
 

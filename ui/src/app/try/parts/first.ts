@@ -284,7 +284,8 @@ export function goal(world: World, want: Want): MadeGoal {
   for (const made of steps) if (made.step.kind === 'touch' && made.step.run === 'main-keys') made.oldKey = want.old;
   // An old key that becomes the main key in a file signs for nothing: it is the key.
   const adopted = want.old && want.place === 'file';
-  const sent = [...(soft ? [soft.name] : roots), ...days, ...(want.cloudSign ? [sign] : [])];
+  // The standby key of the second root card is not sent.
+  const sent = [...(soft ? [soft.name] : roots.slice(0, 1)), ...days, ...(want.cloudSign ? [sign] : [])];
   const named = withNames(steps, roots, { id: 'me/main', names: sent, oldSigns: want.old && !adopted, adopted });
   return {
     id: 'first-gpg',

@@ -32,15 +32,16 @@ export function headOf({ which, names, lost }: Sends, done: boolean, noCopy?: bo
   return { title: title ?? '', lead: `${found} ${readyWords(noCopy)}` };
 }
 
-/** "The public keys of root-a, root-b and day-a." What a person says yes to, in full. */
+/** "The public keys of root-a and day-a." What a person says yes to, in full. A standby key is not among it. */
 export function whatIsSent({ which, main, names, oldSigns, lost, gone }: Sends): string {
   const lines: string[] = [];
   if (lost) {
     lines.push(
       lost.took
-        ? `the end of the main key on ${lost.card}, and the public key of ${main} as your published main key, with the new standby key on ${lost.standby}.`
-        : `the end of the standby main key on ${lost.card}, and the new standby key on ${lost.standby}. Your published main key stays on ${main}.`,
+        ? `the end of the main key on ${lost.card}, and the public key of ${main} as your published main key.`
+        : `the end of the standby main key on ${lost.card}. Your published main key stays on ${main}.`,
     );
+    lines.push(`The new standby key on ${lost.standby} is not sent: others do not need it before it takes over.`);
     if (lost.days.length) lines.push(`The keys of ${list(lost.days)} go there too. The keys of ${list(lost.ended)} are ended with the main key that signed for them.`);
   } else if (which === 'changed' && gone) lines.push(`your public key, which now says that the keys of ${gone} are ended${names.length ? `, and has the new keys of ${list(names)}` : ''}.`);
   else if (which === 'changed') lines.push('your public key, with the new last days of your keys.');

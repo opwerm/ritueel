@@ -168,7 +168,7 @@ func TestTheStandbyVisitExtendsTheStandby(t *testing.T) {
 				}
 				w.dayUntouched()
 				w.says(w.console.String(), "your standby key itself", "only that of the standby key "+w.label+" has new signatures",
-					"Publish the certificate of the standby key", "Take the card of the standby key back to its place.")
+					"Others do not need the standby key before it takes over, and ritueel keys publish does not send it", "ritueel keys publish --key "+w.label+" sends it", "Take the card of the standby key back to its place.")
 				if last := done.NextSteps[len(done.NextSteps)-1].Code; last != ceremony.NextReturnCard {
 					t.Errorf("the last step is %q", last)
 				}

@@ -109,6 +109,11 @@ func (r *reader) person(insp *history.Inspection) bool {
 		r.add(old)
 	}
 
+	if k := st.Replaced(); k != nil && k.Role == personalstate.RoleReplaced {
+		r.add(r.replaced(st, k, mainID, cardFiles))
+	}
+	r.rootCards(lost)
+
 	places := st.SubkeyDelegations()
 	if slices.ContainsFunc(top.Subkeys, func(s personalstate.Subkey) bool {
 		if s.Revoked || held[s.Fingerprint] || slices.Contains(s.Capabilities, "encrypt") || s.HasEnd && !s.End.After(r.now) {
@@ -127,7 +132,37 @@ func (r *reader) person(insp *history.Inspection) bool {
 	return true
 }
 
-func rank(kind string) int { return slices.Index([]string{"top", "brought", "day"}, kind) }
+func rank(kind string) int { return slices.Index([]string{"top", "old", "brought", "day"}, kind) }
+
+// replaced is the sheet of the born key k that a new pair of main keys replaced and that is not ended yet. It signed for the
+// new main keys and for the day-to-day cards that still work under it.
+func (r *reader) replaced(st *personalstate.State, k *personalstate.MainKey, mainID string, cardFiles []*wanted.Card) Key {
+	id := r.id("old")
+	old := Key{
+		ID: id, Kind: "old", Way: string(guide.KeyGPG), Place: "cards", Test: st.Test, Until: NotKnown, RenewBy: NotKnown,
+		Signs: []string{mainID}, Doings: []Doing{doing("end", guide.GoalEnd, guide.KeyGPG, "cards")},
+	}
+	if k.HasEnd {
+		old.Until = day(k.End)
+	}
+	name := rootCardName(k.CardSerial, st.Facts, cardFiles)
+	if name == "" {
+		name = NotKnown
+		r.note(saysCardName)
+	} else {
+		r.onCard(name, rootCardPin, CardKey{ID: id, Text: "Your earlier main key"})
+		old.Cards = []KeyCard{{ID: name, Name: name, Others: []string{}}}
+	}
+	old.Names = []string{name}
+	old.Things = []Thing{{Name: name, Kind: "card", Role: "root"}}
+	old.Fingerprints = []Fingerprint{{Name: name, Text: k.Fingerprint}}
+	for _, other := range r.facts.Keys {
+		if other.Kind == "day" && other.SignedBy == id {
+			old.Signs = append(old.Signs, other.ID)
+		}
+	}
+	return old
+}
 
 // days adds the sheets of the day-to-day cards, and returns the ids of those that the main key top signed for. lost is
 // what can be done after a loss.
@@ -202,16 +237,23 @@ func (r *reader) days(st *personalstate.State, cardFiles []*wanted.Card, top *pe
 			card.Lost = &Loss{Keys: len(card.Keys), Cards: "A new day-to-day card takes its place."}
 		}
 	}
-	// the root cards of the main keys
+	return signed
+}
+
+// rootCards says for the root cards of the main keys what a loss takes. A key that a new pair replaced gets no new card.
+func (r *reader) rootCards(lost Doing) {
 	for i := range r.facts.Cards {
 		card := &r.facts.Cards[i]
 		if card.Pin.Which != rootCardPin.Which {
 			continue
 		}
 		card.Doings = []Doing{lost}
-		if lost.Built {
-			card.Lost = &Loss{Keys: len(card.Keys), Cards: "A new card takes its place."}
+		if !lost.Built {
+			continue
+		}
+		card.Lost = &Loss{Keys: len(card.Keys), Cards: "A new card takes its place."}
+		if !slices.ContainsFunc(card.Keys, func(k CardKey) bool { return k.ID != r.id("old") }) {
+			card.Lost.Cards = "It needs no new card: your new main keys took its place."
 		}
 	}
-	return signed
 }

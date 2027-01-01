@@ -205,7 +205,12 @@ export function gitHubRows(facts: PublishFacts): (OpenRow & { done?: boolean })[
     purpose: purpose[kind],
     ...stateOf(entry),
     done: entry.which === 'ok',
-    body: <Body facts={facts} kind={kind} entry={entry} />,
+    body: (
+      <>
+        <Lines lines={entry.standby} />
+        <Body facts={facts} kind={kind} entry={entry} />
+      </>
+    ),
   });
   return [row('gpg', gpg), ...(login ? [row('ssh', login)] : [])];
 }

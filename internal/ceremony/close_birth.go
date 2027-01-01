@@ -193,12 +193,15 @@ func (f *closeFacts) birthLines() []string {
 	case c == nil && b.Adopted == nil: // the reader of the plan takes it only with no_earlier_key
 		lines = append(lines, fmt.Sprintf("the attempt is of the birth of your first main keys, %s to publish and %s as its standby",
 			esc(b.Keys[0].Label), esc(b.Keys[1].Label)))
+	case b.NewPair():
+		lines = append(lines, fmt.Sprintf("the attempt is of the birth of two new main keys, %s to publish and %s as its standby, which the published key %s was to certify",
+			esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(c.Label)))
 	case c != nil:
-		by := "the published key " + esc(c.Label)
+		by := "the published key " + esc(c.Label) + " was"
 		if a := b.Adopted; a != nil {
-			by += " and the key " + esc(a.Label)
+			by = "the published key " + esc(c.Label) + " and the key " + esc(a.Label) + " were"
 		}
-		lines = append(lines, fmt.Sprintf("the attempt is of the birth of a new standby main key %s, which %s were to certify", esc(b.Keys[0].Label), by))
+		lines = append(lines, fmt.Sprintf("the attempt is of the birth of a new standby main key %s, which %s to certify", esc(b.Keys[0].Label), by))
 	default:
 		lines = append(lines, fmt.Sprintf("the attempt is of the birth of the new main keys %s and %s, which the key %s was to certify",
 			esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(b.Adopted.Label)))

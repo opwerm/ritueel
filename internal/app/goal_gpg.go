@@ -227,7 +227,7 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 		away, use = 4, 3
 		out.Parts = slices.Insert(out.Parts, len(out.Parts)-1, "Publish")
 		publish := PublishStep{Base: Base{Kind: "publish", Part: 3, Title: "Publish your new keys", Needs: "your yes. This cannot be taken back"},
-			Which: "first", Main: j.roots[0], Names: append(slices.Clone(j.roots), j.days...), OldSigns: j.old}
+			Which: "first", Main: j.roots[0], Names: append([]string{j.roots[0]}, j.days...), OldSigns: j.old} // the standby key is not published
 		add(Work{View: &publish, Do: func(ctx context.Context, l *Leader) error { return l.Publish(ctx, publish) }})
 	}
 	if f.Window {

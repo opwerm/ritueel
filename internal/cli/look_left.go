@@ -488,7 +488,7 @@ func (b *bundleLook) firstEnd(now time.Time) (what string, at time.Time, ok bool
 		if k.Revoked || !k.HasEnd {
 			continue
 		}
-		take(roleWords(k), k.End)
+		take(roleWords(b.res.MainKeys, k), k.End)
 		if k.Active {
 			subkeys(k.Subkeys)
 		}
@@ -502,11 +502,15 @@ func (b *bundleLook) firstEnd(now time.Time) (what string, at time.Time, ok bool
 	return what, at, ok
 }
 
-func roleWords(k personalstate.MainKey) string {
+// roleWords names the key k of a bundle with the main keys keys.
+func roleWords(keys []personalstate.MainKey, k personalstate.MainKey) string {
 	switch k.Role {
 	case personalstate.RoleAdopted:
 		return "the old GPG key"
 	case personalstate.RoleStandby:
+		if behindReplaced(keys, k) {
+			return "the earlier standby main key"
+		}
 		return "the standby main key"
 	case personalstate.RoleReplaced:
 		return "the earlier main key"

@@ -65,3 +65,46 @@ func TestTheWordsOfTheEndOfAReplacedKeyAndOfItsStandby(t *testing.T) {
 		t.Errorf("after the end of C: %s", text)
 	}
 }
+
+// Both keys of the new pair are lost: status does not ask for the day of the overlap, which cannot come, but says what is left.
+func TestTheWordsOfAReplacedKeyWhenTheNewKeysAreLost(t *testing.T) {
+	keys := []personalstate.MainKey{
+		{Label: "B", Role: personalstate.RoleReplaced},
+		{Label: "C", Role: personalstate.RoleStandby, VouchedBy: "B"},
+		{Label: "D", Role: personalstate.RolePublished, Replaces: "B"},
+		{Label: "E", Role: personalstate.RoleStandby, VouchedBy: "D"},
+	}
+	const left = "key B, which your new main keys replaced, is not ended, but the old key is not taken back; start a new bundle\n"
+	if text := statusText(&status.Result{MainKeys: keys}); strings.Contains(text, left) {
+		t.Errorf("with the new keys: %s", text)
+	}
+	keys[2].Revoked, keys[3].Revoked = true, true
+	text := statusText(&status.Result{MainKeys: keys})
+	if !strings.Contains(text, left) || !strings.Contains(text, "ritueel revoke B --reason compromised --material FILE ends it, on any day") || strings.Contains(text, "revoke B --reason superseded") {
+		t.Errorf("without them: %s", text)
+	}
+}
+
+// Four keys on two lists of names: a person must be able to tell the new standby key from that of before.
+func TestTheStandbyOfAReplacedKeyIsCalledEarlier(t *testing.T) {
+	keys := []personalstate.MainKey{
+		{Label: "B", Role: personalstate.RoleReplaced},
+		{Label: "C", Role: personalstate.RoleStandby, VouchedBy: "B"},
+		{Label: "D", Role: personalstate.RolePublished, Replaces: "B"},
+		{Label: "E", Role: personalstate.RoleStandby, VouchedBy: "D"},
+	}
+	for _, c := range []struct {
+		key         personalstate.MainKey
+		list, short string
+	}{
+		{keys[0], "    Earlier main key, ", "the earlier main key"},
+		{keys[1], "    Earlier standby main key, ", "the earlier standby main key"},
+		{keys[3], "    Standby main key, ", "the standby main key"},
+	} {
+		var w strings.Builder
+		(&bundleLook{res: &status.Result{MainKeys: keys}}).writeMainKey(&w, c.key, time.Now())
+		if got := roleWords(keys, c.key); got != c.short || !strings.HasPrefix(w.String(), c.list) {
+			t.Errorf("key %s: %q, %q", c.key.Label, got, w.String())
+		}
+	}
+}

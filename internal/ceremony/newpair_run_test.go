@@ -450,6 +450,9 @@ func (w *npW) again(p *ceremony.PlanOut, old map[string][]byte, writesOfB int, s
 		w.noStaleWords(stopped.Error())
 		if out := w.close(p.Name); out.code != 0 {
 			t.Fatalf("after %v: close: %d %s%s", stopped, out.code, out.stdout, out.stderr)
+		} else if said := out.stdout + out.stderr; !strings.Contains(said, "the attempt is of the birth of two new main keys, D to publish and E as its standby, which the published key B was to certify") ||
+			strings.Contains(said, "new standby main key") {
+			t.Errorf("after %v: the words of close:\n%s", stopped, said)
 		}
 		if _, err := w.run(p, nil); err == nil {
 			t.Fatalf("after %v: the closed plan ran again", stopped)

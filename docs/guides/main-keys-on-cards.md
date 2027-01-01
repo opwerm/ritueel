@@ -55,7 +55,7 @@ You need:
 9. **Make the daily keys.** Plug in the day card and the root card of `B`. Run `ritueel --dir DIR apply --card-port PORT`, with the port of the day card. Two cards are connected, so without the flag `apply` refuses and lists the ports. Type the digest characters, the PIN of the root card, the passphrase of the sealed file and the user PIN of the day card. Touch each card when asked. Result: two keys on the day card, bound by `B`.
 10. **Read the plan of the encryption key.** Run `ritueel --dir DIR apply --plan-only`. Result: it says that it makes the encryption key. If it says `nothing to apply`, write `encryption: true` in `want/roots/openpgp.yaml`, as in step 1.
 11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then unplug the root card. Plug in the day card and run `apply` again. Type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
-12. **Move to the new key.** Publish the certificate files of the newest folder of `trust/` by hand. Import them where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
+12. **Move to the new key.** Run `ritueel --dir DIR keys publish`: it sends `A` and `B`, after your `yes`. It does not send the standby `C`: others do not need that key before it takes over. Import the certificate files of the newest folder of `trust/` where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
 
 ## With no key before
 
@@ -68,7 +68,7 @@ You have no OpenPGP key yet. Then `B` and `C` are your first keys, and there is 
 3. Do steps 2 to 11 above, with these differences:
    - No command takes `--key-dir`. Step 4 is `ritueel --dir DIR apply --revocation-dir REV`, and it asks for no passphrase of `A`. `B` certifies `C`, and nothing certifies `B`.
    - Leave `encryption_generation` out until a takeover asks for it.
-4. Publish the certificate files of the newest folder of `trust/` by hand.
+4. Run `ritueel --dir DIR keys publish`. It sends `B`, after your `yes`, and not the standby `C`.
 
 The later sections hold for you too. Leave out `--key-dir KEYS` and what is said about `A`. After a lost published card, the entry of `C` says `role: published` and `replaces: none`, with no `overlap_until`.
 
@@ -125,7 +125,7 @@ The standby key `C` ends 36 months after its birth, and only its own card can ex
 
 1. Plug in the card of `C`. The card of `B` is not needed. Run `ritueel --dir DIR apply --with root-b`, with the name of the card file of `C`.
 2. Type the digest characters, then the PIN of the card. Touch the card each time it blinks. Commit the bundle.
-3. Publish the certificate of `C` from the newest folder of `trust/`, where you published it before.
+3. Publish nothing: others do not need `C` before it takes over. Only if you published `C` before, run `ritueel --dir DIR keys publish --key C`, so that they see its new end.
 4. Take the card back to its place.
 
 `C` now ends 36 months after this visit. A visit after the end works too.
@@ -135,7 +135,7 @@ The standby key `C` ends 36 months after its birth, and only its own card can ex
 Lost, broken or stolen: the reason is always `compromised`. The full steps are in [A lost root card](lost-root-card.md#a-persons-main-key). In short:
 
 1. Fetch the `compromised` revocation file of `B`. Run `ritueel --dir DIR revoke B --reason compromised --material FILE`. Type the first eight characters of the fingerprint of `B`. It needs no card. `C` is the published key now.
-2. Publish the two `.asc` files that `revoke` names.
+2. Run `ritueel --dir DIR keys publish`. It sends the end of `B`, and `C`, which took over.
 3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`, or `replaces: none` alone if you had no key before. With `encryption: true`, raise `encryption_generation` in the same edit. Take out each delegation that the steps name as never bound.
 4. Add a new day-to-day card and delegations with new names, as in step 7. Then run `ritueel --dir DIR apply` until it says `nothing to apply`. When two cards are plugged in, add `--card-port PORT` with the port of the day card. After a new encryption key is made, compare it as in step 11. The old cards are never written again, and they still read old mail.
 
@@ -180,13 +180,13 @@ Before you start:
 3. Run `ritueel --dir DIR apply --plan-only`. Result: it says that the two new main keys replace `B`, and counts the touches of each card.
 4. Plug in the three cards and no other YubiKey. Run `ritueel --dir DIR apply --revocation-dir REV`, with an empty `REV`. Type the passphrases of the two sealed files, then the PIN of the card of `B`. Then, for each new card, touch it and type its PIN. Touch a card each time it blinks. Compare the two fingerprints and type `yes`. Nothing on the card of `B` is changed.
 5. Keep the four new revocation files in two places, as in step 5.
-6. Publish `B` and `D` together: run `ritueel --dir DIR keys publish`.
+6. Publish `B` and `D` together: run `ritueel --dir DIR keys publish`. It does not send the standby keys `C` and `E`.
 7. Make new daily keys and an encryption key under `D`, on the new day-to-day card, as in steps 7 to 11. Your old cards still work until `B` ends. ritueel writes nothing more to them.
 
 During the overlap:
 
 - The keys of a lost old day card are revoked by `B`, on its root card: `ritueel --dir DIR revoke --card CARD --reason compromised`.
-- If `D` is lost, revoke it: `E` takes over. If `D` and `E` are both lost, nothing can be made any more. `B` is not taken back: start a new bundle.
+- If `D` is lost, revoke it: `E` takes over. If `D` and `E` are both lost, nothing can be made any more. The old key is not taken back; start a new bundle. `B` then ends only with `--reason compromised` and its `compromised` file, on any day: `superseded` is refused, because no key that took its place is left.
 
 After the day:
 
@@ -209,7 +209,7 @@ Revoke the keys of the lost card, then replace the card. The reason for a lost o
 
 1. Choose who revokes. For a card with keys under the published key, plug in the root card of that key and run `ritueel --dir DIR revoke --card CARD --reason compromised`. For an old card with a key under `A`, add `--key-dir KEYS`; no card is needed.
 2. Read the plan: the card and its serial, the reason and the subkeys. Type the first eight characters of the plan digest. Then type the PIN of the root card, and touch the card once for each subkey. With `--key-dir`, type the passphrase of the key file instead. Result: a new trust set.
-3. Commit. Publish the certificate files of the newest folder of `trust/` by hand. Until you do, others still accept the lost keys.
+3. Commit. Run `ritueel --dir DIR keys publish`. Until you do, others still accept the lost keys.
 4. Make a new card file for the new card, and delegations with names that no earlier delegation had. Take out the delegations that name the lost card. Run `ritueel --dir DIR apply` until it says `nothing to apply`. When two cards are plugged in, add `--card-port PORT` with the port of the day card. The new card gets new keys and the current encryption key. `ritueel` writes nothing more to the lost card.
 5. The encryption key is not revoked: whoever has the lost card and its user PIN can read the mail encrypted so far. To make a new one, raise `encryption_generation` in the root file and run `apply` again, as in step 11.
 

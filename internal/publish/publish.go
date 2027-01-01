@@ -69,9 +69,15 @@ type Key struct {
 	Own *openpgp.ServedKey
 	// Vouched is true when what is sent also has signatures of other keys, which the view does not show.
 	Vouched bool
+	// Standby is true for a standby key that is not ended. It is not published before it takes over (record 0008, rule 21), so a server lacks
+	// nothing without it. Named is true when the person named the key: then it is sent like any other.
+	Standby, Named bool
 	// certificate and own are what [NewKey] got, for the publish process.
 	certificate, own []byte
 }
+
+// IsSent reports whether a send takes the key. It is false for a standby key that the person did not name.
+func (k *Key) IsSent() bool { return !k.Standby || k.Named }
 
 // NewKey makes a Key from the packets of a public key. certificate is what is sent; own is the same key without the
 // signatures of other keys, which is what a copy is compared with.

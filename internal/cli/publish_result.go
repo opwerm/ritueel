@@ -11,6 +11,8 @@ type ServerKeyRef struct {
 	// Label and Fingerprint are of the main key.
 	Label       string `json:"label"`
 	Fingerprint string `json:"fingerprint"`
+	// Standby is true for a standby key that is not ended. It is sent only with --key, so not-there is no fault of the server.
+	Standby bool `json:"standby,omitempty"`
 	// State is same, not-there, older, waits-for-mail, has-more, no-answer or not-read.
 	State string `json:"state"`
 	// Lacks is what the copy lacks, and OnlyThere what only the copy has.

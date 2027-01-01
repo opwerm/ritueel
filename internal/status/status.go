@@ -566,8 +566,11 @@ func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated boo
 // one that revoke ended, as compromised too, has none once nothing is missing under the published key (record 0007,
 // rule 11); when dated is false neither can be told. A former key, which is revoked, has a finding until sign, authenticate and
 // encrypt are live under the published key: critical for a compromised one. The standby of a key that a new pair replaced has
-// none once it is revoked: status asks for that end itself (record 0035, rule 9).
+// none, of its end or of its revocation: it never takes over, and status itself asks the person to end it (record 0035, rule 9).
 func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey, now time.Time, dated bool) error {
+	if st.LeftByPair(k) || k.Revoked && settledBefore(st, k) {
+		return nil
+	}
 	if k.Role == personalstate.RoleFormer {
 		if dated && st.NothingMissingUnderPublished(now) {
 			return nil
@@ -592,9 +595,6 @@ func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey
 	if !k.Revoked {
 		return r.judgeEnd(names, k.End, k.HasEnd, now, dated)
 	}
-	if st.LeftByPair(k) {
-		return nil
-	}
 	level := Alert
 	if k.Role == personalstate.RoleAdopted {
 		// revoke takes compromised and superseded only. The day of the overlap does not count: a stolen key ends on any
@@ -616,6 +616,17 @@ func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey
 	}
 	r.add(level, KindRoot, revoked, nil, time.Time{})
 	return nil
+}
+
+// settledBefore reports whether the published key came in the place of another key than the earlier published key k: it neither took over from k nor
+// replaced it. What ended with k was settled under the key that did, and is no work of the published key of now.
+func settledBefore(st *personalstate.State, k *personalstate.MainKey) bool {
+	p := st.Published()
+	if p == nil || k.Role != personalstate.RoleAdopted && k.Role != personalstate.RoleFormer || k.Label == p.VouchedBy {
+		return false
+	}
+	replaces := st.PublishedReplaces()
+	return replaces != nil && replaces.Label != k.Label
 }
 
 // add appends a finding; a date is given with its time.
