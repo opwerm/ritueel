@@ -158,6 +158,9 @@ export const changes: TryPart = {
       for (const card of m.world.cards) if (step.cards.includes(card.name)) card.plugged = false;
       m.next();
     },
+    'overlap-day': (m, { day }) => {
+      if (m.current()?.step.kind === 'overlap-day' && number(day) > number(m.world.areas.changes.today)) m.next();
+    },
     'end-day': (m, { key: id, day }) => {
       const { world } = m;
       if (number(day) <= number(world.areas.changes.today)) return;

@@ -79,6 +79,16 @@ func builtToday() []working {
 			steps: (*list).replaceRootKey,
 		},
 		{
+			goal: GoalEnd, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
+			limit: "A root key that was replaced, after its overlap, and proven with test keys only. A lost or stolen key is ended from its card.",
+			steps: (*list).endRootKey,
+		},
+		{
+			goal: GoalEnd, key: KeyGPG, built: cards(), today: []string{"ritueel revoke"},
+			limit: "Only the GPG key that you brought along, with its key directory: in good order after the overlap, or on any day when it was stolen. Proven with test keys only.",
+			steps: (*list).endBroughtKey,
+		},
+		{
 			goal: GoalLostCard, key: KeyGPG, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
 			limit: "Only with the main keys on two cards.",
 			steps: (*list).lostGPGCard,

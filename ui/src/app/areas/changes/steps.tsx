@@ -1,10 +1,14 @@
 // The steps of this area that have no touches.
+import { useEffect, useRef, useState } from 'react';
 import { Desk, KeyLane } from '../../draw/Desk';
 import { useEngine, useView } from '../../engine/context';
 import { list, useNotSaved } from '../../lib/words';
 import { Actions, Button, DoneLine, H1, Lead, Quiet } from '../../ui/bits';
 import { T } from '../../ui/T';
 import type { StepProps } from '../area';
+import type { DayProblem, TypedDay } from './day';
+import { readDay } from './day';
+import { DayFields } from './DayFields';
 
 const usePlugged = (name: string) => useView().cards.some((c) => c.name === name && c.plugged);
 
@@ -71,6 +75,52 @@ export function EndKey({ step, now }: StepProps<'end-key'>) {
           </Button>
         </Actions>
       )}
+    </>
+  );
+}
+
+/** The last day on which the old root key signs beside the new one. */
+export function OverlapDay({ step }: StepProps<'overlap-day'>) {
+  const engine = useEngine();
+  const today = useView().changes?.today;
+  const form = useRef<HTMLFormElement>(null);
+  const [typed, setTyped] = useState<TypedDay>({ day: '', month: '', year: '' });
+  const [problem, setProblem] = useState<DayProblem>();
+
+  useEffect(() => {
+    if (problem) form.current?.querySelector<HTMLElement>(`#end-${problem.field}`)?.focus();
+  }, [problem]);
+
+  if (!today) return null;
+  return (
+    <>
+      <H1>{`Until which day should ${step.card} sign too?`}</H1>
+      <Lead>
+        {`Until that day both root keys sign. Every machine that trusts your root needs the new root certificate before it ends. Only you know how long that takes, so ritueel proposes no day.`}
+      </Lead>
+      <form
+        ref={form}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          const read = readDay(typed, today);
+          if ('field' in read) return setProblem(read);
+          setProblem(undefined);
+          void engine.act({ do: 'overlap-day', day: read });
+        }}
+      >
+        <fieldset className="mb-4.5 min-w-0">
+          <legend className="mb-1 font-semibold">
+            <T>{`Last day of ${step.card}`}</T>
+          </legend>
+          <DayFields typed={typed} onType={setTyped} today={today} problem={problem} />
+        </fieldset>
+        <Actions>
+          <Button tone="main" type="submit">
+            Continue
+          </Button>
+        </Actions>
+      </form>
     </>
   );
 }

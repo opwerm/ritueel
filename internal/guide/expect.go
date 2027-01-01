@@ -713,6 +713,19 @@ func (l *list) replaceRootKey() {
 	}))
 }
 
+// endRootKey is the end of a root key that was replaced, after its overlap: every root card signs the list without it.
+func (l *list) endRootKey() {
+	l.finish(false, l.add(Step{
+		Kind: KindEndOldKey, At: AtCard, Change: files.ChangeRetireCompanyKey, Card: l.a.Names.Root[0],
+		Cards: with(PresenceIn, l.a.Names.Root...), Command: "ritueel apply",
+	}))
+}
+
+// endBroughtKey is the end of the main key that the person brought along: its revocation was made at the adoption.
+func (l *list) endBroughtKey() {
+	l.finish(false, l.add(Step{Kind: KindEndOldKey, At: AtFile, Change: files.ChangeRevokeMainKey, Command: "ritueel revoke"}))
+}
+
 // lostDailyCard is a lost day-to-day card: its keys are ended and published first, then a new card takes its place.
 func (l *list) lostDailyCard() {
 	a := l.a

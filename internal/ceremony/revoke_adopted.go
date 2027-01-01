@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keyend"
 	"ritueel.id/ritueel/internal/keystore/software"
@@ -98,6 +99,36 @@ func judgeEndDay(fsys fsx.FS, st *personalstate.State, a *personalstate.MainKey,
 		return nil, &RefusedError{Reasons: codes, Msg: fmt.Sprintf("key %s does not end as superseded yet: %s. %s; nothing was written", a.Label, strings.Join(words, ". Also, "), stolen)}
 	}
 	return d, nil
+}
+
+// JudgeAdoptedEnd says why the adopted key of the bundle cannot end now for the reason, and nil when it can. It asks for
+// no passphrase and writes nothing, so a person can be told before anything is asked of them. [Revoke] judges it again.
+func JudgeAdoptedEnd(ctx context.Context, fsys fsx.FS, reason openpgp.Reason, at time.Time) error {
+	insp, err := history.Inspect(ctx, fsys)
+	if err != nil {
+		return err
+	}
+	if len(insp.Unfinished) > 0 {
+		return refused(ReasonAttemptOpen, "a ceremony attempt is open")
+	}
+	if insp.Report == nil || !insp.Report.Clean() || insp.State == nil {
+		return refused(ReasonHistory, "the history of the bundle does not hold")
+	}
+	st, err := personalstate.ReadFrom(fsys, insp)
+	if err != nil {
+		return err
+	}
+	a := st.Adopted()
+	switch {
+	case SoftwareKey(st) || a == nil:
+		return refused(ReasonNoBornKey, "the bundle holds no key that was brought along")
+	case a.Revoked:
+		return refused(ReasonKeyRevoked, "key %s is revoked already", a.Label)
+	case reason.Text != openpgp.Superseded.Text:
+		return nil
+	}
+	_, err = judgeEndDay(fsys, st, at)
+	return err
 }
 
 // openRevocationStore is the key store of a run that was given no other.

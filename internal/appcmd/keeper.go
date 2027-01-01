@@ -87,6 +87,8 @@ func answersOf(p app.Plan) guide.Answers {
 		if p.Root {
 			a.Key = guide.KeyRoot
 		}
+	case goalReplaceRoot, goalEndRoot:
+		rootKeyAnswers(p, &a)
 	default:
 		a.Goal, a.OldKey, a.DailyCards, a.Names.Daily = guide.GoalMakeGPG, !p.NoOldKey, len(p.Days), p.Days
 	}
@@ -126,9 +128,11 @@ func planOf(a guide.Answers) (app.Plan, bool) {
 			other, p.Days = a.Names.Root[1], a.Names.NewDaily
 		}
 		p.Goal, p.Root, p.Roots = goalLostRoot, a.Key == guide.KeyRoot, []string{a.Lost, other}
-		if a.Names.NewRoot != "" && !p.Root {
+		if a.Names.NewRoot != "" {
 			p.Roots = append(p.Roots, a.Names.NewRoot)
 		}
+	case a.Key == guide.KeyRoot && (a.Goal == guide.GoalReplace || a.Goal == guide.GoalEnd):
+		rootKeyPlan(a, &p)
 	default:
 		return p, false
 	}

@@ -283,7 +283,7 @@
         "owners": [],
         "lost": {
           "keys": 1,
-          "cards": "A new card in its place cannot be made yet.",
+          "cards": "A new card takes its place.",
           "root": true
         }
       },
@@ -298,7 +298,7 @@
         "owners": [],
         "lost": {
           "keys": 1,
-          "cards": "A new card in its place cannot be made yet.",
+          "cards": "A new card takes its place.",
           "root": true
         }
       }

@@ -72,11 +72,13 @@ func mgNothing(t *testing.T, m *mgComputer, term *mgTerm) {
 	}
 }
 
-func TestMakeGPGOtherGoalsStayNotBuilt(t *testing.T) {
+// A goal that asks a person does not start from a script, and keys make
+// needs to be told which kind of key.
+func TestMakeGPGOtherGoalsNeedAPerson(t *testing.T) {
 	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
 	for _, args := range [][]string{{"keys", "replace"}, {"keys", "end"}} {
 		r := adRun(t, func(e *Env) { e.Goals, e.Home = m.computer(), m.home }, args...)
-		if r.code != ExitUsage || !strings.Contains(r.stderr, "not built") {
+		if r.code != ExitUsage || !strings.Contains(r.stderr, "is not a terminal") {
 			t.Errorf("%q: (%d, %q)", args, int(r.code), r.stderr)
 		}
 	}

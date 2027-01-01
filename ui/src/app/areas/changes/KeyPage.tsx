@@ -32,9 +32,13 @@ export function KeyPage({ rest }: { rest: string[] }) {
   if (page === 'renew' && key.kind === 'top') return <GoalPage want={{ goal: 'renew', key: key.id }} back={back} />;
   // The signing key in AWS KMS of a software key belongs to the project, also on the sheet of the signing key.
   if (page === 'signing-key' && key.way === 'software') return <GoalPage want={{ goal: 'signing-key', key: `${owner}/software` }} back={back} />;
+  // A certificate root: one more key on a new card beside the one on `card`, and later the end of the replaced one.
+  if (page === 'replace' && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: 'replace', key: key.id, place: 'cards', card: more[0] ?? '' }} back={back} />;
+  if (page === 'end' && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: 'end', key: key.id }} back={back} />;
   if (page === 'stolen' && (key.kind === 'sign' || key.kind === 'service')) return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'day' && old) return <DayForm key={key.id} facts={key} today={changes.today} todayText={changes.todayText} />;
   if (page === 'end' && old) return <GoalPage want={{ goal: 'end', key: key.id }} back={back} day={{ to: link.key(key.id, 'day'), chosen: !!key.end }} />;
+  if (page === 'stolen' && key.kind === 'brought') return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'new') {
     const [at, account] = more;
     const one = key.places.find((p) => p.place === at && (!p.account || p.account === account));
@@ -160,13 +164,25 @@ function top(key: KeyFacts, changes: ChangesView, label: Label): Said {
         place === 'cards' ? `You need ${isRoot ? 'one root card' : a} and its PIN. About 10 minutes.` : `${NEED[place]} About 5 minutes.`
       }`,
     },
+    ...(isRoot && cards
+      ? [
+          ...key.cards.map((card) => ({
+            to: link.key(id, 'replace', card.id),
+            title: `Replace the key on ${card.name}`,
+            text: 'A new root key on a new card, beside the others. Until a day that you choose, both sign. You need a new card and your root cards.',
+          })),
+          { to: link.key(id, 'end'), title: 'End a replaced root key', text: 'After its last day. The page says first what still needs it. This cannot be taken back.' },
+        ]
+      : []),
     // Lost or stolen is done once for the card: the row says which other keys the card holds, because they end with it.
     ...key.cards.map((card) => ({
       to: link.card(card.id, 'lost'),
       title: `${label(card.name)} is lost or stolen`,
       text: `One card is gone. ${
         isRoot
-          ? `ritueel ends its root key, and a new card gets a second root key beside ${card.name === a ? b : a}.`
+          ? names.length > 2
+            ? 'ritueel ends its root key. The other keys stay, and no new card is needed.'
+            : `ritueel ends its root key, and a new card gets a second root key beside ${card.name === a ? b : a}.`
           : card.name === a
             ? `${b} takes over as your published key, and a new card becomes the standby.`
             : 'ritueel ends its standby key, and a new card becomes the standby.'
@@ -186,7 +202,9 @@ function top(key: KeyFacts, changes: ChangesView, label: Label): Said {
       ),
     };
   }
-  return { title: titleOf(key), facts, doings, below: key.places.length ? <NewKey facts={key} /> : undefined };
+  // A root on cards is replaced one card at a time, by the rows above; "on two new cards" is not one of its ways.
+  const places = isRoot ? key.places.filter((p) => p.place !== 'cards') : key.places;
+  return { title: titleOf(key), facts, doings, below: places.length ? <NewKey facts={{ ...key, places }} /> : undefined };
 }
 
 const titleOf = ({ way, names }: KeyFacts) => (way === 'root' ? `Your root ${names.length > 1 ? 'keys' : 'key'}.` : way === 'software' ? 'The main key of your software.' : 'Your main key.');
@@ -245,8 +263,9 @@ function old(key: KeyFacts): Said {
         : []),
     ],
     doings: [
-      { to: link.key(id, 'day'), title: end ? 'Change the day' : 'Choose the day', text: `Until that day ${until}.` },
+      ...(key.fixedDay ? [] : [{ to: link.key(id, 'day'), title: end ? 'Change the day' : 'Choose the day', text: `Until that day ${until}.` }]),
       { to: link.key(id, 'end'), title: `End ${it}`, text: `After this only your new ${key.way === 'root' ? 'root' : 'main key'} counts. This cannot be taken back.` },
+      ...(brought ? [{ to: link.key(id, 'stolen'), title: 'It was stolen', text: 'It ends on any day, as stolen. This cannot be taken back.' }] : []),
     ],
     more: brought && (
       <Quiet>

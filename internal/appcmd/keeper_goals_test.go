@@ -41,13 +41,18 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 			{Roots: []string{"root-b", "root-a", "root-c"}},
 			{Roots: []string{"root-a", "root-b", "root-c"}, Days: []string{"day-c"}},
 			{Roots: []string{"root-a", "root-b"}, Root: true},
+			{Roots: []string{"root-b", "root-a", "root-c"}, Root: true},
 		},
-		"found-keys": {{FoundKeys: []owners.FoundKeys{{Label: "B", End: []owners.FoundEnd{{Fingerprint: print, Reason: "superseded"}}, RootCard: "root-a"}}}},
+		"replace-root": {{Roots: []string{"root-a", "root-c"}, Root: true}},
+		"end-root":     {{Roots: []string{"root-a", "root-b"}, Root: true}},
+		"found-keys":   {{FoundKeys: []owners.FoundKeys{{Label: "B", End: []owners.FoundEnd{{Fingerprint: print, Reason: "superseded"}}, RootCard: "root-a"}}}},
 		"first-software": {
 			{Roots: roots, Days: []string{"sign-a"}, Below: guide.PlaceCards},
 			{Roots: roots, Below: guide.PlaceCloud},
 			{Roots: roots, Below: guide.PlaceFile},
 		},
+		// the end of a key that was brought along is one write, and keeps no plan
+		"end-brought": nil,
 		// a plan file has the ID of the goal that is practised
 		"practise": nil,
 		// "Add a signing key" writes no plan file: the bundle holds what it needs to be started again

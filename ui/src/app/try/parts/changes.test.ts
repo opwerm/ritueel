@@ -179,6 +179,27 @@ describe('a new main key', () => {
   });
 });
 
+describe('a root key on cards', () => {
+  it('gets one more key on a new card, and the replaced one can end then', async () => {
+    const me = at('root-cards');
+    const root = me.engine.view().changes?.keys.find((k) => k.way === 'root' && k.place === 'cards');
+    const old = root?.cards[0];
+    if (!root || !old) throw new Error('no root on cards');
+    expect((await me.engine.change({ goal: 'end', key: root.id })).canStart).toBe(false);
+
+    await begin(me, { goal: 'replace', key: root.id, place: 'cards', card: old.id });
+    const titles = goThrough(me, wait);
+    expect(titles).toContain('Choose the last day');
+    expect(titles).toContain('Make the new root key');
+    expect(me.engine.view().goal).toBeUndefined();
+    expect(key(me.engine.view(), root.id)?.names).toHaveLength(root.names.length + 1);
+
+    await begin(me, { goal: 'end', key: root.id });
+    expect(goThrough(me, wait)).toContain(`End the root key on ${old.name}`);
+    expect(key(me.engine.view(), root.id)?.names).not.toContain(old.name);
+  });
+});
+
 describe('the end of an old key', () => {
   it('has a day that the person chooses, and never one that is over', () => {
     const me = at('beside');

@@ -59,7 +59,9 @@ func madeCards(job Job, f *Facts) []string {
 	case *lostCardJob:
 		return []string{j.name}
 	case *lostRootJob:
-		return append(slices.Clone(j.days), j.newRoot)
+		return append(slices.Clone(j.days), j.newRoot, j.newKey)
+	case *replaceRootJob:
+		return []string{j.name}
 	}
 	return nil
 }
@@ -328,6 +330,16 @@ func (j *addCardJob) ending(f *Facts) ending {
 	return e
 }
 
+// abandon takes the entry of a new root key that is not made out of ritueel.yaml, so that no later apply makes it.
+func (j *lostRootJob) abandon(*Facts) error {
+	if r := j.root; r != nil && r.Open == "" {
+		if k := pendingRootKey(r); k != nil && k.Card == j.newKey {
+			return dropRootKey(r, k.Label)
+		}
+	}
+	return nil
+}
+
 // ending reads the two bundles of the job, not the facts of the one that it works in now: see takes them.
 func (j *lostRootJob) ending(*Facts) ending {
 	var e ending
@@ -360,7 +372,10 @@ func (j *lostRootJob) ending(*Facts) ending {
 			}
 		} else {
 			e.stays = append(e.stays, "The root key on "+j.card+" is off the list of your root. That cannot be taken back. "+
-				"Give the new files of your root to every machine that trusts it. This goal does not make a new root key on a new card yet. The command ritueel apply does.")
+				"Give the new files of your root to every machine that trusts it.")
+			if !j.rootWhole() {
+				e.stays = append(e.stays, "Your root has one key now. Keep its card safe. The command ritueel apply makes a second one, when root_keys of ritueel.yaml names it.")
+			}
 			e.left = append(e.left, Left{Kind: leftPublishEnded, Key: wayRoot})
 			if e.later == "" {
 				e.later = noMore

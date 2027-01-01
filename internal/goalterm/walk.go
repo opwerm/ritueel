@@ -278,6 +278,8 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 		return w.who(ctx)
 	case app.StepRootName:
 		return w.rootName(ctx, step.(*app.RootNameStep))
+	case app.StepOverlapDay:
+		return w.overlapDay(ctx)
 	case app.StepProject:
 		return w.project(ctx)
 	case app.StepKeyring:

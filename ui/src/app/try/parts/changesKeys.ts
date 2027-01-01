@@ -72,6 +72,8 @@ export interface ChangesWorld {
   /** The names of lost day-to-day cards whose login key the person did not say is off GitHub and the servers. */
   oldLogins: string[];
   lacks: Record<string, string>;
+  /** The names of root cards whose key was replaced and is not ended yet. */
+  replaced: string[];
   done: { day: string; text: string }[];
   folder?: string;
   /** The folder that is chosen holds the person's own GPG key with its day-to-day card, as on another computer. */
@@ -91,6 +93,7 @@ export const freshChanges = (): ChangesWorld => ({
   told: {},
   oldLogins: [],
   lacks: {},
+  replaced: [],
   done: [],
 });
 /** The day some months and days later. */

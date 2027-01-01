@@ -51,7 +51,11 @@ func (r *rig) endFolder() string {
 // factsNow are what the bundle of the person holds now.
 func (r *rig) factsNow() *Facts {
 	r.t.Helper()
-	book, err := r.keeper.Read()
+	var keeper Keeper = r.keeper
+	if r.stored != nil {
+		keeper = r.s.cfg.Keeper
+	}
+	book, err := keeper.Read()
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -126,10 +130,11 @@ func TestALostRootCardGoesOnAfterARestartAtEachStep(t *testing.T) {
 }
 
 // A lost root card of a certificate root: its key goes off the list, the files for the machines are saved and named as work
-// that is left, and the new root key is said not to be built.
+// that is left, and a new card gets a root key, so that the root has two again.
 func TestALostCertificateRootCard(t *testing.T) {
 	t.Parallel()
 	r, _ := aRoot(t)
+	r.newRootCard("root-c")
 	sheet := func(name string) CardSheet {
 		_, v := r.view(0)
 		id := r.cardOf(name)
@@ -154,19 +159,33 @@ func TestALostCertificateRootCard(t *testing.T) {
 	if !slices.ContainsFunc(v.Left, func(l Left) bool { return l.Kind == leftPublishEnded }) {
 		t.Errorf("left to do: %+v", v.Left)
 	}
-	if !strings.Contains(strings.Join(r.person.said, " "), newRootKeyNotBuilt) {
-		t.Errorf("the missing new root key is not said")
-	}
-	if f := r.factsNow(); f.Ended["root-a"] == "" || len(f.Company.Keys) != 1 || f.Company.Keys[0].Card != "root-b" {
+	if f := r.factsNow(); f.Ended["root-a"] == "" || len(f.Company.Keys) != 2 || f.rootKey("root-b") == nil || f.rootKey("root-c") == nil {
 		t.Errorf("ended %v, root keys %+v", f.Ended, f.Company.Keys)
 	}
 	if s := sheet("root-a"); s.Lost != nil || s.Gone == nil {
 		t.Errorf("the page of the lost card: %+v", s)
 	}
-	// The other card holds the last key now, and there is no other to sign its end.
-	if p := r.preview(r.lostRoot("root-b")); p.CanStart {
-		t.Errorf("the last root key can be ended: %+v", p)
+	// Two good root keys again: either card can be lost.
+	if p := r.preview(r.lostRoot("root-b")); !p.CanStart {
+		t.Errorf("the second root key cannot be ended: %+v", p)
 	}
+	r.clean()
+}
+
+func TestALostCertificateRootCardGoesOnAfterARestartAtEachStep(t *testing.T) {
+	t.Parallel()
+	r, _ := aRoot(t)
+	r.newRootCard("root-c")
+	r.wish(r.lostRoot("root-a"))
+	r.unplug("root-a")
+	titles := r.restarts()
+	if len(titles) < 5 {
+		t.Errorf("the program was ended at %q", titles)
+	}
+	if f := r.factsNow(); f.Ended["root-a"] == "" || len(f.Company.Keys) != 2 || f.rootKey("root-c") == nil {
+		t.Errorf("ended %v, root keys %+v", f.Ended, f.Company.Keys)
+	}
+	r.clean()
 }
 
 func TestALostPublishedRootCard(t *testing.T) {

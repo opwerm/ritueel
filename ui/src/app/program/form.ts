@@ -47,6 +47,8 @@ const run = word<App.Run>({
   'sign-below': 1,
   'renew-dates': 1,
   'renew-root': 1,
+  'add-root-key': 1,
+  'end-root-key': 1,
 });
 
 /* ---- cards and keys ---- */
@@ -118,8 +120,8 @@ const changesWant = kinds<Changes.ChangesWant, 'goal'>('goal', {
   'card-up': { card: text },
   'add-card': { key: text },
   renew: { key: text },
-  replace: { key: text, place, account: maybe(account) },
-  end: { key: text },
+  replace: { key: text, place, account: maybe(account), card: maybe(text) },
+  end: { key: text, card: maybe(text) },
   stolen: { key: text },
   'signing-key': { key: text },
   'found-keys': { key: text },
@@ -228,6 +230,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'card-is-back': { placed: flag },
   'cards-marked': {},
   'end-day': { key: text, day },
+  'overlap-day': { day },
   'card-told': { card: text, told: flag },
   'login-off': { card: text },
   'open-folder': {},
@@ -374,6 +377,7 @@ const changeSteps = {
   'card-back': { ...base, card: text, apartFrom: maybe(text), useNotSaved: maybe(text) },
   'end-key': { ...base, card: text, sure: texts },
   'old-cards': { ...base, cards: texts },
+  'overlap-day': { ...base, card: text },
   'by-itself': { ...base, thing, lead: text, done: text, after: text, working: text, ready: text },
 };
 const placeSteps = {
@@ -628,6 +632,7 @@ const key = members<Changes.KeyFacts>({
   savedIn: maybe(text),
   old: maybe(members<{ names: string[] }>({ names: texts })),
   end: maybe(members<NonNullable<Changes.KeyFacts['end']>>({ day, text, due: flag })),
+  fixedDay: maybe(flag),
   gone: maybe(gone),
   under: maybe(flag),
   places: list(members<Changes.KeyFacts['places'][number]>({ place, account: maybe(account), thing })),

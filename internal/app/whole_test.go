@@ -183,7 +183,11 @@ func TestTheWholeGoalWithAnOldKey(t *testing.T) {
 }
 
 func anyPlan(r *rig) bool {
-	b, _ := r.keeper.Read()
+	var keeper Keeper = r.keeper
+	if r.stored != nil {
+		keeper = r.s.cfg.Keeper
+	}
+	b, _ := keeper.Read()
 	return b.Plan != nil
 }
 

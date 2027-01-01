@@ -95,7 +95,7 @@ function previewOf(world: World, want: ChangesWant, draft: Draft): ChangesPrevie
     guide: guide === undefined ? undefined : { page: 'guide', slug: guide },
     canStart: plays,
     // "Not built yet. Here you can read the plan." says it already.
-    why: plays || notBuilt ? undefined : NOT_PLAYED,
+    why: plays || notBuilt ? undefined : (draft.why ?? NOT_PLAYED),
     ask: plays && world.locked ? { kind: 'open', then: { do: 'change', want } } : undefined,
   };
 }
@@ -782,6 +782,103 @@ function endOld(world: World, key: MadeKey, brought: boolean): Draft | undefined
   };
 }
 
+/* ---- a certificate root on cards: one more key, and the end of a replaced one ---- */
+
+function replaceRootKey(world: World, key: MadeKey, old: string): Draft | undefined {
+  if (!key.main.includes(old)) return undefined;
+  const [fresh = ''] = freeNames(world, 'root', 1);
+  const three = key.main.length >= 3;
+  const parts: Part[] = [
+    {
+      title: 'New root card',
+      does: three
+        ? 'Your root has three keys. End one before you add another.'
+        : `A new card, ${fresh}, gets a new root key. Your root keys that are there sign for it. Until a day that you choose, ${old} signs too.`,
+      steps: three
+        ? undefined
+        : [
+            newCard(fresh, 'root'),
+            { step: { kind: 'overlap-day', part: 0, title: 'Choose the last day', needs: 'a day', card: old } },
+            touch({
+              run: 'add-root-key',
+              title: 'Make the new root key',
+              needs: `${fresh} and ${old}, about 6 touches`,
+              lines: rootCardLines(fresh, old, ['root']),
+              card: fresh,
+            }),
+          ],
+    },
+    { title: 'Save', does: 'ritueel saves the new file that can end the key.', steps: three ? undefined : [newFiles] },
+    { title: 'Root certificate', does: `Take the new file. It holds the certificates of your root keys, with ${fresh}. Every machine needs it before ${old} ends.`, steps: three ? undefined : [certificate(key.title, old)] },
+    { title: 'Put away', does: 'The root cards, in different places.', steps: three ? undefined : [putAway([old, fresh])] },
+  ];
+  return {
+    id: 'replace',
+    title: 'Replace a root key',
+    way: 'root',
+    place: 'cards',
+    lead: `A new root key on a new card, beside the ones that are there. ${old} keeps its key until you end it, after the day that you choose.`,
+    parts,
+    why: three ? 'Your root has three keys. End one before you add another.' : undefined,
+    ready: 'a new card; your root cards and their PINs; two places for files.',
+    who: [{ text: 'Your machines need the new files of your root.' }],
+    guide: guideOf('replace'),
+    finish: (w) => {
+      setKey(w, key, { main: [...key.main, fresh] });
+      w.areas.changes.replaced.push(old);
+      note(w, `New root key on ${fresh}, beside ${old}.`);
+    },
+  };
+}
+
+function endRootKey(world: World, key: MadeKey): Draft {
+  const old = world.areas.changes.replaced.find((name) => key.main.includes(name));
+  const stays = key.main.filter((name) => name !== old);
+  const [signer = ''] = stays;
+  const why = 'No root key here was replaced. Replace one first.';
+  return {
+    id: 'end',
+    title: 'End a root key',
+    way: 'root',
+    place: 'cards',
+    lead: old
+      ? `The root key on ${old} goes off the list of your root. The other keys stay. In “Try it” no time passes: this plan takes its last day as over.`
+      : 'A root key ends after it was replaced and its last day is over.',
+    warn: old ? 'This cannot be taken back. ritueel cannot see which machines still trust only the certificate of this key.' : undefined,
+    why: old ? undefined : why,
+    parts: old
+      ? [
+          {
+            title: 'End the old root key',
+            does: `${signer} signs the new list of your root. This cannot be taken back.`,
+            steps: [
+              touch({
+                run: 'end-root-key',
+                title: `End the root key on ${old}`,
+                needs: `${signer} and its PIN, 1 touch`,
+                lines: endLine(signer, 1),
+                card: old,
+                about: ['root key'],
+                ends: { name: nameOf(key), sure: [`The root key on ${old} ends today.`, `A machine that trusts only the certificate of ${old} stops trusting your services.`, 'Your other root keys stay.'] },
+              }),
+            ],
+          },
+          { title: 'Put away', does: 'The root cards, in different places.', steps: [putAway(stays)] },
+        ]
+      : [{ title: 'End the old root key', does: why }],
+    ready: 'your root cards that stay, and their PINs.',
+    who: [{ text: 'Nobody, when every machine has your new root certificates.' }],
+    guide: guideOf('end'),
+    finish: (w) => {
+      if (!old) return;
+      setKey(w, key, { main: stays });
+      w.areas.changes.replaced = w.areas.changes.replaced.filter((name) => name !== old);
+      w.areas.changes.gone[old] = { why: 'main-key', day: now(w) };
+      note(w, `Root key of ${old} ended.`);
+    },
+  };
+}
+
 /* ---- goals that are a plan to read ---- */
 
 type Read = Pick<Draft, 'lead' | 'parts' | 'ready' | 'who'> & Partial<Draft>;
@@ -1036,10 +1133,12 @@ function draftOf(world: World, want: Exclude<ChangesWant, { goal: 'sign' }>): Dr
     case 'renew':
       return renew(key);
     case 'replace':
+      if (way === 'root' && key.place === 'cards' && want.card) return replaceRootKey(world, key, world.cards.find((c) => c.id === want.card)?.name ?? '');
       return key.old ? undefined : replace(world, key, want);
     case 'end':
-      return endOld(world, key, tile === 'brought');
+      return tile === 'root-main' ? endRootKey(world, key) : endOld(world, key, tile === 'brought');
     case 'stolen': {
+      if (tile === 'brought') return endOld(world, key, true);
       const service = tile.startsWith('service-');
       const name = service ? tile.slice('service-'.length) : tile;
       return key.signs.some((s) => s.name === name) || key.services.some((s) => s.name === name) ? stolen(key, name, service) : undefined;

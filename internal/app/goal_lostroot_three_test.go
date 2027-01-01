@@ -196,7 +196,7 @@ func TestALostRootCardWhileThreeKeysSign(t *testing.T) {
 			t.Errorf("the plan says no %q: %s", want, all)
 		}
 	}
-	if strings.Contains(all, newRootKeyNotBuilt) {
+	if strings.Contains(all, "A new card in its place") {
 		t.Errorf("two keys stay, so no new card is wanted: %s", all)
 	}
 	over, asked, sure := r.over(), map[string]bool{}, ""
@@ -227,9 +227,6 @@ func TestALostRootCardWhileThreeKeysSign(t *testing.T) {
 	}
 	if !slices.ContainsFunc(v.Left, func(l Left) bool { return l.Kind == leftPublishEnded }) {
 		t.Errorf("left to do: %+v", v.Left)
-	}
-	if strings.Contains(strings.Join(r.person.said, " "), newRootKeyNotBuilt) {
-		t.Error("a new root card is asked for")
 	}
 	f := r.factsNow()
 	if f.Ended["root-1"] != "A" || len(f.Company.Keys) != 2 || f.Company.Keys[0].Card != "root-2" || f.Company.Keys[1].Card != "added-c" {

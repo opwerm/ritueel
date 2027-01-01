@@ -163,7 +163,7 @@ func TestTheRecordedBundle(t *testing.T) {
     {
      "do": "end",
      "built": false,
-     "why": "This is not built yet."
+     "why": "A root key that was replaced, after its overlap, and proven with test keys only. A lost or stolen key is ended from its card."
     }
    ]
   }

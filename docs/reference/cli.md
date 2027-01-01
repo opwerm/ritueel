@@ -323,7 +323,7 @@ A PIN is never a flag or an environment variable. The holder types the user PIN 
 
 ## Protection of secrets
 
-Before `apply`, `revoke KEY --key-dir`, `revoke --card`, `revoke --mine`, `--lost` or `--unused`, `revoke` of a company's root key, `check restore`, `new recovery-pair`, `check recovery-pair`, `app`, `keys make`, `keys add`, `keys renew`, `keys sign intermediate`, `cards lost`, `cards check-pin` or `cards unlock` reads a key, a PIN or a passphrase, or touches a card, the process protects itself. It writes no core file, and other programs of the same person cannot read its memory. It has no debug endpoint, and its memory stays out of swap. The memory is locked, or the computer has no swap, or the program's control group cannot swap. `apply --plan-only` does this only with `--import`, and an `apply` that finds nothing to apply does not need it. The other built commands, `new` for a bundle among them, open no secret and run on a computer with swap.
+Before `apply`, `revoke KEY --key-dir`, `revoke --card`, `revoke --mine`, `--lost` or `--unused`, `revoke` of a company's root key, `check restore`, `new recovery-pair`, `check recovery-pair`, `app`, `keys make`, `keys add`, `keys renew`, `keys replace`, `keys end`, `keys sign intermediate`, `cards lost`, `cards check-pin` or `cards unlock` reads a key, a PIN or a passphrase, or touches a card, the process protects itself. It writes no core file, and other programs of the same person cannot read its memory. It has no debug endpoint, and its memory stays out of swap. The memory is locked, or the computer has no swap, or the program's control group cannot swap. `apply --plan-only` does this only with `--import`, and an `apply` that finds nothing to apply does not need it. The other built commands, `new` for a bundle among them, open no secret and run on a computer with swap.
 
 On a computer with swap you have nothing to do where your system has systemd and a session of your own, as a usual Linux desktop has. When the program cannot keep its memory out of swap where you started it, it starts itself again, once, in a scope of your own systemd whose memory cannot swap (`systemd-run --user --scope` with `MemorySwapMax=0`). This happens before anything is read or written. The check then runs again there, unchanged. Your terminal, standard input, a passphrase descriptor, Ctrl-C and the exit code work as before. The process keeps its number. It takes about a tenth of a second. `systemd-run` comes from `/usr/bin` or `/bin`, or from `/run/current-system/sw/bin` on NixOS, never from `PATH`.
 
@@ -437,7 +437,7 @@ Three other second words of `cards` are not words that only show. `ritueel cards
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** Of the goals behind these words, [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root), [`ritueel keys make software`](#ritueel-keys-make-software), [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate), [`ritueel keys add` and `ritueel cards lost`](#ritueel-keys-add-and-ritueel-cards-lost) and [`ritueel keys renew`](#ritueel-keys-renew) are built. The others, such as `ritueel keys replace`, say that they are not built and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root), [`ritueel keys make software`](#ritueel-keys-make-software), [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate), [`ritueel keys add` and `ritueel cards lost`](#ritueel-keys-add-and-ritueel-cards-lost), [`ritueel keys renew`](#ritueel-keys-renew) and [`ritueel keys replace` and `ritueel keys end`](#ritueel-keys-replace-and-ritueel-keys-end) are built. The others say that they are not built and name what works today (exit code 2). No help names them.
 
 ### `ritueel keys make gpg`
 
@@ -501,9 +501,20 @@ These are two goals of [`ritueel app`](#ritueel-app), at a terminal. Each says w
 - **`ritueel cards lost [CARD]`** is for a card that is lost or stolen. Without `CARD` it asks which card. It revokes keys as compromised, which cannot be taken back.
   - **A day-to-day card:** its keys are revoked, and a new day-to-day card can be made after that.
   - **A root card with a main key of your GPG key:** the other root card takes over, and a new root card gets a new standby. When the published key was on the lost card, the day-to-day cards are new ones.
-  - **A root card of a certificate root:** the lost key goes off the root list, and the new files are saved for your machines. A new root key in its place is not built yet.
+  - **A root card of a certificate root:** the lost key goes off the root list, and the new files are saved for your machines. When only one root key stays, a new root card gets a second one; when two or more stay, no new card is needed. A lost card that held a main key of your GPG key too needs two new cards: one for the new standby and one for the new root key.
 
 They take test keys on test cards only, and they are tested with model cards only. You can type `stop` and run the same command again. At the end they print the `ritueel` commands that do the same. They take a terminal, no `--dir` and no JSON output (exit code 2). Their exit codes are those of `keys make gpg`.
+
+### `ritueel keys replace` and `ritueel keys end`
+
+These two goals of [`ritueel app`](#ritueel-app), at a terminal, change keys that are there. Each shows the plan first, and what cannot be taken back is confirmed by typing a name.
+
+- **`ritueel keys replace`** makes one more root key of a certificate root on a new card. It asks which key the new one replaces, and the last day on which both sign. Your machines need the new files before that day. Replacing the main keys of a GPG key or of a software key, and keys in AWS KMS, are not built here.
+- **`ritueel keys end`** ends one of two keys:
+  - **A replaced root key**, after its last day. What still holds the key is listed before anything is asked. A lost or stolen key is ended with `ritueel cards lost`.
+  - **The GPG key that you brought along**, in good order after the overlap, or on any day when it was stolen. It needs the key directory that ritueel saved when it took the key in, and its passphrase. That directory opens no old mail: keep your old key for that. Afterwards, publish your public key.
+
+They take test keys on test cards only, and they are tested with model cards only. They take a terminal, no argument, no `--dir` and no JSON output (exit code 2). Their exit codes are those of `keys make gpg`.
 
 ### `ritueel app`
 
@@ -532,6 +543,7 @@ They take test keys on test cards only, and they are tested with model cards onl
 - `keys sign intermediate`: the signature of an intermediate at a terminal, for test keys ([above](#ritueel-keys-sign-intermediate)) (exit codes 0, 1, 2, 5 and 70).
 - `keys renew`: the yearly renewal, for test keys ([above](#ritueel-keys-renew)) (exit codes 0, 1, 2, 5 and 70).
 - `keys add` and `cards lost`: one more day-to-day card, and a lost or stolen card, for test keys ([above](#ritueel-keys-add-and-ritueel-cards-lost)) (exit codes 0, 1, 2, 5 and 70).
+- `keys replace` and `keys end`: a new root key beside the present ones, and the end of a replaced root key or of the GPG key that you brought along, for test keys ([above](#ritueel-keys-replace-and-ritueel-keys-end)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `cards unlock`: gives a locked root card a new PIN with the PUK of its sealed file (exit codes 0, 1, 2, 3, 4, 5 and 70; [a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)). It writes nothing into the bundle. Tried with simulated cards only.
