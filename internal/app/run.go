@@ -749,6 +749,13 @@ func sentence(err error) string {
 	if errors.As(err, &call) {
 		return "AWS refused the call " + call.Call + ", or gave no answer. Nothing was retried. Look at the roles and the network, and try again."
 	}
+	// the adoption of a root card says more than its reason code
+	if errors.Is(err, ceremony.ErrCardHoldsKeys) {
+		return cardHoldsKeys
+	}
+	if errors.Is(err, ceremony.ErrCardUnseen) {
+		return cardUnseen
+	}
 	reasons := reasonsOf(err)
 	for _, r := range reasons {
 		if s := sentences[r]; s != "" {
