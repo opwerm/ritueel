@@ -47,6 +47,12 @@ export function doChange(me: Person, wait: (milliseconds: number) => void, cardN
     case 'old-cards':
       void engine.act({ do: 'cards-marked' });
       return true;
+    case 'overlap-day': {
+      const today = me.engine.view().changes?.today;
+      if (!today) return false;
+      void engine.act({ do: 'overlap-day', day: { ...today, year: today.year + 1 } });
+      return true;
+    }
     default:
       // The steps of a certificate root too: a new root card brings a new certificate file, and is put away.
       return doRootStep(me, wait);

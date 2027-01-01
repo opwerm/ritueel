@@ -17,8 +17,9 @@ export type ChangesWant =
   | { goal: 'card-up'; card: string }
   | { goal: 'add-card'; key: string }
   | { goal: 'renew'; key: string }
-  | { goal: 'replace'; key: string; place: Place; account?: Account }
-  | { goal: 'end'; key: string }
+  /** `card`: for a certificate root, the root card of the key that is replaced or that ends. */
+  | { goal: 'replace'; key: string; place: Place; account?: Account; card?: string }
+  | { goal: 'end'; key: string; card?: string }
   | { goal: 'stolen'; key: string }
   /** A signing key in AWS KMS for the software key `key`: or, when it is there, what the release workflow needs. */
   | { goal: 'signing-key'; key: string }
@@ -84,7 +85,10 @@ export type ChangesRun =
   | 'sign-below'
   /** The yearly renewal, of a GPG key and of a certificate root. about: the new last day. */
   | 'renew-dates'
-  | 'renew-root';
+  | 'renew-root'
+  /** One more root key on a new card, and the end of a root key in good order. */
+  | 'add-root-key'
+  | 'end-root-key';
 
 export type ChangesStep = StepBase &
   (
@@ -94,6 +98,8 @@ export type ChangesStep = StepBase &
     | { kind: 'card-back'; card: string; apartFrom?: string; useNotSaved?: string }
     /** A key on a lost root card is ended: choose the folder with the files that can end it. `sure`: what ends for ever. */
     | { kind: 'end-key'; card: string; sure: string[] }
+    /** The last day on which the root key on `card` signs beside the new one. */
+    | { kind: 'overlap-day'; card: string }
     /** Cards that hold no valid key any more. */
     | { kind: 'old-cards'; cards: string[] }
     /** ritueel does this by itself with a key that is no card. `working` and `ready` stand beside the drawing. */
@@ -109,6 +115,8 @@ export type ChangesAct =
   | { do: 'cards-marked' }
   /** The day on which an old key ends. */
   | { do: 'end-day'; key: string; day: Day }
+  /** The answer to "overlap-day". */
+  | { do: 'overlap-day'; day: Day }
   /** The person says that the login key of this card is on the servers. ritueel cannot see it. */
   | { do: 'card-told'; card: string; told: boolean }
   /** The person says that the login key of a lost card is off GitHub and off their servers. `card` is its name. */
@@ -179,6 +187,8 @@ export interface KeyFacts {
   old?: { names: string[] };
   /** An old key: the day on which it ends, when the person chose one. */
   end?: { day: Day; text: string; due: boolean };
+  /** True when this program cannot change that day. */
+  fixedDay?: boolean;
   /** A day-to-day card whose keys ended. */
   gone?: Gone;
   /** A day-to-day card whose keys belong to the old main key. */

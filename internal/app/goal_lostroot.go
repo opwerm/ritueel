@@ -25,7 +25,8 @@ import (
 //
 // For a GPG key the other root card takes over. When the published key was on the lost card, the day-to-day cards are new ones:
 // ritueel never writes over a card that has keys, and an old card still opens old mail. A new root card gets a new standby. For a
-// certificate root the lost key goes off the root list, and this goal makes no new root key in its place: see [newRootKeyNotBuilt].
+// certificate root the lost key goes off the root list, and when one key is left a new root key is made on a new card, so that
+// there are two again: see [rootAdd]. With two keys left the set is whole, and no card is asked for.
 
 type lostRootGoal struct{}
 
@@ -33,11 +34,6 @@ const (
 	lostRootID   = "lost-root"
 	wantLostRoot = "lost-root"
 )
-
-// newRootKeyNotBuilt is said where the new card of a certificate root would come. This is the one place to change when ritueel
-// can make a second root key beside the one that is left.
-const newRootKeyNotBuilt = "This goal does not make a new root key on a new card yet. The command ritueel apply does: write the new key in root_keys of ritueel.yaml first. " +
-	"Until then keep the card that is left safe. Losing it too ends your root."
 
 // standbyTouches are the touches of the ceremony that makes a standby key, as its plan counts them. A test holds them to the plan.
 const standbyTouches = 7
@@ -60,15 +56,20 @@ func (lostRootGoal) Read(wish window.Message) (Job, error) {
 	return &lostRootJob{id: w.Card}, nil
 }
 
-// Resume implements [Goal]. Roots are the lost card, the other root card and, for a GPG key, the new root card. Days are the
-// new day-to-day cards. The plan is marked as of a root when no GPG key was on the lost card.
+// Resume implements [Goal]. Roots are the lost card, the other root card and a new root card: that of the standby of a GPG
+// key, or, for a certificate root alone, that of its new root key. Days are the new day-to-day cards. The plan is marked as
+// of a root when no GPG key was on the lost card.
 func (lostRootGoal) Resume(p Plan) (Job, error) {
 	if len(p.Roots) < 2 || len(p.Roots) > 3 || len(p.Days) > mostDays {
 		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
 	}
 	j := &lostRootJob{card: p.Roots[0], days: p.Days}
 	if len(p.Roots) == 3 {
-		j.newRoot = p.Roots[2]
+		if p.Root {
+			j.newKey = p.Roots[2]
+		} else {
+			j.newRoot = p.Roots[2]
+		}
 	}
 	return j, nil
 }
@@ -80,8 +81,25 @@ type lostRootJob struct {
 	// published key was not on the lost card.
 	newRoot string
 	days    []string
+	// newKey is the name of the card of the new root key of a certificate root, "" when two keys stay without one.
+	newKey string
 
 	gpg, root *Facts
+}
+
+// signers are the root keys that sign beside the new one: those that stay without the lost card.
+func (j *lostRootJob) signers(f *Facts) []ceremony.CompanyStateKey {
+	return slices.DeleteFunc(f.keysThatStay(j.card), func(k ceremony.CompanyStateKey) bool { return k.Card == j.newKey })
+}
+
+// needsKey says whether a new root key takes the place of the lost one.
+func (j *lostRootJob) needsKey() bool {
+	return j.root != nil && j.newKey != "" && len(j.signers(j.root)) == 1
+}
+
+// rootWhole says whether the certificate root has two keys again, or never had fewer.
+func (j *lostRootJob) rootWhole() bool {
+	return j.root == nil || j.rootEnded() && len(j.root.Company.Keys) > 1
 }
 
 // seer is a job that reads more bundles than the one that it works in, each time before its steps are asked for.
@@ -114,6 +132,13 @@ func (j *lostRootJob) see(s sight) {
 		}
 		if j.gpg.Published == j.card {
 			j.days = j.gpg.Book.free("day", min(mostDays, max(1, len(j.gpg.dayCards()))))
+		}
+	}
+	if j.root != nil && j.root.Company != nil && j.newKey == "" && len(j.root.keysThatStay(j.card)) == 1 {
+		if k := pendingRootKey(j.root); k != nil {
+			j.newKey = k.Card
+		} else {
+			j.newKey = freeRootName(j.root, j.newRoot)
 		}
 	}
 }
@@ -172,7 +197,7 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		Warn: "This cannot be taken back. A lost, broken or stolen card is treated the same way."}
 	var rows []ChangeRow
 	var ready []string
-	if (j.gpg == nil || j.gpgDone(j.gpg)) && (j.root == nil || j.rootEnded()) {
+	if (j.gpg == nil || j.gpgDone(j.gpg)) && j.rootWhole() {
 		return p.cannot("The keys of " + j.card + " are ended already."), nil
 	}
 	if g := j.gpg; g != nil {
@@ -207,7 +232,7 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		if k := r.rootKey(j.card); k != nil && len(r.Company.Keys) < 2 {
 			return p.cannot(j.card + " holds the last root key of " + r.Name + ". Nothing can sign a new list, so ritueel cannot end it here."), nil
 		}
-		stay, touches, with := r.keysThatStay(j.card), 0, "its PIN"
+		stay, touches, with := j.signers(r), 0, "its PIN"
 		if len(stay) > 1 {
 			with = "their PINs"
 		}
@@ -217,9 +242,17 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		rows = append(rows, ChangeRow{Title: "End the root key on " + j.card,
 			Does: fmt.Sprintf("You need the folder with the files that can end a key, and %s with %s. %s. "+
 				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", cardsOf(stay), with, touchesText(touches))})
-		if len(stay) == 1 { // two that stay are a whole set again
-			rows = append(rows, ChangeRow{Title: "A new card in its place", Does: newRootKeyNotBuilt})
-			p.NotBuilt = newRootKeyNotBuilt
+		if j.needsKey() { // two that stay are a whole set again
+			if !canWriteRootKeys(r.Dir) {
+				return p.cannot(handEditedKeys), nil
+			}
+			if k := pendingRootKey(r); k != nil && k.Card != j.newKey {
+				return p.cannot("ritueel.yaml asks for another new root key already, on " + k.Card + "."), nil
+			}
+			cards, each := addTouches(r, j.card, j.newKey)
+			rows = append(rows, ChangeRow{Title: "A new card in its place",
+				Does: fmt.Sprintf("You need one new card, %s. It is set up, and gets a new root key, which %s signs for. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))})
+			ready = append(ready, "one new card for the new root key", "two places for files")
 		}
 		if j.gpg == nil {
 			ready = append(ready, "the files that can end a key")
@@ -422,7 +455,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 
 func (j *lostRootJob) rootSteps(out *Outline, part int) {
 	r := j.root
-	stay := r.keysThatStay(j.card)
+	stay := j.signers(r)
 	with := " and its PIN"
 	if len(stay) > 1 {
 		with = " with their PINs"
@@ -440,6 +473,10 @@ func (j *lostRootJob) rootSteps(out *Outline, part int) {
 		end.Sure = append(end.Sure, k.Card+" signs the new list: its PIN once and "+touches+".")
 	}
 	out.Steps = append(out.Steps, Work{View: end, Done: func(*Facts) bool { return j.rootEnded() }, Do: j.endRoot})
+	if j.needsKey() {
+		j.newKeySteps(out, part, stay)
+		return
+	}
 	for i, k := range stay {
 		back := cardBack(k.Card, j.card, part)
 		if i == len(stay)-1 {
@@ -449,14 +486,40 @@ func (j *lostRootJob) rootSteps(out *Outline, part int) {
 					return err
 				}
 				l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
-				if len(stay) > 1 {
-					return nil
-				}
-				return l.Say(ctx, "A new root card", newRootKeyNotBuilt)
+				return nil
 			}
 		}
 		out.Steps = append(out.Steps, back)
 	}
+}
+
+// newKeySteps make a new root key in place of the lost one, beside the one that is left, and put the cards away.
+func (j *lostRootJob) newKeySteps(out *Outline, part int, stay []ceremony.CompanyStateKey) {
+	name := j.newKey
+	add := rootAdd{name: name, dir: j.root.Dir, about: true, without: j.card, drop: j.root.Ended[j.card], keep: j.keep}
+	if add.drop == "" {
+		add.drop = j.root.rootKey(j.card).Label
+	}
+	var signers []string
+	for _, k := range stay {
+		signers = append(signers, k.Card)
+	}
+	add.steps(out, part, j.root, signers)
+	files := &out.Steps[len(out.Steps)-1]
+	save := files.Do
+	files.Do = func(ctx context.Context, l *Leader) error {
+		if err := save(ctx, l); err != nil {
+			return err
+		}
+		lines := []string{l.copyRootFiles(), "Every machine and person that trusts your root needs them at once. They hold the new root key."}
+		if names := serviceNames(l.Facts(), true); len(names) > 0 {
+			lines = append(lines, "Each of these services needs a new certificate: "+strings.Join(names, ", ")+". Make a new request with the same key, and sign it.")
+		}
+		return l.Say(ctx, "Publish the new files now", append(lines, "ritueel sends nothing by itself.")...)
+	}
+	out.Steps = append(out.Steps, rootsAway(part, slices.Concat(signers, []string{name}), func(l *Leader) {
+		l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
+	}))
 }
 
 func (j *lostRootJob) rootEnded() bool { return j.root != nil && j.root.Ended[j.card] != "" }
@@ -481,6 +544,9 @@ func (j *lostRootJob) keep(l *Leader) error {
 		}
 	} else {
 		roots = []string{j.card, j.root.otherRootCard(j.card)}
+		if j.newKey != "" {
+			roots = []string{j.card, j.signers(j.root)[0].Card, j.newKey}
+		}
 	}
 	return l.s.cfg.Keeper.KeepPlan(Plan{Goal: lostRootID, Owner: l.owner().Name, Dir: l.s.dir, AgreedAt: l.s.cfg.Now(), Roots: roots, Days: j.days,
 		Root: j.gpg == nil})
@@ -689,6 +755,12 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 		for _, b := range l.s.bundlesNow() {
 			if b.Dir == j.root.Dir {
 				j.root = b
+			}
+		}
+		// a replacement of the lost key that was asked for and not made has nothing to replace any more
+		if k := pendingRootKey(j.root); k != nil && k.Replaces == key.Label {
+			if err := dropRootKey(j.root, k.Label); err != nil {
+				return err
 			}
 		}
 		return l.publishEnded(ctx, folder, done, "Every machine and person that trusts your root needs these at once. Until a machine has them, it still trusts the lost key.",

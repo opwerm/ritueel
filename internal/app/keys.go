@@ -26,6 +26,10 @@ func groupOf(f *Facts) (g KeyGroup, ok bool) {
 		}
 	}
 	g.Tiles = append(g.Tiles, main)
+	if f.Brought != nil && !f.Brought.Ended {
+		g.Tiles = append(g.Tiles, KeyTile{ID: broughtTile, Title: "Old GPG key", Text: "The key that you had before. It is valid until you end it.",
+			Things: List[Thing]{broughtThing()}})
+	}
 	var days []string
 	for name, c := range f.Cards {
 		if c.Keys {

@@ -164,7 +164,8 @@ func TestALostRootCardThatHoldsBothKinds(t *testing.T) {
 	r := aKeyOnTwoRootCards(t)
 	r.rootOnMyCards()
 	r.walk(madeRoot)
-	r.newRootCard("root-c")
+	r.newRootCard("root-c") // the new standby key
+	r.newRootCard("root-d") // the new root key
 	r.mu.Lock()
 	r.states = nil
 	r.mu.Unlock()
@@ -179,6 +180,27 @@ func TestALostRootCardThatHoldsBothKinds(t *testing.T) {
 	f := r.factsNow()
 	if f.Published != "root-b" || f.Standby != "root-c" || f.Ended["root-a"] == "" {
 		t.Errorf("published %s, standby %s, ended %v", f.Published, f.Standby, f.Ended)
+	}
+	book, err := r.keeper.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := 0
+	for _, dir := range book.Owners[0].Bundles {
+		root, err := readFacts(t.Context(), book, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if root.Company == nil {
+			continue
+		}
+		roots++
+		if root.rootKey("root-d") == nil || root.rootKey("root-a") != nil {
+			t.Errorf("the root keys: %+v", root.Company.Keys)
+		}
+	}
+	if roots != 1 {
+		t.Errorf("%d certificate roots", roots)
 	}
 	var left []string
 	for _, l := range v.Left {

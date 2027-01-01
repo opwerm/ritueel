@@ -899,6 +899,9 @@ func (r *rig) react(v View) {
 		switch step.base().Kind {
 		case StepRootName:
 			act(`{"do":"root-name","name":"` + testRoot + `"}`)
+		case StepOverlapDay:
+			day := r.clock().AddDate(0, 6, 0)
+			act(fmt.Sprintf(`{"do":"overlap-day","day":{"year":%d,"month":%d,"day":%d}}`, day.Year(), day.Month(), day.Day()))
 		case "root-certificate":
 			act(`{"do":"root-certificate-save"}`)
 		case StepProject:

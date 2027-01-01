@@ -23,7 +23,7 @@ var keysSpec = spec{
 	usage:   "show your keys by owner, where each one is and until when it is valid",
 	run:     runKeys,
 	secrets: opensNothing,
-	subs:    append(slices.Clone(keysNetworkSubs), makeSpec, keysSignSpec, addCardSpec, renewSpec), // publish is left out by the offline build
+	subs:    append(slices.Clone(keysNetworkSubs), makeSpec, keysSignSpec, addCardSpec, renewSpec, replaceSpec, endSpec), // publish is left out by the offline build
 }
 
 var cardsSpec = spec{

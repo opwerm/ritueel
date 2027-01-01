@@ -47,6 +47,20 @@ export const RUNS: Record<ChangesRun, RunWords> = {
     done: (s) => `The old ${about(s)} ${about(s).endsWith('s') ? 'are' : 'is'} ended.`,
     after: (s) => (about(s).startsWith('root') ? 'From now on a machine must have your new root certificate.' : PUBLISHED),
   },
+  'add-root-key': {
+    title: (s) => `${s.title}.`,
+    lead: (s) => `${list(s.cards)}. About ${touches(s.touches)}. ${EACH} If a touch comes too late, this step starts again. Nothing is lost.`,
+    next: (s) => `Then ${s.card} gets a new root key.`,
+    go: () => 'Begin',
+    done: (s) => `${s.card} has a new root key.`,
+  },
+  'end-root-key': {
+    ...ends,
+    title: (s) => `End the root key on ${s.card}?`,
+    go: () => 'End this key',
+    done: (s) => `The root key on ${s.card} is ended.`,
+    after: 'From now on a machine must have your new root certificates.',
+  },
   'new-main-keys': {
     title: (s) => `${s.title}.`,
     lead: (s) => `About ${touches(s.touches)}, 5 minutes. ${EACH} If a touch comes too late, this step starts again. Nothing is lost.`,

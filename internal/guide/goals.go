@@ -145,7 +145,7 @@ func Goals() []Goal {
 			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest(), askNames()},
 		},
 		{
-			ID: GoalReplace, Title: "Replace a key", Command: "ritueel keys replace", Guide: guideReplace,
+			ID: GoalReplace, Title: "Replace a key", Command: "ritueel keys replace", CommandBuilt: true, Guide: guideReplace,
 			Summary: "Make a new key in the place of one that you have, or in another place.",
 			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), all())},
 			Asks: []Question{
@@ -154,7 +154,7 @@ func Goals() []Goal {
 			},
 		},
 		{
-			ID: GoalEnd, Title: "End a key", Command: "ritueel keys end", Guide: guideEnd,
+			ID: GoalEnd, Title: "End a key", Command: "ritueel keys end", CommandBuilt: true, Guide: guideEnd,
 			Summary: "Say for good that a key counts no more.",
 			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest()},

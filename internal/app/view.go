@@ -221,6 +221,8 @@ const (
 	StepPassphrase = "passphrase"
 	StepEndPlaces  = "end-places"
 	StepRootName   = "root-name"
+	// StepOverlapDay asks the last day on which an old root key signs beside the new one.
+	StepOverlapDay = "overlap-day"
 	// StepProject asks the name and the release address of a software project, and StepKeyring saves its keyring file.
 	StepProject = "project"
 	StepKeyring = "keyring"
@@ -262,6 +264,12 @@ type RootCertificate struct {
 // PlainStep is a step with one of the kinds above.
 type PlainStep struct{ Base }
 
+// OverlapDayStep asks the last day of the overlap of the root key on Card and its replacement.
+type OverlapDayStep struct {
+	Base
+	Card string `json:"card"`
+}
+
 // NewCardStep prepares a new card.
 type NewCardStep struct {
 	Base
@@ -300,6 +308,9 @@ const (
 	RunRenewRoot = "renew-root"
 	// RunSignKey makes the signing key of a card and has the main key sign for it.
 	RunSignKey = "sign-key"
+	// RunAddRootKey makes one more root key on a new card, and RunEndRootKey ends one in good order.
+	RunAddRootKey = "add-root-key"
+	RunEndRootKey = "end-root-key"
 )
 
 // NewCardNowStep asks, after the keys of a lost card ended, whether a new card is made now. Here is the root card that signed.

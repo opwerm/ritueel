@@ -25,6 +25,8 @@ type Ceremony struct {
 	Phase Phase
 	// Name is what the person types for a plan that signs, "" for one that signs nothing.
 	Name string
+	// Ends is true for a ceremony whose yes ends a key, and no [Ceremony.Revoke] or [Ceremony.Keys] says so.
+	Ends bool
 	// Only is true when no other card may be plugged in.
 	Only bool
 	// Step is the step for the page, when its number of touches comes from the plan.
@@ -327,6 +329,12 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 			names[k.Label] = k.Card
 		}
 	}
+	if add, end := c.Plan().Plan.CompanyAdd, c.Plan().Plan.CompanyRetire; f.Company != nil && (add != nil || end != nil) {
+		names = f.recorded()
+		if add != nil {
+			names[add.Key.Label] = add.Key.Card
+		}
+	}
 	p.track = newTrack(c.Plan().Lines(), names)
 	return p, nil
 }
@@ -371,7 +379,7 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	// the person would otherwise have to write into the wanted files by hand.
 	if err != nil && slices.Contains(reasonsOf(err), ceremony.ReasonBirthStopped) {
 		file := openpgpRootPath
-		if want.Kind == next.CompanyBirth || want.Kind == next.CloudRoot {
+		if want.Kind == next.CompanyBirth || want.Kind == next.CloudRoot || want.Kind == next.CompanyAdd {
 			file = wanted.SettingsPath
 		}
 		changed, failed := freshLabels(l.s.dir, file, l.Facts().recorded())
@@ -520,7 +528,7 @@ func (l *Leader) ready(ctx context.Context, p *planned, want Ceremony) error {
 	if want.Name == "" {
 		ask = Ask{Kind: AskBegin}
 	}
-	if want.Revoke != nil || want.Keys != nil && len(want.Keys.End) > 0 {
+	if want.Revoke != nil || want.Ends || want.Keys != nil && len(want.Keys.End) > 0 {
 		ask.Kind = AskEnd
 	}
 	for {

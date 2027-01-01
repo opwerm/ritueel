@@ -48,7 +48,7 @@ const (
 
 var mgSecrets = []string{mgExportPass, mgOwnPass, mgKeyPass, mgRootPIN, mgDayPIN}
 
-var mgSerials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404}
+var mgSerials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404, "root-c": 20000505}
 
 // mgComputer is a computer with its cards, its sticks and a home folder.
 type mgComputer struct {

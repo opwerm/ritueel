@@ -182,6 +182,9 @@ type KeyFacts struct {
 	Places       List[ChangedPlace] `json:"places"`
 	// Cloud is set for a key in AWS KMS: where it is, for the person's own screen.
 	Cloud *KeyCloud `json:"cloud,omitempty"`
+	// End is the day of the end of an old key. FixedDay is true when this program cannot change it.
+	End      *KeyEnd `json:"end,omitempty"`
+	FixedDay bool    `json:"fixedDay,omitempty"`
 }
 
 // KeyCloud is where a key in AWS KMS is.
@@ -193,6 +196,13 @@ type KeyCloud struct {
 	Name        string `json:"name,omitempty"`
 	Key         string `json:"key,omitempty"`
 	SigningRole string `json:"signingRole,omitempty"`
+}
+
+// KeyEnd is the day after which an old key can end.
+type KeyEnd struct {
+	Day  CalendarDay `json:"day"`
+	Text string      `json:"text"`
+	Due  bool        `json:"due"`
 }
 
 // NamedText is a text under a name.
@@ -286,6 +296,15 @@ func (s *Sitting) changesView() *ChangesView {
 			sheets[name] = sheet
 		}
 		v.Keys = append(v.Keys, main)
+		if b := f.Brought; b != nil && !b.Ended {
+			old := KeyFacts{ID: owner + broughtKeyID, Kind: broughtTile, Way: wayGPG, Place: fromFile, Names: List[string]{"old key"},
+				Things: List[Thing]{broughtThing()}, FixedDay: true, Fingerprints: List[NamedText]{{Name: "old key", Text: spaced(b.Fingerprint)}}}
+			if !b.Day.IsZero() {
+				y, m, d := b.Day.UTC().Date()
+				old.End = &KeyEnd{Day: CalendarDay{Year: y, Month: int(m), Day: d}, Text: dayText(b.Day), Due: !s.cfg.Now().Before(b.Day)}
+			}
+			v.Keys = append(v.Keys, old)
+		}
 		for name, c := range f.Cards {
 			if c.Lost {
 				sheets[name] = &CardSheet{ID: at.cardID(c), Gone: &Gone{Why: "lost", Day: ""}}

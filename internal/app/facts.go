@@ -101,6 +101,8 @@ type Facts struct {
 	Open string
 	// Adopted is true when the old key is in the bundle. Test is true for a bundle of test keys.
 	Adopted, Test bool
+	// Brought is that key once another key took its place, and nil before and without one.
+	Brought *BroughtKey
 	// NoEarlier is true for the bundle of a person who had no key before: its root file lists no old one.
 	NoEarlier bool
 	// Name and Address are the person, as ritueel.yaml has them.
@@ -281,6 +283,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return nil, err
 	}
 	f.keys(st)
+	f.brought(st)
 	f.trustSet = st.SetDir
 	for _, e := range done.BornBeside(f.labelOf(f.Standby)) {
 		if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Label == e.Label }); i >= 0 {
@@ -433,6 +436,27 @@ func (f *Facts) keys(st *personalstate.State) {
 				f.Standby = name
 			}
 		}
+	}
+}
+
+// BroughtKey is the main key that the person had before and brought along, once a key of the bundle took its place.
+type BroughtKey struct {
+	Label, Fingerprint string
+	// Ended is true when its end is on record. Day is the day after which it may end in good order, the zero time when
+	// the bundle gives none.
+	Ended bool
+	Day   time.Time
+}
+
+// brought takes over the key that was brought along.
+func (f *Facts) brought(st *personalstate.State) {
+	a := st.Adopted()
+	if a == nil || f.Published == "" {
+		return
+	}
+	f.Brought = &BroughtKey{Label: a.Label, Fingerprint: a.Fingerprint, Ended: a.Revoked}
+	if r, err := st.RetirementAt(time.Time{}); err == nil && r != nil {
+		f.Brought.Day = r.OverlapEnds
 	}
 }
 

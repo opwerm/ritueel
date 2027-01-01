@@ -111,7 +111,7 @@ func rootSheet(f *Facts, owner string, at sight) (KeyFacts, map[string]*CardShee
 		key.Things = append(key.Things, f.thing(k.Card))
 		key.Cards = append(key.Cards, KeyCard{ID: at.cardID(c), Name: k.Card})
 		sheets[k.Card] = &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: key.ID, Text: "Your certificate root"}},
-			Lost: &WouldEnd{Keys: 1, Cards: "A new card in its place cannot be made yet.", Root: true}}
+			Lost: &WouldEnd{Keys: 1, Cards: cardsAfterLoss(len(f.Company.Keys)), Root: true}}
 	}
 	// A root card whose key was taken off the list holds nothing that counts.
 	for _, k := range f.Company.Revoked {
@@ -120,6 +120,14 @@ func rootSheet(f *Facts, owner string, at sight) (KeyFacts, map[string]*CardShee
 		}
 	}
 	return key, sheets
+}
+
+// cardsAfterLoss says of a root with so many keys what takes the place of a lost card.
+func cardsAfterLoss(keys int) string {
+	if keys > 2 {
+		return "The other keys stay, and no new card is needed."
+	}
+	return "A new card takes its place."
 }
 
 // renewal is what the bundle says of its renewal now.

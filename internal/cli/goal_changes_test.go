@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
+	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 )
 
@@ -148,13 +150,16 @@ func TestCardsLostRootFromStartToEnd(t *testing.T) {
 	}
 	old := records()
 	m.plug(mgSerials["root-a"], false) // it is lost
+	spare := mgSerials["root-c"]
+	m.mg[spare] = mgmtcardtest.New(mgmtcardtest.Options{Serial: spare})
+	m.roots[spare] = rootcardtest.New(t, rootcardtest.Options{Serial: spare})
 	r, term := mgGoal(t, m, mgRoot, "cards", "lost", "root-a")
 	t.Logf("standard error:\n%s\nstandard output:\n%s", r.stderr, r.stdout)
 	if r.code != ExitOK {
 		t.Fatalf("(%d)", int(r.code))
 	}
 	mgNoSecret(t, r, term)
-	for _, words := range []string{"does not make a new root key", "Publish the new files now"} {
+	for _, words := range []string{"root-c", "Publish the new files now"} {
 		if !strings.Contains(r.stderr, words) {
 			t.Errorf("not said: %q", words)
 		}
@@ -162,7 +167,8 @@ func TestCardsLostRootFromStartToEnd(t *testing.T) {
 	if strings.Contains(r.stderr, "keys publish") {
 		t.Error("a certificate root has no public key to publish")
 	}
-	if n := records() - old; n != 1 {
+	// the end of the lost key, the new card and its root key
+	if n := records() - old; n != 3 {
 		t.Errorf("%d ceremonies", n)
 	}
 }

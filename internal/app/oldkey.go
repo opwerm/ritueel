@@ -460,13 +460,19 @@ func (l *Leader) savedNotices(p Spot, files ...string) string {
 
 // SaveNotices is the step that writes the second copy of the files that can end a key.
 func (l *Leader) SaveNotices(ctx context.Context) error {
+	return l.saveNotices(ctx, (*Facts).noticeFiles)
+}
+
+// saveNotices is SaveNotices for a step whose files are not those of every key of the folder: a key that is added to a
+// certificate root writes its own file only.
+func (l *Leader) saveNotices(ctx context.Context, made func(*Facts) []string) error {
 	for {
 		// the first copy is written, so the first place cannot be changed
 		if err := l.askPlaces(ctx, actSaveFiles, 1); err != nil {
 			return err
 		}
 		// every birth makes a standby key, so its files are those of the keys that were just made
-		files := l.Facts().noticeFiles()
+		files := made(l.Facts())
 		from, to := l.places[0], l.places[1]
 		name := l.savedNotices(from, files...)
 		if name == "" { // the places can stand the other way round after a restart

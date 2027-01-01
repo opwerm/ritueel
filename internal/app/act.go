@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/guide"
@@ -38,8 +39,10 @@ const (
 	actCardPlaced   = "card-placed"
 	actRootAway     = "root-away"
 	actRootName     = "root-name"
-	actCertPlace    = "root-certificate-place"
-	actCertSave     = "root-certificate-save"
+	// actOverlapDay gives the last day on which the old root key signs beside the new one.
+	actOverlapDay = "overlap-day"
+	actCertPlace  = "root-certificate-place"
+	actCertSave   = "root-certificate-save"
 
 	// The acts of the GPG key for software.
 	actProject      = "project"
@@ -254,6 +257,23 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.name = in.Name
 		return a, err
+	case actOverlapDay:
+		var in struct {
+			Do  string       `json:"do"`
+			Day *CalendarDay `json:"day"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		if in.Day == nil {
+			return a, fmt.Errorf("%w: the act names no day", window.ErrMessage)
+		}
+		t := time.Date(in.Day.Year, time.Month(in.Day.Month), in.Day.Day, 0, 0, 0, 0, time.UTC)
+		if t.Year() != in.Day.Year || int(t.Month()) != in.Day.Month || t.Day() != in.Day.Day || in.Day.Year > 9999 {
+			return a, fmt.Errorf("%w: the act names no day of the calendar", window.ErrMessage)
+		}
+		a.name = t.Format(time.DateOnly)
+		return a, nil
 	case actChangePlace:
 		var in struct {
 			Do string `json:"do"`

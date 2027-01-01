@@ -1,0 +1,116 @@
+package goalterm
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/app"
+)
+
+// This file starts the goals "replace a key" and "end a key" for the root keys of a certificate root.
+
+const (
+	noRootToChange = "ritueel keys replace works on a certificate root on two cards. You have none."
+	noKeyToEnd     = "ritueel keys end works on a replaced root key and on the old GPG key that you brought along. You have neither."
+)
+
+// Replace leads a person to a new root key beside the present ones.
+func Replace(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, wayChange, func(ctx context.Context, w *walker, v app.View) error {
+		return w.rootKey(ctx, v, "replace", "Which root key does the new one replace?")
+	})
+}
+
+// End leads a person to the end of a root key that was replaced, or of the GPG key that they brought along.
+func End(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, wayChange, func(ctx context.Context, w *walker, v app.View) error {
+		var keys, cards, names []string
+		for _, k := range rootKeys(v) {
+			keys, cards, names = append(keys, k.key), append(cards, k.card), append(names, k.name)
+		}
+		if v.Changes != nil {
+			for _, k := range v.Changes.Keys {
+				if k.Kind == "brought" {
+					keys, cards, names = append(keys, k.ID), append(cards, ""), append(names, "the old GPG key that you brought along")
+				}
+			}
+		}
+		if len(keys) == 0 {
+			return &NotBuilt{Msg: noKeyToEnd}
+		}
+		i, err := w.pick("Which key do you want to end?", names)
+		if err != nil {
+			return err
+		}
+		if cards[i] != "" {
+			w.rootOnly = true
+			return w.change(ctx, app.ChangesWant{Goal: "end", Key: keys[i], Card: cards[i]})
+		}
+		why, err := w.pick("Why does it end?", []string{"another key took its place, in good order", "it is lost or stolen"})
+		if err != nil {
+			return err
+		}
+		goal := "end"
+		if why == 1 {
+			goal = "stolen"
+		}
+		return w.change(ctx, app.ChangesWant{Goal: goal, Key: keys[i]})
+	})
+}
+
+// rootKeyChoice is a root key as the person picks it: by its card.
+type rootKeyChoice struct{ key, card, name string }
+
+func rootKeys(v app.View) (out []rootKeyChoice) {
+	for _, k := range mainKeys(v) {
+		if k.Way != wayRoot {
+			continue
+		}
+		for _, c := range k.Cards {
+			out = append(out, rootKeyChoice{k.ID, c.ID, "the root key of " + k.Title + " on the card " + c.Name})
+		}
+	}
+	return out
+}
+
+// rootKey asks which root key, by its card, and starts the goal.
+func (w *walker) rootKey(ctx context.Context, v app.View, goal, question string) error {
+	keys := rootKeys(v)
+	if len(keys) == 0 {
+		return &NotBuilt{Msg: noRootToChange}
+	}
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = k.name
+	}
+	i, err := w.pick(question, names)
+	if err != nil {
+		return err
+	}
+	w.rootOnly = true
+	return w.change(ctx, app.ChangesWant{Goal: goal, Key: keys[i].key, Card: keys[i].card, Place: "cards"})
+}
+
+// overlapDay asks the last day on which the old root key signs beside the new one. There is no usual day.
+func (w *walker) overlapDay(ctx context.Context) error {
+	w.c.say("Until which day shall the old root key sign too? Your slowest machine must have the new files by then.")
+	for range tries {
+		w.c.say("Type the day as year-month-day, for example 2028-03-01, or type stop.")
+		line, err := w.c.line()
+		if err != nil || line == "stop" {
+			return w.stop(ctx)
+		}
+		t, err := time.Parse(time.DateOnly, strings.TrimSpace(line))
+		if err != nil {
+			continue
+		}
+		text, err := json.Marshal(map[string]any{"do": "overlap-day", "day": app.CalendarDay{Year: t.Year(), Month: int(t.Month()), Day: t.Day()}})
+		if err != nil {
+			return err
+		}
+		return w.act(ctx, string(text))
+	}
+	return w.stop(ctx)
+}
