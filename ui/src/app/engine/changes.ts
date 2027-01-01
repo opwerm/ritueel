@@ -185,6 +185,8 @@ export interface KeyFacts {
   places: { place: Place; account?: Account; thing: Thing }[];
   /** The intermediate of a service. */
   service?: ServiceFacts;
+  /** A certificate root in AWS KMS: where its key is. This stands on the person's own screen only. */
+  cloud?: { account: string; region: string; replicaRegion: string };
 }
 
 /** What ritueel knows about an intermediate. */

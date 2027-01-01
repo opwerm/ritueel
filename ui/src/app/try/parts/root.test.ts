@@ -93,7 +93,7 @@ describe('a certificate root', () => {
   });
 
   it.each([
-    ['cloud', ['Name your root', 'Choose one passphrase', 'Check your cloud account', 'Choose two places for files', 'Say yes to this plan', 'Make the root key', 'Save the files that can end a key', 'Take your root certificate', 'Put the USB sticks away']],
+    ['cloud', ['Name your root', 'Say the account and the roles', 'Sign in to AWS', 'Choose two places for files', 'Make the root key', 'Save the files that can end a key', 'Take your root certificate', 'Put the USB sticks away']],
     ['file', ['Name your root', 'Choose one passphrase', 'Say yes to this plan', 'Make the root key', 'Save your root key in two places', 'Take your root certificate', 'Put the USB sticks away']],
   ] as const)('in the %s needs no card', (place, titles) => {
     start({ place });
@@ -183,15 +183,17 @@ describe('the steps of a root', () => {
     expect(me.asks('begin').pins.map((p) => p.card)).toEqual(['root-a', 'root-b']);
   });
 
-  it('the account can be another one, and says that ritueel does not propose it', () => {
+  it('in AWS KMS the sign-in is looked at, and other profiles can be named', () => {
     start({ place: 'cloud' });
-    goToRoot(me, 'Check your cloud account', wait);
-    expect(me.goal().now.account).toMatchObject({ name: 'example-keys', proposed: true });
-    void me.engine.act({ do: 'account-other' });
-    expect(me.goal().now.account).toMatchObject({ name: 'example-services', proposed: false });
-    void me.engine.act({ do: 'account-other' });
-    expect(me.goal().now.account).toMatchObject({ proposed: true });
-    void me.engine.act({ do: 'account-yes' });
+    goToRoot(me, 'Sign in to AWS', wait);
+    void me.engine.act({ do: 'aws-yes' });
+    expect(me.title()).toBe('Sign in to AWS');
+    void me.engine.act({ do: 'aws-profiles', admin: 'example-admin', ceremony: 'example-ceremony' });
+    expect(me.goal().now.cloud?.sessions.map((s) => s.key)).toEqual(['admin', 'ceremony']);
+    void me.engine.act({ do: 'aws-other' });
+    expect(me.goal().now.cloud?.sessions).toEqual([]);
+    void me.engine.act({ do: 'aws-profiles', admin: 'example-admin', ceremony: 'example-ceremony' });
+    void me.engine.act({ do: 'aws-yes' });
     expect(me.title()).toBe('Choose two places for files');
   });
 

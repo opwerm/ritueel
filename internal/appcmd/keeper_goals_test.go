@@ -23,17 +23,19 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 			{Roots: roots, Days: []string{"day-a"}},
 			{Roots: roots, Days: []string{"day-a", "day-b"}, NoOldKey: true},
 		},
-		"first-root": {{Roots: roots}},
+		"first-root":       {{Roots: roots}},
+		"first-root-cloud": {{}},
 		"sign-intermediate": {
 			{Roots: roots, Request: guide.RequestSluis, Service: "mesh"},
 			{Roots: roots, Request: guide.RequestOpenBao, Service: "vault"},
+			{Request: guide.RequestSluis, Service: "mesh"}, // with a root in AWS KMS
 		},
 		"add-card": {{Roots: roots, Days: []string{"day-b"}}},
 		"lost-card": {
 			{Roots: roots, Days: []string{"day-a"}},
 			{Roots: roots, Days: []string{"day-a", "day-b"}},
 		},
-		"renew": {{Roots: roots}, {Roots: roots, Root: true}},
+		"renew": {{Roots: roots}, {Roots: roots, Root: true}, {Root: true}}, // the last one is a root in AWS KMS
 		"lost-root": {
 			{Roots: []string{"root-b", "root-a"}},
 			{Roots: []string{"root-b", "root-a", "root-c"}},

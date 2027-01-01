@@ -60,6 +60,8 @@ type Setup struct {
 	Person, Out io.Writer
 	// Place is where the main key shall live, "" to ask.
 	Place guide.Place
+	// Cloud takes the sessions in AWS KMS. The zero value is the real service.
+	Cloud app.CloudConnect
 }
 
 // Done is a goal that was reached.
@@ -161,7 +163,7 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		}
 	}
 	sitting, err := app.New(ctx, app.Config{
-		Window: c, Keeper: keeper, Practice: practice, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env,
+		Window: c, Keeper: keeper, Practice: practice, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env, Cloud: s.Cloud,
 		Typed: func() (io.Reader, *ceremony.Console) { return typed{c}, ceremony.NewConsole(s.Person, s.Out) },
 		Ran:   w.ran, Fault: fault,
 	})
@@ -211,6 +213,10 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		c.say("%s", testOnlyGPG)
 		c.say("%s", freshPIN)
 	default:
+		if placeIsCloud(s.Place, v.Goal) {
+			c.say("%s", testOnlyCloud)
+			break
+		}
 		c.say("%s", testOnlyKeys)
 		c.say("%s", freshPIN)
 	}
@@ -283,16 +289,24 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 		}
 		place = guide.Place(q.Choices[i-1].ID)
 	}
-	if place != guide.PlaceCards {
+	cloud := w.way == wayRoot && place == guide.PlaceCloud
+	switch {
+	case cloud || place == guide.PlaceCards:
+	case w.way == wayRoot:
+		return &NotBuilt{Msg: "ritueel keys make root is built with the root keys on two cards or with a root key in AWS KMS: --place cards or --place cloud"}
+	default:
 		return &NotBuilt{Msg: "ritueel keys make " + w.way + " is built with " + what + " on two cards only: --place cards"}
 	}
 	var want string
 	var p app.Preview
 	var err error
-	switch w.way {
-	case wayRoot:
+	w.cloud = cloud
+	switch {
+	case cloud:
+		want, p, err = w.wishCloud(ctx)
+	case w.way == wayRoot:
 		want, p, err = w.wishRoot(ctx)
-	case waySoftware:
+	case w.way == waySoftware:
 		want, p, err = w.wishSoftware(ctx, ask)
 	default:
 		want, p, err = w.wishGPG(ctx, ask)
@@ -403,6 +417,11 @@ func (w *walker) plan(p app.Preview) {
 	}
 	w.c.say("\nHave ready: %s", p.Plan.Ready)
 	w.c.say("%s", p.Plan.Who)
+	if w.cloud {
+		for _, line := range p.NotBuilt {
+			w.c.say("%s", line)
+		}
+	}
 	w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
 	switch w.way {
 	case wayRoot:
@@ -457,6 +476,8 @@ type walker struct {
 	// way is that of the goal: wayGPG, wayRoot, waySoftware, waySign or wayChange.
 	way     string
 	resumed bool
+	// cloud is true for a root that is made with its key in AWS KMS.
+	cloud bool
 	// practising is true for "ritueel practise".
 	practising bool
 	// rootOnly is true for the loss of a root card that holds no main key: there is no public key to publish.

@@ -163,11 +163,8 @@ func softwareGroup(f *Facts) KeyGroup {
 	return g
 }
 
-// The kind and the role of a signing key that the page draws.
-const (
-	kindCloud = "cloud"
-	roleSign  = "sign"
-)
+// roleSign is the role of a signing key that the page draws.
+const roleSign = "sign"
 
 // signThing is a signing card, as it is drawn.
 func (f *Facts) signThing(name string) Thing {

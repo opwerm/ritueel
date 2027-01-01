@@ -191,6 +191,8 @@ function keptOf(step: Step, later: Step[], doneOf: (step: TouchStep) => string):
       return `${step.thing.name}: ${step.which === 'sign' ? 'the signing key is made' : step.which === 'old' ? 'your main key is locked in a file' : 'your main key is made'}`;
     case 'root-make':
       return `${step.thing.name}: your root key is made`;
+    case 'aws-run':
+      return { 'cloud-root': 'Your root key is made in AWS KMS', 'cloud-renew': 'Your root has its new last day', 'cloud-sign': 'The certificate is signed' }[step.run];
     case 'by-itself':
       return bare(step.done);
     case 'files':

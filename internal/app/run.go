@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/wanted"
 	"ritueel.id/ritueel/internal/window/question"
@@ -43,6 +44,9 @@ type Ceremony struct {
 	Dir, Request string
 	// Lay, when it is set, writes before each try what the ceremony needs, and gives what takes it out again after a try that recorded nothing.
 	Lay func() (lift func() error, err error)
+	// SignedOut is set for a ceremony in AWS KMS. It is told that the session of a role ended, and the goal then signs in
+	// again before the next try.
+	SignedOut func()
 
 	// held gives back the window that the caller held for the questions of the first try.
 	held func()
@@ -80,6 +84,7 @@ const (
 
 // planned is a ceremony with its plan, in an open bundle.
 type planned struct {
+	dir    string
 	bundle *next.Bundle
 	c      *next.Ceremony
 	needs  next.Needs
@@ -88,7 +93,14 @@ type planned struct {
 	opens allowed
 }
 
-func (l *Leader) env() ceremony.Env { return l.s.env() }
+// env is the program of the ceremonies, with the sessions in AWS KMS for a job that needs them.
+func (l *Leader) env() ceremony.Env {
+	e := l.s.env()
+	if j, ok := l.s.job.(cloudJob); ok {
+		e.Cloud = l.s.cfg.Cloud.sessions(*j.access())
+	}
+	return e
+}
 
 // Ceremony runs the next ceremony of the bundle when it is the one that c says. It waits for the cards, asks everything, runs, and starts again
 // when the person wants that after a stop. It returns nil when the ceremony is recorded.
@@ -119,10 +131,15 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 		case stop == nil:
 			l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
 		}
+		signedOut := l.rest.Stop != nil && l.rest.Stop.Why == StopSignedOut
 		if err := l.afterStop(ctx); err != nil {
 			return err
 		}
 		l.rest = Now{}
+		if signedOut {
+			c.SignedOut()
+			return errOtherSteps
+		}
 		if c.Now && c.Card != "" { // no button follows, so the card must be there first
 			if err := l.back(ctx, c.Card); err != nil {
 				return err
@@ -238,7 +255,7 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 	if answer := c.Plan().CardSecretsAnswer; want.Request != "" && (answer == nil || answer.Request.Path != want.Request) {
 		return nil, fmt.Errorf("%w: it answers another request", errOtherCeremony)
 	}
-	p := &planned{bundle: b, c: c, opens: allowed{}}
+	p := &planned{dir: l.bundleOf(want), bundle: b, c: c, opens: allowed{}}
 	if p.needs, err = c.Needs(); err != nil {
 		return nil, err
 	}
@@ -246,6 +263,9 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 		return nil, fmt.Errorf("%w: it is not about %s", errOtherCeremony, want.Card)
 	}
 	f := l.Facts()
+	if c.InCloud() && !l.s.cfg.RealRootCards && !f.Test {
+		return nil, errRealCloud
+	}
 	for _, k := range p.needs.Cards {
 		file, ok := f.Cards[k.Name]
 		if !ok || file.Serial.String() != k.Serial {
@@ -285,7 +305,18 @@ func (p *planned) about(card string) bool {
 var (
 	errOtherCeremony = errors.New("app: the wanted files ask for another ceremony")
 	errRealCard      = errors.New("app: a root card is not marked as a test card")
+	// errRealCloud is the same for a root in AWS KMS that is not marked as a test root.
+	errRealCloud = fmt.Errorf("%w: a root in AWS KMS", errRealCard)
 )
+
+// testRootOnly refuses a run with a root in AWS KMS that is not marked as a test root, before anything is asked of AWS.
+func (l *Leader) testRootOnly(ctx context.Context) error {
+	if l.s.cfg.RealRootCards || l.Facts().Test {
+		return nil
+	}
+	_, err := l.refused(ctx, errRealCloud)
+	return err
+}
 
 // try is one try of a ceremony. stop is set when it did not end well, and l.rest is then what the page shows. No stop and not done is a
 // person who said no.
@@ -299,7 +330,7 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	// the person would otherwise have to write into the wanted files by hand.
 	if err != nil && slices.Contains(reasonsOf(err), ceremony.ReasonBirthStopped) {
 		file := openpgpRootPath
-		if want.Kind == next.CompanyBirth {
+		if want.Kind == next.CompanyBirth || want.Kind == next.CloudRoot {
 			file = wanted.SettingsPath
 		}
 		changed, failed := freshLabels(l.s.dir, file, l.Facts().recorded())
@@ -311,8 +342,9 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		}
 	}
 	if err != nil {
+		cause := err
 		stop, err := l.refused(ctx, err)
-		return false, stop, err
+		return false, l.cloudStop(want, stop, cause), err
 	}
 	if !want.Now { // nobody holds the bundle while a person looks for a card
 		_ = p.bundle.Close()
@@ -328,8 +360,9 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 			return false, nil, err
 		}
 		if p, err = l.plan(ctx, want); err != nil {
+			cause := err
 			stop, err := l.refused(ctx, err)
-			return false, stop, err
+			return false, l.cloudStop(want, stop, cause), err
 		}
 	}
 	defer func() { _ = p.bundle.Close() }()
@@ -381,12 +414,14 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 			if want.Export != nil && l.old != nil {
 				ran.ExportFile = l.old.path
 			}
-			l.s.cfg.Ran(ran)
+			l.s.cfg.Ran(l.profiles(ran))
 		}
 		l.Show(Now{Phase: PhaseDone, Lines: p.track.shown(), Touched: p.track.touched})
 		return true, nil, nil
 	}
-	return l.missed(ctx, p, err)
+	cause := err
+	done, stop, err = l.missed(ctx, p, err)
+	return done, l.cloudStop(want, stop, cause), err
 }
 
 // ready waits until the cards of the plan are plugged in and the person presses the button.
@@ -463,15 +498,49 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 		return false, nil, nil
 	}
 	stop := &StopView{Why: StopStopped}
+	// a run in AWS KMS that stopped in the middle may have left keys: they are named before anything else
+	if began && p.c.InCloud() {
+		_ = p.bundle.Close() // the close reads the bundle
+		if left := keysLeft(ctx, l.env(), p.dir, stopped.Ceremony); len(left) > 0 {
+			if _, making := l.s.job.(*cloudRootJob); making {
+				left = append(left, cloudFixedWords)
+			}
+			if err := l.Say(ctx, keysLeftTitle, left...); err != nil {
+				return false, nil, err
+			}
+		}
+	}
 	if name := l.pulled(ctx, p); name != "" {
 		stop = &StopView{Why: StopUnplugged, Card: name}
 	} else if p.track.broken {
 		stop = &StopView{Why: StopLate}
-	} else if err := l.halt(ctx, err); err != nil {
+	} else if err := l.haltRun(ctx, p, err); err != nil {
 		return false, nil, err
 	}
 	l.rest = Now{Phase: PhaseMissed, Stop: stop, Touched: p.track.touched, Lines: p.track.again()}
 	return false, stop, l.s.look(ctx)
+}
+
+// cloudFailed is what a person reads about a run in AWS KMS that stopped for a reason without words of its own.
+const cloudFailed = "A step in AWS did not work. Nothing was retried. Look at the roles and the network, and try again."
+
+// haltRun says why a run did not end well.
+func (l *Leader) haltRun(ctx context.Context, p *planned, err error) error {
+	if p.c != nil && p.c.InCloud() && sentence(err) == noWords {
+		l.s.cfg.Fault(&Unworded{err}) // the cause stands only there
+		return l.Say(ctx, haltTitle, cloudFailed)
+	}
+	return l.halt(ctx, err)
+}
+
+// cloudStop is the stop of a ceremony in AWS KMS: one whose session ended asks for the sign-in again before the next try.
+func (l *Leader) cloudStop(want Ceremony, stop *StopView, cause error) *StopView {
+	if stop == nil || want.SignedOut == nil || !signedOut(cause) {
+		return stop
+	}
+	stop.Why = StopSignedOut
+	l.rest.Stop = stop
+	return stop
 }
 
 // pulled is the name of a card of the plan that is not there any more.
@@ -558,6 +627,9 @@ func reasonsOf(err error) []string {
 
 // sentence is what a person reads about an error.
 func sentence(err error) string {
+	if errors.Is(err, errRealCloud) {
+		return cloudRealRefused
+	}
 	if errors.Is(err, errRealCard) {
 		return realRefused
 	}
@@ -572,6 +644,17 @@ func sentence(err error) string {
 	}
 	if errors.Is(err, errTries) {
 		return "One of the cards has no try left for its PIN, so ritueel does not use it. Its keys are still on it. Do not reset the card: a reset erases its keys."
+	}
+	if signedOut(err) {
+		return signedOutWords
+	}
+	var address *cloudkms.AddressError
+	if errors.As(err, &address) {
+		return "The settings of AWS on this computer send the calls to another address than AWS: " + address.Where + ". Take that setting away."
+	}
+	var call *cloudkms.CallError
+	if errors.As(err, &call) {
+		return "AWS refused the call " + call.Call + ", or gave no answer. Nothing was retried. Look at the roles and the network, and try again."
 	}
 	reasons := reasonsOf(err)
 	for _, r := range reasons {

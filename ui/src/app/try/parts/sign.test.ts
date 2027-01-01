@@ -31,7 +31,7 @@ describe('signing an intermediate', () => {
   it.each([
     ['root-cards', ['yes', 'touch', 'sign-answer', 'sign-install', 'card-back']],
     ['root-both', ['yes', 'touch', 'sign-answer', 'sign-install', 'card-back']],
-    ['root-cloud', ['yes', 'sign-cloud', 'by-itself', 'sign-answer', 'sign-install']],
+    ['root-cloud', ['aws-sign-in', 'aws-run', 'sign-answer', 'sign-install']],
     ['root-file', ['yes', 'sign-unlock', 'by-itself', 'sign-answer', 'sign-install']],
   ])('%s goes through its steps for each program', async (jump, signs) => {
     for (const [program, name, limits] of [

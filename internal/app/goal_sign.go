@@ -44,10 +44,8 @@ const (
 	// renewalElsewhere is what a person reads about a service that has a certificate already. It is the one place to change when this
 	// goal renews.
 	renewalElsewhere = "This service has a certificate already, and this step does not renew it. Put a new request for the same key into a new folder under requests/ of your root, and run ritueel apply."
-	// cloudNotBuilt is what a person reads about a root whose keys are in a cloud key service.
-	cloudNotBuilt = "This root keeps its keys in a cloud key service. Signing with it is not built yet."
-	signTestOnly  = "This version signs with test keys on test cards only."
-	signGuide     = "sign-an-intermediate"
+	signTestOnly     = "This version signs with test keys on test cards only."
+	signGuide        = "sign-an-intermediate"
 
 	// signTouches are the touches that the plan of a certificate root counts for one intermediate. A test holds them to the plan.
 	signTouches = 4
@@ -220,7 +218,7 @@ func (signGoal) Read(wish window.Message) (Job, error) {
 
 // Resume implements [Goal].
 func (signGoal) Resume(p Plan) (Job, error) {
-	if len(p.Roots) != 2 || p.Request == "" {
+	if len(p.Roots) != 2 && len(p.Roots) != 0 || p.Request == "" { // a root in AWS KMS has no card
 		return nil, fmt.Errorf("app: the plan file does not name the cards and the program of its goal")
 	}
 	return &signJob{dir: p.Dir, cards: p.Roots, program: p.Request, got: true, stem: p.Service}, nil
@@ -249,7 +247,11 @@ type signJob struct {
 	compared, differs bool
 	saved, installed  bool
 	steps             map[string]string
+	// cloud are the sessions of a root in AWS KMS.
+	cloud cloudAccess
 }
+
+func (j *signJob) access() *cloudAccess { return &j.cloud }
 
 // request is a request that was chosen.
 type request struct {
@@ -295,12 +297,12 @@ func (j *signJob) Preview(f *Facts) (any, error) {
 	case root == nil:
 		p.Why = "This root is not here."
 		return p, nil
-	case root.Root.Cloud:
-		p.Why = cloudNotBuilt
-		return p, nil
 	case j.service != "":
 		p.Why = renewalElsewhere
 		return p, nil
+	case root.Root.Cloud:
+		j.dir, j.cards = root.Dir, nil
+		return cloudSignPlan(p, root, f.realRootCards), nil
 	}
 	j.dir, j.cards = root.Dir, slices.Clone(root.Root.Cards)
 
@@ -425,11 +427,16 @@ func (j *signJob) Outline(f *Facts) Outline {
 	}
 	add(StepSignCompare, 1, "Compare the fingerprint", "the fingerprint that the service shows", func() bool { return j.compared }, j.compare)
 
-	touch := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Sign the certificate of " + service,
-		Needs: fmt.Sprintf("one root card and its PIN, %d touches", signTouches)},
-		Run: RunSignRequest, Cards: j.cards, Touches: signTouches, About: []string{service}, Sure: j.covers()}
-	out.Steps = append(out.Steps, Work{View: touch, Done: func(f *Facts) bool { return f.Open == "" && j.answered() },
-		Do: func(ctx context.Context, l *Leader) error { return j.sign(ctx, l, touch) }})
+	signed := func(f *Facts) bool { return f.Open == "" && j.answered() }
+	if inCloud(f) {
+		j.cloudSteps(&out, service, signed)
+	} else {
+		touch := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Sign the certificate of " + service,
+			Needs: fmt.Sprintf("one root card and its PIN, %d touches", signTouches)},
+			Run: RunSignRequest, Cards: j.cards, Touches: signTouches, About: []string{service}, Sure: j.covers()}
+		out.Steps = append(out.Steps, Work{View: touch, Done: signed,
+			Do: func(ctx context.Context, l *Leader) error { return j.sign(ctx, l, touch) }})
+	}
 
 	add(StepSignAnswer, 3, "Save the answer", "a place for the answer", func() bool { return j.saved }, j.save)
 	install := "Install the answer"
@@ -437,6 +444,10 @@ func (j *signJob) Outline(f *Facts) Outline {
 		install += " in " + title
 	}
 	add(StepSignInstall, 3, install, "the machine of the service", func() bool { return j.installed }, j.install)
+	if inCloud(f) { // no card goes back to its place
+		out.Parts, out.Place = out.Parts[:len(out.Parts)-1], placeCloud
+		return out
+	}
 	back := &CardBackStep{Base: Base{Kind: StepCardBack, Part: 4, Title: "Put the root card back in its place", Needs: "its place"}}
 	if len(j.cards) == 2 {
 		back.Card, back.ApartFrom = j.cards[0], j.cards[1]
@@ -1057,6 +1068,12 @@ func (j *signJob) check(ctx context.Context, l *Leader) error {
 	p, err := l.plan(ctx, Ceremony{Kind: next.CompanyIntermediate})
 	var refused *ceremony.RefusedError
 	switch {
+	case err != nil && signedOut(err): // the plan of a root in AWS KMS asks the service: sign in again
+		j.cloud.signedIn = false
+		if err := errors.Join(j.unwrite(), l.Say(ctx, haltTitle, signedOutWords)); err != nil {
+			return err
+		}
+		return errOtherSteps
 	case errors.As(err, &refused):
 		return j.refuse(ctx, l, refusalWords(refused))
 	case errors.Is(err, ceremony.ErrNotBuilt):

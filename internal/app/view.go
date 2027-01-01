@@ -347,6 +347,7 @@ type Now struct {
 	Places    []string    `json:"places,omitempty"`
 	Root      *RootNow    `json:"root,omitempty"`
 	Keyring   *KeyringNow `json:"keyring,omitempty"`
+	Cloud     *CloudNow   `json:"cloud,omitempty"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.

@@ -47,7 +47,7 @@ func runGoal(ctx context.Context, c *Call, word string, lead func(context.Contex
 	}
 	done, err := lead(ctx, goalterm.Setup{
 		Computer: c.Env.Goals, Home: c.Env.Home, Settings: c.Env.ConfigDir, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
-		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout,
+		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout, Cloud: goalCloud(c),
 	})
 	var notBuilt *goalterm.NotBuilt
 	switch {

@@ -14,7 +14,7 @@ import { certificateLine } from '../lines';
 import type { Machine, TryPart } from '../part';
 import type { MadeGoal, MadeStep, World } from '../world';
 import { dayText, keysOf, later, nameOf, note, partnerOf, programName, sameKey, setKey, thingOf, type MadeKey, type MadeService } from './changesKeys';
-import { mainAccount } from './soft';
+import { awsRunStep, awsSignInStep } from './aws';
 
 /** Where "Try it" proposes to save a file. */
 export const SAVE_IN = 'Folder Documents/keys';
@@ -230,10 +230,11 @@ function stepsOf(world: World, state: SignWorld, key: MadeKey): MadeStep[] {
             done: signed,
           },
         ]
-      : [
-          place === 'cloud'
-            ? { step: { kind: 'sign-cloud', part: 2, title: 'Check the account of your root', needs: 'to be signed in to the account', thing } }
-            : { step: { kind: 'sign-unlock', part: 2, title: 'Open the locked file of your root', needs: 'your passphrase', thing } },
+      : place === 'cloud'
+        ? // A root in AWS KMS: the pages of the area "aws", as the app has them. The yes stands on the page that signs.
+          [awsSignInStep(2, ['ceremony']), awsRunStep(2, title, 'cloud-sign', [...covers(state), 'This signature cannot be taken back.'], signed)]
+        : [
+          { step: { kind: 'sign-unlock', part: 2, title: 'Open the locked file of your root', needs: 'your passphrase', thing } },
           {
             step: {
               kind: 'by-itself',
@@ -241,7 +242,7 @@ function stepsOf(world: World, state: SignWorld, key: MadeKey): MadeStep[] {
               title: 'Your root signs the certificate',
               needs: 'nothing. ritueel does it',
               thing,
-              lead: `${place === 'cloud' ? 'The cloud service' : 'ritueel'} does this by itself. You need no card.`,
+              lead: 'ritueel does this by itself. You need no card.',
               done: 'The certificate is signed.',
               after: 'Next: save the answer, and install it.',
               working: 'signs',
@@ -258,7 +259,7 @@ function stepsOf(world: World, state: SignWorld, key: MadeKey): MadeStep[] {
     { step: { kind: 'sign-open', part: 1, title: 'Open the request', needs: `the request ${files}${from}` } },
     ...(isPlain ? [{ step: { kind: 'sign-limits', part: 1, title: 'Set the limits', needs: 'the names that the service may sign for' } } satisfies MadeStep] : []),
     { step: { kind: 'sign-compare', part: 1, title: 'Compare the fingerprint', needs: 'the fingerprint that the service shows' } },
-    { step: { kind: 'yes', part: 2, title: 'Say yes to this plan', needs: 'the name, typed', covers: covers(state) } },
+    ...(place === 'cloud' ? [] : [{ step: { kind: 'yes', part: 2, title: 'Say yes to this plan', needs: 'the name, typed', covers: covers(state) } } satisfies MadeStep]),
     ...signs,
     { step: { kind: 'sign-answer', part: 3, title: 'Save the answer', needs: 'a place for the answer' } },
     { step: { kind: 'sign-install', part: 3, title: `Install the answer${state.program ? ` in ${programName(state.program)}` : ''}`, needs: 'the machine of the service' } },
@@ -407,8 +408,6 @@ export const enter: TryPart['enter'] = {
   'sign-compare': formOf,
   'sign-answer': formOf,
   'sign-install': formOf,
-  // The account in which the root was made.
-  'sign-cloud': (m, made) => ({ ...formOf(m, made), account: mainAccount(false) }),
   'sign-unlock': (m, made) => ({ ...formOf(m, made), ask: { kind: 'open', then: { do: 'sign-unlocked' } } }),
 };
 
@@ -479,9 +478,6 @@ export const acts: TryPart['acts'] = {
     const state = at(m, 'sign-open', 'sign-compare');
     if (state?.differs) end(m, `Request of ${state.request?.service ?? 'a service'} not signed: the fingerprints differ.`);
     else if (state?.refused) end(m, 'Request of a service not signed: ritueel refused it.');
-  },
-  'sign-cloud-yes': (m) => {
-    if (at(m, 'sign-cloud')) m.next();
   },
   'sign-unlocked': (m) => {
     if (at(m, 'sign-unlock') && m.isOpen()) m.next();

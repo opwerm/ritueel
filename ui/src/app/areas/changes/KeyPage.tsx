@@ -124,6 +124,7 @@ function top(key: KeyFacts): Said {
     ],
     ...(isRoot ? [['Name', `“${title}”`] satisfies [string, string]] : way === 'software' ? [['Project', `${title}, releases signed as ${key.address ?? ''}`] satisfies [string, string]] : []),
     ['Lives', `${home(place, names)}${two ? (isRoot ? '. Both keys are valid' : `. ${a} is published, ${b} is the standby`) : ''}`],
+    ...(key.cloud ? [['Account', `AWS account ${key.cloud.account}, Region ${key.cloud.region}, with a copy in ${key.cloud.replicaRegion}. The key costs money until it is deleted`] satisfies [string, string]] : []),
     ['Valid until', `${key.until}${RENEWED[way]}`],
     ['Next', out.length ? `Put ${list(out)} in ${out.length > 1 ? 'their places' : 'its place'}` : `Renew by ${key.renewBy}`],
     [

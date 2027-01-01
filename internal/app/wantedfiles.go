@@ -281,7 +281,20 @@ func wantStandbyCard(dir, name string, serial openpgpapp.Serial, f *Facts, p per
 // startRootBundle makes the bundle of a certificate root with the name, on the two cards of these names, or writes its
 // files again while nothing was done in it. The settings are written last: until then the root has no name.
 func startRootBundle(dir, name string, cards []string, test bool, now time.Time) error {
-	opt := bundle.StarterOptions{CertificateOnly: true, TestRoot: test, Now: now}
+	stores := "piv, openpgp-card, aws-kms"
+	if test {
+		stores += ", software"
+	}
+	settings := "version: 1\nname: " + quoted(name) + "\ncertificate_only: true\nroot_keys:\n" +
+		"  - {label: A, card: " + cards[0] + "}\n  - {label: B, card: " + cards[1] + "}\n" +
+		"policy:\n  stores: [" + stores + "]\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n" +
+		"  require_name_constraints: true\n  validity_months: 13\n"
+	return startBundleWith(dir, bundle.StarterOptions{CertificateOnly: true, TestRoot: test, Now: now}, settings)
+}
+
+// startBundleWith makes a bundle with the wanted files of the starter and these settings, or writes its files again while
+// nothing was done in it.
+func startBundleWith(dir string, opt bundle.StarterOptions, settings string) error {
 	starter, err := bundle.Starter(opt)
 	if err != nil {
 		return err
@@ -291,14 +304,6 @@ func startRootBundle(dir, name string, cards []string, test bool, now time.Time)
 			return err
 		}
 	}
-	stores := "piv, openpgp-card, aws-kms"
-	if test {
-		stores += ", software"
-	}
-	settings := "version: 1\nname: " + quoted(name) + "\ncertificate_only: true\nroot_keys:\n" +
-		"  - {label: A, card: " + cards[0] + "}\n  - {label: B, card: " + cards[1] + "}\n" +
-		"policy:\n  stores: [" + stores + "]\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n" +
-		"  require_name_constraints: true\n  validity_months: 13\n"
 	return change(dir, func(w *fsx.Writer) error {
 		for _, f := range starter { // what a program that ended in the middle of Create did not write
 			if f.Path == wanted.SettingsPath || exists(filepath.Join(dir, f.Path)) {
@@ -314,7 +319,7 @@ func startRootBundle(dir, name string, cards []string, test bool, now time.Time)
 
 // keyOnCard is the start of the entry of a key that a birth makes, in the file of the main keys and in ritueel.yaml, as
 // this package writes them.
-var keyOnCard = regexp.MustCompile(`\{label: ([A-Z]), (role: (?:published|standby), )?card: `)
+var keyOnCard = regexp.MustCompile(`\{label: ([A-Z]), (role: (?:published|standby), )?(card: |store: aws-kms)`)
 
 // freshLabels gives the keys that a birth is to make other labels, when the files of a stopped birth stand under roots/
 // under theirs: nothing there is ever replaced, so the next birth needs labels of its own. held are the labels of the keys

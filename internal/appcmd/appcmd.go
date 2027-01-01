@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -192,7 +193,31 @@ func Run(ctx context.Context, s Setup) error {
 
 // faultLine says that something went wrong, without the text of the error: that can hold a path or a serial number. An error that
 // the window has no words for is the exception: without its text nobody learns the cause, and this terminal is the person's own.
-func faultLine(err error) string {
+// Every line of it is masked ([maskAWS]): others may read a terminal.
+func faultLine(err error) string { return maskAWS(faultWords(err)) }
+
+var (
+	awsKey     = regexp.MustCompile(`key/[A-Za-z0-9-]+|mrk-[0-9a-f]{32}`)
+	awsRole    = regexp.MustCompile(`(?:assumed-)?role/[^\s,;"']+`)
+	awsProfile = regexp.MustCompile(`(the AWS profile(?: that was asked for is)?|shared config profile,) .*?( sends |;|$)`)
+	digits     = regexp.MustCompile(`[0-9]+`)
+)
+
+// maskAWS takes out of a line what names something of a person in AWS: the account, the id of a key, the name of a role and that
+// of a profile. The window keeps the full names, because the person needs them to find a key.
+func maskAWS(line string) string {
+	line = awsKey.ReplaceAllString(line, "key …")
+	line = awsRole.ReplaceAllString(line, "role …")
+	line = awsProfile.ReplaceAllString(line, "$1 …$2")
+	return digits.ReplaceAllStringFunc(line, func(n string) string {
+		if len(n) == 12 {
+			return "account …"
+		}
+		return n
+	})
+}
+
+func faultWords(err error) string {
 	var refused *ceremony.RefusedError
 	var backend *ceremony.BackendError
 	var unworded *app.Unworded

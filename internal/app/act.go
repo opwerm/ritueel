@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/window"
 )
@@ -38,6 +39,12 @@ const (
 	actProject      = "project"
 	actKeyringPlace = "keyring-place"
 	actKeyringSave  = "keyring-save"
+
+	// The acts of the steps with a key in AWS KMS: see cloud.go.
+	actCloudSettings = "aws-settings"
+	actCloudProfiles = "aws-profiles"
+	actCloudYes      = "aws-yes"
+	actCloudOther    = "aws-other"
 
 	// The goals for keys that are there, started from the page of a key or of a card: see [ChangesWant].
 	actChange   = "change"
@@ -90,7 +97,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // folder or a file uses [Leader.choose].
 var notHere = []string{
 	"cards-marked", "end-day", "card-told",
-	"sign-cloud-yes", "sign-unlocked",
+	"sign-unlocked",
 	"account-yes", "account-other", "use-read",
 }
 
@@ -117,6 +124,9 @@ type act struct {
 	yes bool
 	// pub is an act of the Publish page.
 	pub *publishWish
+	// settings are the account and the roles, and profiles the names of the profiles by the key of a role.
+	settings cloudkms.Settings
+	profiles map[string]string
 }
 
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
@@ -129,10 +139,34 @@ func readAct(m window.Message) (act, error) {
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
-		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave:
+		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actCloudSettings:
+		var in struct {
+			Do             string `json:"do"`
+			Account        string `json:"account"`
+			Region         string `json:"region"`
+			ReplicaRegion  string `json:"replicaRegion"`
+			AdminRole      string `json:"adminRole"`
+			CeremonyRole   string `json:"ceremonyRole"`
+			BreakGlassRole string `json:"breakGlassRole"`
+			DeletionRole   string `json:"deletionRole"`
+		}
+		err := m.Read(&in)
+		a.settings = cloudkms.Settings{Account: in.Account, Region: in.Region, ReplicaRegion: in.ReplicaRegion, AdminRole: in.AdminRole,
+			CeremonyRole: in.CeremonyRole, BreakGlassRole: in.BreakGlassRole, DeletionRole: in.DeletionRole}
+		return a, err
+	case actCloudProfiles:
+		var in struct {
+			Do       string `json:"do"`
+			Admin    string `json:"admin"`
+			Ceremony string `json:"ceremony"`
+		}
+		err := m.Read(&in)
+		a.profiles = map[string]string{cloudAdminKey: in.Admin, cloudCeremonyKey: in.Ceremony}
+		return a, err
 	case actSignProgram:
 		var in struct {
 			Do string          `json:"do"`

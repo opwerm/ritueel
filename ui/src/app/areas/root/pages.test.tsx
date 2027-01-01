@@ -32,7 +32,6 @@ beforeAll(async () => {
     void me.engine.act({ do: 'start', want });
     while (me.engine.view().goal) {
       const { kind } = me.goal().steps[me.goal().at] ?? {};
-      if (kind === 'cloud-account') void me.engine.act({ do: 'account-other' });
       if (kind === 'root-certificate') void me.engine.act({ do: 'root-certificate-place' });
       if (kind === 'touch') {
         me.answer(me.asks('begin'), {});
@@ -41,7 +40,9 @@ beforeAll(async () => {
       }
       if (kind === 'touch' || kind === 'root-make' || kind === 'root-away') {
         void me.engine.act({ do: 'stop' });
-        me.answer(me.asks('open'), { passphrase: 'made up words only here' });
+        // A root in AWS KMS has no passphrase of ritueel: it goes on without one.
+        if (want.place === 'cloud') void me.engine.act({ do: 'continue' });
+        else me.answer(me.asks('open'), { passphrase: 'made up words only here' });
       }
       if (kind === 'root-away' && want.place === 'cards') {
         // One card is not put away yet: "Left to do" says it.
@@ -71,7 +72,7 @@ afterAll(() => vi.useRealTimers());
 describe('the walk through a certificate root', () => {
   it('meets every kind of step of the area, in every state', () => {
     const met = new Set(views.flatMap((v) => (v.goal?.open ? [`${v.goal.steps[v.goal.at]?.kind} ${v.goal.now.phase}`] : [])));
-    for (const state of ['root-name form', 'cloud-account form','root-make work', 'root-make done', 'root-certificate form', 'root-certificate done', 'root-away form', 'touch missed', 'files done']) {
+    for (const state of ['root-name form', 'aws-settings form', 'aws-sign-in form', 'aws-run form', 'root-make work', 'root-make done', 'root-certificate form', 'root-certificate done', 'root-away form', 'touch missed', 'files done']) {
       expect(met, state).toContain(state);
     }
   });

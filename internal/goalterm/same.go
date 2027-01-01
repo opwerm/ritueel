@@ -39,7 +39,17 @@ func (w *walker) same(changed bool) Done {
 		if r.EndNotices != "" {
 			line = append(line, "--revocation-dir", word(r.EndNotices))
 		}
+		if r.AdminProfile != "" {
+			line = append(line, "--admin-profile", word(r.AdminProfile))
+		}
+		if r.CeremonyProfile != "" {
+			line = append(line, "--ceremony-profile", word(r.CeremonyProfile))
+		}
 		d.Same = append(d.Same, strings.Join(line, " "))
+	}
+	if cloudRan(w.runs()) {
+		d.Notes = w.cloudNotes()
+		return d
 	}
 	if i := slices.IndexFunc(w.runs(), func(r app.Ran) bool { return r.Kind == next.CardAnswer }); i >= 0 {
 		sharedSame(&d, w.runs())

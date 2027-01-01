@@ -60,6 +60,9 @@ func (renewGoal) Read(wish window.Message) (Job, error) {
 
 // Resume implements [Goal].
 func (renewGoal) Resume(p Plan) (Job, error) {
+	if p.Root && len(p.Roots) == 0 { // a root in AWS KMS has no card
+		return &renewJob{root: true}, nil
+	}
 	if len(p.Roots) != 2 {
 		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
 	}
@@ -76,7 +79,11 @@ type renewJob struct {
 	// signer is the card that signs, until the new end of what is renewed first, and touches how often the card is touched.
 	signer, until string
 	touches       int
+	// cloud are the sessions of a root in AWS KMS.
+	cloud cloudAccess
 }
+
+func (j *renewJob) access() *cloudAccess { return &j.cloud }
 
 func (j *renewJob) find(s sight) (*Facts, error) {
 	for _, f := range s.bundles {
@@ -92,6 +99,9 @@ func rootSheet(f *Facts, owner string, at sight) (KeyFacts, map[string]*CardShee
 	key := KeyFacts{ID: owner + rootKeyEnd, Kind: "top", Way: wayRoot, Place: placeCards, Title: f.Company.Name,
 		Until: dayText(f.Company.First), RenewBy: renewBy(dayText(f.Company.First))}
 	sheets := map[string]*CardSheet{}
+	if f.Root != nil && f.Root.Cloud {
+		return cloudSheet(key, f), sheets
+	}
 	for _, k := range f.Company.Keys {
 		c, ok := f.Cards[k.Card]
 		if !ok {
@@ -143,6 +153,9 @@ func (j *renewJob) look(f *Facts) (out renewal, err error) {
 	out.kind = c.Kind()
 	out.due = out.kind == j.wanted() || !j.root && c.Found().RenewalDue()
 	if out.kind != j.wanted() {
+		return out, nil
+	}
+	if inCloud(f) { // the plan of a root in AWS KMS asks the service, so it is made after the sign-in
 		return out, nil
 	}
 	if err := c.MakePlan(context.Background(), next.PlanInputs{Env: f.env}); err != nil {
@@ -283,6 +296,8 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 	}
 	switch {
 	case r.plan != nil:
+	case inCloud(f) && r.kind == j.wanted():
+		return cloudRenewPreview(p, f, j.dueServices(f)), nil
 	case r.due || r.kind != next.Nothing:
 		return p.cannot("Another step of this folder comes first, and this window does not do it. ritueel apply does it." + j.dueServices(f)), nil
 	default:
@@ -318,6 +333,9 @@ func (j *renewJob) renewsFrom(f *Facts) time.Time {
 
 // Outline implements [Job].
 func (j *renewJob) Outline(f *Facts) Outline {
+	if j.root && inCloud(f) {
+		return j.cloudOutline()
+	}
 	j.software = !j.root && f.hasSoftwareKeys()
 	if r, err := j.look(f); err == nil && r.plan != nil && (j.signer == "" || j.signer == r.signer) {
 		j.signer, j.touches = r.signer, int(r.plan.Plan.Touches)
