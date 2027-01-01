@@ -73,6 +73,11 @@ type Session struct {
 	// selected is set when select-application has succeeded and cleared when the session dies or a
 	// selection fails. While it is not set, send sends nothing else.
 	selected bool
+	// renews: the session is that of a [ResetSession], whose table is resetList. Only then off is ever set.
+	renews bool
+	// off is set while the card says that the application is switched off (terminated): its selection was answered so,
+	// or the termination was. While it is set, send sends the activation without a selection that succeeded.
+	off bool
 	// powered is set while the card has power from this session, so that Close takes it away.
 	powered bool
 	// identity is what the card said about itself; Open sets it once.
@@ -155,7 +160,7 @@ func (s *Session) powerOn() ([]byte, error) {
 	if err := s.usable(); err != nil {
 		return nil, err
 	}
-	s.selected = false
+	s.selected, s.off = false, false
 	atr, err := s.t.PowerOn(s.budget)
 	if err != nil {
 		s.dead = true
@@ -172,7 +177,7 @@ func (s *Session) powerOff() error {
 	if err := s.usable(); err != nil {
 		return err
 	}
-	s.selected, s.powered = false, false
+	s.selected, s.off, s.powered = false, false, false
 	if err := s.t.PowerOff(s.budget); err != nil {
 		s.dead = true
 		return &LostError{Op: "power-off", Err: err, cause: err}

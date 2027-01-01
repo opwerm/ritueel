@@ -1,6 +1,7 @@
 package openpgpcardtest
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -80,6 +81,30 @@ type Options struct {
 	Touch func() (after time.Duration, touched bool)
 	// MissedTouchAsSecurity makes a missed touch answer 6982 instead of 6600 (M25).
 	MissedTouchAsSecurity bool
+	// Resettable makes a card that takes TERMINATE DF and ACTIVATE FILE (M27 to M32). Without it both are commands
+	// outside of the model, so that a test of any other work still counts them ([Card.OffList]).
+	Resettable bool
+	// TerminateOnAdminAlone makes a card that takes TERMINATE DF as the card specification says it: with the Admin
+	// PIN blocked or verified, whatever the user PIN is (M27).
+	TerminateOnAdminAlone bool
+	// OffAnswer is the word that a switched-off application gives to its selection. Zero means 6285 (M28).
+	OffAnswer uint16
+	// MaxUserTries and MaxAdminTries are the tries that a PIN has when it is fresh, as the maker's command for the
+	// number of tries leaves them, 1 to 255. Zero means 3.
+	MaxUserTries, MaxAdminTries byte
+	// UncountedForm makes a card that refuses a wrong PIN of another length than its own with 6A80 and spends no try.
+	// No source says that a YubiKey does so.
+	UncountedForm bool
+	// Beside is another application on the same card. It gets every command from its selection to the next selection of
+	// the OpenPGP application. Nil is a card where every other selection is refused.
+	Beside Application
+}
+
+// Application is another application of the same card, such as the model of package mgmtcardtest.
+type Application interface {
+	PowerOn() []byte
+	PowerOff()
+	Exchange(command []byte) ([]byte, time.Duration)
 }
 
 // Command is one line of the log of a [Card]: the header of a command and the status word of its answer.
@@ -117,10 +142,11 @@ type key struct {
 	certificate []byte
 }
 
-// pin is one PIN with its try counter. It starts with the largest number of tries.
+// pin is one PIN with its try counter, and the number that a right PIN puts the counter back to. It starts with the
+// largest number of tries.
 type pin struct {
-	value []byte
-	tries byte
+	value      []byte
+	tries, max byte
 }
 
 // Card is the model. Make it with [New]. It is safe for use from several goroutines.
@@ -134,8 +160,12 @@ type Card struct {
 	resetTries  byte
 	several     byte // the first of the PW status bytes: 1 when the user PIN is good for several signatures
 	signatures  uint32
+	terminated  bool // the application is switched off: only its selection and ACTIVATE FILE are answered (M28)
+	kdf         []byte
+	occupied    bool
 
 	// What a power cycle ends (M8).
+	beside                bool // the other application is the selected one
 	powered               bool
 	selected              bool
 	signOK, userOK, admOK bool
@@ -167,6 +197,15 @@ func New(o Options) *Card {
 	if o.MaxPINLength == 0 {
 		o.MaxPINLength = 127
 	}
+	if o.OffAnswer == 0 {
+		o.OffAnswer = swTerminated
+	}
+	if o.MaxUserTries == 0 {
+		o.MaxUserTries = maxTries
+	}
+	if o.MaxAdminTries == 0 {
+		o.MaxAdminTries = maxTries
+	}
 	if len(o.Serial) != 8 {
 		panic("openpgpcardtest: a serial number is eight decimal digits")
 	}
@@ -175,9 +214,10 @@ func New(o Options) *Card {
 	}
 	c := &Card{
 		o:       o,
-		user:    pin{value: []byte(o.UserPIN), tries: maxTries},
-		admin:   pin{value: []byte(o.AdminPIN), tries: maxTries},
+		user:    pin{value: []byte(o.UserPIN), tries: o.MaxUserTries, max: o.MaxUserTries},
+		admin:   pin{value: []byte(o.AdminPIN), tries: o.MaxAdminTries, max: o.MaxAdminTries},
 		several: 1,
+		kdf:     o.KDF,
 	}
 	c.aid = append([]byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01, 0x03, 0x04, 0x00, 0x06}, bcd(o.Serial)...) // M2
 	c.aid = append(c.aid, 0x00, 0x00)
@@ -274,6 +314,38 @@ func (c *Card) SetTries(user, reset, admin byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.user.tries, c.resetTries, c.admin.tries = user, reset, admin
+}
+
+// Tries is what the three counters are, without a command.
+func (c *Card) Tries() (user, reset, admin byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.user.tries, c.resetTries, c.admin.tries
+}
+
+// Terminated reports whether the application is switched off.
+func (c *Card) Terminated() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.terminated
+}
+
+// Occupy makes another program hold the card: until free is called, no [Transport] can power it on
+// ([ErrOccupied]), and the card gets nothing. The program itself speaks to the card with [Card.Exchange].
+func (c *Card) Occupy() (free func()) {
+	set := func(held bool) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.occupied = held
+	}
+	set(true)
+	return func() { set(false) }
+}
+
+func (c *Card) isOccupied() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.occupied
 }
 
 // present reports whether the slot holds a key.
@@ -376,6 +448,9 @@ func (c *Card) PowerOn() []byte {
 	c.forget()
 	c.powered = true
 	c.cycles++
+	if c.o.Beside != nil {
+		c.o.Beside.PowerOn()
+	}
 	return append([]byte(nil), atr...)
 }
 
@@ -385,11 +460,14 @@ func (c *Card) PowerOff() {
 	defer c.mu.Unlock()
 	c.forget()
 	c.powered = false
+	if c.o.Beside != nil {
+		c.o.Beside.PowerOff()
+	}
 }
 
 // forget ends the selection and every verification (M8). c.mu is held.
 func (c *Card) forget() {
-	c.selected = false
+	c.selected, c.beside = false, false
 	c.endVerifications()
 	c.pending = nil
 	c.certificate = 0
@@ -405,6 +483,15 @@ func (c *Card) Exchange(apdu []byte) ([]byte, time.Duration) {
 	if !ok || (r.extended && c.o.NoExtended) {
 		c.log = append(c.log, Command{SW: swWrongLength})
 		return word(nil, swWrongLength), c.o.Latency
+	}
+	if c.o.Beside != nil && c.powered {
+		if r.ins == 0xA4 && r.cla == 0x00 {
+			c.forget() // another selection ends the one before and its verifications (M8)
+			c.beside = !bytes.Equal(r.data, applicationID)
+		}
+		if c.beside {
+			return c.o.Beside.Exchange(apdu)
+		}
 	}
 	a := c.answer(r)
 	out, sw := a.data, a.sw

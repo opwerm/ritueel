@@ -21,6 +21,7 @@ import (
 // The status words that the model answers with.
 const (
 	swSuccess        uint16 = 0x9000
+	swTerminated     uint16 = 0x6285
 	swWrongLength    uint16 = 0x6700
 	swChaining       uint16 = 0x6884
 	swNoTouch        uint16 = 0x6600
@@ -150,10 +151,25 @@ func (c *Card) answer(r request) answer {
 		if !c.selected {
 			return c.off(swNoFile)
 		}
+		if c.terminated {
+			return refuse(c.o.OffAnswer) // M28
+		}
 		return success(nil)
 	}
 	if !c.selected {
 		return refuse(swNoInstruction) // M9
+	}
+	if c.o.Resettable && (r.ins == 0xE6 || r.ins == 0x44) {
+		if params != 0 || len(r.data) != 0 || r.cla != 0x00 {
+			return c.off(swWrongParameter)
+		}
+		if r.ins == 0xE6 {
+			return c.terminate()
+		}
+		return c.activate()
+	}
+	if c.terminated {
+		return refuse(swConditions) // M28
 	}
 	switch r.ins {
 	case 0xCA:
@@ -216,8 +232,42 @@ func (p *pin) try(value []byte) uint16 {
 		p.tries--
 		return swSecurity
 	}
-	p.tries = maxTries
+	p.tries = p.max
 	return swSuccess
+}
+
+// terminate is TERMINATE DF (section 7.2.16). Nothing is deleted yet, and nothing can be used (M27, M29).
+func (c *Card) terminate() answer {
+	allowed := c.user.tries == 0 && c.admin.tries == 0
+	if c.o.TerminateOnAdminAlone {
+		allowed = c.admin.tries == 0 || c.admOK
+	}
+	if c.terminated || !allowed {
+		return refuse(swConditions)
+	}
+	c.terminated = true
+	c.endVerifications()
+	return success(nil)
+}
+
+// activate is ACTIVATE FILE (section 7.2.17): after a termination it puts everything back to what the factory gives,
+// but the key that attests and its certificate (M30, M31). In operation it does nothing and says 9000.
+func (c *Card) activate() answer {
+	if !c.terminated {
+		return success(nil)
+	}
+	c.terminated = false
+	c.endVerifications()
+	c.user = pin{value: []byte(FactoryUserPIN), tries: maxTries, max: maxTries}
+	c.admin = pin{value: []byte(FactoryAdminPIN), tries: maxTries, max: maxTries}
+	c.resetTries, c.several, c.signatures, c.certificate = 0, 1, 0, 0
+	for s := Signature; s <= Authentication; s++ {
+		c.keys[s] = key{attributes: attributesRSA2048}
+	}
+	if c.kdf != nil {
+		c.kdf = []byte{0x81, 0x01, 0x00}
+	}
+	return success(nil)
 }
 
 func (c *Card) verify(r request) answer {
@@ -239,6 +289,9 @@ func (c *Card) verify(r request) answer {
 		return success(nil)
 	case r.p1 != 0x00 || len(r.data) == 0: // a verification with no PIN asks for the state; no layer needs it
 		return c.off(swWrongParameter)
+	}
+	if c.o.UncountedForm && len(r.data) != len(p.value) && p.tries > 0 {
+		return refuse(swWrongData)
 	}
 	sw := p.try(r.data)
 	*state = sw == swSuccess

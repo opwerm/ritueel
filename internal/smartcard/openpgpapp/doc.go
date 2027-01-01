@@ -43,7 +43,7 @@
 //     the transport has returned, and every response buffer that is not handed to the caller is
 //     overwritten.
 //
-// A PIN is never sent twice by itself, the last try of a PIN is spent only when the caller allows it, and a
+// In a [Session] a PIN is never sent twice by itself, the last try of a PIN is spent only when the caller allows it, and a
 // card that wants a derived or formatted PIN is not sent a plain one. A key that is there is destroyed by a
 // generation only when the caller names the fingerprint that the slot holds, and a fingerprint is written over
 // another one only when the caller names that one. A generation returns the public key at once and does not read
@@ -61,6 +61,13 @@
 // A wrong PIN spent one try there. Not tried on a real card: a missed touch on an authentication, a fixed touch
 // setting and an exchange that is lost. The model card of package openpgpcardtest stands in for a card in tests,
 // and its package comment lists what a real card must confirm.
+//
+// # The reset
+//
+// A reset deletes every key of the application for ever. It has a session of its own kind, [ResetSession], with a type,
+// an opening ([OpenReset]) and a list of commands of its own. A [Session] has no row for a termination or an activation
+// and no method that sends one, and a ResetSession has no row that uses a key or sends a person's PIN. File reset.go says
+// where the sequence comes from. No real card has answered it.
 //
 // The package imports no transport and opens no device; the reader is given as a [Transport]. Package
 // usbreader is the one over USB.

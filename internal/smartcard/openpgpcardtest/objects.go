@@ -34,8 +34,8 @@ func (c *Card) getData(tag uint16) answer {
 	case 0x00FC:
 		return success(c.attestCert)
 	case 0x00F9:
-		if c.o.KDF != nil {
-			return success(c.o.KDF)
+		if c.kdf != nil {
+			return success(c.kdf)
 		}
 		return refuse(swNotFound)
 	case 0x00FA, 0x7F74:

@@ -12,6 +12,8 @@ var (
 	// ErrNoAnswer is the error of a command that took the card longer than its budget. The card has
 	// carried it out.
 	ErrNoAnswer = errors.New("openpgpcardtest: no answer within the budget")
+	// ErrOccupied is the error of a card that another program holds ([Card.Occupy]).
+	ErrOccupied = errors.New("openpgpcardtest: another program holds the card")
 	// ErrMisuse marks a call that no reader serves: after Close, or a command to a card without power.
 	ErrMisuse = errors.New("openpgpcardtest: the call does not fit the state of the reader")
 )
@@ -29,6 +31,7 @@ type Transport struct {
 	closed    int
 	unplugged bool
 	left      int // the commands that are answered before the card is unplugged; negative is no limit
+	delivered bool
 }
 
 // Transport returns a reader that holds the card and takes extended commands.
@@ -41,7 +44,15 @@ func (c *Card) ShortTransport() *Transport { return &Transport{card: c, short: t
 func (t *Transport) UnplugAfter(n int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.left = n
+	t.left, t.delivered = n, false
+}
+
+// UnplugAnswerAfter is [Transport.UnplugAfter] for a card that carries out the one command more and is taken out before
+// its answer arrives.
+func (t *Transport) UnplugAnswerAfter(n int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.left, t.delivered = n, true
 }
 
 // Closed is the number of calls of Close.
@@ -68,6 +79,9 @@ func (t *Transport) PowerOn(time.Duration) ([]byte, error) {
 	if err := t.usable(); err != nil {
 		return nil, err
 	}
+	if t.card.isOccupied() {
+		return nil, ErrOccupied
+	}
 	return t.card.PowerOn(), nil
 }
 
@@ -93,6 +107,9 @@ func (t *Transport) Transmit(command []byte, budget time.Duration) ([]byte, erro
 		return nil, ErrMisuse
 	}
 	if t.left == 0 {
+		if t.delivered {
+			t.card.Exchange(command)
+		}
 		t.unplugged = true
 		t.card.PowerOff()
 		return nil, ErrUnplugged

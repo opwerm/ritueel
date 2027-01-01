@@ -60,6 +60,13 @@ func OpenManagement(c Choice, o mgmtapp.Options) (*mgmtapp.Session, error) {
 	return host().openManagement(c, o)
 }
 
+// OpenForReset opens the chosen card for a reset of its OpenPGP application: see [mgmtapp.OpenForReset]. The card is
+// claimed once, for both of its applications, until the session is closed. The errors are those of [Open] and of
+// [mgmtapp.OpenForReset]. A test never calls it.
+func OpenForReset(c Choice, o openpgpapp.Options) (mgmtapp.Info, *openpgpapp.ResetSession, error) {
+	return host().openForReset(c, o)
+}
+
 // host is the real machine.
 func host() system {
 	return system{
@@ -80,6 +87,14 @@ func (s system) openManagement(c Choice, o mgmtapp.Options) (*mgmtapp.Session, e
 		return nil, err
 	}
 	return mgmtapp.Open(r, serial, o)
+}
+
+func (s system) openForReset(c Choice, o openpgpapp.Options) (mgmtapp.Info, *openpgpapp.ResetSession, error) {
+	serial, r, err := s.claim(c)
+	if err != nil {
+		return mgmtapp.Info{}, nil, err
+	}
+	return mgmtapp.OpenForReset(r, serial, o)
 }
 
 // vendorYubico is the number of the maker Yubico in the USB tree (idVendor).

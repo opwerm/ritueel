@@ -7,7 +7,8 @@
 // and the write of the device configuration. No caller gives the bytes of a command.
 //
 // [Open] is for a card that the caller names by its serial number. [Identify] is for one that was just plugged in
-// and that nobody has named: it reads which card it is, once, and gives it free.
+// and that nobody has named: it reads which card it is, once, and gives it free. [OpenForReset] reads a named card and
+// hands the reader on, still held, to the session of package openpgpapp that can empty the OpenPGP application.
 //
 // # Switching OTP off
 //

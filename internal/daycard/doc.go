@@ -93,13 +93,20 @@
 // public key comes from the journal or the bundle, never from Check. For the key that is in no journal there is a
 // member of its own, [Replaced.DestroyKeyInNoJournal].
 //
+// # The reset
+//
+// Emptying the GPG part of a card is its own work, [Reset], on a session of its own kind ([ResetSession]), which no
+// other work of this package has: read the part ([Reset.Look]), show it to the person, then hand the same reading back
+// to [Reset.Empty], which holds the card to it, blocks both PINs, and switches the part off and on again. It deletes
+// the keys for ever. [PartState] lists what a cut leaves, which of it still lets the person use the keys, and how a
+// later run goes on. Whether the card may be emptied is the caller's decision, never this package's.
+//
 // # What it does not do
 //
-// It imports no key but the decryption key of a load. It never resets the application or makes a touch setting that
-// cannot be undone, it changes a user PIN other than the factory one only by hand ([PINAct]), and it never signs with
-// a key that the card held before. It does not judge the attestation: that a key was born on this card is known only
-// after package internal/handoff/evidence has verified it. The serial number that Check compares is the device's own
-// claim.
+// It imports no key but the decryption key of a load. It makes no touch setting that cannot be undone, it changes a
+// user PIN other than the factory one only by hand ([PINAct]), and it never signs with a key that the card held
+// before. It does not judge the attestation: that a key was born on this card is known only after package
+// internal/handoff/evidence has verified it. The serial number that Check compares is the device's own claim.
 //
 // # The PINs
 //
