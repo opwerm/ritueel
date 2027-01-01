@@ -32,7 +32,7 @@ func memberNames(t reflect.Type, names map[string]bool, seen map[reflect.Type]bo
 // that of a person's key describe the members that the page of the record leaves to them.
 //
 // older are members of the first versions that no page names yet. The list only gets shorter: no new member goes into it.
-var older = []string{"card_adoption", "certifier", "empty_slots", "expires", "gives_up", "published_card", "puk_tries",
+var older = []string{"card_adoption", "empty_slots", "expires", "gives_up", "published_card", "puk_tries",
 	"revocation_files", "sealed_file"}
 
 func TestEveryMemberOfThePlanAndTheRecordIsOnAPage(t *testing.T) {

@@ -43,6 +43,9 @@ func (f *Found) BearsMainKeys() bool { return f != nil && f.mainKeys != nil }
 func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *wanted.UserIDs, sealed map[string]personalstate.RootCardSealed) error {
 	root, key := found.Root, found.Key
 	if publishedOf(key) != nil {
+		if pair := wantedPair(root, key); pair != nil {
+			return planNewPair(found, fsys, cardFiles, userIDs, sealed, pair)
+		}
 		// the keys are born, and [checkPublishedRoot] held the root file to them; a standby may be due
 		return planStandby(found, fsys, cardFiles, userIDs, sealed)
 	}
@@ -61,6 +64,10 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 	}
 	if published.First != (key == nil) {
 		return errors.New("the root file and the history do not agree on the adopted key, so the birth is not planned; nothing was written")
+	}
+	if key != nil && published.Replaces != key.Label {
+		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path,
+			Msg: fmt.Sprintf("replaces of the published key %s is %s, and the key that it replaces is %s: write replaces: %s", published.Label, published.Replaces, key.Label, key.Label)})
 	}
 	note := func(format string, args ...any) {
 		found.Notes = append(found.Notes, mainKeyNote+fmt.Sprintf(format, args...))

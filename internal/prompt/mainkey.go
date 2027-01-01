@@ -28,7 +28,7 @@ const (
 		"The file %s holds the management key of the card, which makes the new key on it: "
 	birthSealedAgain = "That passphrase did not open the file. "
 	birthPINQuestion = "The PIN of the root card %s, serial %s (it is not shown).\n" +
-		"The PINs of both root cards are asked and checked before any key is made. This one is then used for the signatures of this card.\n" +
+		"The PIN of each root card of this birth is asked and checked before any key is made. This one is then used for the signatures of this card.\n" +
 		"A PIN that the card does not take ends the run and is not asked again. It spends one of three tries: "
 	birthYesQuestion = "These are the two new keys:\n%s" +
 		"Nothing has been signed yet.\n" +
@@ -37,10 +37,10 @@ const (
 		"Type yes (it is not shown): "
 	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
 
-	birthCardsTooMany = "%d cards are connected. Leave the root cards %s and %s, and take out every other card.\n" +
+	birthCardsTooMany = "%d cards are connected. Leave the root cards %s, and take out every other card.\n" +
 		"A YubiKey can type characters when it is touched. They would go into a question that has one try, such as the one for a PIN.\n"
 	birthCardsOut     = "Take out the card %s: it takes no part in this birth.\n"
-	birthCardsUnknown = "Take out the card that is neither %s nor %s: it takes no part in this birth.\n"
+	birthCardsUnknown = "Take out the card that is %s: it takes no part in this birth.\n"
 	birthCardsUnread  = "Not every USB port could be read. %s.\n"
 
 	birthDeleteQuestion = "To be deleted, the keys of a stopped birth:\n%s" +
@@ -124,11 +124,12 @@ func (s *Source) BirthPIN(ctx context.Context, card, serial string) ([]byte, err
 // BirthCard is a root card as the question for the change of the cards names it.
 type BirthCard struct{ Card, Serial string }
 
-// BirthCardChange is what the person changes before a birth goes on. With Connected above zero that many cards are connected and all but Both go.
+// BirthCardChange is what the person changes before a birth goes on. With Connected above zero that many cards are connected and all but All go.
 // Else the cards of Missing are put in, the cards of TakeOut are taken out, and with Unknown one more, whose name is not known. Unread says which
 // ports could not be read.
 type BirthCardChange struct {
-	Both      [2]BirthCard
+	// All are the root cards of the birth: two, or three for a new pair.
+	All       []BirthCard
 	Missing   []BirthCard
 	TakeOut   []string
 	Unknown   bool
@@ -139,14 +140,23 @@ type BirthCardChange struct {
 // BirthCards asks for a change of the connected cards and returns when the person presses Enter. What is typed before it is not read.
 func (s *Source) BirthCards(ctx context.Context, c BirthCardChange) error {
 	var question strings.Builder
+	var names []string
+	for _, b := range c.All {
+		names = append(names, b.Card)
+	}
+	last := max(len(names)-1, 0)
 	if c.Connected > 0 {
-		fmt.Fprintf(&question, birthCardsTooMany, c.Connected, c.Both[0].Card, c.Both[1].Card)
+		fmt.Fprintf(&question, birthCardsTooMany, c.Connected, strings.Join(names[:last], ", ")+" and "+strings.Join(names[last:], ""))
 	}
 	for _, name := range c.TakeOut {
 		fmt.Fprintf(&question, birthCardsOut, name)
 	}
 	if c.Unknown {
-		fmt.Fprintf(&question, birthCardsUnknown, c.Both[0].Card, c.Both[1].Card)
+		not, between := "neither ", " nor "
+		if len(names) > 2 {
+			not, between = "none of ", ", "
+		}
+		fmt.Fprintf(&question, birthCardsUnknown, not+strings.Join(names, between))
 	}
 	for _, m := range c.Missing {
 		fmt.Fprintf(&question, companySwapNone, m.Card, m.Serial)

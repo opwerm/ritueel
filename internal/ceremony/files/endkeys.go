@@ -162,8 +162,10 @@ func (c checker) subkeyRevocations(data []byte, p *Plan, member, list, kind stri
 	switch {
 	case len(wants) == 0 || len(r.Subkeys) > most:
 		return bad(member+"."+list, "has 1 to %d entries", most)
-	case (r.RootCard != nil) != (r.Fingerprint == r.Published && len(r.Subkeys) > 0):
-		return bad(member+".root_card", "is there when the published key revokes, and only then")
+	case r.RootCard == nil && r.Fingerprint == r.Published && len(r.Subkeys) > 0:
+		return bad(member+".root_card", "is missing, and the published key revokes on its root card")
+	case r.RootCard != nil && len(r.Subkeys) == 0:
+		return bad(member+".root_card", "is there, and no subkey is revoked")
 	case len(p.Applies) != len(wants) || len(p.Signatures) != len(r.Subkeys):
 		return bad("applies", "has one entry for each subkey, and signatures one for each that is revoked")
 	case slices.Contains(r.Writes, "") || len(r.Writes) == 0:

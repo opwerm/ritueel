@@ -24,8 +24,9 @@ import (
 // revoke ends a main key with the revocation that was made at its birth on a root card, or at its adoption (record 0007,
 // rule 11; record 0008, rules 23 and 31). It asks no card and opens no key file: it judges the bundle and the revocation,
 // shows what stops being valid, asks the person to type the first eight characters of the fingerprint of the key, and
-// writes the next trust set and then the record. It makes no plan. For a born key it asks for no passphrase and judges by
-// no wanted file; only the words of the next steps look at them. The adopted key is in revoke_adopted.go.
+// writes the next trust set and then the record. It makes no plan. For a born key it asks for no passphrase, and it judges by
+// a wanted file only the day of a key that a new pair replaced (revoke_replaced.go); the words of the next steps look at them
+// too. The adopted key is in revoke_adopted.go.
 //
 // The set is written whole or not at all, and its files depend on the bundle and the revocation file only. After a stop
 // the same command finds no set, or the whole set with the same bytes, and then writes the record only. A set that
@@ -106,7 +107,8 @@ type revocation struct {
 	before personalstate.MainKey // the published key of the present set, or the adopted key when it is the only one
 	after  personalstate.MainKey // that of the new set
 	set    *MainSet
-	// day is the day of the end of the adopted key as superseded, and nil for every other revocation.
+	// day is the day of the end as superseded of the adopted key, or of the published key that a new pair replaced. It is nil
+	// for every other revocation.
 	day *endDay
 	// stands says that the folder of the set stands already, with the files of the set.
 	stands bool
@@ -298,17 +300,17 @@ func judgeRevocation(ctx context.Context, in RevokeIn, packet *[]byte) (*revocat
 	case !adopted && in.KeyDir != "":
 		return nil, refused(ReasonRevocationFile, "key %s was born on a card, and its revocation is a file that its birth wrote: give --material FILE in place of --key-dir", p.key.Label)
 	}
+	if in.Reason == openpgp.Superseded && (adopted || p.key.Role == personalstate.RoleReplaced) {
+		now, err := in.Env.now()
+		if err != nil {
+			return nil, err
+		}
+		if p.day, err = judgeEndDay(fsys, st, &p.key, now); err != nil {
+			return nil, err
+		}
+	}
 	var r *openpgp.KeyRevocationFile
 	if adopted {
-		if in.Reason == openpgp.Superseded {
-			now, err := in.Env.now()
-			if err != nil {
-				return nil, err
-			}
-			if p.day, err = judgeEndDay(fsys, st, now); err != nil {
-				return nil, err
-			}
-		}
 		r, err = adoptedRevocation(ctx, in, p.key, packet)
 	} else {
 		r, err = bornRevocation(in, p.key)
@@ -617,7 +619,13 @@ func (p *revocation) describe(out *Console, reason openpgp.Reason, now time.Time
 		p.describeAdopted(out, reason, now)
 		return
 	}
-	switch {
+	switch left := p.st.LiveStandby(); {
+	case k.Role == personalstate.RoleReplaced:
+		p.describeReplaced(out, now)
+	case left != nil && left.Label != k.Label && p.after.Fingerprint == p.before.Fingerprint && !p.after.Revoked:
+		// a standby that a new pair left behind the key that it replaced
+		out.Err("the published key stays key %s, and key %s stays its standby; key %s stands behind key %s, whose place key %s took, and never becomes the published key",
+			p.before.Label, left.Label, k.Label, k.VouchedBy, p.before.Label)
 	case p.after.Revoked || p.after.Fingerprint == k.Fingerprint:
 		// there is no standby behind the key that is revoked, or the key that the set falls back to is revoked
 		out.Err("no standby can take over: no key that was born on a card will be published, and nothing can be bound under any")
@@ -728,6 +736,9 @@ func sayNextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personal
 // again by a run for a key that is revoked already.
 func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalstate.MainKey, now time.Time) {
 	due, published := st.DueUnderPublished(now), st.Published()
+	// the published key whose place a new pair took was never taken over by a standby
+	replaces := st.PublishedReplaces()
+	replaced := k.Role == personalstate.RoleFormer && replaces != nil && replaces.Label == k.Label
 	out.Err("next steps, in this order:")
 	out.Err("1. publish by hand, from %s:", st.SetDir)
 	out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
@@ -754,7 +765,7 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 	} else {
 		out.Err("the published key is key %s, fingerprint %s", published.Label, published.Fingerprint)
 		if len(due.Capabilities) > 0 || due.Encryption || len(due.Delegations) > 0 {
-			takenOver := k.Role == personalstate.RoleFormer
+			takenOver := k.Role == personalstate.RoleFormer && !replaced
 			if takenOver {
 				out.Err("3. make the daily keys, the delegations and the encryption key under key %s, again where key %s had them", published.Label, k.Label)
 			} else {
@@ -764,12 +775,12 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 			if takenOver {
 				// once the entry is out of the root file, that edit was made
 				if entryStands(fsys, k.Label) {
-					replaces := "replaces: " + wanted.ReplacesNone
-					if a := st.Adopted(); a != nil {
-						replaces = "replaces: " + a.Label + " and the same overlap_until"
+					with := "replaces: " + wanted.ReplacesNone
+					if replaces != nil {
+						with = "replaces: " + replaces.Label + " and the same overlap_until"
 					}
 					out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with %s, "+
-						"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, replaces)
+						"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, with)
 				}
 				out.Err("  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply")
 			}
@@ -781,6 +792,9 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 		}
 		if due.Standby {
 			out.Err("due: a new standby key behind key %s", due.Label)
+		}
+		if replaced {
+			sayAfterReplaced(out, st, k)
 		}
 	}
 	// a standby that never took over has no day-to-day cards

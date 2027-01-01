@@ -59,6 +59,9 @@ func (r *run) proveRoot(p *changePrep) error {
 	if x := p.op.renewal; x != nil {
 		cert = x.own // the standby's own in its visit
 	}
+	if k := r.signsAsReplaced(); k != nil {
+		cert = k.OwnCertificate
+	}
 	var firmware string
 	if p.op.revoke != nil {
 		firmware = p.op.revoke.minFirmware
@@ -75,6 +78,17 @@ func (r *run) proveRoot(p *changePrep) error {
 	}
 	p.root = s
 	return s.Prove(r.ctx)
+}
+
+// signsAsReplaced is the key that a new pair of main keys replaces, when the plan changes its day-to-day keys; else nil (record 0035).
+func (r *run) signsAsReplaced() *personalstate.MainKey {
+	if r.state == nil || !r.plan.underEarlier() {
+		return nil
+	}
+	if k := r.state.Replaced(); k != nil && k.Role == personalstate.RoleReplaced && k.Fingerprint == r.plan.revocations().Fingerprint {
+		return k
+	}
+	return nil
 }
 
 // dayCardWords names the day-to-day card in the error of a step at it, since a run with a root card uses two cards.

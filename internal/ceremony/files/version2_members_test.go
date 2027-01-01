@@ -20,6 +20,8 @@ func TestEveryMemberOfVersion2AsksForIt(t *testing.T) {
 		"a renewal that vouches": {Renewal: &files.RenewalPlan{VouchesFor: "C"}},
 		"no_earlier_key":         {MainKeyBirth: &files.MainKeyBirthPlan{NoEarlierKey: true}},
 		"for_software":           {MainKeyBirth: &files.MainKeyBirthPlan{ForSoftware: true}},
+		"a new pair":             {MainKeyBirth: &files.MainKeyBirthPlan{Certifier: &files.MainKeyCertifier{}, Keys: make([]files.MainKeyPlan, 2)}},
+		"a replaced key's card":  {CardRevocation: &files.CardRevocationPlan{Fingerprint: "b", Published: "d", RootCard: &files.RootSigner{}}},
 		"without_requests":       {WithoutRequests: []string{"mesh"}},
 		"cloud_signing_key":      {CloudSigningKey: &files.CloudSigningPlan{}},
 	}

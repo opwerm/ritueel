@@ -164,7 +164,7 @@ Its plan has `root`, `base_sequence`, `trust_sequence`, `touches`, `signatures` 
 
 - `card` is the serial of the lost card, and `reason` is `compromised` or `superseded`.
 - `label`, `fingerprint` and `certificate_sha256` are the main key that revokes, and `published` is the fingerprint of the published key of the trust set.
-- `root_card` is there when the published key revokes, and only then. Without it the adopted key revokes, with its key file.
+- `root_card` is there when the published key revokes, or the key that [a new pair of main keys](/reference/personal-openpgp/#a-new-pair-of-main-keys) replaces. Without it the adopted key revokes, with its key file. The plan of a replaced key has `version` 2.
 - `subkeys` is a list of `{ "capability", "delegation", "fingerprint" }`, in the order of the signatures.
 - `signatures` has a `subkey-revocation` for each, with `subject` the fingerprint of the subkey, `key`, `sig_type` 40, `not_before` and `tbs_sha256`.
 - `touches` is the number of signatures when a root card signs, and is left out otherwise.
@@ -178,7 +178,7 @@ A completed record lists the files of the next trust set, and its root is the ke
 
 Its plan has `version` 2, and `subkey_changes` in place of `card_revocation`: `{ "label", "fingerprint", "certificate_sha256", "published", "root_card", "added", "ended", "leaves_without", "writes" }`.
 
-- `label`, `fingerprint`, `certificate_sha256`, `published` and `writes` are as in `card_revocation`. `root_card` is there when the published key ends a subkey.
+- `label`, `fingerprint`, `certificate_sha256`, `published` and `writes` are as in `card_revocation`. `root_card` is there when the published key, or the key that a new pair replaces, ends a subkey.
 - `added` is a list of `{ "fingerprint", "capabilities", "ends", "revoked", "packets_sha256" }`, in the order in which they go into the certificate. It is left out when the plan adds none.
 - `ends` is the time when an added subkey ends by itself, left out when it has none. `revoked` is `true` for one that the main key ended already, and is left out otherwise.
 - `packets_sha256` is the SHA-256 of the bytes that go into the certificate: the subkey packet, and after it the signatures of the main key on it.
@@ -976,6 +976,7 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a ceremony that signs [an intermediate](#an-intermediate);
   - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key);
   - the birth of the main keys of [a key for software](/reference/bundle/#a-key-for-software), with `for_software`;
+  - the birth of [a new pair of main keys](/reference/personal-openpgp/#a-new-pair-of-main-keys) that replaces a person's published key: two births with `overlap_until`, in a history that adopted no key or ended it;
   - [adding day-to-day keys](#adding-and-ending-day-to-day-keys), with the change `add-subkey`;
   - binding [a signing key in AWS KMS](#the-plan-of-a-signing-key-in-aws-kms), with `cloud_signing_key`.
 - **Version 2 of the plan** is for:
@@ -986,6 +987,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
   - a renewal of a company's root that goes on [without a request](#the-renewal-of-a-companys-root);
   - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person;
+  - the birth of [a new pair of main keys](/reference/personal-openpgp/#a-new-pair-of-main-keys): `main_key_birth` has two `keys`, a `certifier` and `overlap_until`;
+  - the revocation of [the subkeys of a lost card](#the-revocation-of-the-subkeys-of-a-lost-card) by the key that a new pair replaces: `card_revocation` has a `root_card`, and `fingerprint` is not `published`;
   - a plan that holds `for_software` in `main_key_birth`;
   - [adding and ending day-to-day keys](#adding-and-ending-day-to-day-keys): a plan with `subkey_changes`;
   - making and binding [a signing key in AWS KMS](#the-plan-of-a-signing-key-in-aws-kms): a plan with `cloud_signing_key`.

@@ -32,7 +32,7 @@ var SupersededAdoptedWarning = []string{
 	"For a key that is lost or stolen, use compromised.",
 }
 
-// endDay is the day on which the adopted key may end as superseded, as the person reads it before the yes.
+// endDay is the day on which the adopted key, or the published key that a new pair replaced, may end as superseded, as the person reads it before the yes.
 type endDay struct {
 	// under is the label of the key that took its place, and recorded says the day that the birth of that key recorded.
 	under, recorded string
@@ -40,10 +40,10 @@ type endDay struct {
 	on, reason string
 }
 
-// judgeEndDay holds the end of the adopted key as superseded to its conditions, and names all that are not met at once.
-func judgeEndDay(fsys fsx.FS, st *personalstate.State, now time.Time) (*endDay, error) {
+// judgeEndDay holds the end as superseded of the key a, whose place another key took, to its conditions, and names all that are not met at once.
+func judgeEndDay(fsys fsx.FS, st *personalstate.State, a *personalstate.MainKey, now time.Time) (*endDay, error) {
 	const stolen = "When the key is lost or stolen, use --reason compromised: it works on any day and needs no other key"
-	a, p := st.Adopted(), st.Published()
+	p := st.Published()
 	switch {
 	case p == nil:
 		return nil, refused(keyend.TargetRequired, "key %s does not end as superseded: no key of this bundle takes its place. Make the new main keys with ritueel apply first. %s", a.Label, stolen)
@@ -54,8 +54,8 @@ func judgeEndDay(fsys fsx.FS, st *personalstate.State, now time.Time) (*endDay, 
 	if err != nil {
 		return nil, err
 	}
-	if r == nil {
-		return nil, errors.New("the bundle gives no day for the end of the adopted key; nothing was written")
+	if r == nil || r.Label != a.Label {
+		return nil, fmt.Errorf("the bundle gives no day for the end of key %s; nothing was written", a.Label)
 	}
 	d := &endDay{under: p.Label, recorded: fmt.Sprintf("%s, as the birth of its successor recorded it", p.OverlapUntil.Format(time.DateOnly))}
 	if p.OverlapUntil.IsZero() {
@@ -67,9 +67,13 @@ func judgeEndDay(fsys fsx.FS, st *personalstate.State, now time.Time) (*endDay, 
 	}
 	over := r.Over
 	for _, root := range roots {
-		for _, k := range root.Keys() {
-			// an entry of another key under the same label says nothing of this one
-			if k.Label == a.Label && k.Role == wanted.RoleAdopted && k.Fingerprint == a.Fingerprint && !k.RetireOn.IsZero() {
+		entries := root.Keys()
+		if old, ok := root.Replaced(); ok {
+			entries = append(entries, old)
+		}
+		for _, k := range entries {
+			// an entry of another key under the same label says nothing of this one; a born key has no fingerprint in the file
+			if k.Label == a.Label && (k.Role == wanted.RoleAdopted) == (a.Role == personalstate.RoleAdopted) && (k.Fingerprint == "" || k.Fingerprint == a.Fingerprint) && !k.RetireOn.IsZero() {
 				d.on, d.reason = k.RetireOn.String(), k.RetireReason
 				over = !now.Before(k.RetireOn.Time().Add(24 * time.Hour))
 			}
@@ -83,7 +87,7 @@ func judgeEndDay(fsys fsx.FS, st *personalstate.State, now time.Time) (*endDay, 
 		}
 		codes = append(codes, keyend.OverlapOpen)
 		words = append(words, fmt.Sprintf("%s, and that day is not over. Wait until it is over, in UTC. To end the key earlier, write retire_on with a day that is over, "+
-			"and retire_reason, at the entry of key %s in its file of want/roots, and run this command again", day, a.Label))
+			"and retire_reason, at the entry of key %s in its file of want/roots%s, and run this command again", day, a.Label, entryBack(a)))
 	}
 	if len(r.Missing) > 0 {
 		codes = append(codes, keyend.StillNeeded)
@@ -211,12 +215,7 @@ func (p *revocation) describeAdopted(out *Console, reason openpgp.Reason, now ti
 	superseded := reason == openpgp.Superseded
 	out.Err("this is the main key that you brought along")
 	out.Err("THIS CANNOT BE TAKEN BACK: a revoked main key stays revoked for ever")
-	if p.day != nil {
-		out.Err("the day of key %s: %s", k.Label, p.day.recorded)
-		if p.day.on != "" {
-			out.Err("  the root file gives another day in its place, retire_on: %s, with the reason: %s", p.day.on, jsonset.Escape(p.day.reason))
-		}
-	}
+	p.sayDay(out)
 	// Only the published key signs. It is a standby that took over when the one before it is revoked.
 	if left := p.st.Published(); left == nil || left.Revoked {
 		out.Err("WARNING: nothing is left to sign with. After this no main key of this bundle is valid, and nothing can be made under any of them.")

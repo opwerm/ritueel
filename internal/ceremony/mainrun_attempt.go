@@ -83,7 +83,7 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 	if err := s.closeMainJournals(); err != nil {
 		return nil, s.stopMain(StepJournals, err)
 	}
-	if s.standby() {
+	if s.certified() {
 		if err := s.wholeSet(); err != nil {
 			return nil, s.stopMain(StepArtifacts, err)
 		}
@@ -124,8 +124,8 @@ func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 	if s.birth.Adopted != nil {
 		adopted = s.state.Certificate
 	}
-	if s.standby() {
-		cards, certifier = s.standbyIn()
+	if s.certified() {
+		cards, certifier = s.certifiedIn()
 	} else {
 		cards = make([]MainKeyCard, len(s.cards))
 		for i := range s.cards {
@@ -232,9 +232,12 @@ func (s *mainRun) writeMainFiles() error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	if s.standby() {
+	switch {
+	case s.standby():
 		s.console.Err("writes: the root.json and the attestation files of the new key, and the trust set %s, with every file of the present set unchanged", s.made.SetDir)
-	} else {
+	case s.certified():
+		s.console.Err("writes: the root.json and the attestation files of both new keys, and the trust set %s, with every file of the present set unchanged", s.made.SetDir)
+	default:
 		s.console.Err("writes: the root.json and the attestation files of both keys, and the trust set %s", s.made.SetDir)
 	}
 	s.wrote.files = true
@@ -319,6 +322,12 @@ func (s *mainRun) checkBirth(rb []byte) (*Done, error) {
 		return nil, ownErr(err, "the keys of the bundle cannot be read again")
 	}
 	published := st.Published()
+	if s.birth.NewPair() {
+		old, standby := st.Replaced(), st.LiveStandby()
+		if old == nil || old.Fingerprint != s.birth.Certifier.Fingerprint || standby == nil || standby.Fingerprint != s.made.Keys[1].Fingerprint {
+			return nil, ownf("the bundle does not hold the new pair in the place of the key that it replaces")
+		}
+	}
 	if s.standby() {
 		made := s.made.Keys[0].Fingerprint
 		standby := slices.ContainsFunc(st.MainKeys, func(k personalstate.MainKey) bool {
@@ -361,7 +370,7 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 	}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	var next string
-	if c := s.birth.Certifier; c != nil {
+	if c := s.birth.Certifier; s.standby() {
 		key := s.made.Keys[0]
 		s.console.Err("new standby main key %s, on the card %s: %s", esc(key.Label), esc(key.Card), key.Fingerprint)
 		too := ""
@@ -374,7 +383,15 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 		published, standby := s.made.Keys[0], s.made.Keys[1]
 		s.console.Err("new main key %s, to publish, on the card %s: %s", esc(published.Label), esc(published.Card), published.Fingerprint)
 		s.console.Err("new main key %s, its standby, on the card %s: %s", esc(standby.Label), esc(standby.Card), standby.Fingerprint)
-		if a := s.birth.Adopted; a != nil {
+		if c != nil {
+			old := esc(c.Label)
+			s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", old, esc(published.Label), esc(standby.Label), done.TrustSet)
+			s.console.Err("the key %s is ended only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
+				old, esc(s.birth.OverlapUntil), esc(published.Label))
+			s.console.Err("keep the root card %s until then: with it you revoke the daily keys of the key %s when their card is lost", esc(c.Card), old)
+			next = fmt.Sprintf("next: %s; then publish the keys %s and %s together (ritueel keys publish), and make new daily keys and a new encryption key under %s, each in a ceremony of its own",
+				keepBundleWords, old, esc(published.Label), esc(published.Label))
+		} else if a := s.birth.Adopted; a != nil {
 			adopted := esc(a.Label)
 			s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
 			s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",

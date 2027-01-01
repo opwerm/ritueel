@@ -77,7 +77,7 @@ func (p *publishing) changeWay(plan publish.Plan, main *publish.Key) planWay {
 	i := slices.IndexFunc(p.state.MainKeys, func(m personalstate.MainKey) bool { return m.Label == main.Label })
 	role := p.state.MainKeys[i].Role
 	switch {
-	case !p.state.SeveralKeys() || role != personalstate.RolePublished && role != personalstate.RoleAdopted:
+	case !p.state.SeveralKeys() || role != personalstate.RolePublished && role != personalstate.RoleAdopted && role != personalstate.RoleReplaced:
 		return planWay{words: fmt.Sprintf("%s a day-to-day key of the main key %s is not built yet: it needs a published key that was born on a card.", what, main.Label)}
 	case adds && !p.FlagSet(flagSave):
 		return planWay{needsFile: true, words: "To add a key, ritueel needs it in a file. Give the same command again with --save FILE, a new file outside the bundle folder. " +

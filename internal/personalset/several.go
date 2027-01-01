@@ -89,8 +89,9 @@ type Several struct {
 	Certificates map[string][]byte
 	// Published is the fingerprint of the published key.
 	Published string
-	// Former are the fingerprints of the keys that were published before it and are revoked, the first one first. It is
-	// empty when no standby took over.
+	// Former are the fingerprints of the keys that were published before it, the first one first. Each is revoked, but for
+	// a key that a new pair replaces and that is not ended yet (record 0035). It is empty when no key took the place of
+	// the first one.
 	Former []string
 	// Vouches are the vouch files of the set, by name.
 	Vouches map[string]Vouch
@@ -113,6 +114,9 @@ type setKey struct {
 	others    [][]byte
 	key       *openpgp.ForeignKey
 	certs     []*openpgp.Certification // the certifications of this key that the vouch files hold
+	// pair is true for the standby of a new pair: the set has a vouch file of it by the key that the pair replaces, beside
+	// the one by the key that its root.json names. See [markPairs].
+	pair bool
 }
 
 // JudgeSeveral judges a set with several keys in the folder dir. ents are the entries of the folder and vouches
@@ -130,7 +134,9 @@ type setKey struct {
 // exactly one born key that it vouched for is not revoked: then that key is published, and so on. When every key that
 // it vouched for is revoked, the one that vouched for a key of its own was published, and the walk goes on from it. No
 // successor leaves the revoked key published; two are refused. A set in which no key was taken over holds at least one
-// standby that the published key vouched for. The name of the folder is that of the published key's certificate;
+// standby that the published key vouched for. A key of a new pair takes the place of the key that vouched for it before
+// any of this, revoked or not: it vouched for a standby, and the key before it vouched for that same standby too
+// (record 0035). Nobody has such a standby without the key before it. The name of the folder is that of the published key's certificate;
 // each certificate is one that its primary signed, with no certification of another key but those that a vouch file
 // of it holds, placed as [openpgp.MergeCertifications] places them; a born key has the vouch files by the adopted
 // key and by the key that its root.json names, and holds their certifications. Only a standby that another key than
@@ -202,6 +208,7 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 	if err != nil {
 		return nil, err
 	}
+	markPairs(byLabel, all, vouchNames)
 
 	vouchData := map[string][]byte{}
 	held := 0
@@ -214,7 +221,7 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 			return nil, refuse(at, nil, "names a key that is not a key of the set")
 		case t == s || t.Adopted:
 			return nil, refuse(at, nil, "certifies a key that is not born on a card, or by itself")
-		case first.First && t.VouchedBy != signer:
+		case first.First && t.VouchedBy != signer && (!t.pair || byLabel[t.VouchedBy].VouchedBy != signer):
 			return nil, refuse(at, nil, "certifies a key by another key than the one that its root.json names, and with no adopted key no other key certifies it")
 		}
 		data, err := file(at, maxVouchFile)
@@ -313,10 +320,10 @@ func judgeKeyring(all []*setKey, first *setKey, has bool, file func(string, int)
 	return nil
 }
 
-// PublishedOf is the fingerprint of the published key of a set with the certificates certs, by fingerprint, by the
-// rules of [JudgeSeveral]. It is for who makes a set and needs its name before the set can be judged: it judges the
-// certificates only, and no vouch file.
-func PublishedOf(certs map[string][]byte, keys []MainKey) (string, error) {
+// PublishedOf is the fingerprint of the published key of a set with the certificates certs, by fingerprint, and the
+// vouch files with the names vouches, by the rules of [JudgeSeveral]. It is for who makes a set and needs its name
+// before the set can be judged: it judges the certificates only, and reads no vouch file.
+func PublishedOf(certs map[string][]byte, vouches []string, keys []MainKey) (string, error) {
 	byLabel := map[string]*setKey{}
 	var all []*setKey
 	for _, m := range keys {
@@ -335,6 +342,7 @@ func PublishedOf(certs map[string][]byte, keys []MainKey) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	markPairs(byLabel, all, vouches)
 	for _, k := range all {
 		if err := k.verify(); err != nil {
 			return "", err
@@ -454,15 +462,45 @@ func firstPublishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error
 	return published, nil
 }
 
-// publishedOf walks from the first published key to the published one, over the keys that are revoked, and returns it
-// with the fingerprints of those keys. The certificates of the keys are verified.
+// markPairs marks the standby of each new pair (record 0035, rule 4): a born key with a vouch file by the born key that vouched
+// for the key that vouched for it. The birth of a pair is the one ceremony that makes such a file, and only the key that
+// the pair replaces can sign it. Every vouch file of a set is verified with the set, so the name is enough here.
+func markPairs(byLabel map[string]*setKey, all []*setKey, vouches []string) {
+	for _, k := range all {
+		by := byLabel[k.VouchedBy]
+		if k.Adopted || by == nil || by.Adopted {
+			continue
+		}
+		old := byLabel[by.VouchedBy]
+		k.pair = old != nil && !old.Adopted && slices.Contains(vouches, VouchName(k.Label, old.Label))
+	}
+}
+
+// publishedOf walks from the first published key to the published one, over the keys that a new pair replaces and over
+// those that are revoked, and returns it with the fingerprints of those keys. The certificates of the keys are verified,
+// and [markPairs] marked the keys.
 func publishedOf(all []*setKey, first *setKey) (*setKey, []string, error) {
 	vouchedBy := func(k *setKey) []*setKey {
 		return slices.DeleteFunc(slices.Clone(all), func(o *setKey) bool { return o.Adopted || o == first || o.VouchedBy != k.Label })
 	}
 	published, former := first, []string(nil)
 	chain := map[string]bool{first.Label: true} // the labels of the keys that are or were published
-	for published.key.Primary.Revoked {
+	for {
+		pairs := slices.DeleteFunc(vouchedBy(published), func(o *setKey) bool {
+			return !slices.ContainsFunc(vouchedBy(o), func(s *setKey) bool { return s.pair })
+		})
+		if len(pairs) > 1 {
+			return nil, nil, refuse(published.Fingerprint+CertificateExt, nil, "is of a key that two new pairs of keys replace, and only one pair can")
+		}
+		if len(pairs) == 1 {
+			former = append(former, published.Fingerprint)
+			published = pairs[0]
+			chain[published.Label] = true
+			continue
+		}
+		if !published.key.Primary.Revoked {
+			break
+		}
 		next := slices.DeleteFunc(vouchedBy(published), func(o *setKey) bool { return o.key.Primary.Revoked })
 		if len(next) == 0 {
 			next = slices.DeleteFunc(vouchedBy(published), func(o *setKey) bool { return len(vouchedBy(o)) == 0 })
@@ -537,6 +575,9 @@ func (k *setKey) embedded(byLabel map[string]*setKey, vouches map[string]Vouch) 
 	}
 	if !k.First && (adopted == nil || k.VouchedBy != adopted.Label) {
 		signers = append(signers, signerOf{byLabel[k.VouchedBy], "the key that vouched for it"})
+	}
+	if k.pair {
+		signers = append(signers, signerOf{byLabel[byLabel[k.VouchedBy].VouchedBy], "the key that its pair replaces"})
 	}
 	for _, s := range signers {
 		if _, ok := vouches[VouchName(k.Label, s.key.Label)]; !ok {

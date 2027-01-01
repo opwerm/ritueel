@@ -203,7 +203,7 @@ const (
 	revokeCardEmpty    = "--card needs the name of a card file or the serial of the card"
 	revokeNoTerminal   = "revoke --card shows a plan to confirm and asks for a PIN or a passphrase at a terminal, and standard input is not a terminal: run it at a terminal"
 	revokeNeedsKeyDir  = "the subkeys of this card are of the adopted key, which signs with its key file: give --key-dir DIR, the key directory of the adoption"
-	revokeNoKeyDir     = "the subkeys of this card are of the published key, which signs on its root card and opens no key file: leave --key-dir out"
+	revokeNoKeyDir     = "the subkeys of this card are of a main key on a root card, which signs there and opens no key file: leave --key-dir out"
 )
 
 // runRevokeCard is revoke --card: it judges the card, protects the process, and runs the ceremony, which shows its plan

@@ -74,7 +74,7 @@ func readRevocationDoc(own []byte) (*PlanOut, []byte, error) {
 		return bad("ritueel")
 	case doc.BaseSequence < firstTrustSequence || doc.TrustSequence <= doc.BaseSequence:
 		return bad("base_sequence or trust_sequence")
-	case *doc.Root != *changesRoot(r, doc.Root.Test) || checkRootSigner(r.RootCard, r.DayCard) != nil:
+	case *doc.Root != *changesRoot(r, doc.Root.Test, saysOnCard(r, doc.Root)) || checkRootSigner(r.RootCard, r.DayCard) != nil:
 		return bad("root is not the main key that revokes")
 	case !slices.Equal(r.Writes, changeWrites(doc.TrustSequence, r.Fingerprint, nil)):
 		return bad("writes is not the two files of the next trust set")
@@ -212,8 +212,11 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 			Card: c.Serial, Reason: c.Reason.Text, Label: c.By.Label, Fingerprint: c.By.Fingerprint,
 			CertificateSHA256: digestHex(c.certificate()), Published: c.present.Published, RootCard: signer, Writes: writes,
 		}
+		if c.By.Role == personalstate.RoleReplaced {
+			doc.Version = files.ExtendedVersion
+		}
 	}
-	doc.Root = changesRoot(revocationsOf(doc.CardRevocation, doc.SubkeyChanges), c.state.Test)
+	doc.Root = changesRoot(revocationsOf(doc.CardRevocation, doc.SubkeyChanges), c.state.Test, !c.UnderAdopted())
 	for i, s := range c.Subkeys {
 		planned, err := openpgp.PlanSubkeyRevocation(c.key, t, s.Fingerprint, c.reasonOf(i))
 		if err != nil {
@@ -415,12 +418,21 @@ func (r *run) revocationSummary(done *Done) {
 	r.console.Out("%s", done.EndLine)
 }
 
+// rootSignerWords says which key signs on which root card: the published key, or the one that a new pair of main keys replaces.
+func (p *PlanOut) rootSignerWords() string {
+	r, esc, whose := p.revocations(), jsonset.EscapeExact, "the published key"
+	if r.Fingerprint != r.Published {
+		whose = "the key that your new main keys replace, key"
+	}
+	return fmt.Sprintf("%s %s signs on the root card %s, serial %s, with %s", whose, esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
+}
+
 // words are the lines of the plan that a person reads before the confirmation.
 func (p *PlanOut) revocationWords() []string {
 	r, esc := p.CardRevocation, jsonset.EscapeExact
 	signer := fmt.Sprintf("the adopted key %s signs with its key file", esc(r.Label))
 	if r.RootCard != nil {
-		signer = fmt.Sprintf("the published key %s signs on the root card %s, serial %s, with %s", esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
+		signer = p.rootSignerWords()
 	}
 	out := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),

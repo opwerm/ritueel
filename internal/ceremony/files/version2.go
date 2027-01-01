@@ -9,25 +9,26 @@ import (
 )
 
 // The one rule of version 2 (record 0033, rules 4 and 5) for a plan, a ceremony record and a root.json. Each is written in
-// the lowest version that can hold what it says. A member that version 0.2.0 does not know makes it version 2, and a file in
-// a higher version than it needs is refused, so each file has one form. A new member is added to the function of its file
-// here, and nowhere else.
+// the lowest version that can hold what it says. A member that version 0.2.0 does not know makes it version 2. So does the
+// birth of a new pair of main keys, and the plan by which the key that the pair replaces revokes the keys of a lost card on
+// its own root card: neither has a new member, and that version would not read them. A file in a higher version than it
+// needs is refused, so each file has one form. A new member is added to the function of its file here, and nowhere else.
 
 // LowestVersion is the lowest version that can hold the plan, and the only one that it is written in.
 func (p *Plan) LowestVersion() int64 {
 	if p.CloudBirth != nil || p.CompanyAdd != nil || p.CompanyRetire != nil || p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) ||
 		p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly ||
 		p.Renewal != nil && (p.Renewal.CertificateOnly || p.Renewal.Cloud != nil || p.Renewal.VouchesFor != "") ||
-		p.MainKeyBirth != nil && (p.MainKeyBirth.NoEarlierKey || p.MainKeyBirth.ForSoftware) || len(p.WithoutRequests) != 0 ||
-		p.SubkeyChanges != nil || holdsChange(p.Applies, ChangeAddSubkey) || p.CloudSigningKey != nil {
+		p.MainKeyBirth != nil && (p.MainKeyBirth.NoEarlierKey || p.MainKeyBirth.ForSoftware || p.MainKeyBirth.NewPair()) || len(p.WithoutRequests) != 0 ||
+		p.SubkeyChanges != nil || p.CardRevocation.byReplacedKey() || holdsChange(p.Applies, ChangeAddSubkey) || p.CloudSigningKey != nil {
 		return ExtendedVersion
 	}
 	return FormatVersion
 }
 
-// holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
+// holdsExtended reports whether the record holds a member, a change, or a birth of a new pair, that version 1 does not know.
 func (r *Record) holdsExtended() bool {
-	return r.CertificateOnly || r.NoEarlierKey || r.ForSoftware || r.CloudRoot != nil || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
+	return r.CertificateOnly || r.NoEarlierKey || r.BearsNewPair() || r.ForSoftware || r.CloudRoot != nil || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
 		holdsChange(r.Applied, ChangeAddCompanyKey) || holdsChange(r.Applied, ChangeRetireCompanyKey) || len(r.WithoutRequests) != 0 || holdsChange(r.Applied, ChangeAddSubkey) ||
 		r.CloudSigningKey != nil ||
 		slices.ContainsFunc(r.Requests, func(q RecordRequest) bool {

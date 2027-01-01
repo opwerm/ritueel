@@ -219,7 +219,7 @@ Built. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25
 
 | Subject | Rule |
 |---|---|
-| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with two exceptions. The adopted primary revokes the subkeys of a lost old card, and [old subkeys that you name](/reference/cli/#add-and-end-day-to-day-keys-that-you-name). An old subkey that only a server has can be added; that signs nothing. |
+| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends, with two exceptions. The adopted primary revokes the subkeys of a lost old card, and [old subkeys that you name](/reference/cli/#add-and-end-day-to-day-keys-that-you-name). An old subkey that only a server has can be added; that signs nothing. The same holds for a published primary that [a new pair](#a-new-pair-of-main-keys) replaced, which signs on its root card. |
 | Old cards | ritueel writes nothing to them: no set-up, no new key, no load ([cards](/reference/cards/#the-cards-of-a-person-after-the-birth)). |
 | New cards | Their delegations have new names. A request made for the adopted primary is not used again ([the wanted files](/reference/bundle/#the-wanted-files-during-the-overlap)). |
 | Encryption key | It is a new one. You raise `encryption_generation`. A backup made under an earlier primary is never finished or loaded. |
@@ -245,11 +245,33 @@ The revoked certificate and every vouch file stay in every later trust set. A re
 
 A takeover makes no new standby, and `status` says that one is due. One ceremony births it on a root card, on your workstation. The published primary certifies it. The adopted primary certifies it too, while it is not revoked. Its revocation files are made and kept as at the first birth.
 
-A standby that is not revoked is never replaced. If the standby's card is lost, revoke the standby first. Then the same ceremony makes a new one.
+A standby that is not revoked is never replaced alone; [a new pair](#a-new-pair-of-main-keys) replaces both. If the standby's card is lost, revoke the standby first. Then the same ceremony makes a new one.
 
 To ask for one, add a key of the role `standby` to the root file, with a label that no key of this bundle has had. Give it an adopted root card that has held no key of this bundle. A card that has held a main key never takes the new one. A revoked standby may stay listed until then, or be taken out. The file holds one standby, so the new entry replaces a revoked one. `ritueel apply --plan-only` then shows the plan: the new key, the card that certifies it, every signature and touch, and the files. It plans after the daily keys that are due. It plans nothing when the published primary ends before its certification of the new standby would, 13 months on. It plans nothing either when the adopted primary has ended and is not revoked. Extending a primary is not built. Until then, take the new entry out of the root file.
 
 `ritueel apply --revocation-dir DIR --key-dir DIR` runs it, at a terminal, with the new card and the card of the published primary connected. It asks for both PINs before the attempt, and for the passphrase of the adopted key file while that key is not revoked. Once that key is revoked, `--key-dir` is not needed. After a stopped birth, `ritueel close` settles it. The next birth can take the same label, unless files of the stopped one stand under `roots/<label>/`.
+
+### A new pair of main keys
+
+Built for a person's keys on cards, and tested on simulated cards only: no run on a real card has been made. It is not built for a [key for software](/reference/bundle/#a-key-for-software), and not in `ritueel app`. [The guide](/guides/main-keys-on-cards/#replace-both-main-keys) walks through it.
+
+One ceremony births two new primaries on two more root cards, in the same bundle: one to publish and its standby. The published primary of before takes the part that the adopted one has in the first birth. On its own root card it certifies both new primaries, and the new published one certifies its standby. In the examples `B` is the published primary of before, `C` its standby, and `D` and `E` are the pair.
+
+| Subject | Rule |
+|---|---|
+| The wanted file | The entry of `D` has the role `published`, `replaces: B` and `overlap_until`. That of `E` has the role `standby`. The entries of an ended adopted key and of `C` are taken out. The entry of `B` may stay: the file then holds two entries of the role `published`, and `D` names the other in `replaces`. Only that entry may have `retire_on` and `retire_reason` among the two. |
+| When nothing is planned | While an adopted primary, or an earlier published one, is not ended. When `B` is revoked. When `B`, or a day-to-day key that it binds, ends before the overlap does. `apply` then says what stands in the way. In the last case it plans [the renewal](/reference/ceremony-record/#a-renewal) first, when a renewal reaches the day, which is at most 13 months ahead. |
+| The cards | The root cards of `B`, `D` and `E`, all plugged in at the same time, and no other YubiKey. A card that held a main key of this bundle never takes a new one. |
+| The signatures | For each new primary its certificate and its two revocations; one by `D` for `E`; then one by `B` for each of them. Nothing else on the card of `B` changes, and no key file is opened. |
+| Which primary is published | `D`, from the birth on, also while `B` is not revoked. ritueel reads it from the vouches: `D` is vouched for by `B`, and it vouched for a standby that `B` vouched for too. At most one pair follows a primary. |
+| During the overlap | New daily keys are bound under `D` only, and `B` binds nothing new. `B` still revokes the keys of its old day-to-day cards. When `D` is revoked, `E` takes over. A standby made later is certified by the published primary alone. |
+| `C` | It stays the standby of `B` and never becomes the published primary. `status` asks for its end after `B` ended. It may end on any day. |
+| The end of `B` | `ritueel revoke B --reason superseded --material FILE`, once its day is over and `D` has a live key to sign, to authenticate and to encrypt ([the conditions](/reference/cli/#end-a-main-key-that-a-new-pair-replaced)). `compromised` works on any day. |
+| `D` and `E` both lost | No primary can bind anything. `B` is not taken back. |
+
+The plan and the ceremony record of this birth have [version 2](/reference/ceremony-record/#versions-and-compatibility). `main_key_birth` of the plan has two `keys`, `certifier` with the facts of `B`, and `overlap_until`. It has neither `adopted` nor `no_earlier_key`. The record has the `overlap_until` of the plan. Versions 0.1.0 and 0.2.0 refuse the history of such a bundle and change nothing.
+
+A birth that stopped is [closed](/reference/cli/#commands), and the next one makes both keys again. Up to four primaries stand in one trust set from then on, and their certificates stay there after their end.
 
 ### A test key
 

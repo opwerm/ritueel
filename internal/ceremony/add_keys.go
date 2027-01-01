@@ -161,20 +161,28 @@ func (e *judgedKeys) add(main *personalstate.MainKey, all []personalstate.MainKe
 	return nil
 }
 
-// changesRoot is the member root of the plan. A published key is on its root card, also when nothing is signed.
-func changesRoot(r *files.SubkeyRevocations, test bool) *files.PlanRoot {
+// changesRoot is the member root of the plan. A published key is on its root card, also when nothing is signed. So is the key that a new pair of main
+// keys replaces, and onCard says so: a plan that signs nothing names no root card.
+func changesRoot(r *files.SubkeyRevocations, test, onCard bool) *files.PlanRoot {
 	root := planRootWant(r.Label, r.Fingerprint, test, r.RootCard)
-	if r.Fingerprint == r.Published {
+	if r.Fingerprint == r.Published || onCard {
 		root.Store, root.Copyable = files.StorePIV, false
 	}
 	return root
 }
 
+// saysOnCard reports whether a plan that signs nothing may say, and does say, that its main key is on a root card. The plan is made again before the run,
+// and the key that the bundle holds decides then.
+func saysOnCard(r *files.SubkeyRevocations, root *files.PlanRoot) bool {
+	return len(r.Subkeys) == 0 && root.Store == files.StorePIV
+}
+
 // SignsNothing reports whether the plan only adds day-to-day keys: no key signs, so no card and no key file is asked for.
 func (p *PlanOut) SignsNothing() bool { return p.NamesKeys() && len(p.BindSignatures) == 0 }
 
-// underAdopted reports whether the plan changes the subkeys of the adopted key and not of the published one.
-func (p *PlanOut) underAdopted() bool {
+// underEarlier reports whether the plan changes the subkeys of an earlier key and not of the published one: of the adopted key, or of the one that a new
+// pair replaces.
+func (p *PlanOut) underEarlier() bool {
 	r := p.revocations()
 	return r != nil && r.Fingerprint != r.Published
 }

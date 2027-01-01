@@ -35,7 +35,7 @@ func inCertificate(cert []byte, digest, fingerprint string) (bool, error) {
 // said about its key. The history alone is read: a changed touch setting in a card file is not seen here.
 //
 // With a published key the cards are judged by its encryption key alone. An old card takes no key of it, so nothing is
-// said of one. Until it has a key, the key of the adopted key is only held to that key's certificate.
+// said of one. Until it has a key, the key of the key that it replaces, or of the adopted key, is only held to that key's certificate.
 func (r *Result) judgeCards(st *personalstate.State) {
 	f := st.Facts
 	if f == nil || f.Encryption.Current == nil {
@@ -52,9 +52,12 @@ func (r *Result) judgeCards(st *personalstate.State) {
 			r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})
 			return
 		}
-		under := p
-		if current = st.EncryptionOf(p).Current; current == nil && a != nil {
-			under, current, cards = a, st.EncryptionOf(a).Current, false
+		under, before := p, a
+		if r := st.Replaced(); r != nil {
+			before = r
+		}
+		if current = st.EncryptionOf(p).Current; current == nil && before != nil {
+			under, current, cards = before, st.EncryptionOf(before).Current, false
 		}
 		if current == nil {
 			return

@@ -42,8 +42,8 @@ type CardRevocation struct {
 	At time.Time
 	// Subkeys are all that the revocation names.
 	Subkeys []personalstate.CardSubkey
-	// By is the main key that bound them and revokes them. The published key signs on its root card, By.CardSerial in
-	// the row By.Row; the adopted key signs with its key file.
+	// By is the main key that bound them and revokes them. The published key, and during the overlap the one that a new pair
+	// replaces, signs on its root card, By.CardSerial in the row By.Row; the adopted key signs with its key file.
 	By personalstate.MainKey
 
 	key     *openpgp.ForeignKey
@@ -55,6 +55,12 @@ type CardRevocation struct {
 
 // UnderAdopted reports whether the adopted key revokes: an old card during the overlap.
 func (c *CardRevocation) UnderAdopted() bool { return c.By.Role == personalstate.RoleAdopted }
+
+// changesDayKeys reports whether the main key may still change its day-to-day keys: the published key, and a key whose place
+// another took and that is not ended, which is the adopted key or the key of before a new pair (record 0035).
+func changesDayKeys(k *personalstate.MainKey) bool {
+	return k.Role == personalstate.RolePublished || k.Role == personalstate.RoleAdopted || k.Role == personalstate.RoleReplaced
+}
 
 // SignsNothing reports whether keys are only added, so that no root card and no key file is needed.
 func (c *CardRevocation) SignsNothing() bool { return len(c.Subkeys) == 0 }
@@ -152,8 +158,8 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 	}
 	out.By = st.MainKeys[i]
 	// An adopted key that ended or is revoked has no live subkey, so it never gets here.
-	if !out.UnderAdopted() && out.By.Role != personalstate.RolePublished {
-		return nil, refused(ReasonNothingToRevoke, "key %s bound the subkeys and is neither the published key nor the adopted one", out.By.Label)
+	if !changesDayKeys(&out.By) {
+		return nil, refused(ReasonNothingToRevoke, "key %s bound the subkeys and is neither the published key, nor the adopted one, nor one that a new pair of main keys replaces", out.By.Label)
 	}
 	if err := out.readSigner(fsys); err != nil {
 		return nil, err

@@ -146,7 +146,7 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 
 ## Make a new standby
 
-Do this after a takeover or after a lost standby. A standby that is not revoked is never replaced. The new label is one that no key of this bundle had, here `D`. After a takeover, `C` is the published key and certifies `D`.
+Do this after a takeover or after a lost standby. A standby that is not revoked is never replaced alone; [both main keys together](#replace-both-main-keys) can be. The new label is one that no key of this bundle had, here `D`. After a takeover, `C` is the published key and certifies `D`.
 
 1. Add a card file `want/cards/root-c.yaml` for a third root card, as in step 1. Add `- {label: D, role: standby, card: root-c, user_ids: [person@example.org]}` to the root file. It replaces the entry of a revoked standby.
 2. Run `ritueel --dir DIR apply` with only the new card plugged in, to adopt it, as in step 2. That is the safest way. With another card connected, add `--card-port PORT`: only the card at that port is asked, and it is refused if it is not the card of the card file. Make any due daily keys first: `apply` plans them before the birth.
@@ -154,6 +154,54 @@ Do this after a takeover or after a lost standby. A standby that is not revoked 
 4. Keep the two new revocation files in two places, as in step 5.
 
 Result: `status` no longer says that a standby is due.
+
+## Replace both main keys
+
+*Built, and tested on simulated cards only. No run on a real card has been made.*
+
+Your published key `B` and its standby `C` can be replaced by a new pair, here `D` (published) and `E` (standby), in the same bundle. `B` certifies both, so people who trust `B` can move to `D`. `B` and `D` are both valid until the day that you choose.
+
+Before you start:
+
+- `A` is [ended](#end-the-old-key), if you had an `A`, and `B` is not revoked. ritueel replaces one pair at a time. If `B` is lost or stolen, this is not the way: see [The published card is lost](#the-published-card-is-lost).
+- `B` and its daily keys are valid for the whole overlap. If one of them ends before your day, `apply` says so and renews first. An overlap of more than 13 months does not work: choose an earlier day.
+- You have two more root cards, and a new day-to-day card. A root card that held `B` or `C` never takes a new main key, and no old card is wiped.
+- You have three free USB ports, or a hub. The birth needs the cards of `B`, `D` and `E` plugged in at the same time. The card of `C` stays in its place.
+
+1. Write a card file for each new root card, as in step 1. In `want/roots/openpgp.yaml`, take out the entries of `A` and `C`, and add the new pair. The entry of `B` may stay or go:
+
+   ```yaml
+     - {label: D, role: published, card: root-d, replaces: B, overlap_until: "2028-06-30", user_ids: [person@example.org]}
+     - {label: E, role: standby, card: root-e, user_ids: [person@example.org]}
+   ```
+
+   With `encryption: true`, write an `encryption_generation` that is one higher.
+2. Run `ritueel --dir DIR apply` for each new root card, to adopt it, as in step 2.
+3. Run `ritueel --dir DIR apply --plan-only`. Result: it says that the two new main keys replace `B`, and counts the touches of each card.
+4. Plug in the three cards and no other YubiKey. Run `ritueel --dir DIR apply --revocation-dir REV`, with an empty `REV`. Type the passphrases of the two sealed files, then the PIN of the card of `B`. Then, for each new card, touch it and type its PIN. Touch a card each time it blinks. Compare the two fingerprints and type `yes`. Nothing on the card of `B` is changed.
+5. Keep the four new revocation files in two places, as in step 5.
+6. Publish `B` and `D` together: run `ritueel --dir DIR keys publish`.
+7. Make new daily keys and an encryption key under `D`, on the new day-to-day card, as in steps 7 to 11. Your old cards still work until `B` ends. ritueel writes nothing more to them.
+
+During the overlap:
+
+- The keys of a lost old day card are revoked by `B`, on its root card: `ritueel --dir DIR revoke --card CARD --reason compromised`.
+- If `D` is lost, revoke it: `E` takes over. If `D` and `E` are both lost, nothing can be made any more. `B` is not taken back: start a new bundle.
+
+After the day:
+
+1. Run `ritueel --dir DIR status`. Result: it says that `B` may retire, or what is missing under `D`.
+2. Fetch the `superseded` revocation file of `B`. Run `ritueel --dir DIR revoke B --reason superseded --material FILE`. It asks for no card. Type the first eight characters of the fingerprint of `B`.
+3. End `C` the same way, with its own file. It has no work left. You can do this on any day, and nothing forces it.
+4. Run `ritueel --dir DIR keys publish`.
+
+**You wrote a day that is too far away?** Write `retire_on` with a day that is over, and `retire_reason`, at the entry of `B` in the root file. Put that entry back if you took it out. Then do step 2.
+
+**`B` is stolen during the overlap?** Do not wait. Use `--reason compromised` with the `compromised` file, on any day.
+
+The `superseded` file carries the date of the birth of `B`. GnuPG then shows every signature of `B` as made by a revoked key. Sequoia still accepts signatures that are newer than a later self-signature of `B`, such as a yearly renewal made ([measured](../research/revocation-made-ahead-2026-12-26.md)). `revoke` says this before you confirm.
+
+Version 0.2.0 cannot read a bundle with such a birth: it refuses the history and changes nothing.
 
 ## A day card is lost
 

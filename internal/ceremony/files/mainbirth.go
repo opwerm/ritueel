@@ -44,7 +44,7 @@ const (
 // MainKeyBirthPlan is the member main_key_birth of a plan. It holds no secret.
 type MainKeyBirthPlan struct {
 	// Adopted is the adopted key, which certifies each new key. It is absent only in the birth of one standby, when the adopted key certifies
-	// nothing, and beside NoEarlierKey.
+	// nothing, in the birth of a new pair, and beside NoEarlierKey.
 	Adopted *MainKeyAdopted `json:"adopted,omitempty"`
 	// NoEarlierKey is true in a birth of a person who had no key before the first two (record 0027): there is no adopted key and no overlap,
 	// and the published key certifies the standby. It is a statement: a plan of two keys that only lacks its adopted key is refused. In the
@@ -55,7 +55,8 @@ type MainKeyBirthPlan struct {
 	// which names no person. Without it the keys are a person's, whatever their user IDs look like. It stands only beside
 	// NoEarlierKey. It is a member of version 2.
 	ForSoftware bool `json:"for_software,omitempty"`
-	// Certifier is the published key, which certifies the new standby in a birth of one key. A birth of two keys has none.
+	// Certifier is the published key, which certifies the new standby in a birth of one key. In a birth of two keys it is the published key
+	// that the new pair replaces, and it certifies both ([MainKeyBirthPlan.NewPair]). That form is one of version 2.
 	Certifier *MainKeyCertifier `json:"certifier,omitempty"`
 	// Keys are the published key and then the standby, or the standby alone.
 	Keys []MainKeyPlan `json:"keys"`
@@ -179,8 +180,8 @@ func (b *MainKeyBirthPlan) VouchPairs() [][2]string {
 		}
 	case 2:
 		switch {
-		case b.Adopted != nil:
-			out = [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}}
+		case len(by) > 0: // the adopted key, or the published key that the pair replaces
+			out = [][2]string{{b.Keys[0].Label, by[0]}, {b.Keys[1].Label, by[0]}, {b.Keys[1].Label, b.Keys[0].Label}}
 		case b.NoEarlierKey:
 			out = [][2]string{{b.Keys[1].Label, b.Keys[0].Label}}
 		}
@@ -198,26 +199,24 @@ func (b *MainKeyBirthPlan) RootFile(path string) bool {
 	})
 }
 
-// copiedVouch reports whether the name is a vouch file that the set of a birth of one key copies from the set before
-// it: one that neither certifies the new key nor is made by it.
+// NewPair reports whether the birth makes a new pair of main keys that replaces the published key, which certifies both
+// (record 0035).
+func (b *MainKeyBirthPlan) NewPair() bool { return len(b.Keys) == 2 && b.Certifier != nil }
+
+// copiedVouch reports whether the name is a vouch file that the set of a birth copies from the set before it: one that
+// neither certifies a new key nor is made by it. Only a birth with a certifier has such a set.
 func (b *MainKeyBirthPlan) copiedVouch(name string) bool {
 	rest, ok := strings.CutPrefix(name, "vouches/")
-	if !ok || len(b.Keys) != 1 {
+	if !ok || len(b.Keys) != 1 && !b.NewPair() {
 		return false
 	}
-	for c := 'A'; c <= 'Z'; c++ {
-		for s := 'A'; s <= 'Z'; s++ {
-			if rest == "openpgp-"+string(c)+"-by-"+string(s)+".pgp" {
-				return string(c) != b.Keys[0].Label && string(s) != b.Keys[0].Label
-			}
-		}
-	}
-	return false
+	target, signer, ok := vouchLabels(rest)
+	return ok && !slices.ContainsFunc(b.Keys, func(k MainKeyPlan) bool { return k.Label == target || k.Label == signer })
 }
 
 // SetFile reports whether the name, below the folder of a trust set, is one that the birth of this plan writes there: a
-// certificate under a fingerprint, the vouch file of one of its pairs of keys, or, in a birth of one key, a vouch file
-// that the run copies from the set before.
+// certificate under a fingerprint, the vouch file of one of its pairs of keys, or, in a birth that a born key certifies,
+// a vouch file that the run copies from the set before.
 func (b *MainKeyBirthPlan) SetFile(name string) bool {
 	pairs := b.VouchPairs()
 	if len(pairs) == 0 {
@@ -322,6 +321,36 @@ func MainKeyLabels(changes []any) (labels []string, ok bool) {
 	return labels, true
 }
 
+// BearsNewPair reports whether the record is that of a birth of two main keys beside older born ones (record 0035): it lists
+// the root.json of both, and its trust set holds a vouch file that names neither of them, which is of an older born key and
+// made by an older key. The set of the first birth holds none.
+func (r *Record) BearsNewPair() bool {
+	labels, ok := MainKeyLabels(r.Applied)
+	if !ok || len(labels) != 2 {
+		return false
+	}
+	roots, older := 0, false
+	for _, a := range r.Artifacts {
+		switch parts := strings.Split(a.Path, "/"); {
+		case len(parts) == 3 && parts[0] == "roots" && parts[2] == RootJSONFile && slices.Contains(labels, parts[1]):
+			roots++
+		case len(parts) == 4 && parts[0] == "trust" && parts[2] == "vouches":
+			target, signer, ok := vouchLabels(parts[3])
+			older = older || ok && !slices.Contains(labels, target) && !slices.Contains(labels, signer)
+		}
+	}
+	return older && roots == 2
+}
+
+// vouchLabels are the labels in the name of a vouch file, openpgp-<target>-by-<signer>.pgp.
+func vouchLabels(name string) (target, signer string, ok bool) {
+	rest, ok1 := strings.CutPrefix(name, "openpgp-")
+	rest, ok2 := strings.CutSuffix(rest, ".pgp")
+	target, signer, ok3 := strings.Cut(rest, "-by-")
+	letter := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
+	return target, signer, ok1 && ok2 && ok3 && letter(target) && letter(signer)
+}
+
 // birthFiles reports whether the artifacts are those that only a birth lists together: a root.json and a vouch file of a trust set.
 func birthFiles(artifacts []FileRef) bool {
 	var root, vouch bool
@@ -348,6 +377,9 @@ func (c checker) mainKeyRecord(data []byte, r *Record) error {
 	}
 	if len(labels) == 1 && r.OverlapUntil != "" {
 		return formatError(c.what, "overlap_until", "is absent in the record of a birth of one key")
+	}
+	if r.BearsNewPair() && r.OverlapUntil == "" {
+		return formatError(c.what, "overlap_until", "is missing, and the birth of a new pair of main keys records the day the overlap ends")
 	}
 	var roots []string
 	for _, a := range r.Artifacts {
@@ -383,8 +415,10 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 	case b.NoEarlierKey && len(labels) == 2 && b.Certifier != nil:
 		return formatError(c.what, "main_key_birth", "a birth of two keys that says no_earlier_key has no certifier")
 	case b.NoEarlierKey && len(labels) == 2:
-	case len(labels) == 2 && (b.Adopted == nil || b.Certifier != nil):
-		return formatError(c.what, "main_key_birth", "a birth of two keys has the adopted key and no certifier")
+	case b.NewPair() && (b.Adopted != nil || b.OverlapUntil == ""):
+		return formatError(c.what, "main_key_birth", "a birth of two keys that has a certifier replaces that key: it has no adopted key, and it has the day the overlap ends")
+	case len(labels) == 2 && !b.NewPair() && b.Adopted == nil:
+		return formatError(c.what, "main_key_birth", "a birth of two keys has the adopted key or a certifier")
 	case len(labels) == 1 && b.Certifier == nil:
 		return formatError(c.what, "main_key_birth", "a birth of one key has a certifier")
 	case b.Adopted != nil && slices.Contains(labels, b.Adopted.Label):

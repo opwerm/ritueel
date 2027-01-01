@@ -259,6 +259,14 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			if live, err = encryptionLive(key, now); err == nil {
 				encryption, err = encryptionDueUnder(root, facts.Encryption, mine, live)
 			}
+			// a new encryption key is for the coming pair too, but a stopped make is finished under the key that it was made for
+			if err == nil && encryption != nil && encryption.finishes == nil && coming != nil {
+				encryption = nil
+				leave(root.Name+"/"+leftOutEncryptionWord, coming.reason())
+			}
+			if err == nil && encryption == nil && live {
+				coming.noteGeneration(found, root, current)
+			}
 		}
 		ended := false
 		if err != nil {
@@ -282,8 +290,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		found.keyDiffers, found.wantedEnd = wantedKeyDiffers(settings, root, pf.userIDs, key), keys[0].ValidUntil.Time()
 		keyLeft = keyLeftReason(found.keyDiffers, found.wantedEnd, key.End)
 	} else {
-		// the adopted key is compared with its own certificate, and the published key with its entry of the root file
-		if a := key.AdoptedState(); !key.NoEarlierKey {
+		// the adopted key is compared with its own certificate, and the published key with its entry of the root file. Once a new pair is wanted or born,
+		// the root file lists no adopted key
+		if a := key.AdoptedState(); !key.NoEarlierKey && len(keys) > 0 {
 			keyLeft = keyLeftReason(wantedKeyDiffers(settings, root, pf.userIDs, a), keys[0].ValidUntil.Time(), a.End)
 		}
 		var differs bool

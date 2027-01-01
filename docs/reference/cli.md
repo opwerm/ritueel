@@ -81,9 +81,9 @@ Another form adds and ends [day-to-day keys that you name](#add-and-end-day-to-d
 
 | Form | For | Needs |
 |---|---|---|
-| `ritueel revoke KEY --reason REASON --material FILE` | A primary born on a card that is lost, broken or stolen. `KEY` is its label. When it is the published primary, the [standby takes over](/reference/personal-openpgp/#when-the-published-primary-is-lost). | The revocation file made at its birth. No card, no key file and no PIN. |
+| `ritueel revoke KEY --reason REASON --material FILE` | A primary born on a card that is lost, broken or stolen. `KEY` is its label. When it is the published primary, the [standby takes over](/reference/personal-openpgp/#when-the-published-primary-is-lost). Also a primary that [a new pair replaced](#end-a-main-key-that-a-new-pair-replaced). | The revocation file made at its birth. No card, no key file and no PIN. |
 | `ritueel revoke KEY --reason REASON --key-dir DIR` | The main key that you brought along (the adopted primary): stolen, or replaced by a new main key. | The key directory of its adoption, and its passphrase. No card and no PIN. |
-| `ritueel revoke --card CARD --reason REASON [--key-dir DIR]` | A lost day-to-day card. `CARD` is the name of its card file, or its serial. The primary that bound its subkeys revokes them. | For a new card, the published primary's root card and its PIN. For an [old card](/reference/cards/#the-cards-of-a-person-after-the-birth), `--key-dir` with the adopted key's file, and its passphrase. |
+| `ritueel revoke --card CARD --reason REASON [--key-dir DIR]` | A lost day-to-day card. `CARD` is the name of its card file, or its serial. The primary that bound its subkeys revokes them. | For a new card, the published primary's root card and its PIN. For an [old card](/reference/cards/#the-cards-of-a-person-after-the-birth), `--key-dir` with the adopted key's file, and its passphrase. For an old card under a primary that a new pair replaced, the root card of that primary and its PIN. |
 
 `REASON` is `compromised` or `superseded`. For a primary on a card that is lost, broken or stolen, use `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). `revoke` still takes the `superseded` file and warns you. It shows what stops being valid and asks for a typed confirmation before it writes anything.
 
@@ -119,6 +119,18 @@ Built, and tested with test keys (RSA 4096, Ed25519 and P-384), with GnuPG and w
 - **The key directory afterwards.** [`check restore`](/reference/drill/#the-restore-check) still passes for a good copy of it, and says that the key is ended. `status` asks for that yearly check no more, and `files calendar` holds no date of the key.
 - **After `superseded`, sqv 1.5.0** accepts old signatures by date. When the key has a newer self-signature than the adoption, it also accepts newer ones. For a key that is lost or stolen, use `compromised`.
 - **Exit codes** are as above. The refusals of its own (3) are `target-required`, `overlap-open` and `still-needed`. 4 when the key directory, its file or the passphrase does not serve: `key-dir`, `key-file` and `wrong-passphrase`.
+
+#### End a main key that a new pair replaced
+
+Built, and tested with test keys and simulated cards only. It is for the published primary whose place [a new pair of main keys](/reference/personal-openpgp/#a-new-pair-of-main-keys) took, and for the standby behind it.
+
+`ritueel revoke KEY --reason REASON --material FILE` takes the revocation file made at the birth of that key, as in the first form above. No card is asked for.
+
+- **`superseded`** works once the day of the key is over, and the new published primary has a live key to sign, to authenticate and to encrypt. The day, `retire_on` and the refusals `overlap-open`, `still-needed` and `target-required` are as for [the main key that you brought along](#end-the-main-key-that-you-brought-along). `retire_on` and `retire_reason` stand at the entry of the key in the root file: put that entry back if you took it out.
+- **`compromised`** works on any day and asks for nothing else.
+- **The published primary stays** the one of the new pair. No standby takes over.
+- **The standby of the ended key** has no work left. The run and `status` ask you to end it too. It works on any day, with either reason, and nothing forces it.
+- **The date.** The file carries the date of the birth. GnuPG shows every signature of the key as made by a revoked key. `sqv` 1.5.0 accepts signatures that are newer than a later self-signature of the key ([measured](../research/revocation-made-ahead-2026-12-26.md)). The run says so before the yes.
 
 ### `revoke` for a company's root key
 
@@ -405,7 +417,7 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 One second word of `files` writes a file: **`ritueel files calendar [--out FILE]`** saves one calendar file of the dates to act on, of all owners ([record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md), rule 16). It opens no key and changes no folder of keys.
 
 - **Which folders.** Every folder in the list of your owners, also when you stand in one of them. With `--dir`, that folder alone. A folder that cannot be read or judged is named, and the others are still in the file.
-- **Which dates.** Those that `status` computes: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, the day-to-day keys, a company's root certificates, its OpenPGP primaries and its root list, and the first day on which a root key that is to end can end. Of a company also the end of the [CRL](/reference/crl/) of each root key and of each intermediate whose wanted file stands, each with the day from which it is made again: 4 months before its end, and for a CRL not before the day of the next renewal of the root. An intermediate that only a revoked root key signed has no such day, since it is to be signed again at once. An end that has passed is left out.
+- **Which dates.** Those that `status` computes: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, the day-to-day keys, a company's root certificates, its OpenPGP primaries and its root list, and the first day on which a root key that is to end, or a person's main key that a new pair replaced, can end. That day is the recorded one; a `retire_on` in the root file of a person does not move it. Of a company also the end of the [CRL](/reference/crl/) of each root key and of each intermediate whose wanted file stands, each with the day from which it is made again: 4 months before its end, and for a CRL not before the day of the next renewal of the root. An intermediate that only a revoked root key signed has no such day, since it is to be signed again at once. An end that has passed is left out.
 - **What it says.** Each entry is a whole day with reminders and the title "Renew keys with ritueel". The renewal of a company's root also says by which day the machines need the new files. No entry names an owner, a card, an address or a key.
 - **Where.** `FILE`, or `ritueel-dates.ics` in the current folder. A file there that ritueel did not write is not replaced (exit code 1).
 - **Again.** Import a later file into the same calendar. Its entries keep their identifiers, so a calendar that goes by them replaces the old dates. When the later file has fewer dates, delete the entries that are left over by hand.
@@ -767,5 +779,5 @@ A folder in `bundles`:
 
 - **`code`** in `left` is the name of a finding or of a warning of `status`, or one of these: `attempt-open`, `key-due`, `encryption-key-due`, `card-setup-waits`, `card-waits-for-encryption-key`, `lost-card-named`, `not-applied` and `not-compared`.
 - **`unfinished_plan`** is `{ "goal", "bundle", "agreed_at", "done", "next" }`, absent when there is none. `done` and `next` are names of cards, read from the bundle.
-- **`holds`** has one entry for each folder that names the card: `{ "owner", "bundle", "keys", "lost", "unknown" }`. `keys` has `published-main-key`, `standby-main-key`, `revoked-main-key`, `root-key`, `sign`, `authenticate` and `encrypt`, and is `[]` when the card holds none. `lost` is `true` when keys of the card were revoked. `unknown` is `true` when what it holds cannot be read.
+- **`holds`** has one entry for each folder that names the card: `{ "owner", "bundle", "keys", "lost", "unknown" }`. `keys` has `published-main-key`, `standby-main-key`, `replaced-main-key` (a published key whose place [a new pair](/reference/personal-openpgp/#a-new-pair-of-main-keys) took, and that is not ended), `revoked-main-key`, `root-key`, `sign`, `authenticate` and `encrypt`, and is `[]` when the card holds none. `lost` is `true` when keys of the card were revoked. `unknown` is `true` when what it holds cannot be read.
 - **The warnings** are `list-missing`, `list-damaged`, `list-newer`, `folder-left-out`, `folder-missing`, `folder-no-keys`, `folder-not-judged`, `folder-unreadable` and `plan-unreadable`.

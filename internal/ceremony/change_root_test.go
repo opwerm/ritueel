@@ -55,6 +55,12 @@ func rkNewAfter(t *testing.T, before func(m *mrW)) *rkW {
 	if before != nil {
 		before(m)
 	}
+	return rkBorn(t, m)
+}
+
+// rkBorn runs the first birth that is due in m, and makes two keys of a day-to-day card due under the published key.
+func rkBorn(t *testing.T, m *mrW) *rkW {
+	t.Helper()
 	if _, _, err := m.birth(); err != nil {
 		t.Fatalf("the birth: %v\n%s", err, m.console)
 	}

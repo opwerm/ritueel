@@ -414,7 +414,9 @@ func (f *Facts) keys(st *personalstate.State) {
 				f.Encrypted = e.Under == k.Fingerprint
 			}
 		case personalstate.RoleStandby:
-			f.Standby = name
+			if live := st.LiveStandby(); live != nil && live.Label == k.Label { // not the one behind a key that a new pair replaced
+				f.Standby = name
+			}
 		}
 	}
 }

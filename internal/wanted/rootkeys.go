@@ -90,16 +90,17 @@ type Key struct {
 	ValidUntil Date
 	// Card is the name of the card file of the card that the key is born on. It is empty for the adopted key.
 	Card string
-	// Replaces is the label of the adopted key that the published key replaces. It is empty for any other key.
+	// Replaces is the label of the key that the published key replaces: the adopted key of the file, or, when the file lists
+	// no adopted key, a published key of the history that a new pair replaces. It is empty for any other key.
 	Replaces string
 	// First is true for a published key that the file gives the word [ReplacesNone]: the person had no key before, and
 	// the file has no adopted key. It is never true because something is missing.
 	First bool
-	// OverlapUntil is the day the overlap ends, of a published key that replaces an adopted key only.
+	// OverlapUntil is the day the overlap ends, of a published key that replaces another key only.
 	OverlapUntil Date
-	// RetireOn is the day the adopted key retires, or no date.
+	// RetireOn is the day the adopted key, or the published key that a new pair replaces, retires, or no date.
 	RetireOn Date
-	// RetireReason says why the adopted key retires. It stands with RetireOn only.
+	// RetireReason says why that key retires. It stands with RetireOn only.
 	RetireReason string
 
 	userIDs  [MaxKeyUserIDs]string
@@ -108,37 +109,42 @@ type Key struct {
 }
 
 // keys reads the member keys: 1 to [MaxKeys] entries. The length is checked before the first entry is read.
-func (m *mapping) keys() ([]Key, error) {
+// The second result is the published key that a new pair replaces, when the file still lists it.
+func (m *mapping) keys() ([]Key, Key, error) {
 	v := m.val[rootMemberKeys]
 	if v.Kind != yaml.SequenceNode {
-		return nil, m.d.fail(v, rootMemberKeys+" must be a list")
+		return nil, Key{}, m.d.fail(v, rootMemberKeys+" must be a list")
 	}
 	if len(v.Content) == 0 || len(v.Content) > MaxKeys {
-		return nil, m.d.fail(v, fmt.Sprintf("%s must hold 1 to %d entries", rootMemberKeys, MaxKeys))
+		return nil, Key{}, m.d.fail(v, fmt.Sprintf("%s must hold 1 to %d entries", rootMemberKeys, MaxKeys))
 	}
 	out := make([]Key, 0, len(v.Content))
 	for i, e := range v.Content {
 		at := fmt.Sprintf("%s[%d]", rootMemberKeys, i+1)
 		k, err := m.keyEntry(e, at)
 		if err != nil {
-			return nil, err
+			return nil, Key{}, err
 		}
 		for _, p := range out {
 			switch {
 			case p.Label == k.Label:
-				return nil, m.d.fail(e, at+".label is used twice: each key has its own label")
+				return nil, Key{}, m.d.fail(e, at+".label is used twice: each key has its own label")
 			case p.Fingerprint == k.Fingerprint && !k.born():
-				return nil, m.d.fail(e, at+".fingerprint is the fingerprint of an earlier key: a key is listed once")
-			case p.Role == k.Role:
-				return nil, m.d.fail(e, at+".role "+string(k.Role)+" is used twice: at most one key is "+string(k.Role))
+				return nil, Key{}, m.d.fail(e, at+".fingerprint is the fingerprint of an earlier key: a key is listed once")
+			case p.Role == k.Role && k.Role != RolePublished: // two published keys are for takeReplaced
+				return nil, Key{}, m.d.fail(e, at+".role "+string(k.Role)+" is used twice: at most one key is "+string(k.Role))
 			}
 		}
 		out = append(out, k)
 	}
-	if err := m.checkKeys(out); err != nil {
-		return nil, err
+	out, replaced, err := m.takeReplaced(out)
+	if err != nil {
+		return nil, Key{}, err
 	}
-	return out, nil
+	if err := m.checkKeys(out, replaced); err != nil {
+		return nil, Key{}, err
+	}
+	return out, replaced, nil
 }
 
 // keyEntry reads one entry of keys; at names it in a message.
