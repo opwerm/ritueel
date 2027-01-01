@@ -193,8 +193,9 @@ func (c *Card) SpendPUK(left int) {
 // ForeignKey has another program make a P-384 key in one of the 24 slots, such as "9a", with the management key of
 // the card. Nil: the factory key.
 //
-// The program speaks to the model of the card itself, not through the driver, which makes no key in 9e. The model of
-// the simulation is not exported, so it is taken by reflection.
+// The program speaks to the model of the card itself, not through the driver, which makes no key in 9e. The test
+// package of the driver (yubikeytest) does not export that model, so it is taken by reflection and unsafe, which only
+// test support may do. An exported way in that package to speak to the model as another program would replace this.
 func (c *Card) ForeignKey(slot string, managementKey []byte) {
 	c.t.Helper()
 	if managementKey == nil {

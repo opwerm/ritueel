@@ -198,8 +198,14 @@ func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Ser
 		tries, err = l.dayTries(ctx, serial)
 	} else {
 		var state rootcard.State
-		if state, err = l.rootState(ctx, uint32(serial)); err == nil && !assigned && state.PIN.Factory != rootcard.Yes {
-			return 0, errHasPIN
+		if state, err = l.rootState(ctx, uint32(serial)); err == nil {
+			// before the PIN: a card that the adoption will refuse gets none
+			if err := ceremony.RootCardEmpty(state); err != nil {
+				return 0, err
+			}
+			if !assigned && state.PIN.Factory != rootcard.Yes {
+				return 0, errHasPIN
+			}
 		}
 		tries = state.PIN.TriesLeft
 	}
@@ -233,7 +239,11 @@ func (l *Leader) spare(ctx context.Context, serial openpgpapp.Serial) error {
 	if err != nil {
 		return err
 	}
-	if ceremony.HoldsKey(state) { // any of the 24 slots, also one that does not say
+	// any of the 24 slots
+	switch err := ceremony.RootCardEmpty(state); {
+	case errors.Is(err, ceremony.ErrCardUnseen):
+		return err
+	case err != nil:
 		return errHoldsKey
 	}
 	card, err := l.s.cfg.Readers.Cards.Day(ctx, serial)
@@ -543,6 +553,12 @@ const EmptyACard = "A YubiKey is emptied with its program ykman, by “ykman ope
 	"that part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is " +
 	"plugged in, and look twice which card it is."
 
+// What a person reads about a card that is not taken for root keys.
+const (
+	cardHoldsKeys = "This card already holds keys, which you or another program may need. ritueel takes a card for root keys only when it is empty. Use another card."
+	cardUnseen    = "ritueel could not see whether this card is empty, so it does not use it. Use another card."
+)
+
 // newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
 func newCardSentence(err error) string {
 	switch {
@@ -550,6 +566,10 @@ func newCardSentence(err error) string {
 		return "Your list knows this card as a card in use, so ritueel does not practise with it. Take a spare card."
 	case errors.Is(err, errHoldsKey):
 		return "This card holds a key, so ritueel does not practise with it. " + EmptyACard
+	case errors.Is(err, ceremony.ErrCardHoldsKeys):
+		return cardHoldsKeys
+	case errors.Is(err, ceremony.ErrCardUnseen):
+		return cardUnseen
 	case errors.Is(err, errOneTry):
 		return oneTryWords
 	case isAny(err, rootcard.ErrTriesLow, daycard.ErrTriesLow):

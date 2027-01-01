@@ -93,7 +93,7 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 **A place on the card that ritueel needs is not empty.**
 
 - **What is unchanged:** What is on the card stays there. ritueel does not write over it.
-- **What to do:** Use an empty card. Do not reset this one before you know what is on it: a reset erases its keys.
+- **What to do:** Use an empty card. Do not reset this one before you know what is on it: a reset erases its keys. ritueel takes a card for root keys only when all its places for keys are empty.
 - **Reason names:** `slot-occupied`
 
 ## card-not-for-this

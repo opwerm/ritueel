@@ -176,7 +176,7 @@ var table = []Entry{
 		What: "A place on the card that ritueel needs is not empty.",
 		Kept: "What is on the card stays there. ritueel does not write over it.",
 		Do: "Use an empty card. Do not reset this one before you know what is on it: a reset erases its " +
-			"keys.",
+			"keys. ritueel takes a card for root keys only when all its places for keys are empty.",
 		Reasons: []string{"slot-occupied"},
 	},
 	{

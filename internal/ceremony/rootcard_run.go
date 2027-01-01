@@ -360,6 +360,13 @@ func (s *rootCardRun) checkCard() error {
 	if st.PUK.TriesLeft < files.RootCardPUKTries {
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: s.pukTriesLow(st.PUK.TriesLeft)}
 	}
+	// A card that is taken holds nothing, in any of its 24 slots. A run that finishes a stopped adoption asks only for the
+	// slots of its row: the card can have the new PUK or management key already, and must not be left half done.
+	if s.a.Finishes == nil {
+		if err := RootCardEmpty(st); err != nil {
+			return refuseNotEmpty(jsonset.EscapeExact(s.a.Card), err)
+		}
+	}
 	for _, name := range s.a.Needs.EmptySlots {
 		i := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Slot == name })
 		if i < 0 || st.Slots[i].Key != rootcard.No || st.Slots[i].Certificate != rootcard.NoCertificate {
