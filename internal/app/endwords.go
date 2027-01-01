@@ -52,6 +52,8 @@ func madeCards(job Job, f *Facts) []string {
 		return append(slices.Clone(roots), days...)
 	case *rootJob:
 		return j.names(f)
+	case *softwareJob:
+		return j.madeCards(f)
 	case *addCardJob:
 		return []string{j.name}
 	case *lostCardJob:
@@ -66,7 +68,7 @@ func madeCards(job Job, f *Facts) []string {
 func holdsKey(bundles []*Facts, k KnownCard) bool {
 	return slices.ContainsFunc(bundles, func(f *Facts) bool {
 		for name, c := range f.Cards {
-			if c.Serial == k.Serial && (c.Keys || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil) {
+			if c.Serial == k.Serial && (c.Keys || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil || f.softwareHolds(name) != "") {
 				return true
 			}
 		}
@@ -128,7 +130,7 @@ func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free [
 func filesWaitFor(bundles []*Facts, k KnownCard) bool {
 	return k.Role == RoleDay && slices.ContainsFunc(bundles, func(f *Facts) bool {
 		c, ok := f.Cards[k.Name]
-		if !ok || c.Serial != k.Serial || !f.MainKeys() {
+		if !ok || c.Serial != k.Serial || !f.MainKeys() && !f.hasSoftwareKeys() {
 			return false
 		}
 		due, err := dueNow(f)
@@ -374,6 +376,9 @@ func (j *renewJob) ending(f *Facts) ending {
 		return ending{stays: []string{"Nothing is renewed: every last day is as it was."}, later: "To renew, start “Renew for a year” again."}
 	}
 	said := "Your keys have their new last days, and that cannot be taken back. " + publishLater
+	if f.hasSoftwareKeys() && !j.root {
+		said = "Your keys have their new last days, and that cannot be taken back. With a real key you would now publish its new keyring file yourself."
+	}
 	if j.root {
 		said = "Your certificate root has its new last day, and that cannot be taken back. With a real root you would now publish its new files yourself."
 	}

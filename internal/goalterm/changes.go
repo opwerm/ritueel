@@ -101,7 +101,10 @@ func Renew(ctx context.Context, s Setup) (Done, error) {
 		var names []string
 		for _, k := range keys {
 			name := "your GPG key with the cards " + strings.Join(k.Names, " and ")
-			if k.Title != "" {
+			switch {
+			case k.Way == waySoftware:
+				name = "the software key of " + k.Title
+			case k.Title != "":
 				name = "the certificate root " + k.Title
 			}
 			names = append(names, name)
@@ -178,7 +181,10 @@ func (w *walker) change(ctx context.Context, want app.ChangesWant) error {
 	} else {
 		w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
 	}
-	if p.NotBuilt != "" && !w.rootOnly {
+	switch {
+	case strings.HasSuffix(want.Key, "/"+waySoftware):
+		w.c.say("%s", p.NotBuilt)
+	case p.NotBuilt != "" && !w.rootOnly:
 		w.c.say("ritueel does not publish your keys here. You do that yourself at the end: ritueel keys publish")
 	}
 	w.c.say("\nPress Enter to start, or type stop.")

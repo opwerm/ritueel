@@ -422,7 +422,7 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** Of the goals behind these words, [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root), [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate), [`ritueel keys add` and `ritueel cards lost`](#ritueel-keys-add-and-ritueel-cards-lost) and [`ritueel keys renew`](#ritueel-keys-renew) are built. The others, such as `ritueel keys replace`, say that they are not built and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root), [`ritueel keys make software`](#ritueel-keys-make-software), [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate), [`ritueel keys add` and `ritueel cards lost`](#ritueel-keys-add-and-ritueel-cards-lost) and [`ritueel keys renew`](#ritueel-keys-renew) are built. The others, such as `ritueel keys replace`, say that they are not built and name what works today (exit code 2). No help names them.
 
 ### `ritueel keys make gpg`
 
@@ -451,6 +451,16 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 - **The end.** It saves the root certificate as one file in a folder that you choose, and asks where the two cards are.
 - **Tested with model cards only.** It has not run on a real card.
 
+### `ritueel keys make software`
+
+`ritueel keys make software [--place cards]` leads you to a GPG key that others check the releases of your software with: a published main key and a standby, one on each of two root cards, and a signing key on a day-to-day card. It is a goal of [`ritueel app`](#ritueel-app), at a terminal. It asks the name of the project and the release address first. It asks and shows things as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes (here the name of the project), the two places for files, stop and go on, "Same as", one at a time, what it takes and the exit codes.
+
+- **Test keys only, not yet with real root cards.** It takes cards that are marked as test cards, and no flag changes that. Tested with model cards only.
+- **Two new root cards.** It cannot put these keys on root cards that hold other keys yet.
+- **The signing key.** On a day-to-day card, it is made after the main keys. In AWS KMS, it is added later with `ritueel apply` ([the steps](/reference/bundle/#a-signing-key-in-aws-kms)), which was never run against the real service. In a locked file, it is not built.
+- **The place of the main keys.** Only `--place cards` is built. Without the flag the command asks. `cloud` and `file` are not built (exit code 2).
+- **The end.** It saves the keyring file in a folder that you choose, and says what you publish and where. ritueel publishes nothing of this key.
+
 ### `ritueel keys sign intermediate`
 
 `ritueel keys sign intermediate` lets your certificate root sign the request of a service, so that the service can make its own certificates. The service is sluis, OpenBao or cert-manager. It is the third goal of [`ritueel app`](#ritueel-app), at a terminal. It asks one thing at a time, as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes, stop and go on, one at a time, what it takes and the exit codes.
@@ -464,7 +474,7 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 
 ### `ritueel keys renew`
 
-`ritueel keys renew` is the goal "renew for a year" of [`ritueel app`](#ritueel-app), at a terminal. It gives what ends soon under your GPG key, or under a certificate root, a later last day, says that day first, and asks for a yes. Nothing is due until 4 months before an end; before that it says from which day it renews (exit code 2). It does not renew the certificate of an intermediate (`ritueel apply` does, from a new request), and it does not publish. A renewal of a root stops while an intermediate that is due has no new request ([`--allow-missing`](#flags-every-ceremony-shares) of `apply`). It takes test keys on test cards only, and it is tested with model cards only. It takes a terminal, no argument, no `--dir` and no JSON output (exit code 2).
+`ritueel keys renew` is the goal "renew for a year" of [`ritueel app`](#ritueel-app), at a terminal. It gives what ends soon under your GPG key, under the key of your software with its main keys on two cards, or under a certificate root, a later last day, says that day first, and asks for a yes. Nothing is due until 4 months before an end; before that it says from which day it renews (exit code 2). It does not renew the certificate of an intermediate (`ritueel apply` does, from a new request), and it does not publish. A renewal of a root stops while an intermediate that is due has no new request ([`--allow-missing`](#flags-every-ceremony-shares) of `apply`). It takes test keys on test cards only, and it is tested with model cards only. It takes a terminal, no argument, no `--dir` and no JSON output (exit code 2).
 
 ### `ritueel keys add` and `ritueel cards lost`
 
@@ -480,7 +490,7 @@ They take test keys on test cards only, and they are tested with model cards onl
 
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads these goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one; a certificate root on two new cards or on the two cards of that key; and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)). For keys that are there it also [adds a day-to-day card, handles a lost card](#ritueel-keys-add-and-ritueel-cards-lost), [renews for a year](#ritueel-keys-renew) and [publishes your public GPG key](#publish). You can also [practise a goal](#ritueel-practise), and add a folder of keys that lies elsewhere.
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads these goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one; a certificate root on two new cards or on the two cards of that key; [a GPG key for your software](#ritueel-keys-make-software) on two new cards; and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)). For keys that are there it also [adds a day-to-day card, handles a lost card](#ritueel-keys-add-and-ritueel-cards-lost), [renews for a year](#ritueel-keys-renew) and [publishes your public GPG key](#publish). You can also [practise a goal](#ritueel-practise), and add a folder of keys that lies elsewhere.
 
 - **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and for a GPG key one whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
@@ -501,6 +511,7 @@ They take test keys on test cards only, and they are tested with model cards onl
 - `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
 - `keys make gpg`: the GPG goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
 - `keys make root`: the certificate root goal at a terminal, for test keys ([above](#ritueel-keys-make-root)) (exit codes 0, 1, 2, 5 and 70).
+- `keys make software`: the software key goal at a terminal, for test keys ([above](#ritueel-keys-make-software)) (exit codes 0, 1, 2, 5 and 70).
 - `keys sign intermediate`: the signature of an intermediate at a terminal, for test keys ([above](#ritueel-keys-sign-intermediate)) (exit codes 0, 1, 2, 5 and 70).
 - `keys renew`: the yearly renewal, for test keys ([above](#ritueel-keys-renew)) (exit codes 0, 1, 2, 5 and 70).
 - `keys add` and `cards lost`: one more day-to-day card, and a lost or stolen card, for test keys ([above](#ritueel-keys-add-and-ritueel-cards-lost)) (exit codes 0, 1, 2, 5 and 70).

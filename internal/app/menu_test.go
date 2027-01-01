@@ -22,7 +22,7 @@ func TestEveryGoalOfTheWindowIsOneOfTheList(t *testing.T) {
 
 func TestTheListOfTheFirstPage(t *testing.T) {
 	t.Parallel()
-	list := menu()
+	list := menu(false)
 	if len(list) != len(guide.Goals()) {
 		t.Fatalf("%d goals, want %d", len(list), len(guide.Goals()))
 	}
@@ -31,9 +31,15 @@ func TestTheListOfTheFirstPage(t *testing.T) {
 		if got.ID != string(of.ID) || got.Title != of.Title || got.Summary != of.Summary || len(got.Ways) == 0 {
 			t.Errorf("%d: %+v", i, got)
 		}
-		built := []guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalSignIntermediate, guide.GoalAddCard, guide.GoalLostCard, guide.GoalRenew, guide.GoalPractise}
+		built := []guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalMakeSoftware, guide.GoalSignIntermediate, guide.GoalAddCard, guide.GoalLostCard, guide.GoalRenew, guide.GoalPractise}
 		if got.Built != slices.Contains(built, of.ID) {
 			t.Errorf("%s: built %v", got.ID, got.Built)
+		}
+	}
+	// "Publish my public key" is a page of a program that has the network, and no goal of the package
+	for _, got := range menu(true) {
+		if got.ID == string(guide.GoalPublish) && !got.Built {
+			t.Error("a program with a Publish page says that publishing is not built")
 		}
 	}
 }

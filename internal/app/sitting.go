@@ -347,7 +347,7 @@ func (s *Sitting) view() View {
 		v.Goal = &g
 	}
 	if s.job == nil { // another goal can be chosen only when none waits
-		v.Goals = menu()
+		v.Goals = menu(s.cfg.Publish != nil && s.cfg.Typed == nil)
 	}
 	return v
 }
@@ -527,6 +527,9 @@ func (s *Sitting) factsOf(job Job) (*Facts, error) {
 	if _, practise := job.(*practiseJob); practise {
 		// a practice begins with nothing, and the switch for real root cards is off for it
 		return &Facts{Cards: map[string]CardFacts{}, Labels: map[string]string{}, Prints: map[string]string{}, now: s.cfg.Now, env: s.env()}, nil
+	}
+	if all, looks := job.(interface{ beside(bundles []*Facts) }); looks {
+		all.beside(s.bundles)
 	}
 	return s.facts, nil
 }

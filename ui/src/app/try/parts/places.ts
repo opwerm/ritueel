@@ -1,14 +1,14 @@
 // The made-up engine of the area "places": the GPG key for software, and the steps with a key in the cloud or in a locked
 // file. The first own GPG key uses the same steps (parts/first.ts). Which step comes when, which cards a step needs, what to
 // have ready and what is not built come from the lists of the program. The accounts, the touches and the minutes are made up.
-import { signPlaceOf, twoAccounts } from '../../engine/places';
+import { signPlaceOf, twoAccounts, type Keyring } from '../../engine/places';
 import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type Names } from '../../lists/catalogue';
 import type { Machine, TryPart } from '../part';
 import { freeNames, learn, OLD_KEY, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
-import { pairOf } from './changesKeys';
+import { fingerprint } from './changesKeys';
 import { askPlaces, awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withNames, withYes } from './first';
-import { mainAccount, signAccount, signStep, thingAt, useOf, type SoftMain } from './soft';
+import { mainAccount, signAccount, signStep, slug, thingAt, useOf, type SoftMain } from './soft';
 
 interface Project {
   name: string;
@@ -19,6 +19,8 @@ interface PlacesWorld {
   project?: Project;
   /** The person chose the second account for the main key. */
   otherAccount: boolean;
+  /** Where the person saves the keyring file. */
+  savedIn?: string;
   /** The GPG key for software. `main` is the published card and the standby, or the one name of a cloud key or a file. */
   software?: Project & { place: Place; main: string[]; sign: SignKey[] };
 }
@@ -29,9 +31,8 @@ const EXAMPLE: Project = { name: 'Example Tool', address: 'releases@example.org'
 /* ---- what you will have, and what we will do ---- */
 
 interface Made {
+  /** Two new cards: a software key does not go onto root cards that hold other keys. */
   roots: string[];
-  /** The root cards are there already, with other keys on them. */
-  spare: boolean;
   soft?: SoftMain;
   key: SignKey;
   own: boolean;
@@ -39,13 +40,11 @@ interface Made {
 }
 
 function namesOf(world: World, want: Want): Made {
-  const there = want.place === 'cards' && !want.newCards ? pairOf(world) : undefined;
-  const spare = !!there;
-  const roots = want.place !== 'cards' ? [] : (there ?? freeNames(world, 'root', 2));
+  const roots = want.place !== 'cards' ? [] : freeNames(world, 'root', 2);
   const soft = want.place === 'cards' ? undefined : { place: want.place, name: freeNames(world, want.place, 1)[0] ?? '' };
   const key = { name: freeNames(world, 'sign', 1)[0] ?? '', place: signPlaceOf(want) };
   const own = want.place !== 'cloud' || twoAccounts(want);
-  return { roots, spare, soft, key, own, names: { ...Object.fromEntries(roots.map((n, i) => [`{root-${i + 1}}`, n])), '{sign-1}': key.name } };
+  return { roots, soft, key, own, names:{ ...Object.fromEntries(roots.map((n, i) => [`{root-${i + 1}}`, n])), '{sign-1}': key.name } };
 }
 
 function listOf(want: Want, names: Names): ListPlan {
@@ -54,15 +53,15 @@ function listOf(want: Want, names: Names): ListPlan {
   return plan;
 }
 
-function haveOf(plan: ListPlan, { roots, spare, soft, key }: Made): Preview['have'] {
+function haveOf(plan: ListPlan, { roots, soft, key }: Made): Preview['have'] {
   const [a = '', b = ''] = roots;
   return plan.result.flatMap(({ kind, title, text }) => {
     const says = `${title}. ${text}`;
     switch (kind) {
       case 'published-card':
-        return [{ thing: thingAt(a, 'cards', 'root'), text: spare ? 'Your root card. Its other keys stay. It will also hold the main key of your software, the one that you publish.' : says }];
+        return [{ thing: thingAt(a, 'cards', 'root'), text: says }];
       case 'standby-card':
-        return [{ thing: thingAt(b, 'cards', 'root'), text: spare ? `Your root card. It will also hold a standby main key of your software, for the day ${a} is lost.` : says }];
+        return [{ thing: thingAt(b, 'cards', 'root'), text: says }];
       case 'cloud-key':
       case 'key-file':
         return soft ? [{ thing: thingAt(soft.name, soft.place, 'root'), text: says }] : [];
@@ -77,22 +76,20 @@ function haveOf(plan: ListPlan, { roots, spare, soft, key }: Made): Preview['hav
 
 function preview(world: World, want: Want): Preview {
   const made = namesOf(world, want);
-  const { roots, spare, soft, key, own } = made;
+  const { soft, key, own } = made;
   const plan = listOf(want, made.names);
   const twoClouds = want.place === 'cloud' && key.place === 'cloud';
-  const ready = plan.ready.filter((line) => !spare || !roots.some((name) => line === `an empty card for ${name}`));
-  if (spare) ready.unshift(`${roots.join(' and ')}, with their PINs`);
-  if (twoClouds && own) ready.push('the sign-in to the cloud account of your releases');
-  const fresh = (soft || spare ? 0 : 2) + (key.place === 'cards' ? 1 : 0);
+  const ready = [...plan.ready, ...(twoClouds && own ? ['the sign-in to the cloud account of your releases'] : [])];
+  const fresh = (soft ? 0 : 2) + (key.place === 'cards' ? 1 : 0);
   return {
     have: haveOf(plan, made),
     cards: { now: fresh, advised: fresh ? fresh + 2 : undefined },
     also: 'Your main key always needs you. If a signing key is stolen, your main key ends it and signs for a new one.',
     risk:
       want.place === 'file' ? FILE_RISK : twoClouds && !own ? 'ritueel recommends two accounts: who administers one account can change the permissions of both keys.' : undefined,
-    notBuilt: plan.built ? undefined : ['A GPG key for software is not built yet.', 'Here you can click through it.'],
+    notBuilt: plan.built ? undefined : [plan.why, 'Here you can click through it.'],
     plan: {
-      minutes: (soft ? 10 : spare ? 20 : 25) + (key.place === 'cards' ? 10 : 5),
+      minutes: (soft ? 10 : 25) + (key.place === 'cards' ? 10 : 5),
       rows: rows(world, want, made),
       ready: `${ready.join('; ')}.`,
       who: plan.who,
@@ -103,8 +100,8 @@ function preview(world: World, want: Want): Preview {
   };
 }
 
-function rows(world: World, want: Want, { roots, spare, soft, key }: Made): Preview['plan']['rows'] {
-  const [a = '', b = ''] = roots;
+function rows(world: World, want: Want, { roots, soft, key }: Made): Preview['plan']['rows'] {
+  const [a = ''] = roots;
   const touches = soft ? 'No touches' : `2 touches on ${a}`;
   const signing: Record<Place, { does: string; needs: string }> = {
     cloud: { does: `The cloud service makes ${key.name} itself. Your main key signs for it.`, needs: `You check the account and the workflow that may sign. ${touches}, 5 minutes.` },
@@ -113,11 +110,11 @@ function rows(world: World, want: Want, { roots, spare, soft, key }: Made): Prev
   };
   return [
     { title: 'Prepare', does: `Name your project and give its release address.${world.locked ? '' : ' Choose one passphrase for ritueel.'}`, needs: 'No card yet.' },
-    spare
-      ? { title: 'Root cards', does: `Make the two main keys on ${a} and ${b}.`, needs: `You need ${a} and ${b} with their PINs. About 20 touches, 5 minutes.` }
-      : mainRow(want.place, false),
+    mainRow(want.place, false),
     { title: 'Signing key', ...signing[key.place] },
-    { title: 'Publish and use', does: 'Publish your keys: only this cannot be taken back. Then take your public key, and see what your release needs.', needs: 'You need your yes. 5 minutes.' },
+    want.place === 'cards'
+      ? { title: 'Keyring file', does: 'Save the file that checks your releases, and see what your release needs.', needs: 'You publish the file yourself. 5 minutes.' }
+      : { title: 'Publish and use', does: 'Publish your keys: only this cannot be taken back. Then take your public key, and see what your release needs.', needs: 'You need your yes. 5 minutes.' },
     awayRow(want.place),
   ];
 }
@@ -125,27 +122,35 @@ function rows(world: World, want: Want, { roots, spare, soft, key }: Made): Prev
 /* ---- the steps ---- */
 
 function goal(world: World, want: Want): MadeGoal {
-  const { roots, spare, soft, key, own, names } = namesOf(world, want);
+  const { roots, soft, key, own, names } = namesOf(world, want);
   const signing = { key, own, way: 'software', main: soft ?? roots[0] ?? '', part: 2 } as const;
   let n = 0;
   const nth = () => (n += 1);
-  const steps = listOf(want, names).steps.flatMap((from): MadeStep[] => {
-    if (from.kind === 'name-project') {
-      return [
-        { step: { kind: 'project', part: 0, title: 'Name your project', needs: 'the name of the project and a release address' } },
-        ...(world.locked ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
-      ];
+  // The list of a goal that is built names the commands, and the other one the screens. What they differ in is put in here.
+  const cards = want.place === 'cards';
+  const first: MadeStep[] = [
+    { step: { kind: 'project', part: 0, title: 'Name your project', needs: 'the name of the project and a release address' } },
+    ...(world.locked ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
+  ];
+  const listed = listOf(want, names).steps.flatMap((from): MadeStep[] => {
+    // The card of the signing key is made ready in the step that makes its key.
+    if (from.kind === 'set-up-daily-card') return [];
+    // With the main keys on cards ritueel publishes nothing of them: it saves the keyring file, and the person publishes it.
+    if (cards && (from.kind === 'publish' || from.kind === 'use-signing-key')) return [];
+    if (cards && from.kind === 'store-cards') {
+      const keyring: MadeStep = { step: { kind: 'keyring', part: 3, title: 'Save the file that checks your releases', needs: 'a place for a file' } };
+      return [keyring, ...signStep('use-signing-key', signing, nth), ...stepsOf(from, nth, soft)];
     }
-    if (from.kind === 'adopt-root-card' && spare) return [];
     return from.group === 'signing' || from.kind === 'use-signing-key' ? signStep(from.kind, signing, nth) : stepsOf(from, nth, soft);
   });
+  const steps = [...first, ...listed];
   const main = soft ? [soft.name] : roots;
   return {
     id: 'first-software',
     title: 'A GPG key for my software',
     way: 'software',
     place: want.place,
-    parts: ['Prepare', soft ? 'Main key' : 'Root cards', 'Signing key', 'Publish and use', 'Put away'],
+    parts: ['Prepare', soft ? 'Main key' : 'Root cards', 'Signing key', soft ? 'Publish and use' : 'Keyring file', 'Put away'],
     steps: askPlaces(withYes(withNames(soft ? [...steps, PUT_STICKS_AWAY] : steps, roots, { id: 'me/software-main', names: [...main, key.name] }))),
     at: 0,
     open: true,
@@ -202,6 +207,22 @@ const have =
 
 /* ---- the part ---- */
 
+const atKeyring = (m: Machine) => m.current()?.step.kind === 'keyring' && m.world.goal?.now.phase === 'form';
+
+/** The keyring file of the project, and the fingerprints of its two main keys. */
+function keyringOf(world: World): Keyring {
+  const { project = EXAMPLE, savedIn = 'Folder Documents' } = world.areas.places;
+  const card = (step: MadeStep['step']) => (step.kind === 'new-card' && step.role === 'root' ? [step.card] : []);
+  const roots = world.goal?.steps.flatMap((s) => card(s.step)) ?? [];
+  return {
+    project: project.name,
+    address: project.address,
+    savedIn,
+    file: `${slug(project.name)}-keyring.gpg`,
+    prints: roots.map((name) => ({ name, text: fingerprint(`${project.name} ${name}`) })),
+  };
+}
+
 const lookAt = (m: Machine) => m.show({ phase: 'form', account: mainAccount(m.world.areas.places.otherAccount) });
 
 export const places: TryPart = {
@@ -219,6 +240,7 @@ export const places: TryPart = {
       m.later(2000, () => m.finishStep(1900));
       return { phase: 'work' };
     },
+    keyring: ({ world }) => ({ phase: 'form', keyring: keyringOf(world) }),
     'use-key': ({ world }, { step }) => {
       if (step.kind !== 'use-key') return { phase: 'form' };
       const { way = 'software' } = world.goal ?? {};
@@ -247,6 +269,19 @@ export const places: TryPart = {
     'use-read': (m) => {
       if (m.current()?.step.kind === 'use-key') m.next();
     },
+    'keyring-place': (m) => {
+      if (!atKeyring(m)) return;
+      m.choose({
+        kind: 'keyring-place',
+        then: (now, { label }) => {
+          now.world.areas.places.savedIn = label;
+          now.show({ phase: 'form', keyring: keyringOf(now.world) });
+        },
+      });
+    },
+    'keyring-save': (m) => {
+      if (atKeyring(m)) m.show({ phase: 'done', keyring: keyringOf(m.world) });
+    },
   },
   jumps: [
     { id: 'cloud-account', title: 'GPG, main key in the cloud: check the account', set: upTo(GPG, isKind('cloud-account')) },
@@ -258,6 +293,6 @@ export const places: TryPart = {
     { id: 'cloud-made', title: 'Your keys: GPG key and a signing key in the cloud', set: have(GPG) },
     { id: 'file-made', title: 'Your keys: GPG key in a locked file', set: have({ ...GPG, place: 'file', cloudSign: false }) },
     { id: 'software-made', title: 'Your keys: a GPG key for software', set: have(SOFTWARE) },
-    { id: 'both-made', title: 'Your keys: GPG key and software key on the same cards', set: have({ ...GPG, place: 'cards', cloudSign: false }, { ...SOFTWARE, signPlace: 'cards' }) },
+    { id: 'both-made', title: 'Your keys: GPG key and a software key',set: have({ ...GPG, place: 'cards', cloudSign: false }, { ...SOFTWARE, signPlace: 'cards' }) },
   ],
 };

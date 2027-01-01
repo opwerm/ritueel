@@ -44,6 +44,7 @@ const (
 	goalRenew    = "renew"
 	goalLostRoot = "lost-root"
 	goalFound    = "found-keys"
+	goalSoftware = "first-software"
 )
 
 // answersOf are the answers that the plan file keeps of a plan (record 0028). The goal of a lost card names the card first in
@@ -55,6 +56,11 @@ func answersOf(p app.Plan) guide.Answers {
 		a.Goal, a.Key = guide.GoalMakeRoot, guide.KeyRoot
 	case goalSign:
 		a.Goal, a.Key, a.Request, a.Service = guide.GoalSignIntermediate, guide.KeyRoot, p.Request, p.Service
+	case goalSoftware: // its days are the card of the signing key, when the key lives on a card
+		a.Goal, a.Key, a.Below = guide.GoalMakeSoftware, guide.KeySoftware, p.Below
+		if len(p.Days) > 0 {
+			a.Names.Signing = p.Days
+		}
 	case goalAddCard:
 		a.Goal, a.Names.NewDaily = guide.GoalAddCard, p.Days
 	case goalLostCard:
@@ -91,6 +97,11 @@ func planOf(a guide.Answers) (app.Plan, bool) {
 		return p, false
 	}
 	switch {
+	case a.Goal == guide.GoalMakeSoftware:
+		p.Goal, p.Below = goalSoftware, a.Below
+		if a.Below == guide.PlaceCards {
+			p.Days = a.Names.Signing
+		}
 	case a.Goal == guide.GoalMakeRoot:
 		p.Goal = goalRoot
 	case a.Goal == guide.GoalSignIntermediate && a.Request != "":
@@ -200,6 +211,9 @@ func cardKinds(dir string, into map[string]wanted.CardKind) {
 	}
 }
 
+// signingCards is the start of the name of a signing card of a software key, which is a day-to-day card.
+const signingCards = "sign-"
+
 // roleOf is the role of a card. The kind of a test card does not say it, so there the name does.
 func roleOf(name string, kind wanted.CardKind) string {
 	switch {
@@ -207,7 +221,7 @@ func roleOf(name string, kind wanted.CardKind) string {
 		return app.RoleDay
 	case kind == wanted.CardRoot:
 		return app.RoleRoot
-	case strings.HasPrefix(name, app.RoleDay):
+	case strings.HasPrefix(name, app.RoleDay), strings.HasPrefix(name, signingCards):
 		return app.RoleDay
 	}
 	return app.RoleRoot

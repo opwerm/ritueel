@@ -9,24 +9,35 @@ write-wanted (you)
 adopt-root-card:root-a (card, adopt-card)
   after: write-wanted
   in: root-a
-  out: root-b
+  out: root-b, sign-a
   no other card
   run: ritueel apply
 adopt-root-card:root-b (card, adopt-card)
   after: write-wanted
   in: root-b
-  out: root-a
+  out: root-a, sign-a
   no other card
   run: ritueel apply
 make-main-keys (card, make-main-key)
   after: adopt-root-card:root-a, adopt-root-card:root-b
   in: root-a, root-b
+  out: sign-a
   no other card
   run: ritueel apply --revocation-dir REV
 keep-revocation-files (you)
   after: make-main-keys
-check-result (you)
+set-up-daily-card:sign-a (card, set-card-secret)
   after: keep-revocation-files
+  in: sign-a
+  out: root-a, root-b
+  no other card
+  run: ritueel apply
+make-signing-key:sign-a (card, bind-subkey)
+  after: set-up-daily-card:sign-a
+  in: sign-a, root-a
+  run: ritueel apply --card-port PORT
+check-result (you)
+  after: make-signing-key:sign-a
   run: ritueel check history
 store-cards (you)
   after: check-result

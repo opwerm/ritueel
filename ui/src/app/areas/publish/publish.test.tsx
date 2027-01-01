@@ -205,7 +205,23 @@ describe('the page', () => {
     expect(text).toContain('No key is sent.');
     expect(text).toContain('Look now');
     expect(text).not.toContain('Already ended');
-    expect(words(at('software-made'), <PublishPage rest={['me', 'software-main']} />)).not.toContain('Look for older copies');
+    // A key that ritueel made has no older copies. A software key has no page: the program publishes nothing of it yet.
+    expect(words(at('made'), <PublishPage rest={['me', 'main']} />)).not.toContain('Look for older copies');
+    expect(words(at('software-made'), <PublishPage rest={['me', 'software-main']} />)).toContain('This key is not here any more.');
+  });
+
+  it('while ritueel sends, the rows and "Look again" are off, and saving the public key is not', () => {
+    const me = at('made');
+    act(me, { do: 'publish-open', id: MAIN });
+    const view = me.engine.view();
+    const sending = { ...view, publish: view.publish?.map((p) => ({ ...p, sending: true })) };
+    const html = drawn(sending, Main);
+    // The tag of the button with these words, and the fieldsets that are off.
+    const button = (label: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}`))?.[0] ?? '';
+    expect(button('Look again')).toContain('disabled=""');
+    expect(button('Save the public key file')).not.toContain('disabled=""');
+    expect(html).toContain('<fieldset disabled=""');
+    expect(drawn(view, Main)).not.toContain('disabled=""');
   });
 
   it('"Keys we found" sorts the keys and makes one plan from the answers, which changes the public key', () => {

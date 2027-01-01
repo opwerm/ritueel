@@ -23,6 +23,9 @@ const (
 // chooseEndPlace is the folder with the files that can end a key.
 const chooseEndPlace = "end-place"
 
+// chooseKeyringPlace is the folder for the keyring file of a software key.
+const chooseKeyringPlace = "keyring-place"
+
 // whole is a path as the person typed it, made whole, "" for none. "~/" is not read by the program but by a shell, so it
 // is read here.
 func whole(path string) string {
@@ -71,6 +74,8 @@ func (w *walker) choose(ctx context.Context, v *app.ChooseView) error {
 		what, kind = "the request file", "file"
 	case chooseEndPlace:
 		what = "the folder with the files that can end a key, for example on a USB stick,"
+	case chooseKeyringPlace:
+		what = "the folder for the keyring file,"
 	}
 	w.c.say("It must be in one of these:")
 	for _, p := range v.Places {

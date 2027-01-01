@@ -40,7 +40,7 @@
       "ways": [
         "software"
       ],
-      "built": false
+      "built": true
     },
     {
       "id": "add-card",
@@ -101,7 +101,7 @@
         "gpg",
         "software"
       ],
-      "built": false
+      "built": true
     },
     {
       "id": "lost-card",

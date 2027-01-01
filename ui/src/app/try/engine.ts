@@ -378,7 +378,8 @@ export function createTryEngine(): TryEngine {
       }
       case 'next':
         // A step that asks something, or that has no page yet, cannot be passed.
-        if (goal?.open && goal.now.oldKey?.opened) next();
+        // The keyring file is saved, and the person goes on.
+        if (goal?.open && (goal.now.oldKey?.opened || (goal.now.keyring && goal.now.phase === 'done'))) next();
         return;
       default: {
         const does = parts.map((p) => p.acts?.[what.do]).find(Boolean) as ((m: Machine, a: Act) => void) | undefined;

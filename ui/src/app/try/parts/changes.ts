@@ -91,10 +91,14 @@ function finished(world: World, want: ChangesWant): void {
   made.finish(world);
 }
 
-/** Three owners and seven cards. Two of them are on the same pair of root cards, and one day-to-day card is behind. */
+/**
+ * Three owners and nine cards. Two of them are on the same pair of root cards, and one day-to-day card is behind. The
+ * software key has two root cards of its own: ritueel cannot put it on cards that hold other keys.
+ */
 function threeOwners(world: World): void {
   haveKeys(world, true);
-  for (const name of ['root-c', 'root-d']) learn(world, name, 'root', { placed: true });
+  // not the next two letters: a new card of this state gets the next free one
+  for (const name of ['root-c', 'root-d', 'root-g', 'root-h']) learn(world, name, 'root', { placed: true });
   learn(world, 'day-b', 'day');
   if (world.gpg) world.gpg.days = ['day-a', 'day-b'];
   world.soft.push('sign-a');
@@ -107,10 +111,11 @@ function threeOwners(world: World): void {
     key({ owner: 'me', who: world.person?.name ?? '', way: 'root', title: 'Example Home Root', main: ['root-a', 'root-b'], services: [{ name: 'example-nas', place: 'file' }] }),
     key({ owner: 'lab', who: 'Example Lab', way: 'root', title: 'Example Lab Root', main: ['root-a', 'root-b'], services: [{ name: 'example-mail', place: 'cloud' }] }),
     key({ owner: 'company', who: 'Example Company', way: 'root', title: 'Example Company Root', main: pair, services: [{ name: 'example-web', place: 'cards' }] }),
-    key({ owner: 'company', who: 'Example Company', way: 'software', title: 'Example Tool', address: 'releases@example.org', main: pair, signs: [{ name: 'sign-a', place: 'cloud' }] }),
+    key({ owner: 'company', who: 'Example Company', way: 'software', title: 'Example Tool', address: 'releases@example.org', main: ['root-g', 'root-h'], signs: [{ name: 'sign-a', place: 'cloud' }] }),
   ];
   state.done = [
-    { day: '18 Dec 2026', text: 'Keys of Example Company made: root-c and root-d.' },
+    { day: '20 Dec 2026', text: 'Software key “Example Tool” made: root-g and root-h.' },
+    { day: '18 Dec 2026', text: 'Certificate root “Example Company Root” made: root-c and root-d.' },
     { day: '14 Dec 2026', text: 'Certificate root “Example Lab Root” made: root-a and root-b.' },
     { day: '12 Dec 2026', text: 'Certificate root “Example Home Root” made: root-a and root-b.' },
     { day: '8 Dec 2026', text: 'First keys made and published: root-a, root-b and day-a.' },
@@ -210,7 +215,7 @@ export const changes: TryPart = {
   left,
   change: preview,
   jumps: [
-    { id: 'owners', title: 'Your keys: three owners and seven cards', set: (m) => threeOwners(m.world) },
+    { id: 'owners', title: 'Your keys: three owners and nine cards', set: (m) => threeOwners(m.world) },
     { id: 'practising', title: 'Practising: a run with spare cards', set: (m) => practising(m, false) },
     { id: 'practising-publish', title: 'Practising: the step “Publish”', set: (m) => practising(m, true) },
     {

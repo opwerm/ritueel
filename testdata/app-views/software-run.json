@@ -1,0 +1,277 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tool",
+      "groups": []
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [],
+      "state": "It holds no key yet.",
+      "good": false
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [],
+      "state": "It holds no key yet.",
+      "good": false
+    }
+  ],
+  "left": [],
+  "goal": {
+    "id": "first-software",
+    "title": "Make a GPG key for my software",
+    "way": "software",
+    "place": "cards",
+    "parts": [
+      "Prepare",
+      "Root cards",
+      "Signing key",
+      "Keyring file",
+      "Put away"
+    ],
+    "steps": [
+      {
+        "kind": "project",
+        "part": 0,
+        "title": "Name your project",
+        "needs": "a name and a release address"
+      },
+      {
+        "kind": "passphrase",
+        "part": 0,
+        "title": "Choose one passphrase",
+        "needs": "paper and a pen"
+      },
+      {
+        "kind": "end-places",
+        "part": 0,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-a ready",
+        "needs": "a new card",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-b ready",
+        "needs": "a new card",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-a",
+        "needs": "root-a, 1 touch",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-b",
+        "needs": "root-b, 1 touch",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the two main keys",
+        "needs": "root-a and root-b, about 13 touches, 5 minutes",
+        "run": "main-keys",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": true,
+        "touches": 13,
+        "sure": [
+          "Two new main keys are made, one on each card.",
+          "Each carries the name of the project and its release address for ever."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "new-card",
+        "part": 2,
+        "title": "Make sign-a ready",
+        "needs": "a new card",
+        "card": "sign-a",
+        "role": "sign",
+        "colour": "rose",
+        "nth": 3
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Make the signing key of sign-a",
+        "needs": "sign-a and root-a, about 2 touches, 3 minutes",
+        "run": "sign-key",
+        "card": "sign-a",
+        "cards": [
+          "sign-a",
+          "root-a"
+        ],
+        "only": false,
+        "touches": 2,
+        "sure": [
+          "sign-a makes one key to sign your releases.",
+          "Your published main key on root-a signs for it."
+        ]
+      },
+      {
+        "kind": "keyring",
+        "part": 3,
+        "title": "Save the file that checks your releases",
+        "needs": "a place for a file"
+      },
+      {
+        "kind": "root-away",
+        "part": 4,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-b"
+        ]
+      }
+    ],
+    "at": 7,
+    "open": true,
+    "now": {
+      "phase": "run",
+      "waits": {
+        "id": "card-1",
+        "name": "root-a",
+        "until": 1798621215000
+      },
+      "touched": 7,
+      "lines": [
+        {
+          "code": "check-management-key",
+          "card": "root-a",
+          "key": "root-a",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "check-management-key",
+          "card": "root-b",
+          "key": "root-b",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "write-placeholder",
+          "card": "root-a",
+          "key": "root-a",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "make-key",
+          "card": "root-a",
+          "key": "root-a",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "write-placeholder",
+          "card": "root-b",
+          "key": "root-b",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "make-key",
+          "card": "root-b",
+          "key": "root-b",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "sign-own-names",
+          "card": "root-a",
+          "key": "root-a",
+          "touches": 1,
+          "done": 1,
+          "finished": true
+        },
+        {
+          "code": "sign-end-notices",
+          "card": "root-a",
+          "key": "root-a",
+          "touches": 2,
+          "done": 0,
+          "finished": false
+        },
+        {
+          "code": "sign-own-names",
+          "card": "root-b",
+          "key": "root-b",
+          "touches": 1,
+          "done": 0,
+          "finished": false
+        },
+        {
+          "code": "sign-end-notices",
+          "card": "root-b",
+          "key": "root-b",
+          "touches": 2,
+          "done": 0,
+          "finished": false
+        },
+        {
+          "code": "certify-key",
+          "card": "root-a",
+          "key": "root-a",
+          "subject": "root-b",
+          "touches": 1,
+          "done": 0,
+          "finished": false
+        }
+      ]
+    }
+  }
+}

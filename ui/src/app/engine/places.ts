@@ -19,6 +19,8 @@ export type PlacesStep = StepBase &
     | { kind: 'make-key'; which: 'main' | 'old' | 'sign' | 'bind'; thing: Thing; binds?: string; signer?: string }
     /** What the workflow of the person needs to use a signing key. */
     | { kind: 'use-key'; key: Thing; own: boolean }
+    /** The one file with the public keys of a project, that the person publishes (Now.keyring). */
+    | { kind: 'keyring' }
   );
 
 export type PlacesAct =
@@ -26,7 +28,19 @@ export type PlacesAct =
   /** The person looked at the account of now, and it is the right one. */
   | { do: 'account-yes' }
   | { do: 'account-other' }
-  | { do: 'use-read' };
+  | { do: 'use-read' }
+  | { do: 'keyring-place' }
+  | { do: 'keyring-save' };
+
+/** The keyring file of a project. `prints` are the fingerprints of the main keys. */
+export interface Keyring {
+  project: string;
+  address: string;
+  /** Where the file will be saved, or is saved. */
+  savedIn: string;
+  file: string;
+  prints: { name: string; text: string }[];
+}
 
 export type PlacesLeft = never;
 export type PlacesAsk = never;

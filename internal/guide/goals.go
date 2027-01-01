@@ -121,7 +121,7 @@ func Goals() []Goal {
 			Next:    []GoalID{GoalSignIntermediate},
 		},
 		{
-			ID: GoalMakeSoftware, Title: "Make a GPG key for my software", Command: "ritueel keys make software", Guide: guideMakeSoftware,
+			ID: GoalMakeSoftware, Title: "Make a GPG key for my software", Command: "ritueel keys make software", CommandBuilt: true, Guide: guideMakeSoftware,
 			Summary: "Make a key that others check your releases with.",
 			Keys:    []Way{keyWay(KeySoftware, all(), all())},
 			Asks:    []Question{askPlace(KeySoftware), askBelowSoftware(), askTest(), askNames()},

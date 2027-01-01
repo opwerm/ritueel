@@ -9,6 +9,9 @@ func groupOf(f *Facts) (g KeyGroup, ok bool) {
 	if f.Root != nil && f.Root.Made {
 		return rootGroup(f), true
 	}
+	if f.hasSoftwareKeys() {
+		return softwareGroup(f), true
+	}
 	if !f.MainKeys() {
 		return g, false
 	}
@@ -66,6 +69,8 @@ func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, goo
 			continue
 		}
 		switch c := f.Cards[name]; {
+		case f.softwareHolds(name) != "":
+			lines, state, good = append(lines, f.softwareHolds(name)), upToDate, true
 		case f.Root != nil && f.Root.Made && slices.Contains(f.Root.Cards, name):
 			lines, state, good = append(lines, "A root key of "+f.Name), upToDate, true
 		case name == f.Published:

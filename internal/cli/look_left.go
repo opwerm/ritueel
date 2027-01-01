@@ -47,6 +47,8 @@ const (
 	// nextMakeGPG and nextMakeRoot go on with the goals of one's own GPG key and certificate root.
 	nextMakeGPG  = "keys make gpg"
 	nextMakeRoot = "keys make root"
+	// nextMakeSoftware goes on with the goal of a software key, whatever is done of it.
+	nextMakeSoftware = "keys make software"
 	// nextSign goes on with a signature of a certificate root that is not finished.
 	nextSign = "keys sign intermediate"
 )
@@ -334,8 +336,11 @@ func (o *ownerLook) planThing() (t thing, done []string, b *bundleLook) {
 	if b != nil && goal.ID == guide.GoalSignIntermediate {
 		t.next = nextSign // the goal goes on, also after the root signed
 	}
+	if b != nil && goal.ID == guide.GoalMakeSoftware {
+		t.next = nextMakeSoftware // the goal goes on, also after the main keys are made
+	}
 	names := o.plan.Cards()
-	if !slices.Contains([]guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalAddCard, guide.GoalPractise}, goal.ID) || len(names) == 0 || b == nil || b.state != folderRead {
+	if !slices.Contains([]guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalMakeSoftware, guide.GoalAddCard, guide.GoalPractise}, goal.ID) || len(names) == 0 || b == nil || b.state != folderRead {
 		return t, nil, b
 	}
 	for _, n := range names {
@@ -414,7 +419,7 @@ func day(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
 
 // commandAt is a whole command for a folder, as a person can paste it into a shell.
 func commandAt(path, rest string) string {
-	if path == "." || rest == nextMakeGPG || rest == nextMakeRoot || rest == nextSign { // a goal finds its folder in the list, and takes no --dir
+	if path == "." || rest == nextMakeGPG || rest == nextMakeRoot || rest == nextMakeSoftware || rest == nextSign { // a goal finds its folder in the list, and takes no --dir
 		return programName + " " + rest
 	}
 	return programName + " --dir " + shellWord(path) + " " + rest

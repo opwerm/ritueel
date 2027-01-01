@@ -165,11 +165,13 @@ type CalendarDay struct {
 
 // KeyFacts are the facts of one key.
 type KeyFacts struct {
-	ID           string             `json:"id"`
-	Kind         string             `json:"kind"`
-	Way          string             `json:"way"`
-	Place        string             `json:"place"`
-	Title        string             `json:"title"`
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Way   string `json:"way"`
+	Place string `json:"place"`
+	Title string `json:"title"`
+	// Address is the release address of a software key.
+	Address      string             `json:"address,omitempty"`
 	Names        List[string]       `json:"names"`
 	Things       List[Thing]        `json:"things"`
 	Until        string             `json:"until"`
@@ -240,6 +242,13 @@ func (s *Sitting) changesView() *ChangesView {
 			key, roots := rootSheet(f, owner, at)
 			v.Keys = append(v.Keys, key)
 			for name, sheet := range roots {
+				sheets[name] = sheet
+			}
+		}
+		if owner != "" && f.hasSoftwareKeys() {
+			keys, software := softwareSheets(f, owner, at)
+			v.Keys = append(v.Keys, keys...)
+			for name, sheet := range software {
 				sheets[name] = sheet
 			}
 		}

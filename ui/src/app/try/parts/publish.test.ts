@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { at, begin, cardId, doChange, goThrough } from '../../areas/changes/testkit';
+import { doPlaceStep, SOFTWARE } from '../../areas/places/testkit';
 import { isGitHubName, isServerName, serverName, type PublishFacts } from '../../engine/publish';
-import { goTo, person, SECRETS, WANT, type Person } from '../testkit';
+import { goTo, person, SECRETS, TYPED, WANT, type Person } from '../testkit';
 
 // The made-up engine of the Publish page: what each server has, what the ticks and the yes do, and that nothing is sent
 // without the yes.
@@ -131,8 +132,13 @@ describe('the server list', () => {
     expect(ticks(me)).toEqual(['keys.example.org']);
   });
 
-  it('belongs to this computer: every owner has the same servers', () => {
-    const me = at('owners');
+  it('belongs to this computer: every owner has the same servers', async () => {
+    // Two keys with a Publish page: a software key with its main key in the cloud beside the GPG key.
+    const me = at('made');
+    const { ask } = await me.engine.preview({ ...SOFTWARE, place: 'cloud' });
+    if (ask) me.answer(ask, { passphrase: TYPED.passphrase });
+    else void me.engine.act({ do: 'start', want: { ...SOFTWARE, place: 'cloud' } });
+    for (let i = 0; i < 40 && doPlaceStep(me, wait); i++);
     const [one, two] = me.engine.view().publish ?? [];
     if (!one || !two) throw new Error('there is one public key only');
     void me.engine.act({ do: 'publish-add', id: one.id, address: 'keys.example.org' });

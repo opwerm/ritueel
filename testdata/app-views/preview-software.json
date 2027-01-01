@@ -1,0 +1,78 @@
+{
+  "have": [
+    {
+      "thing": {
+        "name": "root-a",
+        "kind": "card",
+        "role": "root",
+        "colour": "blue"
+      },
+      "text": "A root card with your published main key, which never leaves it."
+    },
+    {
+      "thing": {
+        "name": "root-b",
+        "kind": "card",
+        "role": "root",
+        "colour": "gold"
+      },
+      "text": "A root card with your standby main key. It goes to another place."
+    },
+    {
+      "thing": {
+        "name": "sign-a",
+        "kind": "card",
+        "role": "sign",
+        "colour": "rose"
+      },
+      "text": "A day-to-day card that signs your releases."
+    }
+  ],
+  "also": "Whoever checks your releases needs your public key, which ritueel saves in a keyring file. Every year you renew the keys, in about 10 minutes.",
+  "notBuilt": [
+    "ritueel publishes nothing of a software key yet. You publish the keyring file yourself.",
+    "This version makes test keys on test cards only."
+  ],
+  "plan": {
+    "minutes": 30,
+    "rows": [
+      {
+        "title": "Prepare",
+        "does": "Name your project. Choose one passphrase for ritueel.",
+        "needs": "No card yet."
+      },
+      {
+        "title": "Root cards",
+        "does": "Make two root cards and the two main keys.",
+        "needs": "You need two new cards. About 15 touches, 10 minutes."
+      },
+      {
+        "title": "Signing key",
+        "does": "Make the signing key on a card of its own.",
+        "needs": "You need one new card, and root-a. About 2 touches, 5 minutes."
+      },
+      {
+        "title": "Keyring file",
+        "does": "Save the file that checks your releases.",
+        "needs": "You publish it yourself. 2 minutes."
+      },
+      {
+        "title": "Put away",
+        "does": "The two root cards go to two different places.",
+        "needs": "You can also do this later."
+      }
+    ],
+    "ready": "an empty card for root-a; an empty card for root-b; an empty card for sign-a; your passphrase, and paper and a pen; two places for files, for example two USB sticks.",
+    "who": "Whoever checks your releases gets and trusts your public key. Your release workflow gets the signing key.",
+    "guide": {
+      "page": "guide",
+      "slug": "openpgp-sign-releases",
+      "place": "cards"
+    },
+    "canStart": true
+  },
+  "cards": {
+    "now": 3,
+    "advised": 5
+  }
+}

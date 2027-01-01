@@ -50,7 +50,8 @@ function targetsOf(view: View, goal: MenuGoal): Target[] {
         (id) => link.key(id, 'end'),
       );
     case 'publish':
-      return eachKey((key) => top(key) && key.way !== 'root', link.publish);
+      // Only a key that has a Publish page: there are facts for it.
+      return eachKey((key) => top(key) && !!view.publish?.some((one) => one.id === key.id), link.publish);
     case 'sign-intermediate':
       return eachKey((key) => top(key) && key.way === 'root', link.sign);
     case 'add-card':

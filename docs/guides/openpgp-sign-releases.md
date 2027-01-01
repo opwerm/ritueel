@@ -12,7 +12,7 @@ You need:
 - a website of your project that is served over HTTPS;
 - the program sqv, a small signature checker from the Sequoia project.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. [`ritueel keys make software`](../reference/cli.md#ritueel-keys-make-software) makes the main keys and a signing subkey on a card, with test keys on test cards only. It is tested on simulated cards only.
 
 ## Steps
 

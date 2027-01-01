@@ -12,6 +12,7 @@ const WORDS: Record<ChooseKind, { title: string; why: string; file?: boolean }> 
   'backup-place': { title: 'Choose a folder for a copy.', why: 'ritueel saves the files that can end a key there, with a backup.' },
   'keys-folder': { title: 'Choose the folder of your keys.', why: 'The folder that ritueel made before, or its backup. ritueel changes nothing in it.' },
   'certificate-place': { title: 'Choose where to save your root certificate.', why: 'It is one file. ritueel saves it in the folder that you choose.' },
+  'keyring-place': { title: 'Choose where to save the keyring file.', why: 'It is one file. ritueel saves it in the folder that you choose.' },
   request: { title: 'Choose the request file.', why: 'The file that the service wrote for your root to sign. ritueel reads it, and the proof beside it.', file: true },
   'end-place': { title: 'Choose the folder with the files that can end a key.', why: 'You saved them when the key was made. ritueel reads the ones that it needs.' },
   'answer-place': { title:'Choose where to save the answer.', why: 'ritueel saves the answer files there, for you to take to the service.' },

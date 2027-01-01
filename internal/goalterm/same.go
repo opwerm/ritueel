@@ -77,6 +77,9 @@ func (w *walker) same(changed bool) Done {
 	d.Notes = []string{
 		"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order, with the same files, in a bundle in which nothing was done yet.",
 	}
+	if w.software {
+		d.Notes = append(d.Notes, "apply writes the keyring file too, as keyring.gpg in the trust set of that folder.")
+	}
 	folders := "The folder of --revocation-dir of the first run that uses it must be empty then."
 	if imported {
 		d.Notes = append(d.Notes, "The goal wrote the file want/roots/openpgp.yaml step by step. The first command takes the old key in and needs a file that lists that key alone: leave the lines of the keys on root cards out, say encryption: false, and put them back after it.")
