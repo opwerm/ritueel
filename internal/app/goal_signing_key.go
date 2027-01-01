@@ -106,7 +106,7 @@ func (j *addKeyJob) Preview(f *Facts) (any, error) {
 	}
 	e, pending := f.pendingSigning()
 	if pending && e.ARN != "" {
-		p.Lead = "Your signing key " + e.ARN + " is made in AWS KMS, and your main key did not sign for it yet. It signs for it now, and no new key is made."
+		p.Lead = "Your signing key " + e.ARN + " is made in AWS KMS, and your history does not say yet that your main key signed for it. It signs for it now, and no new key is made."
 		p.Rows = List[ChangeRow]{
 			{Title: "Sign in", Does: "Sign in to AWS in a terminal, with the admin role."},
 			{Title: "Sign for the key", Does: "You say whether you stopped the run that made it. Then " + f.Software.Published +
@@ -115,7 +115,9 @@ func (j *addKeyJob) Preview(f *Facts) (any, error) {
 		}
 		p.Ready = "The sign-in to the admin role, and " + f.Software.Published + " with its PIN."
 		if i := slices.IndexFunc(f.Software.Left, func(k SigningLeftover) bool { return k.ARN == e.ARN && !k.Stands }); i >= 0 {
-			return p.cannot("The entry " + e.Name + " in ritueel.yaml was changed after its key " + e.ARN + " was made. Put it back as it was, and then try again."), nil
+			return p.cannot("The entry " + e.Name + " in ritueel.yaml was changed after its key " + e.ARN + " was made. Put this back in the entry: " +
+				f.Software.Left[i].oldEntry(&e.SigningKey) + ". Then try again. Or take " + entryOutWords(e.Name) + ", and then try again: ritueel then makes another key, and " +
+				"names this one so that you can delete it."), nil
 		}
 	} else {
 		if pending {

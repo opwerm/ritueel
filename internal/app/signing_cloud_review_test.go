@@ -291,7 +291,7 @@ func TestAFinishedKeyThatCannotBeBoundHasAWayOut(t *testing.T) {
 			r.start()
 			r.walk(missedStep)
 			said := r.saidAll()
-			for _, want := range []string{arn, "The reason:", "requests/release-", "did not sign for this key yet"} {
+			for _, want := range []string{arn, "The reason:", "requests/release-", "does not say yet that your main key signed for this key"} {
 				if !strings.Contains(said, want) {
 					t.Errorf("nobody read %q: %s", want, said)
 				}
