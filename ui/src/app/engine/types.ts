@@ -165,7 +165,9 @@ export type LinkName =
   /** The settings of GitHub: the list of keys, a new GPG key, a new login key. */
   | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' }
   /** "Try it" on the website, for a person without cards. */
-  | { page: 'try' };
+  | { page: 'try' }
+  /** What a card must be able to do, and how to ask for another one. */
+  | { page: 'another-card' };
 
 /** What practising left on this computer and on its cards. */
 export interface PracticeView {

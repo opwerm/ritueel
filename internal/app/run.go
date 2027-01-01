@@ -685,7 +685,7 @@ var sentences = map[string]string{
 	ceremony.ReasonPINTriesLow:     "A card has fewer than three tries left for its PIN, and ritueel sends no PIN then. Use the right PIN once with the tool of the maker of the card, which gives the tries back. Then try again.",
 	ceremony.ReasonPINLocked:       "A root card is locked: its PIN was wrong too often, and it takes no PIN now. Your keys are still on it, and this step signed nothing with it. Do not reset the card: a reset erases its keys.",
 	ceremony.ReasonPUKLocked:       "A root card is locked and cannot be unlocked any more. Then it counts as lost. Use your other root card.",
-	ceremony.ReasonFirmwareOld:     "The firmware of this card is too old. ritueel needs a card with firmware 5.7.4 or newer.",
+	ceremony.ReasonFirmwareOld:     "The firmware of this card is too old. ritueel needs a card with firmware 5.7.4 or newer. Another card? See ritueel.id/tested#another-card",
 	ceremony.ReasonSlotOccupied:    "This card holds a key already, so it is not new. ritueel does not write over it.",
 	ceremony.ReasonKeyDir:          "The folder for the locked file of your old key cannot be used. Look whether the stick is there and has free space.",
 	ceremony.ReasonKeyFile:         "The locked file of your old key is not in its place. Look whether the stick is there.",

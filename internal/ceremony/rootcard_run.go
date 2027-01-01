@@ -306,7 +306,7 @@ func (s *rootCardRun) openRootError(err error) error {
 		return refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: plug it in and run apply again; %s",
 			name, jsonset.EscapeExact(s.a.Serial), rootCardKept)
 	case errors.Is(err, rootcard.ErrFirmware):
-		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s; %s", name, files.RootCardFirmware, rootCardKept)
+		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s; %s%s", name, files.RootCardFirmware, rootCardKept, anotherCard)
 	case errors.Is(err, rootcard.ErrFactory):
 		return &BackendError{Reasons: []string{ReasonPINDefault},
 			Msg: "the root card " + name + " has the factory PIN: set your own PIN with ykman first; " + rootCardNothing}

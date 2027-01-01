@@ -89,6 +89,7 @@ export function pathOf(to: LinkName): string {
   if (to.page === 'github') return GITHUB[to.kind];
   if (to.page === 'help') return `help#${encodeURIComponent(to.code)}`;
   if (to.page === 'try') return 'try/';
+  if (to.page === 'another-card') return 'tested#another-card';
   return `${to.page === 'learn' ? 'learn' : 'guides'}/${encodeURIComponent(to.slug)}/`;
 }
 

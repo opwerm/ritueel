@@ -1,0 +1,62 @@
+name: My card is not supported
+description: Say which security card you have and what you want to do with it.
+title: "Card: "
+labels: ["type:feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not write a serial number, a PIN, a key or a fingerprint here. This page is public.**
+
+        We read each request. It is not a promise that the card will be supported.
+        A card needs certain functions: [what a card must be able to do](https://ritueel.id/tested#another-card).
+  - type: input
+    id: model
+    attributes:
+      label: Maker and model
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Write "not sure" if you do not know it.
+    validations:
+      required: true
+  - type: dropdown
+    id: plug
+    attributes:
+      label: Plug
+      options:
+        - USB-A
+        - USB-C
+        - another one
+    validations:
+      required: true
+  - type: dropdown
+    id: use
+    attributes:
+      label: What do you want to do with it?
+      multiple: true
+      options:
+        - My own GPG key
+        - The root of a company's certificates
+        - A card for daily use
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: test
+    attributes:
+      label: Would you test a version with a spare card?
+      description: A test may erase the card. Never test with a card that you use.
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: No serial number, PIN, key or fingerprint.

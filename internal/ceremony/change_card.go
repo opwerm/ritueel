@@ -51,6 +51,9 @@ const (
 	ReasonTouchFixed   = "touch-fixed"
 )
 
+// anotherCard ends the refusal of a card that is too old: where a person reads which cards work and asks for another.
+const anotherCard = "; for another card, see ritueel.id/tested#another-card"
+
 // checkedCardKeys is the check of the new keys, as the transcript names it.
 const checkedCardKeys = "the attestation and the finished request of each key that the card made"
 
@@ -110,7 +113,7 @@ func cardError(err error) error {
 	case errors.Is(err, openpgpapp.ErrWrongSerial):
 		return refused(ReasonCardUnknown, "the card that was opened is not the card of the plan")
 	case errors.Is(err, daycard.ErrFirmwareOld):
-		return refused(ReasonFirmwareOld, "the firmware of the card is too old: the oldest allowed is 5.7.4")
+		return refused(ReasonFirmwareOld, "the firmware of the card is too old: the oldest allowed is 5.7.4"+anotherCard)
 	case errors.Is(err, daycard.ErrTriesLow), errors.Is(err, openpgpapp.ErrLastTry), errors.Is(err, openpgpapp.ErrPINBlocked):
 		return back(ReasonPINTriesLow, "the card has too few tries of a PIN left, and each PIN needs "+strconv.Itoa(daycard.MinTries))
 	case errors.Is(err, daycard.ErrFactoryPIN):
