@@ -1,0 +1,10 @@
+{
+  "adopted_cert": "xjMEZVPxABYJKwYBBAHaRw8BAQdAtpi/rwaYZCDHwgvj2UoolH0A4oC1J0Wy3brFPFe06knNIlF1b2trYSBUZXN0ZXIgPHF1b2trYUBleGFtcGxlLm9yZz7CkgQTFggAOgWCZVPxAAMLCQcJEIpnaSattZy8AhUIAhYAAhkBApsDAh4BFiEEB8UgixHxzohvd1p9imdpJq21nLwACgkQimdpJq21nLyWmwEAsXrSXjwTu1/kPv9XrcgvdEYbuuyRvfG48ZN7leB1uO4BAJmXix3oWHylIk6H7zXa3v9jKcak5Qkqzq/5V7biqEkMzjgEZVPxABIKKwYBBAGXVQEFAQEHQHo4NDuPaGZ74pHNo1Q5Cn8qphdw8GSeJLnP2AXzHv5BAwEKCcKCBBgWCAAqBYJlU/EACRCKZ2kmrbWcvAKbDBYhBAfFIIsR8c6Ib3dafYpnaSattZy8AAoJEIpnaSattZy81j0A/3i/91x4oHjVxNEK+g+6+rDR6gnxOUISK8w3eO2l3CkSAQCDrHn2reEB4JPs9LUfLwLc4pkOdjc+NJjQJu03iDlADw==",
+  "adopted_created": 1700000000,
+  "adopted_fingerprint": "07c5208b11f1ce886f775a7d8a676926adb59cbc",
+  "encryption_primary": "4c4f4851475c1030794a296e46c7bdec32a3731b",
+  "encryption_secret_sha256": "f1312e450263286cd5b1e757c4fddb1a5bd8e982918880e3b14ae87fb317bfc4",
+  "encryption_subkey": "1e776ab6374ad9e92cd3afcc5671cceae069daf8",
+  "openpgp_spki_sha256": "54d9d7f5db6509735a01eca98fb549fa9eb930d6e9b05d2ddf8e82e7380a02bb",
+  "x509_spki_sha256": "92b8bdfaebf44a7cb70e57337984013367a34083c99fe37eb62c21b6d175a316"
+}

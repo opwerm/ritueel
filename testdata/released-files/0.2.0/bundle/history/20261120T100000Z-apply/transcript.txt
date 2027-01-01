@@ -1,0 +1,16 @@
+ceremony 20261120T100000Z-apply, made at 2026-11-20T10:00:00Z, by ritueel dev (linux/amd64)
+writes the first trust set, number 1
+make the X.509 root key A: a software key in a file of the folder test-only-keys (x509-root-a), TEST ONLY
+make the X.509 root key B: a software key in a file of the folder test-only-keys (x509-root-b), TEST ONLY
+leaves out: nothing
+signatures: 5; none can be fixed before the keys are born, so each is derived from a key made in this ceremony
+touches: 0
+wanted file ritueel.yaml, digest 7d380590
+wanted file want/roots/x509.yaml, digest bac6c44b
+limit: A software root key is a file. Anyone who copies the file can sign as this root, and nothing records it. This is a TEST ONLY root: it is for rehearsals and tests, never for anything that others rely on.
+plan digest b7d975844ec780ffcbbdc551b9a296a3c46c2d1a7c03fead489991da3c4fc0ed
+confirmed with --confirm, the whole plan digest
+root key A: x509 pin 8d436bdbaccfa77868ada0593c55b7e298f5f1233aec9b30cceae6a04c6411ee
+root key B: x509 pin 1874cbe2d999ceb08310794f08f161cc30a446477501f4f42523c77e38db8356
+checked: root-certificate, removal-authorisation, root-list, ca-bundle, root-json, plan, journals
+writes: roots/A/root.json, roots/B/root.json, trust/1-4288327d/ca-bundle.pem, trust/1-4288327d/root-list.json, trust/1-4288327d/root-list.jws

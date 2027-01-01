@@ -242,7 +242,7 @@ func FuzzOpenPassphraseFile(f *testing.F) {
 // fuzzed ones. It must not panic, must stay inside the buffer and must give an ErrKeyFile or a
 // payload.
 func FuzzReadPayloadOfAnAgeFile(f *testing.F) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		f.Fatal(err)
 	}
