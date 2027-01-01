@@ -11,11 +11,16 @@ package rootcardtest
 
 import (
 	"context"
+	"crypto/aes"
 	"fmt"
 	"log/slog"
+	"reflect"
+	"slices"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"atoom.id/key/pivattest/pivtest"
 	"atoom.id/key/purpose"
@@ -23,6 +28,7 @@ import (
 	"atoom.id/key/yubikey/yubikeytest"
 
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
+	evidencepiv "ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/rootcard"
 )
@@ -182,6 +188,48 @@ func (c *Card) SpendPUK(left int) {
 			c.t.Fatal("rootcardtest: the card took a wrong PUK")
 		}
 	}
+}
+
+// ForeignKey has another program make a P-384 key in one of the 24 slots, such as "9a", with the management key of
+// the card. Nil: the factory key.
+//
+// The program speaks to the model of the card itself, not through the driver, which makes no key in 9e. The model of
+// the simulation is not exported, so it is taken by reflection.
+func (c *Card) ForeignKey(slot string, managementKey []byte) {
+	c.t.Helper()
+	if managementKey == nil {
+		managementKey = pivtest.DefaultManagementKey
+	}
+	ref, err := strconv.ParseUint(slot, 16, 8)
+	if err != nil || !slices.Contains(evidencepiv.Slots(), slot) {
+		c.t.Fatalf("rootcardtest: %q is not a key slot", slot)
+	}
+	block, err := aes.NewCipher(managementKey)
+	if err != nil {
+		c.t.Fatalf("rootcardtest: %v", err)
+	}
+	field := reflect.ValueOf(c.Sim).Elem().FieldByName("card")
+	model := *(**pivtest.Card)(unsafe.Pointer(field.UnsafeAddr())) //nolint:gosec // test support only
+	send := func(apdu ...byte) []byte {
+		c.t.Helper()
+		model.Touch(0)
+		resp, _ := model.Exchange(apdu)
+		if n := len(resp); n < 2 || resp[n-2] != 0x90 || resp[n-1] != 0 {
+			c.t.Fatalf("rootcardtest: a foreign key in slot %s: command %02X was refused", slot, apdu[1])
+		}
+		return resp[:len(resp)-2]
+	}
+	selectPIV := func() { send(0x00, 0xA4, 0x04, 0x00, 0x05, 0xA0, 0x00, 0x00, 0x03, 0x08) }
+	selectPIV()
+	// The mutual authentication with the management key, AES-192: the witness of the card, then the proof.
+	got := send(0x00, 0x87, 0x0A, 0x9B, 0x04, 0x7C, 0x02, 0x80, 0x00, 0x00)
+	proof := append([]byte{0x00, 0x87, 0x0A, 0x9B, 0x26, 0x7C, 0x24, 0x80, 0x10}, make([]byte, aes.BlockSize)...)
+	block.Decrypt(proof[len(proof)-aes.BlockSize:], got[4:])
+	proof = append(append(proof, 0x81, 0x10), make([]byte, aes.BlockSize)...)
+	send(append(proof, 0x00)...)
+	send(0x00, 0x47, 0x00, byte(ref), 0x05, 0xAC, 0x03, 0x80, 0x01, 0x14, 0x00) // GENERATE, P-384
+	selectPIV()                                                                 // the session is no longer authenticated
+	model.ForgetTouches()
 }
 
 // otherProgram is the driver without the rules of package rootcard.

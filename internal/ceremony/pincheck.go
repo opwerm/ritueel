@@ -67,15 +67,15 @@ func defaultPINCheckCard(ctx context.Context, serial uint32, row int) (PINCheckC
 	return c, nil
 }
 
-// HoldsKey is true when a key or a certificate is seen in a slot of ritueel, or a slot does not say.
+// HoldsKey is true when a key or a certificate is seen in any slot of the card, or a slot does not say.
 func HoldsKey(st rootcard.State) bool {
-	return slices.ContainsFunc(st.Slots, func(x rootcard.SlotState) bool {
+	return slices.ContainsFunc(st.AllSlots(), func(x rootcard.SlotState) bool {
 		return x.Key != rootcard.No || x.Certificate != rootcard.NoCertificate
 	})
 }
 
 // Emptiable is true for a card of a set-up that stopped, which may be emptied: its PUK or management key is still that of
-// the factory, and no key and no certificate is seen in any slot of ritueel.
+// the factory, and no key and no certificate is seen in any slot of the card.
 func Emptiable(st rootcard.State) bool {
 	return (st.PUK.Factory == rootcard.Yes || st.ManagementKeyFactory == rootcard.Yes) && !HoldsKey(st)
 }
@@ -83,7 +83,7 @@ func Emptiable(st rootcard.State) bool {
 // ResetErases says what ykman piv reset destroys and what it leaves. Every sentence that advises it for a card of a
 // set-up that stopped ends with it.
 const ResetErases = "It erases for ever all certificates and keys for signing in to computers and websites that other programs put into " +
-	"the card's “PIV” part (ritueel looks only at its own places there), and it leaves GPG keys and passkeys on the card alone"
+	"the card's “PIV” part, and it leaves GPG keys and passkeys on the card alone"
 
 // emptyWords say how a card that is [Emptiable] is emptied, and what that destroys. ritueel does not do it. The card is
 // named by the serial number that it gave itself, or, with noSerial, by being the only one that is plugged in.
