@@ -446,6 +446,8 @@ A card that holds real root keys is never reset (record 0003, rule 17).
 
 With one try left, ritueel sends no PIN to the card any more. If you are sure of the PIN, use it once with the tool of the maker of the card, which gives the tries back. With no try left the card is locked and the keys stay on it: [unlock it](#a-locked-pin-of-a-root-card).
 
+**A set-up that stopped.** A new root card can have your PIN while its PUK or management key is still that of the factory. The app then asks for that PIN again and finishes the set-up, and `check-pin` works on such a card. When ritueel sees no key on it and you do not know the PIN, you may empty the card. Look twice which card it is, and name it by its serial number, which `ykman list` shows: `ykman --device SERIAL piv reset`. That erases for ever all certificates and keys for signing in to computers and websites that other programs put into the card's "PIV" part (ritueel looks only at its own places there). It leaves GPG keys and passkeys on the card alone. ritueel never does it for you.
+
 The exit codes are those of the other card commands: 0 the card took the PIN; 2 no such root card, or no terminal; 3 the card was not found; 4 a wrong PIN, too few tries or a factory PIN; 1 another fault.
 
 ## A locked PIN of a root card
@@ -476,7 +478,7 @@ It is no ceremony. It signs nothing, makes no key and changes nothing that the b
 
 **A day-to-day card** is not for this command. Its PIN is one of the OpenPGP application, and you unblock it with the Admin PIN: [open its sealed file by hand](#open-a-sealed-file-by-hand).
 
-**By hand.** Without ritueel, open the sealed file with `age -d FILE` on a computer that you trust. The `value` of `puk` is the PUK. Then run `ykman piv access unblock-pin`, which asks for the PUK and a new PIN. Three wrong PUKs block the PUK for ever.
+**By hand.** Without ritueel, open the sealed file with `age -d FILE` on a computer that you trust. The `value` of `puk` is the PUK. Then run `ykman --device SERIAL piv access unblock-pin`, with the serial number of that card, which asks for the PUK and a new PIN. Three wrong PUKs block the PUK for ever.
 
 The exit codes: 0 the card has the new PIN; 2 no such root card, or no terminal; 3 a refusal, with nothing sent to the card, among them `pin-not-locked`, `card-unknown`, `card-of-other-keys`, `card-keys-differ`, `sealed-secret-missing`, `sealed-secret-wrong` and `unfinished-ceremony`; 4 the card, its tries or a passphrase, among them `puk-locked`, `pin-tries-low`, `wrong-pin` and `wrong-passphrase`; 5 not confirmed; 1 another fault, also a card that was pulled out.
 

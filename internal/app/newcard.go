@@ -142,6 +142,11 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 				if assigned && c.Role == RoleDay && errors.Is(err, rootcard.ErrTriesLow) {
 					sentence = oneTryWords
 				}
+				if assigned && c.Role == RoleRoot && errors.Is(err, rootcard.ErrTriesLow) {
+					if state, err := l.lockedRootState(ctx, serial); err == nil && state.PIN.Factory == rootcard.No {
+						sentence = halfReadyWords(c.Name, state)
+					}
+				}
 				if l.s.practising && isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew) {
 					sentence = "This card has a PIN already, so it is not empty. " + EmptyACard
 				}
@@ -293,8 +298,17 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	if assigned {
 		q.Lines = append(q.Lines, "If you chose a PIN for "+c.Name+" before the step stopped, type that one.")
 		if c.Role == RoleRoot {
-			if ok, err := l.checkStoppedRoot(ctx, c.Name, serial, refused); err != nil || !ok {
-				return nil, false, err
+			// a root card says whether it has a PIN of the person: then it is asked for that one, and no new one is chosen
+			state, err := l.lockedRootState(ctx, serial)
+			if err != nil {
+				return nil, false, l.haltIf(ctx, err)
+			}
+			if state.PIN.Factory == rootcard.No {
+				if ok, err := l.finishRootPIN(ctx, c.Name, serial, refused); err != nil || !ok {
+					return nil, false, err
+				}
+				l.knows(c.Name)
+				return release, true, nil
 			}
 		}
 	}
@@ -336,36 +350,93 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 		}
 		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", newCardSentence(err))
 	}
-	if l.known == nil {
-		l.known = map[string]bool{}
-	}
-	l.known[c.Name] = true
+	l.knows(c.Name)
 	return release, true, nil
 }
 
-// checkStoppedRoot gives a root card, whose set-up of the PIN stopped and which then took a wrong PIN, its tries back with
-// the check of the PIN. ok is false when the step begins again.
-func (l *Leader) checkStoppedRoot(ctx context.Context, name string, serial openpgpapp.Serial, refused allowed) (ok bool, err error) {
-	l.s.cards.use.Lock()
-	state, err := l.rootState(ctx, uint32(serial))
-	l.s.cards.use.Unlock()
-	if err != nil || state.PIN.Factory != rootcard.No || state.PIN.TriesLeft >= pinFloor {
-		return err == nil, l.haltIf(ctx, err)
+// knows keeps that the card of the name has the PIN of the person.
+func (l *Leader) knows(name string) {
+	if l.known == nil {
+		l.known = map[string]bool{}
 	}
-	err = l.checkRootPIN(ctx, name, serial.String())
-	var backend *ceremony.BackendError
-	switch {
-	case ctx.Err() != nil:
-		return false, ctx.Err()
-	case errors.Is(err, question.ErrNo):
-		return false, nil
-	case err != nil:
-		if errors.As(err, &backend) {
-			refused[uint32(serial)] = true
+	l.known[name] = true
+}
+
+// finishRootPIN ends the set-up of a root card that stopped after the card got the PIN of the person. Its PUK and management
+// key can be those of the factory still: the adoption that follows changes them. The typed PIN goes to the card with the
+// check of the PIN, so a card with one try is sent nothing, and after a wrong PIN the person is asked again. ok is false
+// when the step begins again.
+func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpapp.Serial, refused allowed) (ok bool, err error) {
+	first := "The set-up of " + name + " stopped before it was done. Type the PIN that you chose for it: ritueel sends it to the card once."
+	for wrong := false; ; {
+		state, err := l.lockedRootState(ctx, serial)
+		if err != nil {
+			return false, l.haltIf(ctx, err)
 		}
-		return false, l.Say(ctx, haltTitle, checkSentence(err))
+		if state.PIN.TriesLeft < ceremony.PINCheckTries {
+			refused[uint32(serial)] = true
+			return false, l.Say(ctx, haltTitle, halfReadyWords(name, state))
+		}
+		err = l.askRootPIN(ctx, name, serial.String(), first, wrong)
+		var backend *ceremony.BackendError
+		switch {
+		case ctx.Err() != nil:
+			return false, ctx.Err()
+		case err == nil:
+			return true, nil
+		case errors.Is(err, question.ErrNo):
+			return false, nil
+		case !errors.As(err, &backend):
+			return false, l.Say(ctx, haltTitle, checkSentence(err))
+		case slices.Contains(backend.Reasons, ceremony.ReasonWrongPIN), slices.Contains(backend.Reasons, ceremony.ReasonPINLocked):
+			wrong = true // the next turn reads what the card has left
+		case slices.Contains(backend.Reasons, ceremony.ReasonPINDefault): // nothing was sent
+			if err := l.Say(ctx, haltTitle, checkSentence(err)); err != nil {
+				return false, err
+			}
+		default:
+			refused[uint32(serial)] = true
+			return false, l.Say(ctx, haltTitle, checkSentence(err))
+		}
 	}
-	return true, nil
+}
+
+func (l *Leader) lockedRootState(ctx context.Context, serial openpgpapp.Serial) (rootcard.State, error) {
+	l.s.cards.use.Lock()
+	defer l.s.cards.use.Unlock()
+	return l.rootState(ctx, uint32(serial))
+}
+
+// halfReadyWords say what a person can do with a root card of a set-up that stopped, when ritueel sends no PIN to it. The
+// card may be emptied only when it is [ceremony.Emptiable]. A locked card with a PUK and a management key of its own is
+// unlocked instead.
+func halfReadyWords(name string, s rootcard.State) string {
+	words := "The card " + name + " does not say how many tries of its PIN are left, so ritueel sends no PIN to it."
+	switch s.PIN.TriesLeft {
+	case 0:
+		words = "The PIN of " + name + " is locked: no try is left, and ritueel sends no PIN to it."
+	case 1:
+		words = "The card " + name + " has one try of its PIN left, and ritueel sends no PIN to it now. If you are sure of the PIN, " +
+			"use it once with ykman: unplug every other YubiKey first, so that only " + name + " is plugged in, and run “ykman piv access " +
+			"change-pin”, with that PIN as the old and the new one. That gives all tries back."
+	}
+	holds := ceremony.HoldsKey(s)
+	switch {
+	case s.PIN.TriesLeft == 0 && s.PUK.Factory == rootcard.No && s.ManagementKeyFactory == rootcard.No:
+		words += " “ritueel cards unlock " + name + "”, typed at a terminal, sets a new PIN with the PUK that ritueel keeps."
+		if holds {
+			words += " This card may hold a key, so do not empty it."
+		}
+	case ceremony.Emptiable(s):
+		words += " If you do not know the PIN, you can empty this card, because ritueel sees no key on it. Unplug every other YubiKey " +
+			"first, so that only " + name + " is plugged in. Look twice which card it is, and then run “ykman piv reset”. " +
+			ceremony.ResetErases + ". ritueel never empties a card itself."
+	case holds:
+		words += " This card may hold a key, so do not empty it. If you do not know the PIN, take another new card."
+	default:
+		words += " If you do not know the PIN, take another new card."
+	}
+	return words + " After that, press “Stop for now” here, and then “Continue with” this card."
 }
 
 // haltIf says an error, when there is one.
@@ -469,7 +540,8 @@ func isAny(err error, targets ...error) bool {
 
 // EmptyACard says how a person empties a spare card. ritueel does not do it.
 const EmptyACard = "A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in " +
-	"that part for ever. Do it with a spare card only, and look twice which card is plugged in."
+	"that part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is " +
+	"plugged in, and look twice which card it is."
 
 // newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
 func newCardSentence(err error) string {

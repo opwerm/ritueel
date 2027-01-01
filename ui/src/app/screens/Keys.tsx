@@ -35,7 +35,7 @@ function Practice({ folders, cards }: PracticeView) {
       <p className="mb-2">These are test keys of a practice run. They are not your keys.</p>
       <p className="mb-2">
         Cards you practised with: <Mono>{cards.join(', ')}</Mono>. A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that
-        part for ever. Do it with a spare card only, and look twice which card is plugged in.
+        part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is.
       </p>
       <p>
         When you do not need the files, delete their {folders.length > 1 ? 'folders' : 'folder'}:{' '}

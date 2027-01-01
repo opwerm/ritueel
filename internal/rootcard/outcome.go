@@ -23,8 +23,8 @@ var (
 	ErrAbsent = errors.New("rootcard: the slot does not hold what the call needs")
 	// ErrNotReported marks a card that does not say whether its PIN, PUK or management key is the factory one.
 	ErrNotReported = errors.New("rootcard: the card does not say whether a secret is the factory value")
-	// ErrFactory marks a factory value that the job does not accept: the PIN for every job but [JobSetPIN], and for a
-	// birth and a signature the rule of record 0003, rule 14.
+	// ErrFactory marks a factory value that the job does not accept: the PIN for every job but [JobSetPIN], and the
+	// PUK or the management key for a birth, a signature and an unblock (record 0003, rule 14).
 	ErrFactory = errors.New("rootcard: a secret of the card is the factory value")
 	// ErrJob marks a call that the job of the card does not allow. Nothing was sent.
 	ErrJob = errors.New("rootcard: the job does not allow this call")

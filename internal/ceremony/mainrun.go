@@ -396,8 +396,13 @@ func rootCardRefusal(name, serial string, err error, nothing string) error {
 		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the root card " + name + " has the factory PIN, the factory PUK or the factory management key: " +
 			"a card of a bundle has none, so set your own PIN with ykman and adopt the card; " + nothing}
 	case errors.Is(err, rootcard.ErrTriesLow):
+		var refusal *rootcard.Error
+		left := -1
+		if errors.As(err, &refusal) {
+			left = refusal.TriesLeft
+		}
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left: "+
-			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, nothing)}
+			"%s; %s", name, files.MainKeyPINTries, wayToPINTries(name, left), nothing)}
 	case errors.Is(err, rootcard.ErrFirmware):
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s", name, files.RootCardFirmware)
 	}
@@ -456,7 +461,7 @@ func (s *mainRun) checkRootCard(i int) error {
 		return pinLocked(name, mainRunNothing)
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel sends a PIN only then: "+
-			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, mainRunNothing)}
+			"%s; %s", name, files.MainKeyPINTries, wayToPINTries(name, st.PIN.TriesLeft), mainRunNothing)}
 	case otp:
 		return &BackendError{Msg: "the one-time password application (OTP) of the root card " + name + " is on, and the adoption of a root card switches it off; " + mainRunNothing}
 	}
@@ -653,8 +658,8 @@ func rootPINRefusal(name string, err error, nothing string) error {
 			said = "the PIN was not sent to the root card " + name
 		}
 		return &BackendError{Reasons: reasons, Msg: fmt.Sprintf("%s; %s; ritueel sends a PIN only to a card with %d tries, "+
-			"so it does not ask again: use the right PIN once with the maker's tool (ykman), which gives the tries back, then run apply again; %s",
-			said, left, files.MainKeyPINTries, nothing)}
+			"so it does not ask again: %s, then run apply again; %s",
+			said, left, files.MainKeyPINTries, wayToPINTries(name, refusal.TriesLeft), nothing)}
 	}
 	return cardError(fmt.Errorf("the PIN of the root card %s was not proven: %w", name, err))
 }

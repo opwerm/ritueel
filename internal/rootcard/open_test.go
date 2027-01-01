@@ -35,7 +35,12 @@ func TestOpenRefuses(t *testing.T) {
 		"factory management key, birth": {factoryKeyCard, JobBirth, ErrFactory},
 		"factory PUK at an adoption":    {factoryPUKCard, JobAdopt, nil},
 		"factory key at an adoption":    {factoryKeyCard, JobAdopt, nil},
-		"a ready card":                  {ready(), JobBirth, nil},
+		// a set-up that stopped leaves such a card, and the check of its PIN is the way on
+		"factory PUK at a check":   {factoryPUKCard, JobCheckPIN, nil},
+		"factory key at a check":   {factoryKeyCard, JobCheckPIN, nil},
+		"factory PIN at a check":   {factoryPINCard, JobCheckPIN, ErrFactory},
+		"factory PUK at an unlock": {factoryPUKCard, JobUnblockPIN, ErrFactory},
+		"a ready card":             {ready(), JobBirth, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := newBench(t, tc.card)

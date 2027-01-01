@@ -50,10 +50,19 @@ func (l *Leader) checkRootPINs(ctx context.Context, a *asker) (goOn bool, stop *
 
 // checkRootPIN is the check of the PIN of one root card, with its page.
 func (l *Leader) checkRootPIN(ctx context.Context, card, serial string) error {
+	return l.askRootPIN(ctx, card, serial, "", false)
+}
+
+// askRootPIN is [Leader.checkRootPIN] for a page whose first sentence is first, when it is not empty. wrong says that the
+// card refused the PIN that was typed before.
+func (l *Leader) askRootPIN(ctx context.Context, card, serial, first string, wrong bool) error {
 	_, err := ceremony.CheckRootPIN(ctx, ceremony.PINCheckIn{Card: card, Serial: serial, Row: wanted.FirstBundleRow,
-		Open: l.s.cfg.Readers.RootCheck, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
+		Open: l.s.cfg.Readers.RootCheck, NoSerial: true, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
+			if first != "" {
+				words[0] = first
+			}
 			pins, err := l.s.cfg.Window.PINs(ctx, question.PINs{Title: "Check the PIN of " + card, Lines: words, Button: "Check the PIN",
-				PINs: []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: tries}}})
+				PINs: []question.CardPIN{{What: question.RootCardPIN, Card: card, Tries: tries, Wrong: wrong}}})
 			if err != nil {
 				return nil, err
 			}
