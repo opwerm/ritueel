@@ -125,7 +125,11 @@ func checkRoles(a *Attestation) error {
 	if a.Leaf.BasicConstraintsValid && a.Leaf.IsCA {
 		return refuse("the key's certificate is a CA certificate")
 	}
-	t := a.Token
+	return checkToken(a.Token)
+}
+
+// checkToken is the shape of a token's own certificate: a CA with path length 0.
+func checkToken(t *x509.Certificate) error {
 	if !t.BasicConstraintsValid || !t.IsCA || t.MaxPathLen != 0 || !t.MaxPathLenZero {
 		return refuse("the token's certificate is not a CA certificate with path length 0")
 	}
@@ -192,20 +196,9 @@ func (b *Bundle) Attest(ctx context.Context, a Applet, p *handoff.Proof, now tim
 // (or one with a nil member), an unknown applet and a bundle that was not made by [NewBundle] are errors
 // that are not a refusal.
 func (b *Bundle) Verify(a Applet, att *Attestation, now time.Time) error {
-	if !b.usable() {
-		return errors.New("attest: the bundle was not made by NewBundle")
-	}
-	if now.IsZero() {
-		return errors.New("attest: the clock was not set")
-	}
-	var group []*x509.Certificate
-	switch a {
-	case AppletPIV:
-		group = b.piv
-	case AppletOpenPGP:
-		group = b.opgp
-	default:
-		return errors.New("attest: the applet is not known")
+	group, err := b.group(a, now)
+	if err != nil {
+		return err
 	}
 	if err := checkRoles(att); err != nil {
 		return err
@@ -217,26 +210,9 @@ func (b *Bundle) Verify(a Applet, att *Attestation, now time.Time) error {
 		return refuse("the key's certificate is not signed by the token's certificate")
 	}
 
-	roots := x509.NewCertPool()
-	for _, c := range b.roots {
-		roots.AddCert(c)
-	}
-	inter := x509.NewCertPool()
-	inter.AddCert(att.Token)
-	for _, c := range group {
-		inter.AddCert(c)
-	}
-	for _, c := range b.shared {
-		inter.AddCert(c)
-	}
-	chains, err := att.Leaf.Verify(x509.VerifyOptions{
-		Roots:         roots,
-		Intermediates: inter,
-		CurrentTime:   now.UTC(),
-		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
-	})
+	chains, err := b.chains(att.Leaf, group, now, att.Token)
 	if err != nil {
-		return chainRefusal(err)
+		return err
 	}
 	viaToken := false
 	for _, chain := range chains {
@@ -254,6 +230,49 @@ func (b *Bundle) Verify(a Applet, att *Attestation, now time.Time) error {
 		return refuse("the chain does not pass through a pinned intermediate of the applet")
 	}
 	return refuse("the chain does not pass through the token's certificate")
+}
+
+// group is what every check of a chain needs first: a usable bundle, a clock that was set and a known
+// applet. It returns the applet's pinned intermediates.
+func (b *Bundle) group(a Applet, now time.Time) ([]*x509.Certificate, error) {
+	if !b.usable() {
+		return nil, errors.New("attest: the bundle was not made by NewBundle")
+	}
+	if now.IsZero() {
+		return nil, errors.New("attest: the clock was not set")
+	}
+	switch a {
+	case AppletPIV:
+		return b.piv, nil
+	case AppletOpenPGP:
+		return b.opgp, nil
+	}
+	return nil, errors.New("attest: the applet is not known")
+}
+
+// chains builds the chains from c to a pinned root at time now, through the certificates of given, the
+// applet's group and the shared group only. An error is a refusal with fixed words.
+func (b *Bundle) chains(c *x509.Certificate, group []*x509.Certificate, now time.Time, given ...*x509.Certificate) ([][]*x509.Certificate, error) {
+	roots := x509.NewCertPool()
+	for _, r := range b.roots {
+		roots.AddCert(r)
+	}
+	inter := x509.NewCertPool()
+	for _, list := range [][]*x509.Certificate{given, group, b.shared} {
+		for _, i := range list {
+			inter.AddCert(i)
+		}
+	}
+	chains, err := c.Verify(x509.VerifyOptions{
+		Roots:         roots,
+		Intermediates: inter,
+		CurrentTime:   now.UTC(),
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+	})
+	if err != nil {
+		return nil, chainRefusal(err)
+	}
+	return chains, nil
 }
 
 // chainRefusal turns the error of the chain builder into a refusal with fixed words. The texts of the

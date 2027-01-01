@@ -205,6 +205,60 @@ func (s *Session) TouchSettings() ([3]TouchSetting, error) {
 	return out, nil
 }
 
+// CertificateState says whether the card gave its own certificate.
+type CertificateState int
+
+// The answers. The zero value is that it could not be seen: it never reads as none.
+const (
+	CertificateNotReadable CertificateState = iota
+	CertificateNone
+	CertificateRead
+)
+
+// String is the state in words.
+func (c CertificateState) String() string {
+	switch c {
+	case CertificateNotReadable:
+		return "not readable"
+	case CertificateNone:
+		return "none"
+	case CertificateRead:
+		return "read"
+	}
+	return fmt.Sprintf("certificate(%d)", int(c))
+}
+
+// CardCertificate is the card's own certificate, which the maker put on it (the data object FC).
+type CardCertificate struct {
+	State CertificateState
+	// DER is the certificate as the card gave it, nil unless State is [CertificateRead]. The layer does not
+	// read it, and nothing here says who signed it.
+	DER []byte
+}
+
+// CardCertificate reads the card's own certificate. [CertificateNone] is a card that says it has no such
+// object, or gives an empty one. [CertificateNotReadable] is a card that refuses the read in another way, or
+// a card of a maker that has no such object, which is not asked. A lost exchange is an error.
+func (s *Session) CardCertificate() (CardCertificate, error) {
+	if s.identity.Serial != 0 && s.identity.Manufacturer != ManufacturerYubico {
+		return CardCertificate{}, nil
+	}
+	der, err := s.object(tagAttestation)
+	var refused *StatusError
+	switch {
+	case errors.As(err, &refused) && !s.Dead():
+		if refused.Status() == apdu.StatusNotFound {
+			return CardCertificate{State: CertificateNone}, nil
+		}
+		return CardCertificate{}, nil
+	case err != nil:
+		return CardCertificate{}, err
+	case len(der) == 0:
+		return CardCertificate{State: CertificateNone}, nil
+	}
+	return CardCertificate{State: CertificateRead, DER: der}, nil
+}
+
 // Firmware is the version of the firmware of a card.
 type Firmware struct{ Major, Minor, Patch int }
 
