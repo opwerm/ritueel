@@ -110,7 +110,7 @@ func (f *fwW) signBy(label string) string {
 
 func (f *fwW) copyOf(t *testing.T) *fwW {
 	t.Helper()
-	w := f.ciW.copied(t)
+	w := f.copied(t)
 	return &fwW{loW: &loW{ciW: w, az: &azW{crunW: w.crunW, first: w.out}, at: f.at}, boards: f.boards, bundle: f.bundle}
 }
 

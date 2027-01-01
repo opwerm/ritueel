@@ -79,8 +79,8 @@ const (
 // "roots/<label>".
 const InfoRootKeyNotMade = "root-key-not-made"
 
-// InfoIntermediateNotWanted: a root key is revoked as compromised, and a certificate that a root key which still signs gave
-// for a service whose wanted file is gone is valid still. Object is "delegations/<name>", At the end of the certificate and
+// InfoIntermediateNotWanted says that a root key is revoked as compromised, and that a service whose wanted file is gone
+// still has a valid certificate of a root key that signs. Object is "delegations/<name>", At the end of the certificate and
 // By the label of the key that signed it.
 const InfoIntermediateNotWanted = "intermediate-not-wanted"
 
