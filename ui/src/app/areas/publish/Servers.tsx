@@ -91,6 +91,7 @@ function Server({ facts: { id }, server, done, leaving, leave, onGone }: ServerP
   return (
     <>
       <Says server={server} />
+      <Lines lines={server.standby} />
       {isDue(server) && which !== 'refused' && !done && (
         <Quiet>{ticked ? 'It has a tick: your yes at the bottom sends there. Take the tick away to leave this server out.' : 'Left out: nothing is sent there. Tick the box to send there too.'}</Quiet>
       )}

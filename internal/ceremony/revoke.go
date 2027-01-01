@@ -740,7 +740,8 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 	replaces := st.PublishedReplaces()
 	replaced := k.Role == personalstate.RoleFormer && replaces != nil && replaces.Label == k.Label
 	out.Err("next steps, in this order:")
-	out.Err("1. publish by hand, from %s:", st.SetDir)
+	out.Err("1. run ritueel keys publish: it asks first, and then sends the ended public key of key %s to the servers of your list", k.Label)
+	out.Err("  by hand these are the files, from %s:", st.SetDir)
 	out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
 	if due != nil {
 		out.Err("  %s%s (key %s, the published key)", published.Fingerprint, personalset.ArmouredExt, published.Label)
@@ -749,19 +750,7 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 	if due == nil {
 		out.Err("no key that was born on a card is published now: nothing can be bound under any of them")
 		out.Err("no new standby can be made: the published key would have to certify it")
-		a := st.Adopted()
-		switch {
-		case a == nil:
-			out.Err("there is no other main key: this bundle started with no earlier key")
-		case a.Revoked || (a.HasEnd && !a.End.After(now)):
-			out.Err("the adopted key %s is revoked or has ended too", a.Label)
-		default:
-			until := "has no end date"
-			if a.HasEnd {
-				until = "ends on " + a.End.UTC().Format(time.DateOnly)
-			}
-			out.Err("what is left: the adopted key %s, fingerprint %s, which %s; this command changes nothing of it", a.Label, a.Fingerprint, until)
-		}
+		sayWhatIsLeft(out, st, now)
 	} else {
 		out.Err("the published key is key %s, fingerprint %s", published.Label, published.Fingerprint)
 		if len(due.Capabilities) > 0 || due.Encryption || len(due.Delegations) > 0 {

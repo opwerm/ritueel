@@ -181,7 +181,7 @@ func TestRevokeOfThePublishedKeyHandsOverToTheStandby(t *testing.T) {
 	}
 	// the next steps, in order, and said again by a run for the key that is revoked already
 	steps := []string{
-		"next steps, in this order:", "1. publish by hand, from " + st.SetDir, b.Fingerprint("B") + ".asc (key B, with its revocation)",
+		"next steps, in this order:", "1. run ritueel keys publish: it asks first, and then sends the ended public key of key B", "by hand these are the files, from " + st.SetDir, b.Fingerprint("B") + ".asc (key B, with its revocation)",
 		b.Fingerprint("C") + ".asc (key C, the published key)", "2. run ritueel status", "3. make the daily keys, the delegations and the encryption key under key C",
 		"to bind again, under a new name: delegations/daily", "in the root file: take the entry of key B out of keys, give key C role: published with replaces: A",
 		"then run ritueel apply until it says nothing to apply", "day-to-day cards of key B are old",

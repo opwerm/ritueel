@@ -36,7 +36,7 @@ This is the one step ritueel does itself, and it is a separate command run after
 
 1. **Look first:** `ritueel keys publish --look`. It says for each server what it has: the newest copy, an older copy with what is missing, no copy, or no answer. Nothing is sent.
 2. **Decide which servers suit you.** keys.openpgp.org and keyserver.ubuntu.com are built in ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). `--add-server` and `--take-off` change your own list for this computer, and `--leave-out SERVER` skips a server in one run.
-3. **Send:** `ritueel keys publish`. It looks again, and shows every server, each key with its fingerprint, and every name and address in it. What is sent can never be taken back. Type `yes` to send to all of them.
+3. **Send:** `ritueel keys publish`. It looks again, and shows every server, each key with its fingerprint, and every name and address in it. What is sent can never be taken back. Type `yes` to send to all of them. A standby key is not sent: others do not need it before it takes over. `--key LABEL` with its label sends it on purpose.
 4. **Read the result.** ritueel reads the key back from each server and says what it has now. When every server has the newest copy already, it says that there is nothing to send.
 5. **Click the link in the mail** of keys.openpgp.org. Until then others find your key there by its fingerprint only. `ritueel keys publish --new-mail` asks for a new mail.
 
@@ -44,7 +44,7 @@ What ritueel cannot do:
 
 - **keys.openpgp.org** shows an address only after the owner of the address clicks a link in a mail. ritueel cannot click it.
 - **A key cannot be withdrawn** from the older kind of server (HKP). A user ID you published stays.
-- **Two primaries with one release address** collide on keys.openpgp.org, which keeps one key for each address. ritueel sends every primary there, and asks for mails for the active one only.
+- **Two primaries with one release address** collide on keys.openpgp.org, which keeps one key for each address. ritueel sends every primary there but a standby that you did not name, and asks for mails for the active one only.
 - **A revocation** goes to a second kind of server too, because a revoked primary has no user IDs on keys.openpgp.org and plain `gpg` ignores that kind of revocation: `ritueel keys publish --revocation FILE` (proposed), after a stricter confirmation (sixteen characters), and never from a scheduler. See [Revoke a key](/guides/revoke-a-key/).
 - **Refused:** sending a test key, and sending while a ceremony of the bundle is not settled.
 

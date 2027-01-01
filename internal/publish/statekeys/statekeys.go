@@ -10,7 +10,8 @@ import (
 )
 
 // KeysOf are the public keys of a bundle: every main key, a former and a standby one too, or the one with the label. A main key
-// that ended is among them, because others must see its end.
+// that ended is among them, because others must see its end. A standby key that is not ended is among them too, so that a copy of it on a server is
+// seen, but it is marked as one: it is not published (record 0008, rule 21), and only its label makes a send take it.
 func KeysOf(mainKeys []personalstate.MainKey, label string) ([]*publish.Key, error) {
 	var out []*publish.Key
 	for i := range mainKeys {
@@ -22,6 +23,7 @@ func KeysOf(mainKeys []personalstate.MainKey, label string) ([]*publish.Key, err
 		if err != nil {
 			return nil, fmt.Errorf("the public key %s: %w", m.Label, err)
 		}
+		k.Standby, k.Named = m.Role == personalstate.RoleStandby && !m.Revoked, label != ""
 		out = append(out, k)
 	}
 	return out, nil

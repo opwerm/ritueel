@@ -91,7 +91,7 @@ func publishFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.BoolFlag{Name: flagLook, Usage: "only look what each server has, and send nothing"},
 		&ucli.StringSliceFlag{Name: flagLeaveOut, Usage: "ask and send nothing at `SERVER` in this run; can be given again"},
-		&ucli.StringFlag{Name: flagKey, Usage: "only the main key with this `LABEL`, as ritueel status shows it; without it every main key"},
+		&ucli.StringFlag{Name: flagKey, Usage: "only the main key with this `LABEL`, as ritueel status shows it; without it every main key, and a standby key is looked for but never sent"},
 		&ucli.BoolFlag{Name: flagNewMail, Usage: "also send again to a server that waits for a click in its mail, which makes it send a new mail"},
 		&ucli.StringFlag{Name: flagSave, Usage: "write the public key into the new `FILE` as text, and ask no server; with --find-older or --older: write the keys of --mine into it, for ritueel revoke --mine and --found"},
 		&ucli.StringFlag{Name: flagGitHub, Usage: "read the public list of keys of the GitHub user `NAME`, and say what to do there by hand; ritueel never signs in"},
@@ -391,7 +391,7 @@ func refuseToSend(st *personalstate.State) error {
 }
 
 // takeKeys takes the public keys of the run: every main key, a former and a standby one too, or the one of --key. A main key that
-// ended is sent as well, because others must see its end.
+// ended is sent as well, because others must see its end. A standby key is looked for, and sent only when --key names it.
 func (p *publishing) takeKeys() error {
 	keys, err := statekeys.KeysOf(p.state.MainKeys, p.FlagString(flagKey))
 	if err != nil {

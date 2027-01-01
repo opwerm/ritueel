@@ -49,6 +49,8 @@ export interface PublishServer {
   read?: boolean;
   /** Its own words when it refused. */
   says?: string;
+  /** What it has of a standby key, which ritueel does not send. Undefined when it has none, as it should be. */
+  standby?: string[];
 }
 
 export interface GitHubEntry {
@@ -56,6 +58,8 @@ export interface GitHubEntry {
   lines: string[];
   /** The entry that has to be deleted there first: its key ID, or for a login key the name of its card. */
   remove?: string;
+  /** As in PublishServer. */
+  standby?: string[];
 }
 
 /** Why an address is not added: its form, it is on the list already, no answer, or an answer that is not from a key server. */

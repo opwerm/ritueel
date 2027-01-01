@@ -144,6 +144,9 @@ func Offer(orders []Order, nameOf func(*Key) string) []string {
 				ids = append(ids, u.Text)
 			}
 			line("  the public part of %s, fingerprint %s", nameOf(k), k.Fingerprint)
+			if k.Standby {
+				line("    This is a standby key. Others do not need it before it takes over. ritueel sends it only because you named it.")
+			}
 			line("    with these names and addresses, which everybody can then read: %s", UserIDWords(ids))
 			switch n := k.Own.Photos; {
 			case n == 1:

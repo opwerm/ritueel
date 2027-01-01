@@ -38,7 +38,8 @@ type Sent struct {
 	After ServerSeen
 }
 
-// Good reports whether the server took every key and shows each as the own copy is, a click in a mail aside.
+// Good reports whether the server took every key and shows each as the own copy is, a click in a mail aside. What it has of a key that no
+// send takes (see [Key.IsSent]) does not count.
 func (s Sent) Good() bool {
 	for _, o := range s.Outcomes {
 		if !o.Taken {
@@ -46,7 +47,7 @@ func (s Sent) Good() bool {
 		}
 	}
 	for _, k := range s.After.Keys {
-		if k.State != StateSame && k.State != StateWaitsForMail && k.State != StateHasMore {
+		if k.Key.IsSent() && k.State != StateSame && k.State != StateWaitsForMail && k.State != StateHasMore {
 			return false
 		}
 	}

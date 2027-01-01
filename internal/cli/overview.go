@@ -387,6 +387,9 @@ func (b *bundleLook) writeMainKey(w *strings.Builder, k personalstate.MainKey, n
 		what = "Old GPG key"
 	case personalstate.RoleStandby:
 		what = "Standby main key"
+		if behindReplaced(b.res.MainKeys, k) {
+			what = "Earlier standby main key"
+		}
 	case personalstate.RoleFormer, personalstate.RoleReplaced:
 		what = "Earlier main key"
 	}

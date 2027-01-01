@@ -2,6 +2,8 @@ package ceremony
 
 import (
 	"fmt"
+
+	"ritueel.id/ritueel/internal/jsonset"
 )
 
 // KeepOriginalAdvice is said wherever a person could take a copy of the key for the whole of it: after an adoption, and after a restore check
@@ -47,7 +49,7 @@ func standbyNextSteps(done *Done) []NextStep {
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s.", done.RecordSHA256)},
 		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows the keys and when they end."},
-		{NextPublishOptional, fmt.Sprintf("Publish the certificate of the standby key, where you published it before: %s in the bundle. Until then nobody sees its later end. ritueel keys publish does it, or you upload the file by hand.", armoured)},
+		{NextPublishOptional, fmt.Sprintf("Others do not need the standby key before it takes over, and ritueel keys publish does not send it. If you published it before, they still see its old end: ritueel keys publish --key %s sends it, or you upload %s from the bundle by hand.", jsonset.EscapeExact(done.Roots[0].Label), armoured)},
 		{NextReturnCard, "Take the card of the standby key back to its place."},
 	}
 	if testKeyDone(done) {
