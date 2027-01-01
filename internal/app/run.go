@@ -33,6 +33,8 @@ type Ceremony struct {
 	Step *TouchStep
 	// Words changes the words of Step before the yes, when they depend on the plan.
 	Words func(*ceremony.PlanOut, *TouchStep)
+	// Retires is the label of the root key that a step says it ends. A plan that ends another one is not run.
+	Retires string
 	// Now is true when the person pressed the button already, and the questions follow at once.
 	Now bool
 	// Revoke is set for the end of the keys of a lost card, which no wanted file asks for. Its yes ends a key.
@@ -292,6 +294,10 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 	if answer := c.Plan().CardSecretsAnswer; want.Request != "" && (answer == nil || answer.Request.Path != want.Request) {
 		return nil, fmt.Errorf("%w: it answers another request", errOtherCeremony)
 	}
+	// the engine takes the key that is due first, which may have become another one since the step was shown
+	if end := c.Plan().Plan.CompanyRetire; want.Retires != "" && (end == nil || end.Label != want.Retires) {
+		return nil, errOtherKey
+	}
 	p := &planned{dir: l.bundleOf(want), bundle: b, c: c, opens: allowed{}}
 	if p.needs, err = c.Needs(); err != nil {
 		return nil, err
@@ -354,6 +360,8 @@ func (p *planned) about(card string) bool {
 var (
 	errOtherCeremony = errors.New("app: the wanted files ask for another ceremony")
 	errRealCard      = errors.New("app: a root card is not marked as a test card")
+	// errOtherKey is a run that would end another root key than the step says.
+	errOtherKey = fmt.Errorf("%w: another root key is due first", errOtherCeremony)
 	// errRealCloud is the same for a root in AWS KMS that is not marked as a test root.
 	errRealCloud = fmt.Errorf("%w: a root in AWS KMS", errRealCard)
 )
@@ -745,6 +753,9 @@ func reasonsOf(err error) []string {
 func sentence(err error) string {
 	if errors.Is(err, errRealCloud) {
 		return cloudRealRefused
+	}
+	if errors.Is(err, errOtherKey) {
+		return "Another root key is due first now, and this run would end that one. No key is ended. End that key, then this one."
 	}
 	if errors.Is(err, errRealCard) {
 		return realRefused

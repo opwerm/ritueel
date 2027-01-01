@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keyend"
 	"ritueel.id/ritueel/internal/keystore/software"
@@ -104,17 +103,12 @@ func judgeEndDay(fsys fsx.FS, st *personalstate.State, a *personalstate.MainKey,
 // JudgeAdoptedEnd says why the adopted key of the bundle cannot end now for the reason, and nil when it can. It asks for
 // no passphrase and writes nothing, so a person can be told before anything is asked of them. [Revoke] judges it again.
 func JudgeAdoptedEnd(ctx context.Context, fsys fsx.FS, reason openpgp.Reason, at time.Time) error {
-	insp, err := history.Inspect(ctx, fsys)
+	// as [Revoke] judges it: without the set of a run that stopped
+	view, _, insp, err := inspectForRevoke(ctx, fsys)
 	if err != nil {
 		return err
 	}
-	if len(insp.Unfinished) > 0 {
-		return refused(ReasonAttemptOpen, "a ceremony attempt is open")
-	}
-	if insp.Report == nil || !insp.Report.Clean() || insp.State == nil {
-		return refused(ReasonHistory, "the history of the bundle does not hold")
-	}
-	st, err := personalstate.ReadFrom(fsys, insp)
+	st, err := personalstate.ReadFrom(view, insp)
 	if err != nil {
 		return err
 	}

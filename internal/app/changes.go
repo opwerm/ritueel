@@ -301,7 +301,7 @@ func (s *Sitting) changesView() *ChangesView {
 				Things: List[Thing]{broughtThing()}, FixedDay: true, Fingerprints: List[NamedText]{{Name: "old key", Text: spaced(b.Fingerprint)}}}
 			if !b.Day.IsZero() {
 				y, m, d := b.Day.UTC().Date()
-				old.End = &KeyEnd{Day: CalendarDay{Year: y, Month: int(m), Day: d}, Text: dayText(b.Day), Due: !s.cfg.Now().Before(b.Day)}
+				old.End = &KeyEnd{Day: CalendarDay{Year: y, Month: int(m), Day: d}, Text: dayText(b.Day.UTC()), Due: !s.cfg.Now().Before(b.Over)}
 			}
 			v.Keys = append(v.Keys, old)
 		}

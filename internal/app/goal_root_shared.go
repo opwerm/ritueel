@@ -146,12 +146,12 @@ func (j *rootJob) handOver(ctx context.Context, l *Leader, key *Facts) error {
 	}
 	// every card is looked at before one is answered
 	for _, name := range todo {
-		if err := j.sameRequest(ctx, l, key, name); err != nil {
+		if err := l.sameRequest(ctx, key, name); err != nil {
 			return err
 		}
 	}
 	for _, name := range todo {
-		if err := j.takeSecrets(ctx, l, key, name); err != nil {
+		if err := l.takeSecrets(ctx, key, name); err != nil {
 			return err
 		}
 	}
@@ -159,7 +159,7 @@ func (j *rootJob) handOver(ctx context.Context, l *Leader, key *Facts) error {
 }
 
 // sameRequest ends the goal when the bundle of the key holds another request for the card than the one of this root: somebody else put it there.
-func (j *rootJob) sameRequest(ctx context.Context, l *Leader, key *Facts, name string) error {
+func (l *Leader) sameRequest(ctx context.Context, key *Facts, name string) error {
 	request, _ := secretsFiles(name)
 	asked, err := fromBundle(l.s.dir, request)
 	if err != nil {
@@ -190,12 +190,16 @@ func (j *rootJob) wantShared(ctx context.Context, l *Leader, key *Facts) error {
 			}
 			return fmt.Errorf("%w: %w", errHalt, errRealCard)
 		}
-		data := fmt.Appendf(nil, "version: 1\nserial: %q\nkind: %s\napplications: [piv]\nother_rows: [%d]\n", card.Serial.String(), card.Kind, wanted.FirstBundleRow)
-		if err := writeOwn(l.s.dir, cardDir+"/"+name+".yaml", data); err != nil {
+		if err := writeOwn(l.s.dir, cardDir+"/"+name+".yaml", sharedCardFile(card)); err != nil {
 			return err
 		}
 	}
 	return l.s.look(ctx)
+}
+
+// sharedCardFile is the card file of a root for a card that holds a main key of the person: the row of that key is left alone.
+func sharedCardFile(card CardFacts) []byte {
+	return fmt.Appendf(nil, "version: 1\nserial: %q\nkind: %s\napplications: [piv]\nother_rows: [%d]\n", card.Serial.String(), card.Kind, wanted.FirstBundleRow)
 }
 
 // roomOnCards waits for both cards and looks at the place that the root takes on each. It sends nothing secret to a card.
@@ -250,7 +254,7 @@ func (l *Leader) lookAtCards(ctx context.Context, need []next.Card) (refusal str
 
 // takeSecrets has the bundle of the key answer the request for the secrets of one card, and takes the answer. The request is in that bundle only
 // while the answer is made and after it was made: after a "no" or a stop it is taken out again.
-func (j *rootJob) takeSecrets(ctx context.Context, l *Leader, key *Facts, name string) error {
+func (l *Leader) takeSecrets(ctx context.Context, key *Facts, name string) error {
 	request, answer := secretsFiles(name)
 	asked, err := fromBundle(l.s.dir, request)
 	if err != nil {

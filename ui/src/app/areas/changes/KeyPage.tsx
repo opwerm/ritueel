@@ -37,7 +37,11 @@ export function KeyPage({ rest }: { rest: string[] }) {
   if (page === 'end' && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: 'end', key: key.id }} back={back} />;
   if (page === 'stolen' && (key.kind === 'sign' || key.kind === 'service')) return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'day' && old) return <DayForm key={key.id} facts={key} today={changes.today} todayText={changes.todayText} />;
-  if (page === 'end' && old) return <GoalPage want={{ goal: 'end', key: key.id }} back={back} day={{ to: link.key(key.id, 'day'), chosen: !!key.end }} />;
+  if (page === 'end' && old) {
+    // The day of a key that was brought along stands in the keys: no page changes it.
+    const day = key.fixedDay ? undefined : { to: link.key(key.id, 'day'), chosen: !!key.end };
+    return <GoalPage want={{ goal: 'end', key: key.id }} back={back} day={day} />;
+  }
   if (page === 'stolen' && key.kind === 'brought') return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'new') {
     const [at, account] = more;

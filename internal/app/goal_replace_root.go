@@ -118,6 +118,9 @@ func (j *replaceRootJob) refused(f *Facts) string {
 	case f.rootKey(j.old) == nil:
 		return "The card " + j.old + " holds no root key that signs."
 	}
+	if why := openReplacement(f, j.name); why != "" {
+		return why
+	}
 	if k := pendingRootKey(f); k != nil {
 		if old := f.rootKey(j.old); k.Card != j.name || k.Replaces != old.Label {
 			return "ritueel.yaml asks for another new root key already, on " + k.Card + ". One new root key is made at a time."

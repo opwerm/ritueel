@@ -134,9 +134,20 @@ func (j *endRootJob) holds(f *Facts) (out []held, end *ceremony.CompanyKeyEnd, e
 	return out, &e, nil
 }
 
-// choose is the key that ends when the wish named no card: the first that has an end.
+// dueFirst says that the engine takes another key before that of the job.
+func (j *endRootJob) dueFirst(f *Facts) string {
+	if first := j.firstDue(f); first != "" && first != j.card {
+		return "The key on " + first + " is due first. End that key, then this one."
+	}
+	return ""
+}
+
+// choose is the key that ends when the wish named no card: the one that is due first, else the first that has an end.
 func (j *endRootJob) choose(f *Facts) {
 	if j.card != "" || f.Company == nil {
+		return
+	}
+	if j.card = j.firstDue(f); j.card != "" {
 		return
 	}
 	ends, err := rootEnds(f)
@@ -192,8 +203,8 @@ func (j *endRootJob) Preview(f *Facts) (any, error) {
 	case kind != next.CompanyRetire:
 		return p.cannot(otherStepFirst), nil
 	}
-	if first := j.firstDue(f); first != "" && first != j.card {
-		return p.cannot("The key on " + first + " ends first. End that one, then this one."), nil
+	if why := j.dueFirst(f); why != "" {
+		return p.cannot(why), nil
 	}
 	cards, touches := j.touches(f)
 	p.Rows = List[ChangeRow]{
@@ -295,6 +306,8 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 				why = sentence(err)
 			} else if kind != next.CompanyRetire {
 				why = otherStepFirst
+			} else {
+				why = j.dueFirst(f)
 			}
 		}
 	}
@@ -310,7 +323,11 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 	if err := l.open(ctx, l.Facts()); err != nil {
 		return err
 	}
-	if err := l.Ceremony(ctx, Ceremony{Kind: next.CompanyRetire, Phase: PhaseRun, Name: l.Facts().Name, Ends: true, Only: true, Step: step}); err != nil {
+	retires := l.Facts().rootKey(j.card)
+	if retires == nil {
+		return errHalt
+	}
+	if err := l.Ceremony(ctx, Ceremony{Kind: next.CompanyRetire, Phase: PhaseRun, Name: l.Facts().Name, Ends: true, Only: true, Step: step, Retires: retires.Label}); err != nil {
 		return err
 	}
 	return l.Say(ctx, "Publish the new files now", l.copyRootFiles(), "Every machine and person that trusts your root needs them. A machine that is behind takes them first.",
