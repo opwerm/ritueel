@@ -41,9 +41,9 @@ Every record has these parts, in this order:
 
 | ADR | Decision | Status |
 |-----|----------|--------|
-| [0001](0001-what-ritueel-is.md) | ritueel keeps roots and teaches how; systems that issue every day keep intermediates | Accepted; amended by 0019, 0022, 0023, 0031 |
+| [0001](0001-what-ritueel-is.md) | ritueel keeps roots and teaches how; systems that issue every day keep intermediates | Accepted; amended by 0019, 0022, 0023, 0031, 0037 |
 | [0002](0002-where-a-key-lives.md) | A key is born in its key store and never leaves it; a key file opens with a passkey on a card named for it | Accepted; amended by 0018, 0019, 0024, 0026 |
-| [0003](0003-root-cards.md) | Root keys live on two independent root cards laid out as six rows of four slots | Accepted; amended by 0018, 0019, 0026 |
+| [0003](0003-root-cards.md) | Root keys live on two independent root cards laid out as six rows of four slots | Accepted; amended by 0018, 0019, 0026, 0037 |
 | [0004](0004-the-cloud-root.md) | Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted | Accepted; amended by 0019, 0032 |
 | [0005](0005-a-ceremony-and-where-it-runs.md) | A ceremony applies what is wanted and not applied yet, in one act; a key that cannot be copied may be used on the workstation | Accepted; amended by 0018, 0019, 0022, 0024 |
 | [0006](0006-bundle-history-and-trust-files.md) | A bundle is for one organisation or one person; a person writes only wanted files, its history is write-once and its trust files are numbered sets | Accepted; amended by 0018, 0020, 0024 |
@@ -58,11 +58,11 @@ Every record has these parts, in this order:
 | [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Accepted |
 | [0016](0016-a-closed-backup-of-a-bundle.md) | A backup of a bundle is one closed file that its storage cannot open, with one copy outside every service and outside the house | Accepted |
 | [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted; amended by 0018, 0034 |
-| [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted; amended by 0029 |
+| [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted; amended by 0029, 0037 |
 | [0019](0019-a-gpg-key-and-a-certificate-root-are-two-ways.md) | A GPG key and a certificate root are two ways, and a main key lives in one place that can change | Accepted |
-| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028, 0034 |
+| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028, 0034, 0037 |
 | [0021](0021-ritueel-shows-where-a-public-key-is.md) | ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked | Accepted; amended by 0034 |
-| [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted |
+| [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted; amended by 0037 |
 | [0023](0023-the-site-has-one-menu-and-leads-to-the-goals.md) | The site has one menu and leads to the goals | Accepted |
 | [0024](0024-ritueel-also-signs-a-plain-request.md) | ritueel also signs a plain request for an intermediate, within limits that the person sets | Accepted |
 | [0025](0025-the-screens-use-libraries-the-question-page-uses-none.md) | The screens of the app use MUI and Tailwind CSS, and the page that asks for a PIN uses no outside library | Accepted |
@@ -77,3 +77,4 @@ Every record has these parts, in this order:
 | [0034](0034-three-sentences-of-records-0017-0020-and-0021-are-corrected.md) | Three sentences of records 0017, 0020 and 0021 are corrected | Accepted |
 | [0035](0035-a-person-replaces-their-main-keys-in-the-same-bundle.md) | A person replaces their main keys in the same bundle, one replacement at a time | Accepted |
 | [0036](0036-one-root-card-may-sign-every-year.md) | One root card may sign every year, and the other one is the spare | Accepted |
+| [0037](0037-ritueel-shows-one-card-and-empties-a-part-of-it.md) | ritueel shows one card, tests and changes its PINs, and empties a part of it | Accepted |
