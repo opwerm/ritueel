@@ -59,6 +59,13 @@ export const HELP_CODES = [
   'limit-reached',
   'file-refused',
   'not-published',
+  'card-holds-key-in-use',
+  'card-key-gone',
+  'card-in-plan',
+  'card-folder-missing',
+  'card-not-readable',
+  'reset-blocked',
+  'card-not-reset',
 ] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 

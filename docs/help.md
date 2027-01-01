@@ -406,3 +406,59 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 - **What is unchanged:** This stop sent no public key to a key server. Your keys are as they were.
 - **What to do:** Read the message. It says what stands in the way. Set that right and run `ritueel keys publish` again.
 - **Reason names:** `bundle-settings`, `bundle-state`, `file-exists`, `in-bundle`, `no-key-server`, `no-public-key`, `server-list`, `server-silent`, `test-key`
+
+## card-holds-key-in-use
+
+**A card holds a key that is in use. ritueel does not reset that part of the card.**
+
+- **What is unchanged:** Nothing was deleted. The keys on the card are still there.
+- **What to do:** Replace or end the key first. If it is ended on another computer, copy the newer folder here. No answer opens this.
+- **Reason names:** `card-holds-key-in-use`
+
+## card-key-gone
+
+**Your records name a card for a key in use, but ritueel does not see that key on it.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Check that you hold the card that the records mean. If the key is gone from it, report the card as lost. Then empty it.
+- **Reason names:** `card-key-gone`
+
+## card-in-plan
+
+**A stopped plan or an open ceremony names this card.**
+
+- **What is unchanged:** Nothing was deleted. The plan stays as it is.
+- **What to do:** Go on with the plan, or end it. Then try again.
+- **Reason names:** `card-in-plan`
+
+## card-folder-missing
+
+**A folder on your list cannot be read, and the card may belong to it.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Bring the folder back from your backup. Or take it off the list on purpose: then its keys count as unknown.
+- **Reason names:** `card-folder-missing`
+
+## card-not-readable
+
+**ritueel could not read all that it needs about this card.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Close other programs that use the card, and try again. If the card never says it, use the tool of the card maker.
+- **Reason names:** `card-not-readable`
+
+## reset-blocked
+
+**This card does not allow a reset of this part by ritueel.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Use the tool of the card maker.
+- **Reason names:** `reset-blocked`
+
+## card-not-reset
+
+**ritueel does not reset a server card, or an old card that still opens old mail.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Take the card file out of the folder when you need the card no more.
+- **Reason names:** `card-not-reset`
