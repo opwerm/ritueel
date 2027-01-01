@@ -885,6 +885,8 @@ type person0 struct {
 	held int
 	// chosen are the questions for a new secret.
 	chosen []question.Choice
+	// pins are the pages that asked for PINs.
+	pins []question.PINs
 }
 
 type noWindow struct{}
@@ -954,6 +956,9 @@ func (p *person0) Choose(ctx context.Context, c question.Choice) ([]byte, error)
 
 func (p *person0) PINs(ctx context.Context, q question.PINs) ([][]byte, error) {
 	p.can(q.Title, func(ctx context.Context) error { _, err := p.desk.PINs(ctx, q); return err })
+	p.mu.Lock()
+	p.pins = append(p.pins, q)
+	p.mu.Unlock()
 	var out [][]byte
 	for _, c := range q.PINs {
 		right := rootPINs

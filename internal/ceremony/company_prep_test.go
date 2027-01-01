@@ -753,7 +753,7 @@ func TestCompanyPrepSaysWhatIsKnownOfAPUKThatWasNotProven(t *testing.T) {
 			[]string{"was used; the", "did not take", "new answer"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			said := ceremony.CompanyPUKRefusal("root-a", "the answer", "ask for a new answer", c.state, c.err).Error()
+			said := ceremony.CompanyPUKRefusal("root-a", "12345678", "the answer", "ask for a new answer", c.state, c.err).Error()
 			if !strings.Contains(said, c.has) || slices.ContainsFunc(c.not, func(x string) bool { return strings.Contains(said, x) }) {
 				t.Errorf("%q", said)
 			}

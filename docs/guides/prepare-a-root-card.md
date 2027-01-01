@@ -14,6 +14,7 @@ A new token ships with a PIN, a PUK and a management key that everyone knows. Wi
 - A new token with firmware 5.7.4 or later, which is ritueel's floor for a root card ([record 0003](../decisions/0003-root-cards.md)), bought to hold root keys, their `backup-recovery` keys and nothing else ([Which keys to buy](/learn/which-keys-to-buy/)). It is never also a day-to-day card or a server card.
 - `ykman` on your workstation, and no other program holding the card: stop `scdaemon` first (`gpgconf --kill scdaemon`).
 - Your password manager open, with an entry for this card.
+- Only this card plugged in. Every `ykman` command below then reaches it, and no other card.
 
 ## Steps
 
@@ -37,4 +38,4 @@ A new token ships with a PIN, a PUK and a management key that everyone knows. Wi
 
 ## Drill
 
-Run it on a rehearsal card, a token that will never hold a real root. End the drill by resetting the PIV applet (`ykman piv reset`) so the card is back in factory state, and check that `ykman piv info` warns again. The next guide is [Adopting the roots](/guides/root-adoption/).
+Run it on a rehearsal card, a token that will never hold a real root. End the drill by resetting the PIV applet of that card. Look twice which card it is, and name it by its serial number: `ykman --device SERIAL piv reset`. The card is then back in factory state, and check that `ykman piv info` warns again. The next guide is [Adopting the roots](/guides/root-adoption/).

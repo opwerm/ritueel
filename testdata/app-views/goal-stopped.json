@@ -271,7 +271,7 @@
         "Your main keys are made, and they stay.",
         "ritueel has not seen your public key, as it is now, on a key server. The page of your key says where it is, and you publish it there.",
         "Ending the plan takes day-a off the list of cards of ritueel. To use it again, empty it first. A YubiKey is emptied with its program ykman, by “ykman openpgp reset”: it erases every key in that part for ever.",
-        "Do it only with a card that is used for no other key, and look twice which card is plugged in."
+        "Do it only with a card that is used for no other key. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is."
       ],
       "later": "This window does not offer this goal again. Put root-a and root-b in two different places, and look that the files that can end a key are in both of your places. “Add a day-to-day card” makes your day-to-day card."
     }

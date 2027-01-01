@@ -506,7 +506,7 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 	err = guardCard(func() (e error) { state, e = card.ProvePUK(s.ctx, puk); return e })
 	if err != nil || state != rootcard.PUKProven {
 		from, way := companySecretsSource(k)
-		return nil, companyPUKRefusal(name, from, way, state, err)
+		return nil, companyPUKRefusal(name, k.Serial, from, way, state, err)
 	}
 	kept = true
 	return proof, nil
@@ -539,10 +539,10 @@ func checkCompanyCard(k files.CompanyKeyPlan, serial uint32, st rootcard.State) 
 		return pinLocked(name, companyPrepNothing)
 	case st.PIN.TriesLeft < tries:
 		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PIN left, and ritueel sends a PIN only then: "+
-			"use the PIN once with the maker's tool (ykman), which gives the tries back", name, tries)
+			"%s", name, tries, wayToPINTries(name, st.PIN.TriesLeft))
 	case st.PUK.TriesLeft < tries:
 		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PUK left, and ritueel sends a PUK only then: "+
-			"use the PUK once with the maker's tool (ykman piv access change-puk, the PUK to itself), which gives the tries back", name, tries)
+			"use the PUK once with the maker's tool (ykman --device %d piv access change-puk, the PUK to itself), which gives the tries back", name, tries, serial)
 	case st.PIN.Factory != rootcard.No:
 		return backend(ReasonPINDefault, "the root card %s has the factory PIN, or does not say: set your own PIN with ykman first", name)
 	case st.PUK.Factory != rootcard.No || st.ManagementKeyFactory != rootcard.No:
@@ -586,7 +586,7 @@ func checkCompanySlots(k files.CompanyKeyPlan, st rootcard.State) error {
 }
 
 // companyPUKRefusal is the error of a PUK that the card did not take or was not given.
-func companyPUKRefusal(name, source, wayOut string, state rootcard.PUKState, err error) error {
+func companyPUKRefusal(name, serial, source, wayOut string, state rootcard.PUKState, err error) error {
 	var refusal *rootcard.Error
 	switch {
 	case errors.As(err, &refusal) && (refusal.TryMayBeSpent || errors.Is(err, rootcard.ErrTriesLow)):
@@ -594,7 +594,8 @@ func companyPUKRefusal(name, source, wayOut string, state rootcard.PUKState, err
 		if refusal.TriesLeft >= 0 {
 			left = "tries of its PUK left: " + strconv.Itoa(refusal.TriesLeft)
 		}
-		back := "a right use of the PUK with the maker's tool (ykman piv access change-puk, the PUK to itself) gives the tries back"
+		back := "a right use of the PUK with the maker's tool (ykman --device " + jsonset.EscapeExact(serial) +
+			" piv access change-puk, the PUK to itself) gives the tries back"
 		var reasons []string
 		var said string
 		switch {
