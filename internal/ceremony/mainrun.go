@@ -416,7 +416,7 @@ func rootCardRefusal(name, serial string, err error, nothing string) error {
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left: "+
 			"%s; %s", name, files.MainKeyPINTries, wayToPINTries(name, left), nothing)}
 	case errors.Is(err, rootcard.ErrFirmware):
-		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s", name, files.RootCardFirmware)
+		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s%s", name, files.RootCardFirmware, anotherCard)
 	}
 	return cardError(fmt.Errorf("the root card %s could not be opened; another program may hold it, such as scdaemon (gpgconf --kill scdaemon): %w", name, err))
 }

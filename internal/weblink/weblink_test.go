@@ -37,6 +37,7 @@ func TestALinkHasItsAddress(t *testing.T) {
 		"https://github.com/settings/keys":                 {Page: "github", Kind: "keys"},
 		"https://github.com/settings/gpg/new":              {Page: "github", Kind: "gpg"},
 		"https://github.com/settings/ssh/new":              {Page: "github", Kind: "ssh"},
+		"https://ritueel.id/tested#another-card":           {Page: "another-card"},
 	} {
 		if got, err := Address(l); got != want || err != nil {
 			t.Errorf("%+v gave %q, %v", l, got, err)

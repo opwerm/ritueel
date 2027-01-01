@@ -63,6 +63,21 @@ It took 73 touches and about 13 minutes. GnuPG and OpenSSL accepted the renewed 
 
 One finding from before is still open: a cut during a write can break the files on a USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). Keep a copy.
 
+## Another card?
+
+Today ritueel works with a YubiKey 5 that has firmware 5.7.4 or newer. On real cards we tested firmware 5.8.0 only. ritueel looks for YubiKeys only, so it does not see a card of another maker.
+
+A card must be able to:
+
+- **Make keys inside itself** that never leave it, on the curve P-384. Root keys are in its smart-card part called PIV. Keys for daily use are in its part called OpenPGP, which also needs X25519 to read encrypted mail.
+- **Ask for a touch** each time a key is used.
+- **Ask for a PIN**, block after a few wrong tries, and say whether its secrets are still the ones from the factory.
+- **Prove where a key was made.** This is an attestation: a certificate from the card, signed under the maker's own root, that says the key was made inside the card and what the card asks before each use.
+
+Why 5.7.4? Older firmware cannot hold a root ([record 0003](decisions/0003-root-cards.md)). ritueel checks an attestation against the maker's current root only, and Yubico signs under that root from firmware 5.7.4. One other card that we looked at, a Nitrokey 3, [could not give an attestation](research/nitrokey-3-as-a-piv-card-2026-11-05.md).
+
+Do you want your card supported? Tell us with the form [My card is not supported](https://github.com/opwerm/ritueel/issues/new?template=another-card.yaml). You need a GitHub account, and what you write there is public. Do not write a serial number, a PIN, a key or a fingerprint. We read each request; it is not a promise.
+
 ## Read next
 
 - The full reports: [the first two rehearsals](research/rehearsals-on-real-cards-2026-12-27.md) and [the renewals](research/rehearsal-of-the-renewals-on-real-cards-2026-12-28.md)

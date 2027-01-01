@@ -16,7 +16,9 @@ You do not need hardware to learn the model: a drill runs on software test keys.
 | **A YubiKey 5 series, firmware 5.7.4 or later for a root card: three of them** | The reference device. Two for the root cards, one for the daily card. It is the one ritueel supports first. 5.7.4 is ritueel's own floor for a root card, to be tried in M1 ([record 0003](../decisions/0003-root-cards.md)). | About 75 to 80 EUR each. Not re-checked on the live store; confirm before you buy. |
 | **One Nitrokey 3 NFC (3A NFC with USB-A or 3C NFC with USB-C; pick the one that matches your port)** | The second device to test: open firmware, an OpenPGP card with P-384 and touch confirmation, and a PIV applet with P-384. Read the gaps below first. | 3C NFC 65 EUR and 3A NFC 60 EUR on the maker's shop (2026-11-01). |
 
-Leave on the shelf: OnlyKey, SoloKeys and Token2, for the reasons below.
+Leave on the shelf: OnlyKey, SoloKeys and Token2, for the reasons below. You have another card already? See [Another card?](../tested.md#another-card).
+
+**About the YubiKey Bio.** The FIDO Edition, the one in the normal shop, holds passkeys only. It has no PIV and no OpenPGP, so it can hold no root key and no GPG key. We read this from a real one with firmware 5.8.0 (2027-01-01). It is fine as a passkey for websites. The Multi-protocol Edition, for companies, adds PIV, and [Yubico's manual](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-bio-specifics.html) (2027-01-01) names no OpenPGP for it. ritueel has not tried it and does not support it. If you own one and want it supported, tell us with the form [My card is not supported](https://github.com/opwerm/ritueel/issues/new?template=another-card.yaml).
 
 ## What the devices support
 

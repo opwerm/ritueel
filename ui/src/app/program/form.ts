@@ -127,6 +127,7 @@ const linkName = kinds<App.LinkName, 'page'>('page', {
   help: { code: text },
   github: { kind: word<'keys' | 'gpg' | 'ssh'>({ keys: 1, gpg: 1, ssh: 1 }) },
   try: {},
+  'another-card': {},
 });
 
 /* ---- choosing a folder or a file ---- */
