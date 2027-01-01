@@ -34,6 +34,10 @@ export function doPlaceStep(me: Person, wait: (milliseconds: number) => void): b
     case 'use-key':
       void engine.act({ do: 'use-read' });
       return true;
+    case 'keyring':
+      void engine.act({ do: 'keyring-save' });
+      void engine.act({ do: 'next' });
+      return true;
     default:
       return doStep(me, wait);
   }

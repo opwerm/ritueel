@@ -479,11 +479,10 @@ func (l *list) firstKeys() {
 	l.finish(a.cards(), l.allDaily(a.Names.Daily, s, last...)...)
 }
 
-// softwareKeys is the list of a key for software: the folder, the two root cards and the two main keys. The list has no step for the
-// signing key below them yet, and publishing the keyring file is not built.
+// softwareKeys is the list of a key for software: the folder, the two root cards, the two main keys, and the signing key on a
+// day-to-day card when it lives on one. The list has no step for a signing key in another place, and publishing the keyring file
+// is not built.
 func (l *list) softwareKeys() {
-	// the signing card of the answers has no step here, so no step speaks of it
-	l.a.Names.Signing = nil
 	a := l.a
 	var rehearsed string
 	if !a.Test {
@@ -498,7 +497,18 @@ func (l *list) softwareKeys() {
 		Kind: KindMakeMainKeys, At: AtCard, Change: files.ChangeMakeMainKey, After: cards,
 		Cards: l.only(a.Names.Root...), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
 	})
-	check := l.you(KindCheckResult, "ritueel check history", l.you(KindKeepRevocationFiles, "", made))
+	done := l.you(KindKeepRevocationFiles, "", made)
+	for _, c := range a.Names.Signing {
+		setUp := l.add(Step{
+			Kind: KindSetUpDailyCard, At: AtCard, Change: files.ChangeSetCardSecret, Card: c, After: []string{done},
+			Cards: l.only(c), NoOthers: true, Command: "ritueel apply",
+		})
+		done = l.add(Step{
+			Kind: KindMakeSigningKey, At: AtCard, Change: files.ChangeBindSubkey, Card: c, After: []string{setUp},
+			Cards: with(PresenceIn, c, a.Names.Root[0]), Command: "ritueel apply --card-port PORT",
+		})
+	}
+	check := l.you(KindCheckResult, "ritueel check history", done)
 	if !a.Test {
 		l.you(KindStoreCards, "", check)
 	}

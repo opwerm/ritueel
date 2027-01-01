@@ -34,6 +34,11 @@ const (
 	actCertPlace    = "root-certificate-place"
 	actCertSave     = "root-certificate-save"
 
+	// The acts of the GPG key for software.
+	actProject      = "project"
+	actKeyringPlace = "keyring-place"
+	actKeyringSave  = "keyring-save"
+
 	// The goals for keys that are there, started from the page of a key or of a card: see [ChangesWant].
 	actChange   = "change"
 	actCardNow  = "card-now"
@@ -86,7 +91,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 var notHere = []string{
 	"cards-marked", "end-day", "card-told",
 	"sign-cloud-yes", "sign-unlocked",
-	"project", "account-yes", "account-other", "use-read",
+	"account-yes", "account-other", "use-read",
 }
 
 // act is one wish of the person, read and checked. Only the members of its word are set.
@@ -124,7 +129,7 @@ func readAct(m window.Message) (act, error) {
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
-		actOpenFolder, actOpenKeys:
+		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
@@ -164,7 +169,7 @@ func readAct(m window.Message) (act, error) {
 		}
 		a.same = *in.Same
 		return a, nil
-	case actWho:
+	case actWho, actProject:
 		var in struct {
 			Do      string `json:"do"`
 			Name    string `json:"name"`

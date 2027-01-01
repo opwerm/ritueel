@@ -155,6 +155,13 @@ const Part = ({ title, note, children }: { title: string; note?: string; childre
   </div>
 );
 
+/** While ritueel sends, the program refuses every act of these rows, so they are off. */
+const Off = ({ when, children }: { when?: boolean; children: ReactNode }) => (
+  <fieldset disabled={when} className="min-w-0 border-0 p-0 disabled:[&_button]:opacity-50 disabled:[&_input]:opacity-50">
+    {children}
+  </fieldset>
+);
+
 function Places({ facts, plan = false, done = false, back }: { facts: PublishFacts; plan?: boolean; done?: boolean; back?: ReactNode }) {
   const { given } = useOutfit();
   const box = useRef<HTMLDivElement>(null);
@@ -231,16 +238,18 @@ function Places({ facts, plan = false, done = false, back }: { facts: PublishFac
     ...(facts.older && !plan ? [olderRow(facts, facts.older)] : []),
   ];
   const part = (rows: OpenRow[]) => <OpenRows ticks rows={rows} open={open} onOpen={show} onOpened={(id) => byItself.current || seen(id, true)} />;
+  // Saving and copying the public key go on while ritueel sends. Everything else waits.
+  const waiting = (rows: OpenRow[]) => part(rows.map((one) => ({ ...one, tick: one.tick && <Off when={facts.sending}>{one.tick}</Off>, body: <Off when={facts.sending}>{one.body}</Off> })));
   return (
     <div ref={box}>
       {given && <Quiet>{given}</Quiet>}
       <Quiet>{`On this page: your public key, GitHub by hand, and the key servers${facts.ask && !done ? ', with one yes' : ''}.`}</Quiet>
       <Part title="Your public key">{part(publicKey)}</Part>
       <Part title="GitHub, by hand" note="ritueel never signs in there">
-        {part(gitHub)}
+        {waiting(gitHub)}
       </Part>
       <Part title="Key servers" note="what is sent can never be taken back">
-        {part(keyServers)}
+        {waiting(keyServers)}
       </Part>
       <div className={END}>
         <YesBar facts={facts} plan={plan} done={done} back={back} />
@@ -317,7 +326,7 @@ export function PublishPage({ rest }: { rest: string[] }) {
         <p data-say="">
           <T>{`ritueel looked ${facts.again ? 'again ' : ''}on ${facts.looked}.`}</T>
         </p>
-        <Button small onClick={() => void engine.act({ do: 'publish-look', id })}>
+        <Button small disabled={facts.sending} onClick={() => void engine.act({ do: 'publish-look', id })}>
           Look again
         </Button>
       </div>

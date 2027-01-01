@@ -13,7 +13,7 @@ import (
 
 // goals are the goals that the app can lead. A new goal is one more line here and a file of its own.
 // signGoal is first: the wishes to make keys name no goal.
-var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}, addCardGoal{}, lostCardGoal{}, renewGoal{}, lostRootGoal{}, foundKeysGoal{}, practiseGoal{}}
+var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}, addCardGoal{}, lostCardGoal{}, renewGoal{}, lostRootGoal{}, foundKeysGoal{}, practiseGoal{}, softwareGoal{}}
 
 // Goal is something that a person can want: see the package comment for how to add one.
 type Goal interface {
@@ -89,8 +89,19 @@ type Plan struct {
 	NoOldKey bool
 	// Root is true for a goal about a certificate root, when its ID does not say which sort of key it is about.
 	Root bool
+	// Below is where the signing key of a software key lives.
+	Below guide.Place
 	// FoundKeys is what the goal of "Keys we found" keeps, and nil for every other goal. Public material only.
 	FoundKeys []owners.FoundKeys
+}
+
+// GoalIDs are the IDs of the goals that this version has. A [Keeper] keeps the plan of each one that writes a plan.
+func GoalIDs() []string {
+	ids := make([]string, len(goals))
+	for i, g := range goals {
+		ids[i] = g.ID()
+	}
+	return ids
 }
 
 // readWish finds the goal of a wish.

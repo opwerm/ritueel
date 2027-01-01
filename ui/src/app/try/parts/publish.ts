@@ -125,6 +125,11 @@ function factsOf(world: World, id: string, step?: PublishStep): PublishFacts {
   };
 }
 
+/* ---- which keys have a page ---- */
+
+/** Not a certificate root, and not a software key with its main keys on cards: the program publishes nothing of that one yet. */
+const hasPublishPage = (key: { way: string; place: string }) => key.way !== 'root' && !(key.way === 'software' && key.place === 'cards');
+
 /* ---- what is left to do ---- */
 
 function leftOf(world: World, id: string): Pick<PublishLeft, 'why' | 'server'> | undefined {
@@ -277,7 +282,7 @@ export const publish: TryPart = {
     if (step) return { ...view, publish: [factsOf(world, step.id, step)] };
     // Beside a plan that is stopped the pages can still be read.
     if (world.goal?.open) return view;
-    const ids = keysOf(world).filter((key) => key.way !== 'root').map((key) => idOf(key.owner, key.way));
+    const ids = keysOf(world).filter(hasPublishPage).map((key) => idOf(key.owner, key.way));
     return ids.length ? { ...view, publish: ids.map((id) => factsOf(world, id)) } : view;
   },
   left: (world) => {
@@ -286,7 +291,7 @@ export const publish: TryPart = {
     return keysOf(world).flatMap((key): PublishLeft[] => {
       const id = idOf(key.owner, key.way);
       if (!free(world, id)) return [];
-      const why = key.way === 'root' ? undefined : leftOf(world, id);
+      const why = hasPublishPage(key) ? leftOf(world, id) : undefined;
       return why ? [{ kind: 'publish', key: id, owner: many ? key.who : undefined, ...why }] : [];
     });
   },

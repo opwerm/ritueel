@@ -46,6 +46,8 @@ type PublishFacts struct {
 	Practice bool `json:"practice,omitempty"`
 	// NoCopy is true where nothing can be copied: the window has no right to the clipboard.
 	NoCopy bool `json:"noCopy,omitempty"`
+	// Sending is true while ritueel sends the key: the page takes only saving and copying then.
+	Sending bool `json:"sending,omitempty"`
 }
 
 // What a place has of the public key: the words of the page.
@@ -346,7 +348,7 @@ const (
 func (p *pubPage) facts(network, several bool, now time.Time) PublishFacts {
 	f := PublishFacts{ID: p.id, Way: wayGPG, File: fileName(p.owner), Looked: dayText(now), Again: p.again, NotAdded: p.notAdded,
 		Backups: p.backups, GitHub: PublishGitHub{Name: p.github, Unused: p.noGitHub, GPG: p.gitHubEntry()}, Older: p.older(), NoCopy: true,
-		Practice: p.refusal == refusalPractice}
+		Practice: p.refusal == refusalPractice, Sending: p.sending}
 	if !p.looked.IsZero() {
 		f.Looked = dayText(p.looked)
 	}

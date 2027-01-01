@@ -200,6 +200,8 @@ function keptOf(step: Step, later: Step[], doneOf: (step: TouchStep) => string):
       return '';
     case 'root-certificate':
       return step.title.replace(/^Take your (.*)$/, 'Your $1 is saved');
+    case 'keyring':
+      return 'Your keyring file is saved';
     case 'sign-compare':
       return 'The request is checked: the fingerprint is the same';
     case 'sign-answer':

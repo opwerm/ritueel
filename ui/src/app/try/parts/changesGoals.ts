@@ -810,7 +810,9 @@ function renew(key: MadeKey): Draft {
     lead: `After this your ${below} are valid for 13 more months${way === 'gpg' ? '. Your main key is extended only when it would end before them.' : ', and your main key for three more years.'}`,
     parts: [
       { title: 'New dates', does: `ritueel gives every key a new last day. ${soft ? 'No touches.' : `You need ${a} and its PIN. 3 touches.`}` },
-      { title: 'Publish', does: 'Publish the new dates. This cannot be taken back.' },
+      way === 'software'
+        ? { title: 'Keyring file', does: 'ritueel saves a new keyring file. You publish it in place of the old one.' }
+        : { title: 'Publish', does: 'Publish the new dates. This cannot be taken back.' },
       ...(soft ? [] : [{ title: `Put ${a} back`, does: 'In its place.' }]),
     ],
   });

@@ -17,9 +17,9 @@ type MenuGoal struct {
 // lister is a [Goal] that is one of the goals of the list. Every Goal is one.
 type lister interface{ Listed() guide.GoalID }
 
-// menu is the list for the page.
-func menu() List[MenuGoal] {
-	built := map[guide.GoalID]bool{}
+// menu is the list for the page. publishes says whether this program has a Publish page: that goal is a page, and no [Goal].
+func menu(publishes bool) List[MenuGoal] {
+	built := map[guide.GoalID]bool{guide.GoalPublish: publishes}
 	for _, g := range goals {
 		if l, ok := g.(lister); ok {
 			built[l.Listed()] = true

@@ -5,8 +5,8 @@
 // page drives too: this package reads the same states, sends the same acts and answers the same questions, in plain text.
 // The yes to each plan is that of the command line, the first eight characters of its digest.
 //
-// Built are the goals "your own GPG key on cards", "a certificate root on two new cards" and "sign an intermediate"
-// (`ritueel keys sign intermediate`), as in package app. They take test cards only, and there is no way to change that here.
+// Built are the goals "your own GPG key on cards", "a certificate root on two new cards", "a GPG key for your software" and
+// "sign an intermediate" (`ritueel keys sign intermediate`), as in package app. They take test cards only, and there is no way to change that here.
 package goalterm
 
 import (
@@ -85,10 +85,11 @@ func (e *NotBuilt) Error() string { return e.Msg }
 // The goals: making keys, by the way of the keys, which is also the last word of the command, signing with the root, and the
 // goals that change keys that are there.
 const (
-	wayGPG    = "gpg"
-	wayRoot   = "root"
-	waySign   = "sign"
-	wayChange = "change"
+	wayGPG      = "gpg"
+	wayRoot     = "root"
+	waySoftware = "software"
+	waySign     = "sign"
+	wayChange   = "change"
 	// wayPractise is the way of the command "ritueel practise", until it is known which goal is practised.
 	wayPractise = "practise"
 )
@@ -108,6 +109,11 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 // MakeRoot leads a person to their own certificate root.
 func MakeRoot(ctx context.Context, s Setup) (Done, error) {
 	return lead(ctx, s, wayRoot, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
+}
+
+// MakeSoftware leads a person to a GPG key for their software.
+func MakeSoftware(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, waySoftware, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
 }
 
 const practiceTitle = "Practice: "
@@ -258,8 +264,11 @@ func questions(id guide.GoalID, key guide.KeyType) map[guide.QuestionID]guide.Qu
 // person.
 func (w *walker) start(ctx context.Context, place guide.Place) error {
 	id, key, what := guide.GoalMakeGPG, guide.KeyGPG, "the main key"
-	if w.way == wayRoot {
+	switch w.way {
+	case wayRoot:
 		id, key, what = guide.GoalMakeRoot, guide.KeyRoot, "the root keys"
+	case waySoftware:
+		id, key = guide.GoalMakeSoftware, guide.KeySoftware
 	}
 	ask := questions(id, key)
 	if place == "" {
@@ -280,9 +289,12 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 	var want string
 	var p app.Preview
 	var err error
-	if w.way == wayRoot {
+	switch w.way {
+	case wayRoot:
 		want, p, err = w.wishRoot(ctx)
-	} else {
+	case waySoftware:
+		want, p, err = w.wishSoftware(ctx, ask)
+	default:
 		want, p, err = w.wishGPG(ctx, ask)
 	}
 	if err != nil {
@@ -341,6 +353,22 @@ func (w *walker) wishGPG(ctx context.Context, ask map[guide.QuestionID]guide.Que
 	return want, p, err
 }
 
+// wishSoftware asks where the signing key of a software key shall live.
+func (w *walker) wishSoftware(ctx context.Context, ask map[guide.QuestionID]guide.Question) (string, app.Preview, error) {
+	q := ask[guide.AskBelow]
+	w.c.say("\n%s", q.Text)
+	for i, choice := range q.Choices {
+		w.c.say("  %d. %s. %s", i+1, choice.Title, choice.Summary)
+	}
+	i, err := w.number(len(q.Choices))
+	if err != nil {
+		return "", app.Preview{}, err
+	}
+	want := `{"way":"software","place":"cards","days":1,"old":false,"cloudSign":false,"signPlace":"` + q.Choices[i-1].ID + `"}`
+	p, err := w.preview(ctx, want)
+	return want, p, err
+}
+
 // wishRoot asks which cards a certificate root takes, when the person has two root cards already.
 func (w *walker) wishRoot(ctx context.Context) (string, app.Preview, error) {
 	const same, fresh = `{"way":"root","place":"cards","days":1,"old":false,"cloudSign":false}`,
@@ -376,8 +404,14 @@ func (w *walker) plan(p app.Preview) {
 	w.c.say("\nHave ready: %s", p.Plan.Ready)
 	w.c.say("%s", p.Plan.Who)
 	w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
-	if w.way == wayRoot {
+	switch w.way {
+	case wayRoot:
 		w.c.say("ritueel does not give your root certificate to your machines. You do that yourself at the end.")
+		return
+	case waySoftware:
+		for _, line := range p.NotBuilt {
+			w.c.say("%s", line)
+		}
 		return
 	}
 	w.c.say("ritueel does not publish your keys here. You do that yourself at the end: ritueel keys publish")
@@ -420,7 +454,7 @@ func (w *walker) runs() []app.Ran {
 type walker struct {
 	s *app.Sitting
 	c *console
-	// way is that of the goal: wayGPG, wayRoot, waySign or wayChange.
+	// way is that of the goal: wayGPG, wayRoot, waySoftware, waySign or wayChange.
 	way     string
 	resumed bool
 	// practising is true for "ritueel practise".
@@ -429,9 +463,10 @@ type walker struct {
 	rootOnly bool
 	// service is the name of the service whose request is signed.
 	service string
-	// root is true while the goal is about a certificate root, which is published in another way than a GPG key. goal is its ID.
-	root bool
-	goal string
+	// root is true while the goal is about a certificate root, which is published in another way than a GPG key, and software
+	// while it is about a software key, of which ritueel publishes nothing. goal is its ID.
+	root, software bool
+	goal           string
 	// noNewCard is true after the person put a new card off, so no run set one up.
 	noNewCard bool
 	// acted is the number of the state at the last act that was taken.

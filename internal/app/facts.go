@@ -124,6 +124,8 @@ type Facts struct {
 	trustSet    string
 	// bornFiles are the names of the files that can end a key, of the birth that made the standby key.
 	bornFiles []string
+	// Software is set for the bundle of the GPG key of a software project: see software.go.
+	Software *SoftwareFacts
 
 	// what a plan of a goal is judged with
 	now           func() time.Time
@@ -234,6 +236,9 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return nil, err
 	}
 	f.sealed(done) // a root card can be ready before there is a key
+	if !settings.Personal && wanted.IsSoftware(fsys) {
+		return f, f.software(fsys, insp, done, settings)
+	}
 	if !settings.Personal {
 		// the day of the judgement is that of the plan, so it is not asked here
 		if root, err := ceremony.ReadCompanyState(fsys, insp.State, time.Time{}); err == nil && root.Made {

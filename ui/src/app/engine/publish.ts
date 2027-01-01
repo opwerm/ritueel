@@ -127,6 +127,8 @@ export interface PublishFacts {
   practice?: boolean;
   /** Nothing can be copied here: the window of the program has no right to the clipboard. */
   noCopy?: boolean;
+  /** True while ritueel sends the key: the page takes only saving and copying then. */
+  sending?: boolean;
 }
 
 export type PublishAct =

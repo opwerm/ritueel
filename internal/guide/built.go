@@ -13,6 +13,8 @@ type working struct {
 	// part is true when the list of [Expect] does a part of the goal only. [PlanOf] then shows the whole goal as not
 	// built, with limit as the reason.
 	part bool
+	// whole says for which answers such a list does the whole goal after all. nil: for none.
+	whole func(a Answers) bool
 	// steps makes the list of [Expect] for this goal and kind of key. The answers are judged already.
 	steps func(l *list)
 }
@@ -39,8 +41,10 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalMakeSoftware, key: KeySoftware, built: cards(), today: []string{"ritueel new --template software", "ritueel apply"},
-			limit: "The two main keys only, on two cards. A signing key on a day-to-day card, or in AWS KMS, is added after them, and this list does not show that step yet. The one in AWS KMS was never run against the real service.",
+			limit: "The main keys on two cards, and a signing key on a day-to-day card. A signing key in AWS KMS is added with ritueel apply, was never run against the real service, and this list does not show that step yet. A signing key in a locked file is not built.",
 			part:  true,
+			// the signing key on a card, or none said
+			whole: func(a Answers) bool { return a.Below == PlaceCards || a.Below == "" },
 			steps: (*list).softwareKeys,
 		},
 		{
@@ -55,7 +59,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalRenew, key: KeySoftware, built: cards(), today: []string{"ritueel apply"},
-			limit: "Only with the main keys on two cards, and only with ritueel apply. Tested on simulated cards only.",
+			limit: "Only with the main keys on two cards. Tested on simulated cards only.",
 			steps: (*list).renewal,
 		},
 		{

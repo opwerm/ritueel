@@ -186,7 +186,20 @@ const (
 	StepPassphrase = "passphrase"
 	StepEndPlaces  = "end-places"
 	StepRootName   = "root-name"
+	// StepProject asks the name and the release address of a software project, and StepKeyring saves its keyring file.
+	StepProject = "project"
+	StepKeyring = "keyring"
 )
+
+// KeyringNow is the state of the step "keyring": the file that checks the releases of a software project.
+type KeyringNow struct {
+	Project string `json:"project"`
+	Address string `json:"address"`
+	// SavedIn is the folder for the file, and File its name.
+	SavedIn string                 `json:"savedIn"`
+	File    string                 `json:"file"`
+	Prints  List[CertificatePrint] `json:"prints"`
+}
 
 // CertificateStep is the step that saves the root certificate to give out. Both is true for two root keys in one file.
 type CertificateStep struct {
@@ -250,6 +263,8 @@ const (
 	// RunRenew gives keys a new end, and RunRenewRoot a certificate root.
 	RunRenew     = "renew-dates"
 	RunRenewRoot = "renew-root"
+	// RunSignKey makes the signing key of a card and has the main key sign for it.
+	RunSignKey = "sign-key"
 )
 
 // NewCardNowStep asks, after the keys of a lost card ended, whether a new card is made now. Here is the root card that signed.
@@ -331,6 +346,7 @@ type Now struct {
 	OldKey    *OldKeyView `json:"oldKey,omitempty"`
 	Places    []string    `json:"places,omitempty"`
 	Root      *RootNow    `json:"root,omitempty"`
+	Keyring   *KeyringNow `json:"keyring,omitempty"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.

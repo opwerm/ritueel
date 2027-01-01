@@ -13,7 +13,7 @@ import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, C
 import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { TouchLine } from './lines';
-import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
+import type { CloudAccount, Keyring as KeyringFile, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishFacts, PublishLeft, PublishRun, PublishStep } from './publish';
 import type { RootAct, RootAsk, RootLeft,RootNow, RootRun, RootStep } from './root';
 
@@ -230,6 +230,8 @@ export interface Now {
   account?: CloudAccount;
   /** What a workflow needs to use a signing key. */
   use?: KeyUse;
+  /** The keyring file of a project. */
+  keyring?: KeyringFile;
 }
 
 export interface OldKey {

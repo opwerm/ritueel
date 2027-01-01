@@ -14,6 +14,7 @@ const TWO_COLUMNS: ReadonlySet<StepKind> = new Set<StepKind>([
   'make-key',
   'root-make',
   'root-certificate',
+  'keyring',
   'by-itself',
   'sign-get',
   'sign-open',

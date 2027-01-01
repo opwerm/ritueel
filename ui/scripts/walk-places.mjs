@@ -114,6 +114,22 @@ async function newCard(nth, name, pin) {
   await see(`Touch ${name}.`);
   await touch();
 }
+/** From the keyring file to the end of the goal of a software key on cards: ritueel publishes nothing of it. */
+async function keyringToEnd(use, away) {
+  await see('Save the file that checks your releases.');
+  await press('Save the file');
+  await see('Your keyring file is saved.');
+  await has('What to publish, and where', 'the person is told what to publish');
+  await shot('sw-cards-keyring-saved');
+  await press('Continue');
+  await see(use);
+  await press('Continue');
+  await see(away);
+  await press('Finish');
+  await sleep(300);
+  await has('Put the day of the yearly renewal in your calendar', 'the goal goes through to its end');
+  await hasNot('Publish your public key', 'there is nothing to publish from here');
+}
 /** From Publish to the end of the goal. walk-publish.mjs looks at the Publish page itself. */
 async function toEnd(use, away) {
   await see('Publish your new keys?');
@@ -296,7 +312,7 @@ try {
   await touch();
   await see('Your main key has signed for sign-a.');
   await shot('sw-cards-cloud-08b-main-has-signed');
-  await toEnd('Use sign-a in your release.', 'Put the root cards away.');
+  await keyringToEnd('Use sign-a in your release.', 'Put the root cards away.');
   await jump('software-use');
   await see('Use sign-a in your release.');
   await shot('sw-cards-cloud-11-use');
@@ -397,10 +413,9 @@ try {
   await see('Which one?');
   await click('main a[href="#/make/software"]');
   await see('This is what you will have.');
-  await has('Use root-a and root-b', 'the cards that are there can take the new key');
-  await shot('sw-personal-02-result-same-cards');
-  await pick('pair', 'new');
-  await has('root-c', 'or two new cards take it');
+  await has('root-c', 'two new root cards take the new key');
+  await hasNot('Use root-a and root-b', 'the cards of the GPG key are not offered');
+  await shot('sw-personal-02-result-new-cards');
 
   const seen = JSON.parse(await evalJs('JSON.stringify(performance.getEntriesByType("resource").map((r) => r.name))'));
   expect(seen.length > 0 && seen.every((url) => url.startsWith(base)), `all ${seen.length} requests go to the server of the page`);

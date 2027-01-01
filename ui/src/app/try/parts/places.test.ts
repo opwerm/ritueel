@@ -92,8 +92,10 @@ describe('the GPG key for software', () => {
 
     const seen = titles(want);
     expect(seen.slice(0, 2)).toEqual(['Name your project', 'Choose one passphrase']);
-    expect(seen.slice(-3)).toEqual(['Publish your new keys', 'Use sign-a in your release', want.place === 'cards' ? 'Put the root cards away' : 'Put the USB sticks away']);
-    expect(kinds().slice(-3)).toEqual(['publish', 'use-key', 'root-away']);
+    // With the main keys on cards the keyring file stands in the place of publishing.
+    const cards = want.place === 'cards';
+    expect(seen.slice(-3)).toEqual([cards ? 'Save the file that checks your releases' : 'Publish your new keys', 'Use sign-a in your release', cards ? 'Put the root cards away' : 'Put the USB sticks away']);
+    expect(kinds().slice(-3)).toEqual([cards ? 'keyring' : 'publish', 'use-key', 'root-away']);
     expect(needsCards()).toEqual([...(want.place === 'cards' ? ['root-a', 'root-b'] : []), ...(want.signPlace === 'cards' ? ['sign-a'] : [])]);
     // One yes, before the first step that makes a key.
     const order = kinds();
@@ -109,6 +111,7 @@ describe('the GPG key for software', () => {
     start({ ...SOFTWARE, place, signPlace: below });
     const title: Record<string, string> = {
       'name-project': 'Name your project',
+      'set-up-daily-card': 'Make sign-a ready',
       'adopt-root-card': 'Make root-a ready',
       'make-main-keys': 'Make the two main keys',
       'keep-revocation-files': 'Save the files that can end a key',
@@ -117,7 +120,7 @@ describe('the GPG key for software', () => {
       'save-key-file': 'Save your main key in two places',
       'make-signing-key': below === 'cards' ? 'Make the signing key of sign-a' : 'Make sign-a',
       'bind-signing-key': below === 'cards' ? 'Make the signing key of sign-a' : 'The main key signs for sign-a',
-      publish: 'Publish your new keys',
+      publish: place === 'cards' ? 'Save the file that checks your releases' : 'Publish your new keys',
       'use-signing-key': 'Use sign-a in your release',
       'store-cards': 'Put the root cards away',
     };
@@ -141,24 +144,18 @@ describe('the GPG key for software', () => {
     for (const secret of SECRETS) expect(all).not.toContain(secret);
   });
 
-  it('on cards that are there already makes no new root card', async () => {
+  it('takes two new root cards, also when the person has root cards already', async () => {
     me.controls.jump('made');
     const want: Want = { ...SOFTWARE, signPlace: 'cards' };
+    for (const newCards of [false, true]) {
+      const preview = await me.engine.preview({ ...want, newCards });
+      expect(preview.have.map((h) => h.thing.name)).toEqual(['root-c', 'root-d', 'sign-a']);
+      expect(preview.plan.ready).not.toContain('with their PINs');
+    }
     const preview = await me.engine.preview(want);
-    expect(preview.have.map((h) => h.thing.name)).toEqual(['root-a', 'root-b', 'sign-a']);
-    expect(preview.plan.ready).toContain('root-a and root-b, with their PINs');
-    expect(preview.plan.ready).not.toContain('an empty card for root-');
-    expect((await me.engine.preview({ ...want, newCards: true })).have.map((h) => h.thing.name)).toEqual(['root-c', 'root-d', 'sign-a']);
     me.answer(preview.ask ?? { kind: 'old-key' }, { passphrase: TYPED.passphrase });
-    expect(needsCards()).toEqual(['sign-a']);
+    expect(needsCards()).toEqual(['root-c', 'root-d', 'sign-a']);
     expect(kinds()).not.toContain('passphrase');
-    // The PINs of root cards that ritueel knows are asked, before the first touch.
-    goToPlace(me, 'Make the two main keys', wait);
-    for (const name of ['root-a', 'root-b']) me.plugCard(name);
-    expect(me.asks('begin').pins.map((p) => [p.card, p.which])).toEqual([
-      ['root-a', 'root-card'],
-      ['root-b', 'root-card'],
-    ]);
   });
 });
 
@@ -288,20 +285,20 @@ describe('your keys', () => {
     ]);
   });
 
-  it('two keys on the same two cards: each card says both, and no name is used twice', async () => {
+  it('a GPG key and a software key: each has its cards, and no name is used twice', async () => {
     me.controls.jump('both-made');
     const view = me.engine.view();
-    expect(view.owners.map((o) => o.name)).toEqual(['Person Example']);
-    expect(view.cards.find((c) => c.name === 'root-a')?.holds).toEqual(['Your published main key.', 'Your published main key of “Example Tool”.']);
+    expect(view.cards.find((c) => c.name === 'root-a')?.holds).toEqual(['Your published main key.']);
+    expect(view.cards.find((c) => c.name === 'root-c')?.holds).toEqual(['Your published main key of “Example Tool”.']);
     expect(view.cards.find((c) => c.name === 'sign-a')?.holds).toEqual(['A signing key for the releases of “Example Tool”.']);
     const next = await me.engine.preview({ ...WANT, cloudSign: true });
-    expect(next.have.map((h) => h.thing.name)).toEqual(['root-c', 'root-d', 'day-b', 'sign-b']);
+    expect(next.have.map((h) => h.thing.name)).toEqual(['root-e', 'root-f', 'day-b', 'sign-b']);
   });
 });
 
 describe('the area', () => {
   it('has a page for each of its steps and words for its steps with touches', () => {
-    expect(Object.keys(AREAS.places?.steps ?? {}).sort()).toEqual(['cloud-account', 'make-key', 'project', 'sign-account', 'use-key']);
+    expect(Object.keys(AREAS.places?.steps ?? {}).sort()).toEqual(['cloud-account', 'keyring', 'make-key', 'project', 'sign-account', 'use-key']);
     expect(Object.keys(AREAS.places?.runs ?? {}).sort()).toEqual(['bind-key', 'sign-key']);
   });
   it('begins a step with touches with the questions that it needs, and no others', () => {

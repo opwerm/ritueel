@@ -60,7 +60,7 @@ const (
 // The serial numbers of the cards by the names that the goal gives them, and of a card that nobody named. The last three are the root cards of a
 // bundle of companytest.
 var serials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404, "strange": 20000909, "root-c": 20000505, "root-d": 20000606,
-	"root-1": 1234567, "root-2": 7654321, "added-c": 8800002}
+	"root-1": 1234567, "root-2": 7654321, "added-c": 8800002, "sign-a": 20000707}
 
 var allSecrets = []string{ownersPass, exportPass, keyPass, rootPINs, dayPINs}
 
@@ -195,6 +195,8 @@ type rig struct {
 	t        *testing.T
 	keeper   *memory
 	practice *memory // the list of practising, when the program has one
+	// stored gives the keeper of each start in the place of keeper, when a test uses the one on the disk.
+	stored   func() Keeper
 	places   *spots
 	computer *computer
 	maker    *attesttest.Maker
@@ -630,9 +632,13 @@ func (r *rig) start() *Sitting {
 	if r.practice != nil {
 		practice = r.practice
 	}
+	var keeper Keeper = r.keeper
+	if r.stored != nil {
+		keeper = r.stored()
+	}
 	s, err := New(ctx, Config{
 		Publish: run, Lists: r.lists,
-		Window: r.person, Keeper: r.keeper, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
+		Window: r.person, Keeper: keeper, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
 		Change: ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: verifier}},
 		Env: ceremony.Env{Self: func() (buildinfo.Program, error) {
 			return buildinfo.Program{Version: "v0.0.0-test", OSArch: "linux/amd64", SHA256: strings.Repeat("ab", 32)}, nil
@@ -813,7 +819,7 @@ func (r *rig) react(v View) {
 		for _, name := range now.Missing {
 			r.plug(name)
 		}
-	case now.Phase == PhaseDone && step.base().Kind == "root-certificate":
+	case now.Phase == PhaseDone && (step.base().Kind == "root-certificate" || step.base().Kind == StepKeyring):
 		act(`{"do":"next"}`)
 	case now.Phase == PhaseForm:
 		switch step.base().Kind {
@@ -821,6 +827,10 @@ func (r *rig) react(v View) {
 			act(`{"do":"root-name","name":"` + testRoot + `"}`)
 		case "root-certificate":
 			act(`{"do":"root-certificate-save"}`)
+		case StepProject:
+			act(`{"do":"project","name":"` + testProject + `","address":"releases@example.org"}`)
+		case StepKeyring:
+			act(`{"do":"keyring-save"}`)
 		case "publish":
 			// a person reads what the servers have, and goes on then
 			if answered(v) {

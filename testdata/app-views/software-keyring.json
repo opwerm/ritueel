@@ -1,0 +1,374 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tool",
+      "groups": [
+        {
+          "way": "software",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. You renew your keys every year.",
+          "tiles": [
+            {
+              "id": "software",
+              "title": "Quokka Tool",
+              "named": true,
+              "text": "Two main keys on two root cards. The first is the published one, and the second is its standby.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            },
+            {
+              "id": "sign-sign-a",
+              "title": "sign-a",
+              "named": true,
+              "text": "Signs your releases.",
+              "things": [
+                {
+                  "name": "sign-a",
+                  "kind": "card",
+                  "role": "sign",
+                  "colour": "rose"
+                }
+              ]
+            }
+          ],
+          "noSign": true
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "The published main key of Quokka Tool"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "The standby main key of Quokka Tool"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "sign-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "A signing key of Quokka Tool"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [],
+  "goal": {
+    "id": "first-software",
+    "title": "Make a GPG key for my software",
+    "way": "software",
+    "place": "cards",
+    "parts": [
+      "Prepare",
+      "Root cards",
+      "Signing key",
+      "Keyring file",
+      "Put away"
+    ],
+    "steps": [
+      {
+        "kind": "project",
+        "part": 0,
+        "title": "Name your project",
+        "needs": "a name and a release address"
+      },
+      {
+        "kind": "passphrase",
+        "part": 0,
+        "title": "Choose one passphrase",
+        "needs": "paper and a pen"
+      },
+      {
+        "kind": "end-places",
+        "part": 0,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-a ready",
+        "needs": "a new card",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-b ready",
+        "needs": "a new card",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-a",
+        "needs": "root-a, 1 touch",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-b",
+        "needs": "root-b, 1 touch",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the two main keys",
+        "needs": "root-a and root-b, about 13 touches, 5 minutes",
+        "run": "main-keys",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": true,
+        "touches": 13,
+        "sure": [
+          "Two new main keys are made, one on each card.",
+          "Each carries the name of the project and its release address for ever."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "new-card",
+        "part": 2,
+        "title": "Make sign-a ready",
+        "needs": "a new card",
+        "card": "sign-a",
+        "role": "sign",
+        "colour": "rose",
+        "nth": 3
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Make the signing key of sign-a",
+        "needs": "sign-a and root-a, about 2 touches, 3 minutes",
+        "run": "sign-key",
+        "card": "sign-a",
+        "cards": [
+          "root-a",
+          "sign-a"
+        ],
+        "only": false,
+        "touches": 2,
+        "sure": [
+          "sign-a makes one key to sign your releases.",
+          "Your published main key on root-a signs for it."
+        ]
+      },
+      {
+        "kind": "keyring",
+        "part": 3,
+        "title": "Save the file that checks your releases",
+        "needs": "a place for a file"
+      },
+      {
+        "kind": "root-away",
+        "part": 4,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-b"
+        ]
+      }
+    ],
+    "at": 11,
+    "open": true,
+    "now": {
+      "phase": "form",
+      "keyring": {
+        "project": "Quokka Tool",
+        "address": "releases@example.org",
+        "savedIn": "Blue stick",
+        "file": "quokka-tool-keyring-until-2028-01-30.gpg",
+        "prints": [
+          {
+            "name": "root-a",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          },
+          {
+            "name": "root-b",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          }
+        ]
+      }
+    }
+  },
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/software",
+        "kind": "top",
+        "way": "software",
+        "place": "cards",
+        "title": "Quokka Tool",
+        "address": "releases@example.org",
+        "names": [
+          "root-a",
+          "root-b"
+        ],
+        "things": [
+          {
+            "name": "root-a",
+            "kind": "card",
+            "role": "root",
+            "colour": "blue"
+          },
+          {
+            "name": "root-b",
+            "kind": "card",
+            "role": "root",
+            "colour": "gold"
+          }
+        ],
+        "until": "30 Dec 2029",
+        "renewBy": "30 Nov 2029",
+        "fingerprints": [
+          {
+            "name": "root-a",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          },
+          {
+            "name": "root-b",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          }
+        ],
+        "out": [],
+        "cards": [],
+        "places": []
+      },
+      {
+        "id": "owner-1/sign-sign-a",
+        "kind": "sign",
+        "way": "software",
+        "place": "cards",
+        "title": "Quokka Tool",
+        "names": [
+          "sign-a"
+        ],
+        "things": [
+          {
+            "name": "sign-a",
+            "kind": "card",
+            "role": "sign",
+            "colour": "rose"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [],
+        "places": []
+      }
+    ],
+    "cards": [
+      {
+        "id": "card-1",
+        "keys": [
+          {
+            "id": "owner-1/software",
+            "text": "The main key of Quokka Tool"
+          }
+        ],
+        "owners": []
+      },
+      {
+        "id": "card-2",
+        "keys": [
+          {
+            "id": "owner-1/software",
+            "text": "The main key of Quokka Tool"
+          }
+        ],
+        "owners": []
+      },
+      {
+        "id": "card-3",
+        "keys": [
+          {
+            "id": "owner-1/sign-sign-a",
+            "text": "A signing key of Quokka Tool"
+          }
+        ],
+        "owners": []
+      }
+    ],
+    "nextDay": {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "teal"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
+  }
+}

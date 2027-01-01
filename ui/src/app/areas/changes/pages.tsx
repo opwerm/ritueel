@@ -99,10 +99,11 @@ const Lines = ({ children }: { children: ReactNode }) => <ul className="mb-[1.4e
 const Line = ({ children }: { children: ReactNode }) => <li className={`${LINES} py-[7px] wrap-anywhere`}>{said(children)}</li>;
 
 export function FilesPage() {
-  const { changes } = useView();
+  const { changes, publish } = useView();
   if (!changes) return null;
   const { folders, settings, backups, done, keys } = changes;
-  const published = keys.find((k) => k.kind === 'top' && k.way !== 'root');
+  // Only a key that has a Publish page: ritueel publishes nothing of a software key on cards.
+  const published = keys.find((k) => k.kind === 'top' && publish?.some((p) => p.id === k.id));
   const many = folders.length > 1;
   return (
     <section>

@@ -4,13 +4,14 @@
 import { area } from '../area';
 import { CloudAccount, SignAccount } from './Accounts';
 import { SoftwareChoices } from './Choices';
+import { Keyring } from './Keyring';
 import { MakeKey } from './MakeKey';
 import { Project } from './Project';
 import { RUNS } from './runs';
 import { UseKey } from './UseKey';
 
 export const places = area({
-  steps: { project: Project, 'cloud-account': CloudAccount, 'sign-account': SignAccount, 'make-key': MakeKey, 'use-key': UseKey },
+  steps: { project: Project, 'cloud-account': CloudAccount, 'sign-account': SignAccount, 'make-key': MakeKey, 'use-key': UseKey, keyring: Keyring },
   runs: RUNS,
   choices: { software: SoftwareChoices },
 });

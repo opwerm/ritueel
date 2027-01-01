@@ -43,15 +43,19 @@ func (renewGoal) Read(wish window.Message) (Job, error) {
 	if !ok || w.Goal != wantRenew {
 		return nil, nil
 	}
-	root := strings.HasSuffix(w.Key, rootKeyEnd)
-	owner, ok := strings.CutSuffix(w.Key, gpgKeyEnd)
-	if root {
-		owner, ok = strings.CutSuffix(w.Key, rootKeyEnd)
+	root, software := strings.HasSuffix(w.Key, rootKeyEnd), strings.HasSuffix(w.Key, softwareKeyEnd)
+	end := gpgKeyEnd
+	switch {
+	case root:
+		end = rootKeyEnd
+	case software:
+		end = softwareKeyEnd
 	}
+	owner, ok := strings.CutSuffix(w.Key, end)
 	if !ok || owner == "" {
 		return nil, fmt.Errorf("%w: the wish names no main key", window.ErrMessage)
 	}
-	return &renewJob{owner: owner, root: root}, nil
+	return &renewJob{owner: owner, root: root, software: software}, nil
 }
 
 // Resume implements [Goal].
@@ -67,6 +71,8 @@ type renewJob struct {
 	owner string
 	// root is true for a certificate root, and false for a GPG key.
 	root bool
+	// software is true for the GPG key of a software project, and standby when its standby's own card signs.
+	software, standby bool
 	// signer is the card that signs, until the new end of what is renewed first, and touches how often the card is touched.
 	signer, until string
 	touches       int
@@ -74,7 +80,7 @@ type renewJob struct {
 
 func (j *renewJob) find(s sight) (*Facts, error) {
 	for _, f := range s.bundles {
-		if s.owner(f.Dir) == j.owner && (j.root && f.Company != nil || !j.root && f.Published != "") {
+		if s.owner(f.Dir) == j.owner && (j.root && f.Company != nil || j.software && f.hasSoftwareKeys() || !j.root && !j.software && f.Published != "") {
 			return f, nil
 		}
 	}
@@ -207,6 +213,9 @@ func newCRLEnd(p *ceremony.PlanOut) time.Time {
 
 // lead says the new end dates, and keeps the first of them.
 func (j *renewJob) lead(e ends) string {
+	if j.software {
+		return j.softwareLead(e)
+	}
 	switch {
 	case j.root:
 		j.until = dayText(e.main)
@@ -236,6 +245,9 @@ func (j *renewJob) lead(e ends) string {
 
 // rows are the parts of the plan.
 func (j *renewJob) rows(publishes bool) []ChangeRow {
+	if j.software {
+		return j.softwareRows()
+	}
 	back := ChangeRow{Title: "Put " + j.signer + " back", Does: "In its place."}
 	what := ChangeRow{Title: "New dates", Does: fmt.Sprintf("ritueel gives every key a new last day. You need %s and its PIN. %s.", j.signer, touchesText(j.touches))}
 	if j.root {
@@ -252,9 +264,13 @@ func (j *renewJob) rows(publishes bool) []ChangeRow {
 // Preview implements [Job].
 func (j *renewJob) Preview(f *Facts) (any, error) {
 	p := ChangesPreview{Who: List[Who]{{Text: "Others fetch your public key again."}}, Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}}
-	if j.root {
+	switch {
+	case j.software:
+		p.Who, p.Guide = List[Who]{{Text: "Whoever checks your releases fetches your public key again."}}, nil
+		p.NotBuilt = keyringBySelf
+	case j.root:
 		p.Who, p.Guide = List[Who]{{Text: "Your machines need the new root certificate before the old one ends."}}, nil
-	} else if !f.Publishes {
+	case !f.Publishes:
 		p.NotBuilt = notPublished
 	}
 	p.Lead = "Renew for a year."
@@ -282,6 +298,7 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 		return p.cannot(realRefused), nil
 	}
 	j.signer, j.touches = r.signer, int(r.plan.Plan.Touches)
+	j.standby = j.software && r.signer == f.Software.Standby
 	p.Lead = j.lead(newEnds(r.plan))
 	p.Rows = j.rows(f.Publishes)
 	p.Ready, p.CanStart = r.signer+" and its PIN.", true
@@ -293,18 +310,26 @@ func (j *renewJob) renewsFrom(f *Facts) time.Time {
 	if j.root {
 		return f.Company.RenewalFrom
 	}
+	if j.software {
+		return softwareFrom(f)
+	}
 	return f.DayEnd.AddDate(0, -renewFromMonths, 0)
 }
 
 // Outline implements [Job].
 func (j *renewJob) Outline(f *Facts) Outline {
+	j.software = !j.root && f.hasSoftwareKeys()
 	if r, err := j.look(f); err == nil && r.plan != nil && (j.signer == "" || j.signer == r.signer) {
 		j.signer, j.touches = r.signer, int(r.plan.Plan.Touches)
+		j.standby = j.software && r.signer == f.Software.Standby
 		j.lead(newEnds(r.plan))
 	}
 	way, run := wayGPG, RunRenew
 	if j.root {
 		way, run = wayRoot, RunRenewRoot
+	}
+	if j.software {
+		way = waySoftware
 	}
 	out := Outline{Title: "Renew for a year", Way: way, Place: placeCards, Parts: []string{"Renew", "Put away"}, Later: true}
 	renew := &TouchStep{Base: Base{Kind: "touch", Part: 0, Title: "Renew your keys", Needs: j.signer + " and its PIN"},
@@ -328,7 +353,10 @@ func (j *renewJob) Outline(f *Facts) Outline {
 		apart = cards[1]
 	}
 	back := 1
-	if f.Publishes && !j.root { // a certificate root is not published
+	if j.software { // a software key is not published here: its new keyring file is saved
+		out.Parts, back = []string{"Renew", "Keyring file", "Put away"}, 2
+		out.Steps = append(out.Steps, keyringWork(1))
+	} else if f.Publishes && !j.root { // a certificate root is not published
 		out.Parts, back = []string{"Renew", "Publish", "Put away"}, 2
 		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish what changed"), Which: "changed", Main: f.Published}))
 	}

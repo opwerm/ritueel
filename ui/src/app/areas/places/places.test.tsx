@@ -93,7 +93,10 @@ describe('the words', () => {
   });
 
   it('the last step puts the things away, and then the software key is made', () => {
-    expect(words(SOFTWARE, 'Publish your new keys')).not.toContain('This page is not part of the app yet.');
+    const keyring = words(SOFTWARE, 'Save the file that checks your releases');
+    expect(keyring).toContain('Save the file');
+    expect(keyring).toContain('What to publish, and where');
+    expect(keyring).not.toContain('This page is not part of the app yet.');
     expect(words({ ...SOFTWARE, place: 'file' }, 'Put the USB sticks away')).toContain('USB stick');
     doPlaceStep(me, wait);
     expect(now()).toContain('Two things are left.');

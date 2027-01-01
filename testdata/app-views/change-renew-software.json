@@ -1,0 +1,25 @@
+{
+  "lead": "After this your signing keys are valid until 30 Dec 2028.",
+  "notBuilt": "ritueel publishes nothing of a software key yet. You publish the keyring file yourself.",
+  "rows": [
+    {
+      "title": "New dates",
+      "does": "ritueel gives your keys a new last day. You need root-a and its PIN. 2 touches."
+    },
+    {
+      "title": "Keyring file",
+      "does": "Save the new file, and publish it yourself in place of the old one."
+    },
+    {
+      "title": "Put root-a back",
+      "does": "In its place."
+    }
+  ],
+  "ready": "root-a and its PIN.",
+  "who": [
+    {
+      "text": "Whoever checks your releases fetches your public key again."
+    }
+  ],
+  "canStart": true
+}

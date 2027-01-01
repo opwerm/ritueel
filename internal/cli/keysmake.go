@@ -13,8 +13,8 @@ import (
 	"ritueel.id/ritueel/internal/guide"
 )
 
-// The goal commands `ritueel keys make gpg`, `ritueel keys make root` and `ritueel keys sign intermediate` (record 0022).
-// What they need of the computer is [Env.Goals]. The other goals of `keys make` are not built, and say so.
+// The goal commands `ritueel keys make gpg`, `ritueel keys make root`, `ritueel keys make software` and `ritueel keys sign
+// intermediate` (record 0022). What they need of the computer is [Env.Goals].
 
 const flagPlace = "place"
 
@@ -37,6 +37,17 @@ var makeRootSpec = spec{
 		return []ucli.Flag{&ucli.StringFlag{Name: flagPlace, Usage: "where the root keys live: cards, cloud or file; asked when left out; only `PLACE` cards is built"}}
 	},
 	run:     runMakeRoot,
+	secrets: opensSecrets,
+}
+
+var makeSoftwareSpec = spec{
+	name:      "software",
+	usage:     "make a GPG key for your software, one question at a time (test keys on test cards only)",
+	argsUsage: "[--place cards]",
+	flags: func() []ucli.Flag {
+		return []ucli.Flag{&ucli.StringFlag{Name: flagPlace, Usage: "where the main key lives: cards, cloud or file; asked when left out; only `PLACE` cards is built"}}
+	},
+	run:     runMakeSoftware,
 	secrets: opensSecrets,
 }
 
@@ -68,7 +79,7 @@ var makeSpec = spec{
 	name:    "make",
 	usage:   "make new keys",
 	secrets: opensNothing,
-	subs:    []spec{makeGPGSpec, makeRootSpec},
+	subs:    []spec{makeGPGSpec, makeRootSpec, makeSoftwareSpec},
 	run: func(_ context.Context, c *Call) (*Result, error) {
 		if err := noArguments("keys make", c.Args); err != nil {
 			return nil, err
@@ -83,6 +94,10 @@ func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
 
 func runMakeRoot(ctx context.Context, c *Call) (*Result, error) {
 	return runMake(ctx, c, "keys make root", goalterm.MakeRoot)
+}
+
+func runMakeSoftware(ctx context.Context, c *Call) (*Result, error) {
+	return runMake(ctx, c, "keys make software", goalterm.MakeSoftware)
 }
 
 // runMake is a goal command. It is for a person at a terminal: it has no --confirm and no JSON (record 0022, rule 10).

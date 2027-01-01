@@ -139,7 +139,7 @@ const namesDown: Check<string[]> = (value) => {
 const path: Check<string> = (value) => (typeof value === 'string' && value.startsWith('/') ? undefined : ' is no path of a place');
 
 const chooseForm = members<Choice.ChooseView>({
-  kind: word<Choice.ChooseKind>({ 'old-key': 1, 'backup-place': 1, 'keys-folder': 1, 'certificate-place': 1, request: 1, 'answer-place': 1, 'end-place': 1 }),
+  kind: word<Choice.ChooseKind>({ 'old-key': 1, 'backup-place': 1, 'keys-folder': 1, 'certificate-place': 1, request: 1, 'answer-place': 1, 'end-place': 1, 'keyring-place': 1 }),
   nth: maybe(count),
   places: list(
     members<Choice.ChoosePlace>({ kind: word<Choice.PlaceKind>({ stick: 1, disk: 1, desktop: 1, documents: 1, downloads: 1, home: 1 }), name: text, path }),
@@ -221,6 +221,8 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'root-name': { name: text },
   'root-certificate-place': {},
   'root-certificate-save': {},
+  'keyring-place': {},
+  'keyring-save': {},
   'root-installed': { root: text },
   'root-away': { there: texts },
   'sign-program': { id: program },
@@ -363,6 +365,7 @@ const placeSteps = {
   'sign-account': { ...base, key: text, own: flag },
   'make-key': { ...base, which: word<'main' | 'old' | 'sign' | 'bind'>({ main: 1, old: 1, sign: 1, bind: 1 }), thing, binds: maybe(text), signer: maybe(text) },
   'use-key': { ...base, key: thing, own: flag },
+  keyring: base,
 };
 const step = kinds<App.Step, 'kind'>('kind', { ...firstSteps, ...rootSteps, ...changeSteps, ...placeSteps, publish: { ...base, ...sends } });
 
@@ -490,6 +493,9 @@ const now = members<App.Now>({
     members<NonNullable<App.Now['oldKey']>>({ from: word<'gpg' | 'file'>({ gpg: 1, file: 1 }), inGpg: oldKey, file: maybe(text), noFile: maybe(flag), opened: maybe(oldKey), none: maybe(flag) }),
   ),
   places: maybe(texts),
+  keyring: maybe(
+    members<Places.Keyring>({ project: text, address: text, savedIn: text, file: text, prints: list(members<{ name: string; text: string }>({ name: text, text })) }),
+  ),
   root: maybe(
     members<RootNow>({
       certificate: maybe(
@@ -646,6 +652,7 @@ const facts = members<Publish.PublishFacts>({
   noYes: maybe(text),
   practice: maybe(flag),
   noCopy: maybe(flag),
+  sending: maybe(flag),
   ask: maybe(members<Publish.PublishAsk>({ kind: word<'send'>({ send: 1 }), ...send })),
 });
 

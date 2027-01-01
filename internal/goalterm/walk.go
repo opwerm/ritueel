@@ -39,6 +39,7 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 			continue
 		}
 		seen, w.root, w.goal = true, v.Goal.Way == wayRoot, v.Goal.ID
+		w.software = v.Goal.Way == waySoftware
 		if open {
 			continue
 		}
@@ -185,6 +186,11 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 			return err
 		}
 		return w.act(ctx, `{"do":"next"}`)
+	case now.Phase == app.PhaseDone && base(step).Kind == app.StepKeyring && now.Keyring != nil:
+		if _, err := w.enter(ctx, "The file is saved in "+now.Keyring.SavedIn+". ritueel publishes nothing: put it on the release page of your project, and the fingerprints on its site. Press Enter to go on, or type stop."); err != nil {
+			return err
+		}
+		return w.act(ctx, `{"do":"next"}`)
 	case now.Phase == app.PhaseForm:
 		return w.form(ctx, step, now)
 	}
@@ -234,6 +240,10 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 		return w.who(ctx)
 	case app.StepRootName:
 		return w.rootName(ctx)
+	case app.StepProject:
+		return w.project(ctx)
+	case app.StepKeyring:
+		return w.keyring(ctx, now)
 	case stepCertificate:
 		return w.certificate(ctx, now)
 	case app.StepEndPlaces:
@@ -348,6 +358,45 @@ func (w *walker) certificate(ctx context.Context, now app.Now) error {
 	return w.act(ctx, `{"do":"root-certificate-save"}`)
 }
 
+// project is the step "name your project".
+func (w *walker) project(ctx context.Context) error {
+	w.c.say("The name of the project and the release address are written into the keys. Everybody who checks a release sees them.")
+	answers := map[string]string{"do": "project"}
+	for _, q := range []struct{ member, words string }{{"name", "the name of the project"}, {"address", "the release address, such as releases@example.org"}} {
+		w.c.say("Type %s and press Enter, or type stop.", q.words)
+		line, err := w.c.line()
+		if err != nil || line == "stop" {
+			return w.stop(ctx)
+		}
+		answers[q.member] = line
+	}
+	text, err := json.Marshal(answers)
+	if err != nil {
+		return err
+	}
+	return w.act(ctx, string(text))
+}
+
+// keyring is the step that saves the keyring file, before the file is saved.
+func (w *walker) keyring(ctx context.Context, now app.Now) error {
+	k := now.Keyring
+	if k == nil {
+		return nil
+	}
+	w.c.say("The keyring file holds the public keys of %s. Whoever checks your releases needs it.", k.Project)
+	for _, p := range k.Prints {
+		w.c.say("  %s: %s", p.Name, p.Text)
+	}
+	line, err := w.enter(ctx, "Press Enter to save "+k.File+" in "+k.SavedIn+", or type other to choose a folder, or stop.", "other")
+	if err != nil {
+		return err
+	}
+	if line == "other" {
+		return w.act(ctx, `{"do":"keyring-place"}`)
+	}
+	return w.act(ctx, `{"do":"keyring-save"}`)
+}
+
 // openKey is the step "open your old key". The computer names the file that it found, and "other" opens the choice of
 // another one. "none" goes on with a first key, without an old one.
 func (w *walker) openKey(ctx context.Context, now app.Now) error {
@@ -417,7 +466,11 @@ func (w *walker) end(v app.View) Done {
 		done, never = "Your root signed the certificate of "+w.service+".", ""
 	case v.Just.Made == wayRoot:
 		done, never = "Your certificate root is made.", ""
+	case v.Just.Made == waySoftware:
+		done = "Your software key is made."
 	case v.Just.Made != "":
+	case w.software:
+		done = "Done. With real keys you would now publish your new keyring file yourself."
 	case w.root:
 		done = "Done. With a real root you would now publish its new files yourself."
 	default:

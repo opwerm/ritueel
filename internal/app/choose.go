@@ -32,6 +32,8 @@ const (
 	chooseEndPlace = "end-place"
 	// chooseCertificatePlace is the folder for the root certificate.
 	chooseCertificatePlace = "certificate-place"
+	// chooseKeyringPlace is the folder for the keyring file of a software key.
+	chooseKeyringPlace = "keyring-place"
 	// chooseRequest is the request file of a service, and chooseAnswerPlace the folder for the answer.
 	chooseRequest     = "request"
 	chooseAnswerPlace = "answer-place"
