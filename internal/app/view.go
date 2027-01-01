@@ -290,6 +290,8 @@ type CardBackStep struct {
 	Base
 	Card      string `json:"card"`
 	ApartFrom string `json:"apartFrom,omitempty"`
+	// UseNotSaved is the day-to-day card whose page "Use it on this computer" was left as done with no file saved.
+	UseNotSaved string `json:"useNotSaved,omitempty"`
 }
 
 // TouchStep is a step in which known cards are touched.
@@ -320,6 +322,8 @@ type FilesStep struct {
 type AwayStep struct {
 	Base
 	Cards List[string] `json:"cards"`
+	// UseNotSaved is as in [CardBackStep].
+	UseNotSaved string `json:"useNotSaved,omitempty"`
 }
 
 // Phase is how far the step of now is.

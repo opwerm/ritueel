@@ -415,8 +415,11 @@ export const first: TryPart = {
     'card-used': (m, { card }) => {
       if (m.world.toUse === card) m.world.toUse = undefined;
       const step = m.current()?.step;
-      if (step?.kind === 'use-card' && step.card === card) m.next();
-      else m.changed();
+      if (step?.kind === 'use-card' && step.card === card) {
+        const after = m.world.goal?.steps[m.world.goal.at + 1]?.step;
+        if ((after?.kind === 'root-away' || after?.kind === 'card-back') && m.world.useSaved !== card) after.useNotSaved = card;
+        m.next();
+      } else m.changed();
     },
     'card-use-later': (m, { card }) => {
       const step = m.current()?.step;

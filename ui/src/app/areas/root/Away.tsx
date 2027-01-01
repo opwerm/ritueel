@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import { Art } from '../../draw/Art';
 import { useEngine, useView } from '../../engine/context';
-import { PASSPHRASE_APART } from '../../lib/words';
+import { PASSPHRASE_APART, useNotSaved } from '../../lib/words';
 import { Actions, Button, Check, H1, Lead, Quiet } from '../../ui/bits';
 import { LINES } from '../../ui/layout';
-import { Mono } from '../../ui/T';
+import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
 
 const WHY = 'In two different places, so that one fire or one thief cannot take both. ritueel does not ask where: only you know.';
@@ -25,6 +25,11 @@ export function Away({ step, now }: StepProps<'root-away'>) {
     <>
       <H1>{onCards ? 'Put the root cards away.' : 'Put the USB sticks away.'}</H1>
       <Lead>{WHY}</Lead>
+      {step.useNotSaved && (
+        <Quiet say>
+          <T>{useNotSaved(step.useNotSaved)}</T>
+        </Quiet>
+      )}
       {onCards ? (
         <ul className="mt-2 mb-3.5 max-w-[700px]">
           {step.cards.map((name, i) => {

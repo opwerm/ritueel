@@ -3,11 +3,15 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"ritueel.id/ritueel/internal/window"
 )
 
 // The commands that ritueel saves are those of the guides, and each guide has its title.
@@ -79,4 +83,47 @@ func TestTheStepOfThisComputerSavesTheKeyAndKeepsALine(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.walk(func(v View) bool { return finished(v) && !line(v) })
+}
+
+// "Done" with no file saved goes on, and the next page is told so. A saved file or "Later" gives no note.
+func TestDoneWithNoSavedFileIsSaidOnTheNextStep(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		save bool
+		word string
+		want string
+	}{
+		"done, not saved":  {word: "card-used", want: "day-a"},
+		"done, saved":      {save: true, word: "card-used"},
+		"later, not saved": {word: "card-use-later"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.start()
+			r.walk(at("use-card", PhaseForm))
+			if c.save {
+				if err := r.do(`{"do":"use-save","card":"day-a"}`); err != nil {
+					t.Fatal(err)
+				}
+				r.walk(func(v View) bool {
+					return slices.ContainsFunc(v.Cards, func(card Card) bool { return card.Use != nil && card.Use.Saved != nil })
+				})
+			}
+			// the step takes the next answer a moment after it says that the files are saved
+			answer := `{"do":"` + c.word + `","card":"day-a"}`
+			err := r.do(answer)
+			for tries := 0; errors.Is(err, window.ErrNotNow) && tries < 500; tries++ {
+				time.Sleep(10 * time.Millisecond)
+				err = r.do(answer)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := r.walk(at("root-away", PhaseForm))
+			if step := v.Goal.Steps[v.Goal.At].(*AwayStep); step.UseNotSaved != c.want {
+				t.Errorf("the step says %q, want %q", step.UseNotSaved, c.want)
+			}
+		})
+	}
 }

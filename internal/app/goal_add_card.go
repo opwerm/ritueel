@@ -129,7 +129,9 @@ func (j *addCardJob) Outline(f *Facts) Outline {
 	if f.Window {
 		out.Steps = append(out.Steps, useCard(name, back-1, &j.use))
 		do := last.Do
+		back, _ := last.View.(*CardBackStep)
 		last.Do = func(ctx context.Context, l *Leader) error {
+			l.noteUseNotSaved(&back.UseNotSaved, name, j.use)
 			if err := do(ctx, l); err != nil {
 				return err
 			}
