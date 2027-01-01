@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony"
-	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
@@ -39,10 +38,10 @@ type SigningNow struct {
 // SigningEntry is an entry of signing_keys, with what the bundle says of its key.
 type SigningEntry struct {
 	wanted.SigningKey
-	// Asked is true once a ceremony asked AWS for the key, so that a key may stand there. ARN and Fingerprint are those of
-	// the finished key, "" while there is none.
-	Asked            bool
+	// ARN and Fingerprint are those of the key of the finished request, "" while there is none.
 	ARN, Fingerprint string
+	// Ended is true when the main key signed for it and then ended it.
+	Ended bool
 }
 
 const (
@@ -52,8 +51,12 @@ const (
 	signingWaits       = "ritueel waits until AWS refuses the admin role. That can take up to 5 minutes."
 	signingRealRefused = "This version makes test keys only, and these keys are not marked as test keys. Nothing was changed."
 	signingWaitsFor    = "The files of your keys still wait for another step. ritueel apply does it. Then try again."
-	signingPlanHas     = "A signing key in AWS KMS needs this and the two root cards."
-	workflowTitle      = "What your release workflow needs"
+	signingRenewFirst  = "Your keys are due for renewal. Renew them first, with “Renew for a year” on the page of your key. Then try again."
+	signingNoPlan      = "This goal keeps no saved plan. When ritueel is closed before the end, start “Add a signing key” again."
+	noKeyWords         = "AWS refused to make the key, and no key was made. Look at the signing role and the other settings, correct them, " +
+		"and try again."
+	signingPlanHas = "A signing key in AWS KMS needs this and the two root cards."
+	workflowTitle  = "What your release workflow needs"
 )
 
 // signingPart is what a goal that makes a signing key in AWS KMS holds.
@@ -61,6 +64,8 @@ type signingPart struct {
 	cloud cloudAccess
 	// entered is true once the person gave the place of the key in this run.
 	entered bool
+	// note is what else the page before the yes says.
+	note string
 }
 
 func (j *signingPart) access() *cloudAccess { return &j.cloud }
@@ -71,9 +76,9 @@ func (j *signingPart) access() *cloudAccess { return &j.cloud }
 func signingEntries(fsys fsx.FS, settings *wanted.Settings) []SigningEntry {
 	var out []SigningEntry
 	for _, k := range settings.SigningKeys() {
-		e := SigningEntry{SigningKey: k, Asked: askedInHistory(fsys, k.Name)}
+		e := SigningEntry{SigningKey: k}
 		if arn, print, err := finishedKey(fsys, k.Name); err == nil {
-			e.Asked, e.ARN, e.Fingerprint = true, arn, print
+			e.ARN, e.Fingerprint = arn, print
 		}
 		out = append(out, e)
 	}
@@ -112,58 +117,58 @@ func finishedKey(fsys fsx.FS, name string) (arn, print string, err error) {
 	return evidence.KeyARN, sub.Fingerprint(), nil
 }
 
-// askedInHistory reports whether a ceremony of the bundle wrote that it asks AWS for the key of the entry.
-func askedInHistory(fsys fsx.FS, name string) bool {
-	ceremonies, err := fsx.ReadDir(fsys, "history")
-	if err != nil {
-		return false
-	}
-	for _, c := range ceremonies {
-		dir := "history/" + c.Name() + "/"
-		raw, err := fsx.ReadFile(fsys, dir+files.PlanFile)
-		if err != nil {
-			continue
-		}
-		plan, err := files.ReadPlan(raw)
-		if err != nil || plan.CloudSigningKey == nil {
-			continue
-		}
-		sub, ok := plan.CloudSigningSubkey()
-		if lines, _, err := fsx.ReadJournal(fsys, dir+files.BirthsFile); ok && sub.Entry == name && err == nil && len(lines) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// boundSigning reports whether the main key signed for the key of the entry.
+// boundSigning reports whether the main key ever signed for the key of the entry, also for one that is ended now: the
+// engine binds none of that name again.
 func (f *Facts) boundSigning(name string) bool {
-	return f.Software != nil && slices.ContainsFunc(f.Software.Signing, func(s SoftwareSigning) bool { return s.Name == name })
+	return f.Software != nil && slices.Contains(f.Software.Bound, name)
 }
 
-// pendingSigning is the entry whose key the main key did not sign for yet: one that AWS was asked for before any other.
+// pendingSigning is the entry whose key the next ceremony of the bundle binds, as the engine chooses it: one with a
+// finished request first, and else the first by name.
 func (f *Facts) pendingSigning() (entry SigningEntry, ok bool) {
 	if f.Software == nil {
 		return entry, false
 	}
 	for _, e := range f.Software.KMS {
-		if !f.boundSigning(e.Name) && (!ok || e.Asked && !entry.Asked) {
+		if f.boundSigning(e.Name) {
+			continue
+		}
+		stands, best := e.ARN != "", entry.ARN != ""
+		if !ok || stands && !best || stands == best && e.Name < entry.Name {
 			entry, ok = e, true
 		}
 	}
 	return entry, ok
 }
 
-// cloudSigning is the signing key in AWS KMS that the main key signed for.
+// cloudSigning is the signing key in AWS KMS that the main key signed for, and that is not ended.
 func (f *Facts) cloudSigning() (entry SigningEntry, ok bool) {
+	return f.boundEntry(false)
+}
+
+// endedSigning is an entry whose signing key is ended, while no other one signs.
+func (f *Facts) endedSigning() (entry SigningEntry, ok bool) {
+	if _, signs := f.cloudSigning(); signs {
+		return entry, false
+	}
+	return f.boundEntry(true)
+}
+
+func (f *Facts) boundEntry(ended bool) (entry SigningEntry, ok bool) {
 	if f.Software == nil {
 		return entry, false
 	}
-	i := slices.IndexFunc(f.Software.KMS, func(e SigningEntry) bool { return f.boundSigning(e.Name) })
+	i := slices.IndexFunc(f.Software.KMS, func(e SigningEntry) bool { return f.boundSigning(e.Name) && e.Ended == ended })
 	if i < 0 {
 		return entry, false
 	}
 	return f.Software.KMS[i], true
+}
+
+// endedWords say what a person does with the entry of an ended key that ritueel did not write.
+func endedWords(name string) string {
+	return "Your signing key " + name + " is ended. Take the entry " + name + " out of signing_keys in ritueel.yaml in the folder of your keys, " +
+		"and then try again."
 }
 
 /* ---- the entry in ritueel.yaml ---- */
@@ -219,10 +224,11 @@ func writeSigningEntry(dir string, before *wanted.SigningKey, k wanted.SigningKe
 	return "", change(dir, func(w *fsx.Writer) error { return put(w, dir, wanted.SettingsPath, text) })
 }
 
-// abandonSigning takes out the entry that ritueel wrote, while AWS was never asked for its key.
+// abandonSigning takes out the entry that ritueel wrote, while it has no finished key. A key that a run left is said from the
+// history, which stays.
 func abandonSigning(f *Facts) error {
 	e, ok := f.pendingSigning()
-	if !ok || e.Asked || f.Open != "" {
+	if !ok || e.ARN != "" || f.Open != "" {
 		return nil
 	}
 	rest, ours := ownBlock(f.Dir, e.SigningKey)
@@ -248,13 +254,19 @@ func signingRefused(f *Facts) string {
 	if !f.Test && !f.realRootCards {
 		return signingRealRefused
 	}
-	if _, pending := f.pendingSigning(); pending || f.Open != "" {
-		return "" // the entry is what waits, or the stopped run is closed first
+	if f.Open != "" {
+		return "" // the stopped run is closed first
 	}
-	if due, err := dueNow(f); err != nil || due != next.Nothing {
+	_, pending := f.pendingSigning()
+	switch due, err := dueNow(f); {
+	case err != nil:
 		return signingWaitsFor
+	case due == next.Nothing || due == next.Subkeys && pending:
+		return ""
+	case due == next.Renewal:
+		return signingRenewFirst
 	}
-	return ""
+	return signingWaitsFor
 }
 
 /* ---- the steps ---- */
@@ -262,8 +274,9 @@ func signingRefused(f *Facts) string {
 // signingSteps are the three steps of the key: where it shall be made, the sign-in, and the ceremony.
 func (j *signingPart) signingSteps(part int, roots []string) []Work {
 	made := func(f *Facts) bool { _, ok := f.cloudSigning(); return ok }
+	// without a finished key the settings are shown again in each run, so that a mistyped one can be corrected
 	settings := Work{View: &PlainStep{Base{Kind: StepSigningSettings, Part: part, Title: "Say where your signing key lives", Needs: "an AWS account with three roles"}},
-		Done: func(f *Facts) bool { e, ok := f.pendingSigning(); return made(f) || ok && (e.Asked || j.entered) },
+		Done: func(f *Facts) bool { e, ok := f.pendingSigning(); return made(f) || ok && (e.ARN != "" || j.entered) },
 		Do:   j.askPlace}
 	signIn := &CloudSignInStep{Base: Base{Kind: StepCloudSignIn, Part: part, Title: "Sign in to AWS", Needs: "a terminal on this computer"}}
 	in := Work{View: signIn, Done: func(f *Facts) bool { return j.cloud.signedIn || made(f) },
@@ -287,12 +300,26 @@ func (j *signingPart) askPlace(ctx context.Context, l *Leader) error {
 		return err
 	}
 	f := l.Facts()
-	var before *wanted.SigningKey
+	// before is the entry that keeps its name, and replaced that of an ended key, which goes out of ritueel.yaml
+	var before, replaced *wanted.SigningKey
 	typed := SigningNow{}
+	prefill := func(k wanted.SigningKey) {
+		typed = SigningNow{Account: k.Account, Region: k.Region, AdminRole: k.AdminRole, SigningRole: k.SigningRole, DeletionRole: k.DeletionRole}
+	}
 	if e, ok := f.pendingSigning(); ok {
 		k := e.SigningKey
 		before = &k
-		typed = SigningNow{Account: k.Account, Region: k.Region, AdminRole: k.AdminRole, SigningRole: k.SigningRole, DeletionRole: k.DeletionRole}
+		prefill(k)
+	} else if e, ok := f.endedSigning(); ok {
+		k := e.SigningKey
+		if err := l.sayEnded(ctx, f, e); err != nil {
+			return err
+		}
+		replaced = &k
+		prefill(k)
+	} else if left := f.Software.Left; len(left) > 0 {
+		k := left[len(left)-1].Plan
+		prefill(wanted.SigningKey{Account: k.Account, Region: k.Region, AdminRole: k.AdminRole, SigningRole: k.SigningRole, DeletionRole: k.DeletionRole})
 	}
 	for {
 		shown := typed
@@ -308,7 +335,16 @@ func (j *signingPart) askPlace(ctx context.Context, l *Leader) error {
 		} else {
 			k.Name = signingName(l.Facts())
 		}
-		why, err := writeSigningEntry(l.s.dir, before, k)
+		// an entry that is sent as it stands is used as it is, whoever wrote it
+		if before != nil && k == *before {
+			j.entered = true
+			return nil
+		}
+		old := before
+		if old == nil {
+			old = replaced
+		}
+		why, err := writeSigningEntry(l.s.dir, old, k)
 		if err != nil {
 			return err
 		}
@@ -318,6 +354,20 @@ func (j *signingPart) askPlace(ctx context.Context, l *Leader) error {
 		}
 		typed.Problem = why
 	}
+}
+
+// sayEnded says that the signing key is ended, and what the new one does to its entry. An entry that ritueel did not write
+// stays, and the goal stops with the words for it.
+func (l *Leader) sayEnded(ctx context.Context, f *Facts, e SigningEntry) error {
+	if _, ours := ownBlock(f.Dir, e.SigningKey); !ours {
+		if err := l.Say(ctx, haltTitle, endedWords(e.Name)); err != nil {
+			return err
+		}
+		return errHalt
+	}
+	return l.Say(ctx, "Your signing key "+e.Name+" is ended",
+		"When you give the place of the new key, ritueel takes the entry of the ended one out of ritueel.yaml.",
+		"The ended key stays in AWS KMS as "+e.ARN+". Take the signing role away from the workflow that used it. "+deleteWords(e.DeletionRole))
 }
 
 // refuse stops the goal when no signing key can be made now.
@@ -360,7 +410,7 @@ func (j *signingPart) signIn(ctx context.Context, l *Leader, step CloudSignInSte
 		}
 		switch act.word {
 		case actCloudYes:
-			j.cloud.signedIn = true
+			j.cloud.signedIn, j.entered = true, true
 			return nil
 		case actCloudOther:
 			found, problem = nil, ""
@@ -371,6 +421,9 @@ func (j *signingPart) signIn(ctx context.Context, l *Leader, step CloudSignInSte
 		found, problem = l.askSigningSession(ctx, signingOf(e.SigningKey), j.cloud.admin)
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if problem != "" {
+			j.entered = false // after a stop the settings are shown again: the admin role can be the mistake
 		}
 	}
 }
@@ -404,33 +457,67 @@ func (j *signingPart) makeKey(ctx context.Context, l *Leader, step TouchStep) er
 	}
 	published := f.Software.Published
 	step.Card, step.Cards = published, []string{published}
-	step.Sure = []string{
-		fmt.Sprintf("AWS KMS makes one key in the Region %s of the account %s. It stays in that Region.", e.Region, e.Account),
-		"The admin role makes it and signs with it once. Then only the signing role signs with it: " + e.SigningRole + ".",
-		"The role " + e.DeletionRole + " may schedule its deletion.",
-		"Your published main key on " + published + " signs for it, with one touch. That signature cannot be taken back.",
-		"The key is in an AWS account. Whoever controls that account can let another role sign with it.",
-		signingPrice, signingWaits, cloudUntried,
-	}
 	l.Change(&step)
 	return l.Ceremony(ctx, Ceremony{Kind: next.Subkeys, Phase: PhaseRun, Name: f.Name, Step: &step, Cloud: true,
-		Words:     boundKeyWords(published),
-		SignedOut: func() { j.cloud.signedIn = false }})
+		Words:     j.yesWords(published, f.secondKeyWords()),
+		SignedOut: func() { j.cloud.signedIn = false },
+		NoKey:     func() { j.entered, j.cloud.signedIn = false, false }, // the goal goes back to the first step that is not done
+		Refused:   func(r *ceremony.RefusedError) []string { return boundRefused(e, r) }})
 }
 
-// boundKeyWords puts the words of ritueel apply before the yes when a stopped ceremony left the finished key: no key is made
-// then, and the person is asked whether they stopped that ceremony.
-func boundKeyWords(published string) func(*ceremony.PlanOut, *TouchStep) {
+// yesWords puts the words of the page before the yes, from the plan that is run: the key, its place and its roles are those
+// of that plan. When a stopped ceremony left the finished key, no key is made, and the words are those of ritueel apply,
+// which ask whether the person stopped that ceremony. second are the lines about a key that an earlier run left.
+func (j *signingPart) yesWords(published string, second []string) func(*ceremony.PlanOut, *TouchStep) {
 	return func(plan *ceremony.PlanOut, step *TouchStep) {
-		found := plan.FoundCloudKeyWords()
-		if len(found) == 0 {
+		k := plan.CloudKey()
+		if k == nil {
 			return
 		}
-		found = append(found,
-			"Your published main key on "+published+" signs for it, with one touch. That signature cannot be taken back.",
-			ceremony.AcceptedCloudKeyLimit, signingPrice, cloudUntried)
-		step.Sure = found
+		signs := "Your published main key on " + published + " signs for it, with one touch. That signature cannot be taken back."
+		if found := plan.FoundCloudKeyWords(); len(found) > 0 {
+			step.Sure = append(slices.Clone(found), signs, ceremony.AcceptedCloudKeyLimit, signingPrice, cloudUntried)
+		} else {
+			step.Sure = append(slices.Clone(second),
+				fmt.Sprintf("AWS KMS makes one key in the Region %s of the account %s. It stays in that Region.", k.Region, k.Account),
+				"The admin role makes it and signs with it once. Then only the signing role signs with it: "+k.SigningRole+".",
+				"The role "+k.DeletionRole+" may schedule its deletion.",
+				signs,
+				"The key is in an AWS account. Whoever controls that account can let another role sign with it.",
+				signingPrice, signingWaits, cloudUntried)
+		}
+		if j.note != "" {
+			step.Sure = append(step.Sure, j.note)
+		}
 	}
+}
+
+// boundRefused are the words for a finished key that the engine does not bind: its reason, and the ways out in this window.
+// The key is not bound yet, so its request may be taken away; that of a bound key may not.
+func boundRefused(e SigningEntry, r *ceremony.RefusedError) []string {
+	if e.ARN == "" {
+		return nil
+	}
+	return []string{
+		"ritueel cannot bind the signing key " + e.ARN + ". The reason: " + r.Error(),
+		"Your main key did not sign for this key yet. When somebody changed the key or its policy, change it back, and try again.",
+		"Or take the folder requests/" + e.Name + " out of the folder of your keys, and try again: ritueel then makes another key, and names this one so " +
+			"that you can delete it. Never take away the folder of a key that your main key signed for.",
+	}
+}
+
+// signingWayOn is what is said after a stop that left a signing key: whether the next try goes on with it, and else which
+// role deletes it and how. "" for a run that makes none.
+func signingWayOn(p *planned) string {
+	out := p.c.Plan()
+	k := out.CloudKey()
+	if k == nil || out.Bindings == nil || len(out.Bindings.Subkeys) == 0 {
+		return ""
+	}
+	if exists(p.dir + "/requests/" + out.Bindings.Subkeys[0].Request) {
+		return "The next try goes on with this key. When you do not want it: " + deleteWords(k.DeletionRole)
+	}
+	return "ritueel cannot use this key again: the next try makes a second one. " + deleteWords(k.DeletionRole)
 }
 
 /* ---- after the key ---- */
@@ -477,12 +564,12 @@ func signingEnding(f *Facts) (stays, later string) {
 		return "The signing key in AWS KMS is made, and your main key signed for it.",
 			"Copy what your release workflow needs from the page of the key. " + auditWords(e)
 	}
-	if e, ok := f.pendingSigning(); ok && e.Asked {
-		words := "A key may be left in your AWS account " + e.Account + ", in " + e.Region + "."
-		if e.ARN != "" {
-			words = "A key is left in your AWS account: " + e.ARN + "."
+	if f.Software != nil && len(f.Software.Left) > 0 {
+		var words []string
+		for _, k := range f.Software.Left {
+			words = append(words, k.words()...)
 		}
-		return words, "The page of your key has “Add a signing key”, which goes on with it."
+		return strings.Join(words, " "), "“Add a signing key” is on the page of your key. " + signingPlanHas
 	}
 	return "No signing key in AWS KMS is made.", "The page of your key has “Add a signing key”. " + signingPlanHas
 }

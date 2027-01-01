@@ -130,7 +130,10 @@ func (w *walker) softwareStart(ctx context.Context, place guide.Place, v app.Vie
 	for _, k := range keys {
 		names = append(names, "add a signing key in AWS KMS to "+k.Title+", or save its keyring file again")
 	}
-	names = append(names, "make the keys of another project")
+	// with one owner who has the keys of a project, those of another one are always refused, so they are not offered
+	if len(v.Owners) != 1 {
+		names = append(names, "make the keys of another project")
+	}
 	i, err := w.pick("What do you want to do?", names)
 	if err != nil {
 		return err

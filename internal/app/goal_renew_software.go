@@ -12,6 +12,9 @@ func (j *renewJob) softwareLead(e ends) string {
 	case j.standby:
 		j.until = dayText(e.main)
 		return "After this your standby key is valid until " + j.until + "."
+	case e.below.IsZero() && e.main.IsZero(): // the main keys alone: the standby is confirmed again
+		j.until = dayText(e.standby)
+		return "After this your standby key is confirmed until " + j.until + "."
 	case e.below.IsZero():
 		j.until = dayText(e.main)
 		return "After this your main key is valid until " + j.until + "."

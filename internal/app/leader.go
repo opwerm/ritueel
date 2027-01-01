@@ -17,6 +17,8 @@ type Leader struct {
 	s *Sitting
 	// rest is what the page shows of the step when the goal stopped in the middle of it.
 	rest Now
+	// noKey is true when the run that just stopped made no signing key in AWS KMS.
+	noKey bool
 	// left is what stays to do after the goal.
 	left []Left
 	// pass is the one passphrase of the owner, nil until it was typed.

@@ -19,13 +19,14 @@ export type AwsStep = StepBase &
     | { kind: 'aws-run'; run: AwsRun; account: string; region: string; replicaRegion: string; facts: { name: string; text: string }[]; sure: string[] }
   );
 
-/** What the release workflow needs, as a line of "Left to do": the ARN of the key, its Region and the signing role. */
-export interface AwsLeft {
-  kind: 'release-workflow';
-  key: string;
-  region: string;
-  role: string;
-}
+/**
+ * The lines of "Left to do" of this area: what the release workflow needs (the ARN of the key, its Region and the signing
+ * role), and a key that is left in AWS KMS and is not bound. There `role` is the one that deletes it, and `key` is missing
+ * when the name of the key did not come back.
+ */
+export type AwsLeft =
+  | { kind: 'release-workflow'; key: string; region: string; role: string }
+  | { kind: 'signing-key-left'; key?: string; account: string; region: string; role: string; name: string; why: 'stands' | 'unused' };
 
 /** The sessions that ritueel found for the profiles that the person named. */
 export interface AwsNow {

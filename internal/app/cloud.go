@@ -324,7 +324,11 @@ func keysLeft(ctx context.Context, env ceremony.Env, dir, open string) []string 
 			Confirm: ceremony.Confirm{Flag: true}})
 		return nil
 	})
-	return cloudKeyLines(strings.Split(said.String(), "\n"))
+	out := cloudKeyLines(strings.Split(said.String(), "\n"))
+	for i := range out {
+		out[i] = strings.ReplaceAll(out[i], `\x20`, " ") // the place of a key is escaped for a terminal
+	}
+	return out
 }
 
 // cloudKeyLines picks from the words of a close what names a key in the account.

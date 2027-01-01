@@ -118,6 +118,8 @@ type Sitting struct {
 	work     sync.WaitGroup
 	// goals are the goroutines that lead or end a goal. They read the disk once more after the goal is gone.
 	goals sync.WaitGroup
+	// refused are the ceremonies of this run of the program in which AWS made no signing key.
+	refused map[string]bool
 }
 
 var _ window.Program = (*Sitting)(nil)
@@ -262,6 +264,7 @@ func (s *Sitting) read(ctx context.Context, book Book, dir string) (*Facts, erro
 	f.now, f.env, f.realRootCards = s.cfg.Now, s.env(), s.cfg.RealRootCards
 	f.Window = s.cfg.Typed == nil
 	f.Publishes = s.cfg.Publish != nil && f.Window
+	s.withoutRefused(f)
 	return f, nil
 }
 
@@ -335,7 +338,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(slices.Clone(s.left), s.publishLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(append(slices.Clone(s.left), s.publishLeft()...), s.signingLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
 		Publish: s.publishFacts(), Practice: s.practice}
 	if s.goal != nil {
 		g := *s.goal
@@ -700,7 +703,9 @@ func (s *Sitting) end(l *Leader, err, why error) {
 			s.mu.Lock()
 			practised := s.practising
 			left := append(slices.DeleteFunc(slices.Clone(s.left), func(old Left) bool {
-				return old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root })
+				// a line that is said again stands once
+				return slices.Contains(l.left, old) ||
+					old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root })
 			}), l.left...)
 			dated := !ended && s.goal.ID != signID && !practised // a signature of an intermediate makes and renews no key of the person
 			s.mu.Unlock()
@@ -738,6 +743,15 @@ func (s *Sitting) end(l *Leader, err, why error) {
 	// what the bundle holds is read again, also when the sitting itself was ended
 	if err := s.look(context.WithoutCancel(s.life)); err != nil {
 		s.cfg.Fault(err)
+	}
+	// a goal with no plan file is forgotten when the person stops it: the entry that it wrote and that has no key goes with it
+	if j, ok := s.job.(*addKeyJob); ok && (errors.Is(why, errStopped) || errors.Is(err, errHalt)) {
+		if err := j.abandon(l.Facts()); err != nil {
+			s.cfg.Fault(err)
+		}
+		if err := s.look(context.WithoutCancel(s.life)); err != nil {
+			s.cfg.Fault(err)
+		}
 	}
 	s.rest(Now{Touched: l.rest.Touched, Stop: l.rest.Stop})
 	s.mu.Lock()

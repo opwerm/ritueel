@@ -194,7 +194,10 @@ type StoppedError struct {
 	Attempt bool
 	// Msg is the line for a person, made once, in printable ASCII.
 	Msg string
-	err error
+	// NoCloudKey is true when the run stopped at the making of a signing key in the cloud key service and the service made
+	// none, as when it refused the call. It is false when a key was made or may have been.
+	NoCloudKey bool
+	err        error
 }
 
 // Error returns the line.

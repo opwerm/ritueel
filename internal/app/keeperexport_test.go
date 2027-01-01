@@ -47,6 +47,17 @@ func CloudFaults(t *testing.T) (faults []error, private []string) {
 	r.wish(`{"goal":"renew","key":"owner-1/root-main"}`)
 	stopped(r)
 
+	// the signing key of a software key, stopped after the key is made, and refused at its making
+	for _, action := range []string{"Sign", "CreateKey"} {
+		r = aSoftwareKeyWithoutSigning(t)
+		r.cloud.Fail(kmstest.Fault{Action: action, Code: "AccessDeniedException", Times: 1})
+		r.wish(r.addSigningKey())
+		r.walk(missed)
+		private = append(private, r.cloud.ARNs()...)
+		faults = append(faults, r.faults...)
+		r.stop()
+	}
+
 	return faults, append(private, cloudAccount, "ritueel-admin", "ritueel-ceremony", "role/")
 }
 

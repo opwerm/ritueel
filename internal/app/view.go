@@ -120,6 +120,10 @@ type Left struct {
 	// Region and Role are for the line of a signing key in AWS KMS, whose Key is the ARN of the key.
 	Region string `json:"region,omitempty"`
 	Role   string `json:"role,omitempty"`
+	// Account and Name are for the line of a key that is left in AWS KMS, whose Key is "" when its name did not come
+	// back, whose Role is the one that deletes it, and whose Why says whether a run can go on with it.
+	Account string `json:"account,omitempty"`
+	Name    string `json:"name,omitempty"`
 }
 
 // Just is what was done last.

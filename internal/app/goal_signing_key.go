@@ -38,7 +38,7 @@ func (signingKeyGoal) Read(wish window.Message) (Job, error) {
 	if !ok {
 		return nil, nil
 	}
-	return &addKeyJob{owner: owner}, nil
+	return &addKeyJob{owner: owner, signingPart: signingPart{note: signingNoPlan}}, nil
 }
 
 // Resume implements [Goal]. This goal writes no plan file.
@@ -90,6 +90,18 @@ func (j *addKeyJob) Preview(f *Facts) (any, error) {
 		}
 		p.Ready = "A place for a file."
 		return p, nil
+	}
+	if e, ok := f.endedSigning(); ok {
+		if _, pending := f.pendingSigning(); !pending {
+			if _, ours := ownBlock(f.Dir, e.SigningKey); !ours {
+				return p.cannot(endedWords(e.Name)), nil
+			}
+			p.Lead = "Your signing key " + e.Name + " is ended. Make a new one in AWS KMS for " + f.Name +
+				". ritueel takes the entry of the ended key out of ritueel.yaml."
+		}
+	}
+	for _, words := range f.secondKeyWords() {
+		p.Rows = append(List[ChangeRow]{{Title: "A key is left", Does: words}}, p.Rows...)
 	}
 	if why := signingRefused(f); why != "" {
 		return p.cannot(why), nil

@@ -568,6 +568,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'use-card': { card: text },
   'install-root': { root: text, renewed: maybe(flag) },
   'release-workflow': { key: text, region: text, role: text },
+  'signing-key-left': { key: maybe(text), account: text, region: text, role: text, name: text, why: word<'stands' | 'unused'>({ stands: 1, unused: 1 }) },
   publish: {
     key: text,
     why: word<Publish.PublishLeft['why']>({ new: 1, changed: 1, servers: 1, silent: 1, nowhere: 1, github: 1, mail: 1 }),
