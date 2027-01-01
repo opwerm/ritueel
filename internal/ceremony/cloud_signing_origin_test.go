@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/cli"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/cloudkms/kmstest"
 )
 
@@ -175,6 +176,49 @@ func TestAKeyThatWasLeftIsNamedAlsoUnderANewName(t *testing.T) {
 			t.Errorf("a bound key is named as left: %s", n)
 		}
 	})
+}
+
+// A key whose name did not come back can have the description of the key that is bound, since the entry keeps its name. So close and the plan give its
+// tag, and say which key it is not: nobody may delete the good one for it.
+func TestAKeyWithNoNameIsToldFromTheBoundOne(t *testing.T) {
+	w := csNew(t, csEntry(csName, "release"))
+	lost := func() (made string, closed qwOut) {
+		t.Helper()
+		before := w.world.ARNs()
+		w.world.Fail(kmstest.Fault{Action: "CreateKey", After: true, Times: 1})
+		p, _, err := w.planRun()
+		if err == nil {
+			t.Fatal("the birth did not stop")
+		}
+		w.calm()
+		w.now = w.now.Add(time.Hour)
+		for _, arn := range w.world.ARNs() {
+			if !slices.Contains(before, arn) {
+				k, _ := w.world.Get(arn)
+				made = cloudkms.TagOpenPGPCreated + "=" + k.Tags[cloudkms.TagOpenPGPCreated]
+			}
+		}
+		return made, w.close(p.Name)
+	}
+	first, out := lost()
+	w.says(out.stderr, first)
+	if strings.Contains(out.stderr, "it is not ") {
+		t.Errorf("no key is bound yet: %s", out.stderr)
+	}
+	if _, _, err := w.planRun(); err != nil { // the entry keeps its name
+		t.Fatal(err)
+	}
+	good := ""
+	for _, arn := range w.world.ARNs() {
+		if k, _ := w.world.Get(arn); cloudkms.TagOpenPGPCreated+"="+k.Tags[cloudkms.TagOpenPGPCreated] != first {
+			good = arn
+		}
+	}
+	w.write("ritueel.yaml", string(w.read("ritueel.yaml"))+csEntry("nightly", "night"))
+	w.now = w.now.Add(time.Hour)
+	w.says(strings.Join(w.suFind().Notes, "\n"), first, "\"a signing key of ritueel: "+csName+"\"", "it is not "+good)
+	second, out := lost()
+	w.says(out.stderr, second, "it is not "+good)
 }
 
 // csRecord changes the record of a completed ceremony, and the plan or the journal of births beside it, so that every digest is right again.

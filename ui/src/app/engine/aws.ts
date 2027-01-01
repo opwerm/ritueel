@@ -22,11 +22,18 @@ export type AwsStep = StepBase &
 /**
  * The lines of "Left to do" of this area: what the release workflow needs (the ARN of the key, its Region and the signing
  * role), and a key that is left in AWS KMS and is not bound. There `role` is the one that deletes it, and `key` is missing
- * when the name of the key did not come back.
+ * when the name of the key did not come back. Then `created` is the value of the tag that tells it from every other key, and
+ * `not` names the good keys that it is not.
  */
 export type AwsLeft =
   | { kind: 'release-workflow'; key: string; region: string; role: string }
-  | { kind: 'signing-key-left'; key?: string; account: string; region: string; role: string; name: string; why: 'stands' | 'unused' };
+  | { kind: 'signing-key-left'; key?: string; account: string; region: string; role: string; name: string; created?: string; not?: string; why: KeyLeftWhy };
+
+/**
+ * What can be done with a key that is left: the goal goes on with it ("stands"), or does so when its entry in ritueel.yaml
+ * is put back ("entry"), only `ritueel apply` does ("apply"), or nothing does ("unused").
+ */
+export type KeyLeftWhy = 'stands' | 'entry' | 'apply' | 'unused';
 
 /** The sessions that ritueel found for the profiles that the person named. */
 export interface AwsNow {

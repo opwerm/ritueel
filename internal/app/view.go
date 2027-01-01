@@ -121,9 +121,12 @@ type Left struct {
 	Region string `json:"region,omitempty"`
 	Role   string `json:"role,omitempty"`
 	// Account and Name are for the line of a key that is left in AWS KMS, whose Key is "" when its name did not come
-	// back, whose Role is the one that deletes it, and whose Why says whether a run can go on with it.
+	// back, whose Role is the one that deletes it, and whose Why says whether a run can go on with it. A key without a name
+	// has Created, the value of the tag that tells it from every other key, and Not, the good keys that it is not.
 	Account string `json:"account,omitempty"`
 	Name    string `json:"name,omitempty"`
+	Created string `json:"created,omitempty"`
+	Not     string `json:"not,omitempty"`
 }
 
 // Just is what was done last.

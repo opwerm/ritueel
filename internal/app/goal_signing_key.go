@@ -100,9 +100,33 @@ func (j *addKeyJob) Preview(f *Facts) (any, error) {
 				". ritueel takes the entry of the ended key out of ritueel.yaml."
 		}
 	}
-	for _, words := range f.secondKeyWords() {
-		p.Rows = append(List[ChangeRow]{{Title: "A key is left", Does: words}}, p.Rows...)
+	var before List[ChangeRow]
+	if f.Open != "" {
+		before = append(before, ChangeRow{Title: "A run was stopped", Does: "You close it first. The history of your keys then says that it stopped. Another step can be due after it."})
 	}
+	e, pending := f.pendingSigning()
+	if pending && e.ARN != "" {
+		p.Lead = "Your signing key " + e.ARN + " is made in AWS KMS, and your main key did not sign for it yet. It signs for it now, and no new key is made."
+		p.Rows = List[ChangeRow]{
+			{Title: "Sign in", Does: "Sign in to AWS in a terminal, with the admin role."},
+			{Title: "Sign for the key", Does: "You say whether you stopped the run that made it. Then " + f.Software.Published +
+				" signs for it with one touch, after you type the name of the project. " + signingPrice},
+			{Title: "Keyring file", Does: "Save the new file, and publish it in place of the old one."},
+		}
+		p.Ready = "The sign-in to the admin role, and " + f.Software.Published + " with its PIN."
+		if i := slices.IndexFunc(f.Software.Left, func(k SigningLeftover) bool { return k.ARN == e.ARN && !k.Stands }); i >= 0 {
+			return p.cannot("The entry " + e.Name + " in ritueel.yaml was changed after its key " + e.ARN + " was made. Put it back as it was, and then try again."), nil
+		}
+	} else {
+		if pending {
+			before = append(before, ChangeRow{Title: "An entry is there",
+				Does: "ritueel.yaml has the entry " + e.Name + ", which has no finished key yet. You see its settings first, and can change them."})
+		}
+		for _, words := range f.secondKeyWords() {
+			before = append(before, ChangeRow{Title: "An earlier run", Does: words})
+		}
+	}
+	p.Rows = append(before, p.Rows...)
 	if why := signingRefused(f); why != "" {
 		return p.cannot(why), nil
 	}

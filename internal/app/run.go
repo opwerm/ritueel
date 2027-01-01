@@ -51,7 +51,8 @@ type Ceremony struct {
 	SignedOut func()
 	// Cloud is set for the ceremony that binds a signing key in AWS KMS: another one of its kind is not run.
 	Cloud bool
-	// NoKey is told that AWS made no signing key, after the stopped run was closed: the goal then asks the settings again.
+	// NoKey is told that AWS made no signing key because of the settings, after the stopped run was closed: the goal then
+	// asks for them again.
 	NoKey func()
 	// Refused gives the words for a finished signing key that the engine does not bind, with the way out. None leaves the
 	// usual words.
@@ -140,19 +141,22 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 		case stop == nil:
 			l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
 		}
+		if err := l.closeNoKey(ctx); err != nil {
+			return err
+		}
 		signedOut := l.rest.Stop != nil && l.rest.Stop.Why == StopSignedOut
 		if err := l.afterStop(ctx); err != nil {
 			return err
 		}
 		l.rest = Now{}
-		noKey := l.noKey
-		l.noKey = false
+		settings := l.settings
+		l.settings = false
 		if signedOut {
 			c.SignedOut()
 			return errOtherSteps
 		}
-		// no key was made: the settings come back, so that a mistyped one can be corrected
-		if noKey && c.NoKey != nil {
+		// the settings can be why no key was made: they come back, so that a mistyped one can be corrected
+		if settings && c.NoKey != nil {
 			if err := l.settle(ctx, c.Dir); err != nil {
 				return err
 			}
@@ -236,7 +240,8 @@ func (l *Leader) settle(ctx context.Context, dir string) error {
 func (l *Leader) close(ctx context.Context, dir, open string) error {
 	return change(dir, func(w *fsxWriter) error {
 		env, confirm := l.confirm(yesIn(l.s.cfg.Window))
-		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: l.s.closeReason(open),
+		reason, noKey := l.s.closeReason(open)
+		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: reason, NoCloudKey: noKey,
 			Confirm: confirm})
 		return err
 	})
@@ -573,6 +578,11 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 	if noKey {
 		l.noKey = true
 		l.s.noteRefused(stopped.Ceremony)
+		if !signedOut(err) {
+			if err := l.sayNoKey(ctx, err); err != nil {
+				return false, nil, err
+			}
+		}
 	}
 	// a run in AWS KMS that stopped in the middle may have left keys: they are named before anything else
 	if began && p.inCloud() && !noKey {
@@ -581,9 +591,11 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 			if _, making := l.s.job.(*cloudRootJob); making {
 				left = append(left, cloudFixedWords)
 			}
-			if way := signingWayOn(p); way != "" {
-				left = append(left, way)
+			way, err := l.signingWayOn(ctx, p, stopped.Ceremony)
+			if err != nil {
+				return false, nil, err
 			}
+			left = append(left, way...)
 			if err := l.Say(ctx, keysLeftTitle, left...); err != nil {
 				return false, nil, err
 			}
@@ -593,12 +605,10 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 		stop = &StopView{Why: StopUnplugged, Card: name}
 	} else if p.track.broken {
 		stop = &StopView{Why: StopLate}
-	} else if noKey && !signedOut(err) {
-		if err := l.Say(ctx, haltTitle, noKeyWords); err != nil {
+	} else if !noKey || signedOut(err) { // the other ways to no key were said above
+		if err := l.haltRun(ctx, p, err); err != nil {
 			return false, nil, err
 		}
-	} else if err := l.haltRun(ctx, p, err); err != nil {
-		return false, nil, err
 	}
 	l.rest = Now{Phase: PhaseMissed, Stop: stop, Touched: p.track.touched, Lines: p.track.again()}
 	return false, stop, l.s.look(ctx)

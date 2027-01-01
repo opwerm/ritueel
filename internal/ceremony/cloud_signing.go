@@ -132,6 +132,10 @@ func noteLeftCloudKeys(fsys fsx.FS, found *Found, left []*cloudKeyLeftover, now 
 	if err != nil {
 		return err
 	}
+	good, err := BoundCloudKeys(fsys)
+	if err != nil {
+		return err
+	}
 	arn := ""
 	if now != nil {
 		if k, err := readStandingKey(now); err == nil {
@@ -139,17 +143,79 @@ func noteLeftCloudKeys(fsys fsx.FS, found *Found, left []*cloudKeyLeftover, now 
 		}
 	}
 	for _, k := range left {
-		if k.digest != "" && bound[k.digest] || arn != "" && k.arn == arn {
+		if k.digest != "" && bound[k.digest] || k.arn != "" && (k.arn == arn || slices.Contains(good, k.arn)) {
 			continue
 		}
-		which := "a key that has no name in the bundle"
+		which, find := "a key that has no name in the bundle", ""
 		if k.arn != "" {
 			which = "the key " + jsonset.EscapeExact(k.arn)
+		} else {
+			// the key that is bound can have the same description, when its entry kept its name
+			find = fmt.Sprintf("it is the one with the description \"a signing key of ritueel: %s\" and the tag %s=%s; ", jsonset.EscapeExact(k.name), cloudkms.TagOpenPGPCreated, k.created)
+			if words := notTheseKeys(good); words != "" {
+				find += words + "; "
+			}
+			if arn != "" && !slices.Contains(good, arn) {
+				find += "it is not " + jsonset.EscapeExact(arn) + ", which this ceremony binds; "
+			}
 		}
-		found.Notes = append(found.Notes, fmt.Sprintf("the closed attempt %s for the signing key %s may have left %s in the %s: this ceremony does not use it; "+
-			"when it still stands and nothing else needs it, let the role %s schedule its deletion", jsonset.EscapeExact(k.ceremony), jsonset.EscapeExact(k.name), which, k.plan.KeyPlace(), jsonset.EscapeExact(k.plan.DeletionRole)))
+		found.Notes = append(found.Notes, fmt.Sprintf("the closed attempt %s for the signing key %s may have left %s in the %s: %sthis ceremony does not use it; "+
+			"when it still stands and nothing else needs it, let the role %s schedule its deletion", jsonset.EscapeExact(k.ceremony), jsonset.EscapeExact(k.name), which, k.plan.KeyPlace(), find, jsonset.EscapeExact(k.plan.DeletionRole)))
 	}
 	return nil
+}
+
+// notTheseKeys says of a key whose name did not come back that it is none of these, which the main key signed for; "" for none.
+func notTheseKeys(good []string) string {
+	if len(good) == 0 {
+		return ""
+	}
+	var names []string
+	for _, arn := range good {
+		names = append(names, jsonset.EscapeExact(arn))
+	}
+	return "it is not " + strings.Join(names, " or ") + ", which the main key signed for"
+}
+
+// BoundCloudKeys are the names of the keys in the cloud key service that the records of the history say the main key signed for, in the order of the
+// history. No text may tell a person to delete one of them as a key that a stopped run left.
+func BoundCloudKeys(fsys fsx.FS) ([]string, error) {
+	folders, err := fsx.ReadDir(fsys, historyDir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, d := range folders {
+		if fsx.HasTempPrefix(d.Name()) {
+			continue
+		}
+		raw, err := fsx.ReadFile(fsys, historyDir+"/"+d.Name()+"/"+files.RecordFile)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // a stopped ceremony signed for nothing
+		}
+		if err != nil {
+			return nil, err
+		}
+		rec, err := files.ReadRecord(raw)
+		if err != nil {
+			return nil, err
+		}
+		var names []string
+		if rec.CloudSigningKey != nil {
+			names = append(names, rec.CloudSigningKey.KeyARN)
+		}
+		for _, r := range rec.Requests { // a request that a person brought names its key here
+			if arn, ok := r.Evidence["key_arn"].(string); ok {
+				names = append(names, arn)
+			}
+		}
+		for _, arn := range names {
+			if arn != "" && !slices.Contains(out, arn) {
+				out = append(out, arn)
+			}
+		}
+	}
+	return out, nil
 }
 
 // standingKey is what the two files of a finished request say of its key. The checks of the contract hold them to the service.
@@ -243,6 +309,8 @@ type cloudKeyLeftover struct {
 	plan     *files.CloudSigningPlan
 	// name is the name of the entry, and label that of the main key.
 	name, label string
+	// created is the time of the ceremony, which the key has in a tag.
+	created string
 	// asked is true when the service was, or was about to be, asked for the key; arn is its name, "" for none; digest is that of its public key.
 	asked       bool
 	arn, digest string
@@ -259,7 +327,7 @@ func cloudKeyOf(plan *files.Plan, births [][]byte) *cloudKeyLeftover {
 	if !ok {
 		return nil
 	}
-	k := &cloudKeyLeftover{plan: plan.CloudSigningKey, name: sub.Entry, label: sub.Label}
+	k := &cloudKeyLeftover{plan: plan.CloudSigningKey, name: sub.Entry, label: sub.Label, created: plan.CeremonyTime}
 	if origin, ok := files.CloudSigningOriginOf(plan, births); ok {
 		k.origin = &origin
 	}
