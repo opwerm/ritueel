@@ -103,15 +103,18 @@ type mainRun struct {
 	made  *MainKeyMade
 	wrote mainProgress
 	old   halfBornRun
-	// Of a birth of one standby: the present trust set, the signer of the published key, whose PIN is proven, and a
-	// copy of that PIN.
+	// Of a birth that the published key certifies on its card: the present trust set, the signer of that key, whose PIN is
+	// proven, and a copy of that PIN.
 	present *MainSetIn
 	signer  *RootSigner
 	certPIN []byte
 }
 
 // standby reports whether the run is the birth of one new standby, which the published key certifies.
-func (s *mainRun) standby() bool { return s.birth.Certifier != nil }
+func (s *mainRun) standby() bool { return s.certified() && len(s.birth.Keys) == 1 }
+
+// certified reports whether the published key certifies the birth on its card: of one new standby, or of a new pair.
+func (s *mainRun) certified() bool { return s.birth.Certifier != nil }
 
 // planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
 // folder is written then, so the refusal says so, and not that nothing was written.
@@ -170,8 +173,9 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.birth = s.plan.MainKeyBirth
-	// the source of passphrases is for the key file of an adopted key; a person who had none before has no such file (record 0027)
-	if isNilValue(s.in.Passphrases) && !s.birth.NoEarlierKey || s.in.MainKeys.Management == nil {
+	// the source of passphrases is for the key file of an adopted key; a person who had none before has no such file (record 0027), and a new pair
+	// asks for none
+	if isNilValue(s.in.Passphrases) && !s.birth.NoEarlierKey && !s.birth.NewPair() || s.in.MainKeys.Management == nil {
 		return ownf("there is no source of passphrases or no way to read a card; nothing was written")
 	}
 	if err := s.judge(); err != nil {
@@ -196,9 +200,11 @@ func (s *mainRun) prepare() error {
 	if err := s.outside.open(s.in.MainKeys.RevocationDir, s.in.BundleDir); err != nil {
 		return err
 	}
-	both := s.rootCards()
-	s.console.Err("this apply needs the two root cards %s and %s, both plugged in, and no other YubiKey",
-		jsonset.EscapeExact(both[0].Card), jsonset.EscapeExact(both[1].Card))
+	if cards := s.rootCards(); len(cards) == 2 {
+		s.console.Err("this apply needs the two root cards %s, both plugged in, and no other YubiKey", cardNames(cards))
+	} else {
+		s.console.Err("this apply needs the %d root cards %s, all plugged in at the same time, and no other YubiKey", len(cards), cardNames(cards))
+	}
 	if err := s.bringCards(); err != nil {
 		return err
 	}
@@ -271,7 +277,7 @@ func (s *mainRun) judge() error {
 	if err := s.judgeKey(phase, st); err != nil {
 		return err
 	}
-	if s.standby() {
+	if s.certified() {
 		if err := s.judgePresent(fsys, st); err != nil {
 			return err
 		}
@@ -289,10 +295,16 @@ func (s *mainRun) judge() error {
 }
 
 // judgeKey holds the keys of the bundle to those that the plan names: the adopted key; or none at all for the first birth of a person who had no key
-// before, and the keys that such a birth made for the birth of a new standby (record 0027).
+// before, and the keys that such a birth made for the birth of a new standby (record 0027). A new pair names the published key alone.
 func (s *mainRun) judgeKey(phase personalstate.Phase, st *personalstate.State) error {
 	b := s.birth
-	if b.NoEarlierKey && !s.standby() {
+	if b.NewPair() {
+		if p := publishedOf(st); phase.HoldsKey() && p != nil && p.Label == b.Certifier.Label && p.Fingerprint == b.Certifier.Fingerprint {
+			return nil
+		}
+		return refused(ReasonPlanStale, "the plan replaces another published key than the one that the bundle holds")
+	}
+	if b.NoEarlierKey && !s.certified() {
 		if phase.HoldsKey() || st != nil {
 			return refused(ReasonPlanStale, "the plan makes the first two main keys of this bundle, and the bundle holds a key")
 		}
@@ -336,7 +348,7 @@ func (s *mainRun) birthCard(ctx context.Context, i int) (c MainKeyBirthCard, err
 	err = guardCard(func() (e error) { c, e = open(ctx, serial, int(k.Row)); return e })
 	switch {
 	case s.after && (err != nil || isNilValue(c)):
-		// a birth of one standby opens its card after the attempt
+		// a birth that the published key certifies opens the cards of the new keys after the attempt
 		return nil, ownErr(err, "the root card %s, serial %s, did not open for the birth: %s", jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), causeText(err))
 	case err != nil:
 		return nil, s.cardRefusal(k, err)
@@ -475,7 +487,8 @@ func (s *mainRun) checkRootCard(i int) error {
 // ask is the questions and the first touches, in order: the passphrase of the key file of the adopted key, when there is one, the
 // passphrase of the sealed file of each card, and for each card the touch that proves its management key and then its
 // PIN. Each answer is proven before the next question; no key is made.
-// A birth of one standby asks in another order: see [mainRun.askStandby].
+// A birth of one standby asks in another order: see [mainRun.askStandby]. That of a new pair asks for the PIN of the published key before the first
+// touch, so that a wrong one costs nothing else.
 func (s *mainRun) ask() error {
 	if s.standby() {
 		return s.askStandby()
@@ -487,6 +500,11 @@ func (s *mainRun) ask() error {
 	}
 	for i := range s.birth.Keys {
 		if err := s.openSealedKey(i); err != nil {
+			return err
+		}
+	}
+	if s.certified() {
+		if err := s.proveCertifier(); err != nil {
 			return err
 		}
 	}

@@ -57,7 +57,8 @@ func TestACardRevocationPlanIsHeldToItsShape(t *testing.T) {
 		"a card that is no serial": member("card", "day-old"),
 		"a label":                  member("label", "BB"),
 		"a fingerprint":            member("fingerprint", "x"),
-		"a published key":          member("published", strings.Repeat("b", 40)),
+		"a published key":          member("published", "x"),
+		"version 1 of another key": member("published", strings.Repeat("b", 40)),
 		"a certificate digest":     member("certificate_sha256", "x"),
 		"no root card":             func(_, r map[string]any) { delete(r, "root_card") },
 		"no subkeys":               member("subkeys", []any{}),
@@ -83,5 +84,13 @@ func TestACardRevocationPlanIsHeldToItsShape(t *testing.T) {
 		if read(change) == nil {
 			t.Errorf("%s was taken", name)
 		}
+	}
+	// the key that a new pair of main keys replaces signs on its own root card: no new member, and version 2
+	replaced := cardRevocationDoc()
+	replaced["version"] = 2
+	replaced["root"] = map[string]any{"label": "B", "store": "piv", "openpgp": strings.Repeat("a", 40)}
+	replaced["card_revocation"].(map[string]any)["published"] = strings.Repeat("b", 40)
+	if p := planBack(t, replaced); p.Version != 2 || p.CardRevocation.RootCard == nil {
+		t.Errorf("the plan of a replaced key: %+v", p)
 	}
 }

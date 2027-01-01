@@ -27,12 +27,19 @@ type CardRevocationPlan struct {
 	CertificateSHA256 string `json:"certificate_sha256"`
 	// Published is the fingerprint of the published key of the trust set. It is Fingerprint when that key revokes.
 	Published string `json:"published"`
-	// RootCard is the root card that signs, when the published key revokes. Without it the adopted key revokes.
+	// RootCard is the root card that signs, when the published key revokes, or the older one that a new pair replaces. Without it the adopted
+	// key revokes.
 	RootCard *RootSigner `json:"root_card,omitempty"`
 	// Subkeys are the subkeys in the order of the signatures.
 	Subkeys []RevokedSubkey `json:"subkeys"`
 	// Writes are the names of the files that a run writes beside the ceremony folder.
 	Writes []string `json:"writes"`
+}
+
+// byReplacedKey reports whether the key that revokes is on a root card and is not the published key: a new pair of main keys replaces it (record 0035).
+// Version 0.2.0 knows no such plan, so it is one of version 2.
+func (r *CardRevocationPlan) byReplacedKey() bool {
+	return r != nil && r.RootCard != nil && r.Fingerprint != r.Published
 }
 
 // RevokedSubkey is one subkey that is revoked.

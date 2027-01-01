@@ -142,6 +142,17 @@ func TestThePlanOfTwoMainKeysHasACommandForEach(t *testing.T) {
 	mkWant(t, out, "  ritueel revoke --unused "+old+" --key-dir DIR\n", "  ritueel revoke --lost "+born+"\n", "Run them one after the other: one run changes the keys of one main key.")
 }
 
+// Beside a new pair (record 0035) the keys of a day-to-day card of the replaced key B end with a signature of B on its root card, as those of D do.
+func TestThePlanOfAReplacedKeyHasACommand(t *testing.T) {
+	p, old := pubPair(t)
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("B"))
+	out := p.want(cli.ExitOK, "publish", "--find-older", "--lost", old)
+	mkWant(t, out, "  ritueel revoke --lost "+old+"\n")
+	if strings.Contains(out, "is not built yet") || strings.Contains(out, "--key-dir") {
+		t.Errorf("%s", out)
+	}
+}
+
 // Somebody else can use the main key that was brought along: the plan names the command that ends it, also in a bundle that holds this key alone.
 func TestAStolenKeyThatWasBroughtAlongHasACommand(t *testing.T) {
 	p := pubNew(t)

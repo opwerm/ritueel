@@ -387,7 +387,7 @@ func (b *bundleLook) writeMainKey(w *strings.Builder, k personalstate.MainKey, n
 		what = "Old GPG key"
 	case personalstate.RoleStandby:
 		what = "Standby main key"
-	case personalstate.RoleFormer:
+	case personalstate.RoleFormer, personalstate.RoleReplaced:
 		what = "Earlier main key"
 	}
 	if k.CardSerial != "" {
@@ -510,6 +510,8 @@ func holdWords(c heldCard, of string) []string {
 			out = append(out, main("published "))
 		case holdsStandby:
 			out = append(out, main("standby "))
+		case holdsReplaced:
+			out = append(out, main("earlier "))
 		case holdsFormer:
 			out = append(out, "A main key"+of+" that is revoked.")
 		case holdsRootKey:

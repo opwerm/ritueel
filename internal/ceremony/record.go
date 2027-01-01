@@ -461,6 +461,8 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if err := r.artifacts(in.Artifacts, rec); err != nil {
 		return nil, err
 	}
+	// the birth of a new pair of main keys is told by the vouch files of its set, so the artifacts have a part in the version
+	rec.Version = rec.LowestVersion()
 	if err := r.labelledKeys(); err != nil {
 		return nil, err
 	}

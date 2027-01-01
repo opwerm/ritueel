@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/status"
 )
 
@@ -23,7 +24,7 @@ type Unread struct{ Path, Why string }
 //
 // The dates are: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, of
 // the day-to-day keys, of the root certificates, of the OpenPGP primaries of a company and of its root list, and the first
-// day on which a root key that another one replaced can end. Of a company also the ends of its CRLs and of the
+// day on which a root key, or a main key of a person, that a newer one replaced can end. Of a company also the ends of its CRLs and of the
 // intermediates that are wanted still, with the day from which each is made again.
 func Read(ctx context.Context, folders []string, now time.Time) ([]Date, []Unread, error) {
 	var dates []Date
@@ -130,6 +131,12 @@ func datesOf(res *status.Result, now time.Time) (dates []Date, why string) {
 					end(s.End)
 				}
 			}
+		}
+		// the day on which the key that a new pair replaced can end: the day of the overlap has to be over (record 0035)
+		if r := res.Retirement; r != nil && slices.ContainsFunc(res.MainKeys, func(k personalstate.MainKey) bool {
+			return k.Label == r.Label && k.Role == personalstate.RoleReplaced
+		}) {
+			end(r.OverlapEnds)
 		}
 		for _, at := range res.RenewFrom {
 			dates = append(dates, Date{Kind: Renewal, At: at})

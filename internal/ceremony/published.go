@@ -169,7 +169,7 @@ func newStandby(root *wanted.Root, cards []*wanted.Card, key *personalstate.Stat
 		if i >= 0 {
 			m := key.MainKeys[i]
 			j := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.Name == k.Card })
-			if m.Role == personalstate.RoleFormer || m.Role == personalstate.RoleStandby && j >= 0 && cards[j].SerialKey() == m.CardSerial {
+			if m.Role == personalstate.RoleFormer || m.Role == personalstate.RoleReplaced || m.Role == personalstate.RoleStandby && j >= 0 && cards[j].SerialKey() == m.CardSerial {
 				return nil
 			}
 		}
@@ -181,8 +181,15 @@ func newStandby(root *wanted.Root, cards []*wanted.Card, key *personalstate.Stat
 // checkPublishedRoot holds the root file to the main keys of the newest trust set: the adopted key with its fingerprint, each born key with its label, its
 // role and its root card, the day of the overlap, and no other key. In the bundle of a person who had no key before there is no adopted key and no
 // overlap, and the reader of the root file takes a published key with neither only when it says so. A key that a standby took over is not listed, and a revoked standby may be left
-// out. The one other key is a new standby while one is due ([newStandby]). The name of the card file of the published key is returned.
+// out. The one other key is a new standby while one is due ([newStandby]). After the birth of a new pair (record 0035) the adopted key is not listed, a
+// standby behind the key that the pair replaces is not either, and the published key names that key. A root file that asks for a new pair is held to the
+// bundle by [checkPairRoot]. The name of the card file of the published key is returned.
 func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalstate.State) (string, error) {
+	if wantedPair(root, key) != nil {
+		return checkPairRoot(root, cards, key)
+	}
+	replaces, left := key.PublishedReplaces(), key.LeftStandbys()
+	pair := replaces != nil && replaces.Role != personalstate.RoleAdopted
 	added := newStandby(root, cards, key)
 	keys := root.Keys()
 	if added != nil {
@@ -194,6 +201,8 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 		switch {
 		case m.Role == personalstate.RoleFormer:
 			former = append(former, m.Label)
+		case m.Role == personalstate.RoleReplaced, m.Role == personalstate.RoleAdopted && pair:
+		case slices.ContainsFunc(left, func(k *personalstate.MainKey) bool { return k.Label == m.Label }):
 		case m.Role == personalstate.RoleStandby && m.Revoked && !slices.ContainsFunc(keys, func(k wanted.Key) bool { return k.Label == m.Label }):
 		default:
 			main = append(main, m)
@@ -204,12 +213,26 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 			return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: the published key with replaces: %s and the standby, each with its label and its root card, and no other key; a new standby is not built for a software key; nothing was written",
 				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), wanted.ReplacesNone)
 		}
-		if live, other := liveStandby(key), otherStandby(root, key); live != nil && other != "" {
+		for _, k := range keys {
+			if p := key.Published(); k.Role == wanted.RolePublished && k.Replaces == p.Label && k.Label != p.Label {
+				return "", fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+					"key %s is to replace the published key %s, and the bundle holds a key %s already: a new pair of main keys has two labels that no key has had", k.Label, p.Label, k.Label)})
+			}
+			if slices.ContainsFunc(left, func(m *personalstate.MainKey) bool { return m.Label == k.Label }) {
+				return "", fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+					"key %s stands behind a key that a new pair replaced, and it never becomes the published key: take the entry of key %s out, which ends nothing", k.Label, k.Label)})
+			}
+		}
+		if live, other := key.LiveStandby(), otherStandby(root, key); live != nil && other != "" {
 			return "", fmt.Errorf("%w: the root file %s lists %s as the standby, and key %s is the standby and is not revoked: a standby that is not revoked is never replaced. List %s as it was. Only if its card is lost or stolen, revoke %s first with ritueel revoke; nothing was written",
 				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), other, live.Label, live.Label, live.Label)
 		}
 		if len(former) > 0 {
 			return "", takeoverRootError(root, cards, key, former)
+		}
+		if pair {
+			return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: the published key with replaces: %s and its overlap_until, and its standby, each with its label, its role and its root card, and no other key; the entry of the key %s may stay as it was; nothing was written",
+				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), replaces.Label, replaces.Label)
 		}
 		if key.NoEarlierKey {
 			return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: each key with its label, its role and its root card, the published key with replaces: %s, since you had no key before it, and no other key; nothing was written",
@@ -219,6 +242,9 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 	}
 	if len(keys) != len(main) {
 		return differs()
+	}
+	if err := checkReplacedEntry(root, cards, key); err != nil {
+		return "", err
 	}
 	card := ""
 	for _, k := range keys {
@@ -238,6 +264,9 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 			return differs()
 		}
 		if k.Role == wanted.RolePublished {
+			if replaces == nil && !k.First || replaces != nil && k.Replaces != replaces.Label {
+				return differs()
+			}
 			if !m.OverlapUntil.IsZero() && !k.OverlapUntil.Time().Equal(m.OverlapUntil) {
 				return differs()
 			}
@@ -245,15 +274,6 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 		}
 	}
 	return card, nil
-}
-
-// liveStandby is the standby of the newest set that is not revoked, or nil.
-func liveStandby(key *personalstate.State) *personalstate.MainKey {
-	i := slices.IndexFunc(key.MainKeys, func(m personalstate.MainKey) bool { return m.Role == personalstate.RoleStandby && !m.Revoked })
-	if i < 0 {
-		return nil
-	}
-	return &key.MainKeys[i]
 }
 
 // otherStandby is the label of the entry of the role standby that is of no main key of the bundle, or "".
@@ -279,12 +299,17 @@ func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalsta
 		overlap = `"` + p.OverlapUntil.Format(time.DateOnly) + `"`
 	}
 	rest := "and list no other key, but a new standby if you want one: a key of the role standby with a new label, on a root card that has held no key of this bundle"
-	if s := liveStandby(key); s != nil {
+	if s := key.LiveStandby(); s != nil {
 		standby := "of its root card"
 		if i := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.SerialKey() == s.CardSerial }); i >= 0 {
 			standby = jsonset.EscapeExact(cards[i].Name)
 		}
 		rest = fmt.Sprintf("keep key %s with role: standby and card: %s, and list no other key", s.Label, standby)
+	}
+	if old := key.PublishedReplaces(); old != nil && old.Role != personalstate.RoleAdopted {
+		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+			"key %s is revoked, and key %s is the published key now. Give key %s role: published, card: %s, replaces: %s and overlap_until: %s, and keep its user_ids. The entry of key %s, which a new pair replaced, may stay as it was. Take every other revoked key that was published out of keys; %s",
+			strings.Join(former, ", "), p.Label, p.Label, card, old.Label, overlap, old.Label, rest)})
 	}
 	if key.NoEarlierKey {
 		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
@@ -297,19 +322,16 @@ func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalsta
 }
 
 // bornKeysDiffer says whether the root file asks for another state of the published or the standby key than its certificate shows: other user IDs than
-// those of its entry, another primary one, or a reason for which no revocation is kept. Neither has a wanted end. A standby entry that is new, or of a
-// revoked key, asks for no change of a key.
+// those of its entry, another primary one, or a reason for which no revocation is kept. Neither has a wanted end. An entry of a key that is still to be
+// born, and a standby entry of a revoked key, ask for no change of a key.
 func bornKeysDiffer(s *wanted.Settings, root *wanted.Root, users *wanted.UserIDs, main []personalstate.MainKey) (bool, error) {
 	for _, k := range root.Keys() {
 		if k.Role != wanted.RolePublished && k.Role != wanted.RoleStandby {
 			continue
 		}
 		i := slices.IndexFunc(main, func(m personalstate.MainKey) bool { return m.Label == k.Label })
-		if k.Role == wanted.RoleStandby && (i < 0 || main[i].Revoked) {
+		if i < 0 || k.Role == wanted.RoleStandby && main[i].Revoked {
 			continue
-		}
-		if i < 0 {
-			return true, nil
 		}
 		m := main[i]
 		ids, err := mainKeyUserIDs(*s.Person, users, &k)
@@ -363,7 +385,9 @@ func refuseDayCard(what string, card *wanted.Card, root *wanted.Root, cards []*w
 	case key.OldCard(serial):
 		// a card of the adopted key and one of a former key are not told apart, so after a takeover, or with no key left, the words hold for both
 		whose := earlierWords(personalstate.RoleAdopted)
-		if p := key.Published(); p != nil && (p.Revoked || slices.ContainsFunc(key.MainKeys, func(m personalstate.MainKey) bool { return m.Role == personalstate.RoleFormer })) {
+		if p := key.Published(); p != nil && (p.Revoked || slices.ContainsFunc(key.MainKeys, func(m personalstate.MainKey) bool {
+			return m.Role == personalstate.RoleFormer || m.Role == personalstate.RoleReplaced
+		})) {
 			whose = earlierWords(personalstate.RoleFormer)
 		}
 		return refused(ReasonOldCard, "%s names the card %s, which was written for a key of %s, and ritueel writes nothing more to it: add a new card with a card file of its own, and name new delegations for it; or take %s out", what, name, whose, what)
@@ -444,7 +468,7 @@ func madeForEarlier(key *personalstate.State, req *handoff.Request) string {
 		return ""
 	}
 	for _, m := range key.MainKeys {
-		if (m.Role == personalstate.RoleAdopted || m.Role == personalstate.RoleFormer) && proof.Primaries[0] == m.Fingerprint {
+		if (m.Role == personalstate.RoleAdopted || m.Role == personalstate.RoleFormer || m.Role == personalstate.RoleReplaced) && proof.Primaries[0] == m.Fingerprint {
 			return earlierWords(m.Role)
 		}
 	}

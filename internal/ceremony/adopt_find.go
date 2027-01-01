@@ -45,6 +45,11 @@ func findAdoption(settings *wanted.Settings, rf rootFiles, pf personalFiles, st 
 	}
 	root := rf.roots[0]
 	keys := root.Keys()
+	if i := slices.IndexFunc(keys, func(k wanted.Key) bool { return k.Role == wanted.RolePublished }); i >= 0 && len(adoptedKeys(root)) == 0 {
+		return nil, fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+			"key %s is to replace the key %s, and this bundle holds no main key: list your own key %s with role: adopted and its fingerprint, alone, or, if you have no key yet, write replaces: %s at the key %s",
+			keys[i].Label, keys[i].Replaces, keys[i].Replaces, wanted.ReplacesNone, keys[i].Label)})
+	}
 	if len(keys) != 1 || keys[0].Role != wanted.RoleAdopted || keys[0].Fingerprint == "" {
 		return nil, fmt.Errorf("%w: the root file %s must list one adopted key with its fingerprint, and nothing else is built", ErrNotBuilt, root.File.Path)
 	}

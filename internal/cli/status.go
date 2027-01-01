@@ -308,7 +308,7 @@ func statusText(r *status.Result) string {
 	})
 	// a bundle that waits for its first keys has nothing to compare: its information line says what comes
 	bornToCome := r.NoEarlierKey && slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoNoAdoption })
-	if !bornToCome && len(r.Findings) == 0 && dueNothing(r.Due) && !waits && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
+	if !bornToCome && len(r.Findings) == 0 && dueNothing(r.Due) && len(leftStandbys(r.MainKeys)) == 0 && !waits && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
 		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) && (r.Company == nil || r.Company.State.Made) {
 		b.WriteString(nothingDueLine + "\n")
 	}
@@ -438,6 +438,12 @@ func findingWords(f status.Finding) string {
 		return "the certificate of a standby key states no end, and a main key always has one"
 	case status.NameStandbyKeyRevoked:
 		return "the certificate of a standby key is revoked"
+	case status.NameReplacedKeyEnded:
+		return "the main key that your new main keys replace ended on " + f.ExpiresAt + days
+	case status.NameReplacedKeyEnds:
+		return "the main key that your new main keys replace ends on " + f.ExpiresAt + days
+	case status.NameReplacedKeyNoEnd:
+		return "the certificate of the main key that your new main keys replace states no end, and a main key always has one"
 	case status.NameFormerKeyRevoked:
 		which := "a former key"
 		if f.Key != "" {

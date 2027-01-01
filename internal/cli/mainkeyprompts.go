@@ -152,8 +152,10 @@ func (p mainKeyPrompts) Cards(ctx context.Context, ask ceremony.MainKeyCards) er
 	card := func(c ceremony.MainKeyCardName) prompt.BirthCard {
 		return prompt.BirthCard{Card: jsonset.EscapeExact(c.Card), Serial: jsonset.EscapeExact(c.Serial)}
 	}
-	change := prompt.BirthCardChange{Both: [2]prompt.BirthCard{card(ask.Both[0]), card(ask.Both[1])}, Unknown: ask.Unknown,
-		Unread: jsonset.Escape(ask.Unread), Connected: ask.Connected}
+	change := prompt.BirthCardChange{Unknown: ask.Unknown, Unread: jsonset.Escape(ask.Unread), Connected: ask.Connected}
+	for _, c := range ask.All {
+		change.All = append(change.All, card(c))
+	}
 	for _, c := range ask.Missing {
 		change.Missing = append(change.Missing, card(c))
 	}

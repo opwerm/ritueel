@@ -159,6 +159,8 @@ func (b *bundleLook) whatEnds(f status.Finding) string {
 		return "Your old GPG key"
 	case status.NameStandbyKeyEnds, status.NameStandbyKeyEnded:
 		return "Your standby main key"
+	case status.NameReplacedKeyEnds, status.NameReplacedKeyEnded:
+		return "Your earlier main key"
 	case status.NameSubkeyEnds, status.NameSubkeyEnded, status.NameEncryptionKeyEnds, status.NameEncryptionKeyEnded,
 		status.NameStandbyCertificationEnds, status.NameStandbyCertificationEnded:
 		return objectWords(f.Object)
@@ -506,6 +508,8 @@ func roleWords(k personalstate.MainKey) string {
 		return "the old GPG key"
 	case personalstate.RoleStandby:
 		return "the standby main key"
+	case personalstate.RoleReplaced:
+		return "the earlier main key"
 	}
 	return "the main key"
 }

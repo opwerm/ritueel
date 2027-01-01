@@ -77,7 +77,8 @@ type mainKeyPlanDoc struct {
 func (p *PlanOut) BearsMainKeys() bool { return p != nil && p.MainKeyBirth != nil }
 
 // mainKeySignatures are the signatures of a birth at the time t, in the order of the run: for each new key its self-signatures and its
-// revocations; then the published key certifies the standby; then the adopted key, when it certifies, each new key.
+// revocations; then the new published key, when one is born, certifies the new standby; then the certifier, which is the published key of today, each new
+// key; then the adopted key, when it certifies, each new key.
 func mainKeySignatures(b *files.MainKeyBirthPlan, t time.Time) ([]MainKeySignature, error) {
 	end, err := pki.AddMonths(t, mainKeyMonths)
 	if err != nil {
@@ -105,10 +106,13 @@ func mainKeySignatures(b *files.MainKeyBirthPlan, t time.Time) ([]MainKeySignatu
 			add(kindOpenPGPVouch, userIDWord(k.Label, i+1), by, "", sigTypeVouch, timeText(certEnd))
 		}
 	}
-	if b.Certifier != nil {
-		vouch(b.Certifier.Label, b.Keys[0])
-	} else {
+	if len(b.Keys) == 2 {
 		vouch(b.Keys[0].Label, b.Keys[1])
+	}
+	if b.Certifier != nil {
+		for _, k := range b.Keys {
+			vouch(b.Certifier.Label, k)
+		}
 	}
 	if b.Adopted != nil {
 		for _, k := range b.Keys {
@@ -153,7 +157,7 @@ func mainKeyWrites(b *files.MainKeyBirthPlan, sequence int64) (writes, revocatio
 			revocations = append(revocations, "<fingerprint of "+k.Label+">."+r+".asc")
 		}
 	}
-	// a birth of one key writes the certificate of the new key only; the others stay as they are
+	// a birth that a published key certifies writes the certificates of the new keys only; the others stay as they are
 	certificates := []string{b.Keys[0].Label}
 	if len(b.Keys) == 2 {
 		certificates = []string{b.Keys[0].Label, b.Keys[1].Label}
@@ -203,6 +207,14 @@ func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
 func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanDoc, error) {
 	due := f.mainKeys
 	switch {
+	case due.plan.NewPair():
+		why, _, err := pairEndsWhy(f.Key, due.plan.Keys[0].Label, due.overlap, t)
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return nil, refused(ReasonBirthNotDue, "no new pair of main keys is planned: %s", why)
+		}
 	case due.plan.Certifier != nil:
 		if err := checkStandbyEnds(f, due.plan.Keys[0].Label, due.plan.Adopted != nil, t); err != nil {
 			return nil, err
@@ -327,7 +339,7 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 	}
 	rootName, ok := d.wantedRoot()
 	if !ok {
-		return nil, errors.New("wanted is not ritueel.yaml, the two card files, want/openpgp.yaml when the bundle has it, and the root file")
+		return nil, errors.New("wanted is not ritueel.yaml, the card files of the birth, want/openpgp.yaml when the bundle has it, and the root file")
 	}
 	for i, k := range b.Keys {
 		if len(d.Applies) != len(b.Keys) || d.Applies[i] != (Change{Change: files.ChangeMakeMainKey, Object: rootName + "/" + k.Label}) {
@@ -368,20 +380,20 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 	label := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
 	fingerprint := func(s string) bool { return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == "" }
-	one := len(b.Keys) == 1
+	one, pair := len(b.Keys) == 1, b.NewPair()
 	switch {
 	case len(b.Keys) < 1 || len(b.Keys) > 2:
 		return errors.New("keys are not one key or two")
 	case one && b.Certifier == nil:
 		return errors.New("certifier is missing: a birth of one key is certified by the published key")
-	case !one && b.Certifier != nil:
-		return errors.New("certifier is only in a birth of one key")
+	case pair && (b.Adopted != nil || b.NoEarlierKey):
+		return errors.New("certifier is beside adopted or no_earlier_key in a birth of two keys: the published key alone certifies a new pair")
 	case b.NoEarlierKey && b.Adopted != nil:
 		return errors.New("adopted is absent beside no_earlier_key")
-	case !one && b.Adopted == nil && !b.NoEarlierKey:
+	case !one && !pair && b.Adopted == nil && !b.NoEarlierKey:
 		return errors.New("adopted is missing")
-	case b.ForSoftware && one:
-		return errors.New("for_software is only in a birth of two keys: a new standby of a software key is not built")
+	case b.ForSoftware && b.Certifier != nil:
+		return errors.New("for_software is only in the first birth of two keys: a new standby or a new pair of a software key is not built")
 	}
 	adopted, certifier := files.MainKeyAdopted{}, files.MainKeyCertifier{}
 	if b.Adopted != nil {
@@ -395,7 +407,7 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 			}
 		}
 	}
-	if one {
+	if b.Certifier != nil {
 		certifier = *b.Certifier
 		slots := files.RootCardSlots(certifier.Row)
 		switch {
@@ -406,6 +418,8 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		case certifier.Row < wanted.FirstBundleRow || certifier.Row > wanted.LastRow || slots == nil || certifier.Slot != slots[1]:
 			return errors.New("certifier has no row and slot of a root card")
 		}
+	}
+	if one {
 		if b.OverlapUntil != "" {
 			return errors.New("overlap_until is only in a birth of two keys")
 		}
@@ -496,7 +510,7 @@ func userIDsHold(ids []string) bool {
 	return true
 }
 
-// wantedRoot reports whether wanted is ritueel.yaml, the two card files, want/openpgp.yaml when it is there and one root file, in path order, and
+// wantedRoot reports whether wanted is ritueel.yaml, the card files of the birth, want/openpgp.yaml when it is there and one root file, in path order, and
 // returns the name of the root file.
 func (d *mainKeyPlanDoc) wantedRoot() (string, bool) {
 	var cards []string

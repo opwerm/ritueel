@@ -100,6 +100,8 @@ type dueRenewal struct {
 	// due is true when something ended or ends within renewalDueMonths of the clock of Find, and at is that clock.
 	due bool
 	at  time.Time
+	// until is set while a new pair of main keys waits for a renewal: what ends before it is due now ([Found.pairUntil]).
+	until time.Time
 	// visit is set for the visit of the standby's card: label and the certificates above are then the standby's.
 	visit *standbyVisit
 }
@@ -167,7 +169,7 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	if p == nil || p.Revoked || key.Revoked {
 		return nil // Find refused it before
 	}
-	r := &dueRenewal{label: p.Label, fingerprint: p.Fingerprint, own: p.OwnCertificate, full: p.Certificate, setDir: key.SetDir, at: at, byFile: byFile}
+	r := &dueRenewal{label: p.Label, fingerprint: p.Fingerprint, own: p.OwnCertificate, full: p.Certificate, setDir: key.SetDir, at: at, byFile: byFile, until: found.pairUntil}
 	if byFile {
 		if r.own, _, err = openpgp.SplitCertifications(p.Certificate); err != nil {
 			return ownErr(err, "the certificate of the adopted key does not split; nothing was written")
@@ -238,7 +240,7 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	if end := k.SigningBasis().ExpiryEarliest; !end.IsZero() && (byFile || SoftwareKey(key)) {
 		r.things = append(r.things, renewalThing{object: renewalRootPrefix + p.Label, key: p.Fingerprint, end: end, self: true})
 	}
-	if s := liveStandby(key); s != nil && s.HasEnd {
+	if s := key.LiveStandby(); s != nil && s.HasEnd {
 		if i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.SerialKey() == s.CardSerial }); i >= 0 {
 			found.standbyCard, found.standbyEnd = pf.cards[i].Name, s.End.UTC()
 		}
@@ -261,7 +263,7 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	}
 	r.due = len(due) > 0
 	for _, t := range left {
-		if r.due || !t.end.After(mustMonths(at, renewalDueMonths)) {
+		if r.due || !t.end.After(mustMonths(at, renewalDueMonths)) || !t.end.After(r.until) {
 			found.Notes = append(found.Notes, fmt.Sprintf("%s%s is not renewed (%s): %s", renewalNotePrefix, jsonset.EscapeExact(t.object), t.code, t.why))
 		}
 	}
@@ -297,7 +299,8 @@ func mustMonths(t time.Time, months int) time.Time {
 
 // at4 judges the things at the time t. due are those that are renewed by a ceremony at t: none unless one of them
 // ended or ends within renewalDueMonths, and then all that end within renewalAlongMonths. left are those that are not
-// renewed and end within renewalAlongMonths.
+// renewed and end within renewalAlongMonths. A new pair of main keys that waits for a renewal moves both times to the end
+// of its overlap, when that is later.
 func (r *dueRenewal) at4(t time.Time) (due, left []renewalThing, err error) {
 	window, err := pki.AddMonths(t, renewalDueMonths)
 	if err != nil {
@@ -306,6 +309,12 @@ func (r *dueRenewal) at4(t time.Time) (due, left []renewalThing, err error) {
 	along, err := pki.AddMonths(t, renewalAlongMonths)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the time of the renewal window cannot be computed: %w", err)
+	}
+	if r.until.After(window) {
+		window = r.until
+	}
+	if r.until.After(along) {
+		along = r.until
 	}
 	opens := false
 	for _, thing := range r.things {
@@ -378,7 +387,7 @@ func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, ca
 
 // readStandby adds the certification of the live standby by the published key, when the newest set holds one.
 func (r *dueRenewal) readStandby(fsys fsx.FS, key *personalstate.State, p *personalstate.MainKey) error {
-	s := liveStandby(key)
+	s := key.LiveStandby()
 	if s == nil {
 		return nil
 	}

@@ -120,10 +120,17 @@ func (m *mainMaker) result() error {
 		}
 	}
 
-	// published certifies the standby: the first key of two, or the certifier. It names the folder of the set.
-	published, standby := m.keys[0].plan.Label, m.keys[len(m.keys)-1].plan.Label
-	if b.Certifier != nil {
+	// published certifies the standby: the first key of two, or the certifier of one. It names the folder of the set. both certifies each new key: the
+	// adopted key, or the published key that a new pair replaces.
+	published, standby, both := m.keys[0].plan.Label, m.keys[len(m.keys)-1].plan.Label, ""
+	switch {
+	case b.NewPair():
+		both = b.Certifier.Label
+	case b.Certifier != nil:
 		published = b.Certifier.Label
+	}
+	if b.Adopted != nil {
+		both = b.Adopted.Label
 	}
 	vouchFiles := map[string][]byte{}
 	for _, pair := range b.VouchPairs() {
@@ -140,10 +147,7 @@ func (m *mainMaker) result() error {
 	// The certificates, each with the certifications of others that the set holds inside it.
 	for _, k := range m.keys {
 		label := k.plan.Label
-		var inside []*openpgp.Certification
-		if b.Adopted != nil {
-			inside = slices.Clone(vouched[[2]string{label, b.Adopted.Label}])
-		}
+		inside := slices.Clone(vouched[[2]string{label, both}])
 		if label == standby {
 			inside = append(inside, vouched[[2]string{label, published}]...)
 		}
@@ -166,12 +170,12 @@ func (m *mainMaker) result() error {
 
 	m.made.SetDir = trustDir + "/" + personalset.SetName(m.sequence, digestHex(certificates[published]))
 	inSet := map[string][]byte{}
-	labels := []string{standby}
-	if b.Certifier == nil {
-		labels = []string{published, standby}
-		if b.Adopted != nil {
-			labels = append(labels, b.Adopted.Label)
-		}
+	var labels []string
+	for _, k := range m.keys {
+		labels = append(labels, k.plan.Label)
+	}
+	if b.Certifier == nil && b.Adopted != nil {
+		labels = append(labels, b.Adopted.Label)
 	}
 	for _, label := range labels {
 		armoured, err := openpgp.ArmourPublicKey(certificates[label])
@@ -223,9 +227,14 @@ func (m *mainMaker) result() error {
 		if err := judgeBornSet(m.made.SetDir, inSet, m.sequence, mainKeys); err != nil {
 			return ownErr(err, "the new trust set does not pass the rules of a set with several keys: %v", err)
 		}
-	} else if err := judgeBornKey(m.keys[0], inSet, vouchFiles, b.VouchPairs(), keys); err != nil {
-		// the set as a whole has files that this step does not get, so the new key's own files are judged
-		return ownErr(err, "the files of the new key do not pass the rules of a key of a set: %v", err)
+		return m.asPlanned(prints)
+	}
+	// the set as a whole has files that this step does not get, so the own files of each new key are judged
+	for _, k := range m.keys {
+		pairs := slices.DeleteFunc(b.VouchPairs(), func(p [2]string) bool { return p[0] != k.plan.Label })
+		if err := judgeBornKey(k, inSet, vouchFiles, pairs, keys); err != nil {
+			return ownErr(err, "the files of the new key do not pass the rules of a key of a set: %v", err)
+		}
 	}
 	return m.asPlanned(prints)
 }
@@ -291,13 +300,14 @@ func (m *mainMaker) userID(label, subject string) string {
 // bornFiles makes the root.json, the attestation files and the revocation files of one key.
 func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[string][]byte) (*files.RootJSON, error) {
 	p, e := k.plan, k.born.Evidence
-	// the published key vouched for a standby, and the adopted key for the published one; with no earlier key, nothing vouched for the published one
+	// the published key of two vouched for the standby, and the adopted key, or the published key that the two replace, for the published one; with no
+	// earlier key, nothing vouched for the published one
 	var by string
 	switch {
-	case m.birth.Certifier != nil:
-		by = m.birth.Certifier.Label
 	case p.Label != m.keys[0].plan.Label:
 		by = m.keys[0].plan.Label
+	case m.birth.Certifier != nil:
+		by = m.birth.Certifier.Label
 	case m.birth.NoEarlierKey:
 	default:
 		by = m.birth.Adopted.Label

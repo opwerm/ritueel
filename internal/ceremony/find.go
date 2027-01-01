@@ -142,6 +142,8 @@ type Found struct {
 	wantedEnd  time.Time
 	// publishedCard is the name of the card file of the published key, when that is the active one.
 	publishedCard string
+	// pairUntil is the end of the overlap of a wanted new pair that waits, since something under the published key ends before it: a renewal goes up to it.
+	pairUntil time.Time
 	// standbyCard and standbyEnd are the card file of the live standby's root card and the end of that key; "" without them.
 	standbyCard string
 	standbyEnd  time.Time

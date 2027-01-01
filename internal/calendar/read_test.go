@@ -13,6 +13,7 @@ import (
 	"ritueel.id/ritueel/internal/calendar"
 	"ritueel.id/ritueel/internal/ceremony/companytest"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/status"
 )
@@ -127,6 +128,41 @@ func TestTheDayOnWhichARootKeyEndsIsInTheFile(t *testing.T) {
 		if got := days(t, dates); slices.Contains(got, "end 2027-12-02") != want || slices.Contains(got, "end 2027-12-01") {
 			t.Errorf("on %s: %q", at, got)
 		}
+	}
+}
+
+// A person's new pair of main keys (record 0035): the day after the overlap stands beside the ends of both published keys, until it has
+// passed. Once the replaced key is ended, its day is gone.
+func TestTheDayOnWhichAReplacedMainKeyEndsIsInTheFile(t *testing.T) {
+	b := severaltest.New(t)
+	b.FirstBirth(nil)
+	b.NewPair(severaltest.Pair{First: "D", Second: "E", By: "B"})
+	b.BindCard("D", "sign", "day-a-sign", severaltest.Card{Name: "day-a", Serial: "12345678"}, true, severaltest.Reborn.Add(time.Hour))
+	const first = "end 2026-09-01" // the day after severaltest.Until
+	read := func(at time.Time) []string {
+		t.Helper()
+		dates, unread, err := calendar.Read(context.Background(), []string{b.Dir}, at)
+		if err != nil || len(unread) != 0 {
+			t.Fatalf("Read: %v, not read %+v", err, unread)
+		}
+		return days(t, dates)
+	}
+	at := severaltest.Reborn.AddDate(0, 0, 2)
+	got := read(at)
+	if !slices.Contains(got, first) {
+		t.Errorf("no day of the overlap: %q", got)
+	}
+	for _, k := range state(t, b.Dir, at).MainKeys {
+		if s := "end " + k.End.UTC().Format(time.DateOnly); !slices.Contains(got, s) {
+			t.Errorf("no end of key %s, %q, in %q", k.Label, s, got)
+		}
+	}
+	if got := read(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)); slices.Contains(got, first) {
+		t.Errorf("after the day: %q", got)
+	}
+	b.RevokeKey("B", openpgp.Compromised)
+	if got := read(at); slices.Contains(got, first) {
+		t.Errorf("after the end of the key: %q", got)
 	}
 }
 

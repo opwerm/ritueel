@@ -49,7 +49,7 @@ type MainSetIn struct {
 // revocation of the key, and only one of the three.
 type MainKeyChange struct {
 	// Key is the fingerprint of the key whose certificate changes: "" or that of the published key, or for
-	// revocations of subkeys that of the adopted key. For the revocation of a key it is named: a born key or the adopted one.
+	// revocations of subkeys that of the adopted key or of the key that a new pair replaces. For the revocation of a key it is named: a born key or the adopted one.
 	Key string
 	// Revocation is the revocation of the key that was made at its birth or its adoption, Reason the one that is asked for, and
 	// RevocationSHA256 the digest that revocations of its root.json holds for that reason.
@@ -166,7 +166,13 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 		for _, k := range in.Keys {
 			certs[k.Fingerprint] = next[k.Fingerprint+personalset.CertificateExt]
 		}
-		if holder, err = personalset.PublishedOf(certs, in.Keys); err != nil {
+		var vouches []string
+		for name := range next {
+			if v, ok := strings.CutPrefix(name, personalset.VouchesDir+"/"); ok {
+				vouches = append(vouches, v)
+			}
+		}
+		if holder, err = personalset.PublishedOf(certs, vouches, in.Keys); err != nil {
 			return nil, noMainSet("the new set has no published key: %w", err)
 		}
 	}
@@ -220,8 +226,8 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		return key, cert, err
 	}
 	switch {
-	case key != judged.Published && !adopted:
-		return "", nil, noMainSet("the key that changes is neither the published key nor the adopted one")
+	case key != judged.Published && !adopted && !replacedNotEnded(judged, key):
+		return "", nil, noMainSet("the key that changes is neither the published key nor the adopted one, nor one that a new pair replaces")
 	case len(bindings) > 0 && len(revocations) > 0:
 		return "", nil, noMainSet("one change is bindings or revocations, not both")
 	case len(bindings) > 0 && len(in.Change.Found) > 0:
@@ -254,6 +260,23 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		return "", nil, noMainSet("the revocations are not added: %w", err)
 	}
 	return key, cert, nil
+}
+
+// replacedNotEnded reports whether the key was the published one of the set before a new pair replaced it, and is not revoked (record 0035).
+func replacedNotEnded(judged *personalset.Several, key string) bool {
+	if !slices.Contains(judged.Former, key) {
+		return false
+	}
+	own, _, err := openpgp.SplitCertifications(judged.Certificates[key])
+	if err != nil {
+		return false
+	}
+	held, err := openpgp.ParseHeldDigest(digestHex(own))
+	if err != nil {
+		return false
+	}
+	k, err := openpgp.ReadForeignCertificate(own, held)
+	return err == nil && !k.Primary.Revoked
 }
 
 // revokedCertificate is the certificate of the key that the change names, with the revocation of the change. certs are the

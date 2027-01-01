@@ -79,6 +79,7 @@ type Root struct {
 	encryptionS bool
 	generation  int
 	keys        []Key
+	replaced    Key // its label is "" when the file has none
 
 	made bool
 }
@@ -111,12 +112,22 @@ func (r *Root) EncryptionGeneration() int {
 	return max(r.generation, 1)
 }
 
-// Keys returns a copy of the keys of the file, in the order written. It is empty when the member is not there.
+// Keys returns a copy of the keys of the file, in the order written. It is empty when the member is not there. The
+// published key that a new pair replaces is not among them: see [Root.Replaced].
 func (r *Root) Keys() []Key {
 	if r == nil {
 		return nil
 	}
 	return slices.Clone(r.keys)
+}
+
+// Replaced returns the published key that the other published key of the file names in replaces, and whether the file lists
+// one. The file needs no such entry: a person keeps it to give the key a day of its own, with retire_on.
+func (r *Root) Replaced() (Key, bool) {
+	if r == nil {
+		return Key{}, false
+	}
+	return r.replaced, r.replaced.Label != ""
 }
 
 // Valid reports whether r was made by [ParseRoot] or [LoadRoot]. It is false for a nil Root and for the zero
@@ -221,7 +232,7 @@ func (r *Root) takeOpenPGP(top *mapping) error {
 		}
 	}
 	if top.has(rootMemberKeys) {
-		if r.keys, err = top.keys(); err != nil {
+		if r.keys, r.replaced, err = top.keys(); err != nil {
 			return err
 		}
 	}

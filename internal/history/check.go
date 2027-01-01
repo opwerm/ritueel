@@ -232,8 +232,8 @@ type checker struct {
 	setVouches map[string]map[string]personalset.Vouch
 	// setPublished is the fingerprint of the published key of each of those sets.
 	setPublished map[string]string
-	// standbys are the records of the birth of one standby key.
-	standbys []*standbyNote
+	// births are the records of the birth of one main key or of two.
+	births []*birthNote
 	// firstBirths are the folders of the records that say that the person had no key before.
 	firstBirths []string
 	// revokes are the records of revoke, and birthRevocations, by fingerprint of a born key, the digests of its
@@ -442,7 +442,7 @@ func (ck *checker) run() error {
 	ck.unheldRevokes()
 	ck.unheldCardRevocations()
 	ck.unheldRenewals()
-	ck.unheldStandbys()
+	ck.unheldBirths()
 	ck.firstKeys()
 	if err := ck.rootReturns(); err != nil {
 		return err

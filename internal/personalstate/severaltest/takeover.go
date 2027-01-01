@@ -117,11 +117,18 @@ func (b *Bundle) Unrevoke(label string) {
 	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
 }
 
-// publish works out the published key: a revoked one is followed by the standby that it certified, else by the one
-// that certified a standby of its own.
+// publish works out the published key: one that a new pair replaces is followed by that pair, a revoked one by the
+// standby that it certified, else by the one that certified a standby of its own.
 func (b *Bundle) publish() {
 	p := "B"
-	for b.keys[p].revocation != nil {
+	for {
+		if l := b.pairOf(p); l != "" {
+			p = l
+			continue
+		}
+		if b.keys[p].revocation == nil {
+			break
+		}
 		next := ""
 		for _, l := range b.labels {
 			if b.vouchedBy[l] == p && b.keys[l].revocation == nil {
