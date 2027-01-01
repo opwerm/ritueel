@@ -38,6 +38,18 @@
 // The new PIN alone guards nothing yet. Until the Admin PIN is set, the card also has the factory Admin PIN, and
 // whoever holds the card can set another user PIN with it. So both are set before a key is made.
 //
+// # A test and a change by hand
+//
+// A person tests or changes one PIN of one card with [PINAct]: check the card, then one call, which also ends the work
+// and closes the session. A test verifies once. A change sends the card's own command with the old and the new PIN and
+// then verifies the new one once. Neither spends a last try: the card needs [MinTries] tries. A typed PIN that the card
+// refused, or did not answer, is remembered for the run in a [PINMemory] and is not sent to that card again. An Admin
+// PIN that is kept in a sealed file is tested and never changed here.
+//
+// Unlike a set-up, a change sends the old PIN as the person typed it, the factory one too. A test never sends a factory
+// PIN: that would spend a try to learn what the card has. [TypedByAYubiKey] judges an entry that a touched YubiKey may
+// have typed. Nothing here opens a blocked PIN.
+//
 // # The encryption key
 //
 // A load is its own work, [Loader]: check the card, verify the Admin PIN once, then write the touch setting, the key,
@@ -73,10 +85,11 @@
 //
 // # What it does not do
 //
-// It imports no key but the decryption key of a load. It never resets the application, changes a user PIN other than
-// the factory one or makes a touch setting that cannot be undone, and it never signs with a key that the card held
-// before. It does not judge the attestation: that a key was born on this card is known only after package
-// internal/handoff/evidence has verified it. The serial number that Check compares is the device's own claim.
+// It imports no key but the decryption key of a load. It never resets the application or makes a touch setting that
+// cannot be undone, it changes a user PIN other than the factory one only by hand ([PINAct]), and it never signs with
+// a key that the card held before. It does not judge the attestation: that a key was born on this card is known only
+// after package internal/handoff/evidence has verified it. The serial number that Check compares is the device's own
+// claim.
 //
 // # The PINs
 //
