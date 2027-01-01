@@ -233,7 +233,6 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err != nil {
 		return nil, err
 	}
-	facts.visit = visitsStandby(fsys, facts.plan.Renewal, facts.plan.Root)
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}
@@ -583,6 +582,8 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	f.adoption = len(f.plan.Adoption) > 0
 	// a renewal is a change: its run writes a trust set and nothing else
 	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.ChangesSubkeys() != nil || f.plan.Renewal != nil || f.plan.CompanyRetire != nil
+	// told here, so that every reader of these facts judges the same ([standingSet] and [closeFacts.wayOn] use it)
+	f.visit = visitsStandby(fsys, f.plan.Renewal, f.plan.Root)
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, string, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)

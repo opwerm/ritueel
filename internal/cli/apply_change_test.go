@@ -145,8 +145,9 @@ func TestLaterCeremoniesOfEachKindOfAdoptedKeyThroughTheCommand(t *testing.T) {
 	}
 }
 
-// An RSA-4096 key that has ended is extended and then signs the new subkey, in one ceremony, and another program accepts what the subkey signed after the
-// old end. The plan-only run says so before anything is signed.
+// An RSA-4096 key that has ended is extended by a renewal with its key file, with no request: a key that was brought along is extended at each use
+// (record 0008, rule 7), and its own end makes that renewal due. The later ceremony then binds a new subkey under the extended key, and another
+// program accepts what the subkey signed after the old end. The plan-only run of the renewal says what it does before anything is signed.
 func TestAKeyThatHasEndedIsExtendedByTheLaterCeremonyThroughTheCommand(t *testing.T) {
 	fx := acAdopt(t, exporttest.RSA4096)
 	c := acNew(t, fx)
@@ -155,24 +156,35 @@ func TestAKeyThatHasEndedIsExtendedByTheLaterCeremonyThroughTheCommand(t *testin
 	if s := c.do("status"); !strings.Contains(s.stdout, ended) {
 		t.Errorf("status of a key that has ended: (%d, %q, %q)", int(s.code), s.stdout, s.stderr)
 	}
-	if r := c.do("apply", "--key-dir", c.keys); r.code != ExitOK || !strings.HasPrefix(r.stdout, nothingToApply) {
+	// the renewal asks for the passphrase of the key file, which this run cannot give
+	if r := c.do("apply", "--key-dir", c.keys); r.code != ExitUsage || !strings.Contains(r.stderr, "standard input is not a terminal") {
 		t.Errorf("a key that has ended and no request: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 	}
-	daily := c.ask("daily", "sign", "1001", "1")
 	p := c.do("apply", "--plan-only", "--key-dir", c.keys)
-	if p.code != ExitOK || !strings.Contains(p.stderr, "the key ended 2029-11-20T00:00:00Z") || !strings.Contains(p.stderr, "this ceremony extends the key first, and it then ends 2031-01-02T00:00:00Z") {
-		t.Errorf("the plan: (%d, %q, %q)", int(p.code), p.stdout, p.stderr)
+	if p.code != ExitOK || !strings.Contains(p.stderr, "renews your key A itself, which has ended: ended 2029-11-20T00:00:00Z, then ends 2031-01-02T00:00:00Z") {
+		t.Errorf("the plan of the renewal: (%d, %q, %q)", int(p.code), p.stdout, p.stderr)
+	}
+	c.now = c.now.Add(time.Minute)
+	c.bind() // the renewal: planned, and run with the passphrase
+	if s := c.do("status"); strings.Contains(s.stdout, ended) || !strings.Contains(s.stdout, ", ends 2031-01-02T00:00:00Z\n") {
+		t.Errorf("status after the renewal: (%d)\n%s", int(s.code), s.stdout)
+	}
+	c.now = c.now.Add(2 * time.Hour)
+	daily := c.ask("daily", "sign", "1001", "2")
+	p = c.do("apply", "--plan-only", "--key-dir", c.keys)
+	if p.code != ExitOK || strings.Contains(p.stderr, "the key ended") || strings.Contains(p.stderr, "extends the key first") {
+		t.Errorf("the plan of the binding: (%d, %q, %q)", int(p.code), p.stdout, p.stderr)
 	}
 	c.now = c.now.Add(time.Minute)
 	c.bind()
-	if h := c.do("check", "history"); h.code != ExitOK || !strings.HasPrefix(h.stdout, "history: 2 ceremony records, end ") {
+	if h := c.do("check", "history"); h.code != ExitOK || !strings.HasPrefix(h.stdout, "history: 3 ceremony records, end ") {
 		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
 	if s := c.do("status"); strings.Contains(s.stdout, ended) || !strings.Contains(s.stdout, ", ends 2031-01-02T00:00:00Z\n") || !strings.Contains(s.stdout, "  subkey "+daily.Fingerprint+": sign, made 2029-") {
 		t.Errorf("status: (%d)\n%s", int(s.code), s.stdout)
 	}
 	message, at := []byte("a commit"), c.now.Add(time.Hour)
-	if err := verifier.SQVVerify(t, c.cert("2"), daily.Sign(t, message, at), message, fx.fingerprint, at); err != nil {
+	if err := verifier.SQVVerify(t, c.cert("3"), daily.Sign(t, message, at), message, fx.fingerprint, at); err != nil {
 		t.Errorf("sqv refuses the new subkey under the extended key: %v", err)
 	}
 }
