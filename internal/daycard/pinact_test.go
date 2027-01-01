@@ -66,7 +66,7 @@ func (h hand) test(d *daycard.PINAct, pin string) (daycard.PINReport, error) {
 
 func (h hand) change(d *daycard.PINAct, old, next string) (daycard.PINReport, error) {
 	if h.admin {
-		return d.ChangeAdminPIN(secret(old), secret(next), false)
+		return d.ChangeAdminPIN(daycard.KnownPIN(secret(old)), secret(next), daycard.NotKeptByRitueel(1))
 	}
 	return d.ChangeUserPIN(secret(old), secret(next))
 }
@@ -291,7 +291,7 @@ func TestALostAnswerAtATestOrAChange(t *testing.T) {
 					return &lossy{Transport: w, ins: ins, p2: h.p2, skip: skip, delivered: delivered}
 				}
 			}
-			unknownAfter := daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINUnchanged}
+			unknownAfter := daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINUnchanged, TakeOut: true}
 
 			// The verification of a test, right and wrong.
 			for _, pin := range []string{h.right, handWrong} {
@@ -323,7 +323,7 @@ func TestALostAnswerAtATestOrAChange(t *testing.T) {
 			c = h.card(3)
 			d, _ = byHand(t, c, new(daycard.PINMemory), lose(0x24, 0))
 			r, err = h.change(d, h.right, h.next)
-			if !errors.Is(err, h.unknown) || r != (daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINUnknown}) {
+			if !errors.Is(err, h.unknown) || r != (daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINUnknown, TakeOut: true}) {
 				t.Errorf("%s, change, delivered %v: %+v, %v", h.name, delivered, r, err)
 			}
 			noHandPIN(t, err)
@@ -337,12 +337,18 @@ func TestALostAnswerAtATestOrAChange(t *testing.T) {
 
 			// The check of the new PIN: changed.
 			c = h.card(3)
-			d, _ = byHand(t, c, new(daycard.PINMemory), lose(0x20, 1))
+			m := new(daycard.PINMemory)
+			d, _ = byHand(t, c, m, lose(0x20, 1))
 			r, err = h.change(d, h.right, h.next)
-			if !errors.Is(err, h.unchecked) || r != (daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINChanged}) {
+			if !errors.Is(err, h.unchecked) || r != (daycard.PINReport{Before: 3, After: -1, Outcome: daycard.PINChanged, TakeOut: true}) {
 				t.Errorf("%s, check, delivered %v: %+v, %v", h.name, delivered, r, err)
 			}
 			noHandPIN(t, err)
+			// The answer was lost, not refused: the new PIN may be tested.
+			d, _ = byHand(t, c, m, nil)
+			if _, err := h.test(d, h.next); err != nil {
+				t.Errorf("%s, the new PIN after a lost check: %v", h.name, err)
+			}
 		}
 	}
 }
@@ -375,7 +381,7 @@ func TestACardPulledAtATestOrAChange(t *testing.T) {
 }
 
 func TestWhatIsRefusedBeforeAPINIsSent(t *testing.T) {
-	long := strings.Repeat("k", 128)
+	long := strings.Repeat("x", 128)
 	type work = func(*daycard.PINAct) (daycard.PINReport, error)
 	test := func(h hand, pin string) work {
 		return func(d *daycard.PINAct) (daycard.PINReport, error) { return h.test(d, pin) }
@@ -388,24 +394,38 @@ func TestWhatIsRefusedBeforeAPINIsSent(t *testing.T) {
 		work work
 		want error
 	}{
-		"user, 5":                {test(u, "13579"), openpgpapp.ErrPINLength},
-		"user, 128":              {test(u, long), openpgpapp.ErrPINLength},
-		"admin, 7":               {test(a, "1357913"), openpgpapp.ErrPINLength},
-		"user, factory":          {test(u, openpgpcardtest.FactoryUserPIN), daycard.ErrFactoryPIN},
-		"admin, factory":         {test(a, openpgpcardtest.FactoryAdminPIN), daycard.ErrFactoryPIN},
-		"user, new 5":            {change(u, u.right, "13579"), daycard.ErrUserPINLength},
-		"user, new 128":          {change(u, u.right, long), daycard.ErrUserPINLength},
-		"user, new factory":      {change(u, u.right, openpgpcardtest.FactoryUserPIN), daycard.ErrFactoryPIN},
-		"user, new accent":       {change(u, u.right, "caf\u00e9-bar"), daycard.ErrUserPINCharacter},
-		"user, same":             {change(u, u.right, u.right), daycard.ErrSameUserPIN},
-		"user, old 5":            {change(u, "13579", u.next), openpgpapp.ErrPINLength},
-		"admin, new 7":           {change(a, a.right, "1357913"), openpgpapp.ErrPINLength},
-		"admin, new factory":     {change(a, a.right, openpgpcardtest.FactoryAdminPIN), daycard.ErrFactoryPIN},
-		"admin, new factory six": {change(a, a.right, openpgpcardtest.FactoryUserPIN+"78"), daycard.ErrFactoryPIN},
-		"admin, new tab":         {change(a, a.right, "abcd\tefgh"), daycard.ErrAdminPINCharacter},
-		"admin, same":            {change(a, a.right, a.right), daycard.ErrSamePIN},
-		"admin, kept": {func(d *daycard.PINAct) (daycard.PINReport, error) {
-			return d.ChangeAdminPIN(secret(handAdmin), secret(handNewAdmin), true)
+		"user, 5":                    {test(u, "13579"), openpgpapp.ErrPINLength},
+		"user, 128":                  {test(u, long), openpgpapp.ErrPINLength},
+		"admin, 7":                   {test(a, "1357913"), openpgpapp.ErrPINLength},
+		"user, factory":              {test(u, openpgpcardtest.FactoryUserPIN), daycard.ErrFactoryPIN},
+		"admin, factory":             {test(a, openpgpcardtest.FactoryAdminPIN), daycard.ErrFactoryPIN},
+		"user, new 5":                {change(u, u.right, "13579"), daycard.ErrUserPINLength},
+		"user, new 128":              {change(u, u.right, long), daycard.ErrUserPINLength},
+		"user, new factory":          {change(u, u.right, openpgpcardtest.FactoryUserPIN), daycard.ErrFactoryPIN},
+		"user, new accent":           {change(u, u.right, "caf\u00e9-bar"), daycard.ErrUserPINCharacter},
+		"user, same":                 {change(u, u.right, u.right), daycard.ErrSameUserPIN},
+		"user, old 5":                {change(u, "13579", u.next), openpgpapp.ErrPINLength},
+		"admin, new 7":               {change(a, a.right, "1357913"), openpgpapp.ErrPINLength},
+		"admin, new factory":         {change(a, a.right, openpgpcardtest.FactoryAdminPIN), daycard.ErrFactoryPIN},
+		"admin, new factory six":     {change(a, a.right, openpgpcardtest.FactoryUserPIN+"78"), daycard.ErrFactoryPIN},
+		"admin, new tab":             {change(a, a.right, "abcd\tefgh"), daycard.ErrAdminPINCharacter},
+		"admin, same":                {change(a, a.right, a.right), daycard.ErrSamePIN},
+		"user, factory of the admin": {test(u, openpgpcardtest.FactoryAdminPIN), daycard.ErrFactoryPIN},
+		"user, old 128":              {change(u, long, u.next), openpgpapp.ErrPINLength},
+		"admin, old 128":             {change(a, long, a.next), openpgpapp.ErrPINLength},
+		"admin, old factory typed":   {change(a, openpgpcardtest.FactoryAdminPIN, a.next), daycard.ErrFactoryPIN},
+		"user, typed by a key":       {test(u, touched), daycard.ErrTypedByAYubiKey},
+		"admin, typed by a key":      {test(a, touched), daycard.ErrTypedByAYubiKey},
+		"user, typed after digits":   {test(u, "1234"+touched), daycard.ErrTypedByAYubiKey},
+		"user, old typed by a key":   {change(u, touched, u.next), daycard.ErrTypedByAYubiKey},
+		"user, new typed by a key":   {change(u, u.right, touched), daycard.ErrTypedByAYubiKey},
+		"admin, old typed by a key":  {change(a, touched, a.next), daycard.ErrTypedByAYubiKey},
+		"admin, new typed by a key":  {change(a, a.right, touched), daycard.ErrTypedByAYubiKey},
+		"admin, nobody's word": {func(d *daycard.PINAct) (daycard.PINReport, error) {
+			return d.ChangeAdminPIN(daycard.KnownPIN(secret(handAdmin)), secret(handNewAdmin), daycard.NotKept{})
+		}, daycard.ErrAdminPINKept},
+		"admin, the word for another card": {func(d *daycard.PINAct) (daycard.PINReport, error) {
+			return d.ChangeAdminPIN(daycard.KnownPIN(secret(handAdmin)), secret(handNewAdmin), daycard.NotKeptByRitueel(2))
 		}, daycard.ErrAdminPINKept},
 	} {
 		c := openpgpcardtest.New(openpgpcardtest.Options{UserPIN: handUser, AdminPIN: handAdmin})
@@ -456,10 +476,21 @@ func TestTheSecretsAreWiped(t *testing.T) {
 	}
 }
 
+// touched is what a touched key could type.
+const touched = "ccccccbcdefghijklnrtuvcbdefghijklnrtuvcbdefg"
+
 func TestTypedByAYubiKey(t *testing.T) {
-	const code = "ccccccbcdefghijklnrtuvcbdefghijklnrtuvcbdefg"
+	const code = touched
 	for entry, want := range map[string]bool{
-		code:                          true,
+		code:               true,
+		"1" + code:         true,
+		"my pin: " + code:  true,
+		"123456789" + code: false,
+		"1234" + code[:43]: false,
+		"1234" + code[:32]: false,
+		code + "1":         false,
+		"correct horse battery staple, and a few more words": false,
+		"thequickbrownfoxjumpsoverthelazydogagain":           false,
 		code[:32]:                     true,
 		strings.ToUpper(code):         true,
 		code[:31]:                     false,

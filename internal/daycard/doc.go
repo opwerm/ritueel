@@ -42,13 +42,23 @@
 //
 // A person tests or changes one PIN of one card with [PINAct]: check the card, then one call, which also ends the work
 // and closes the session. A test verifies once. A change sends the card's own command with the old and the new PIN and
-// then verifies the new one once. Neither spends a last try: the card needs [MinTries] tries. A typed PIN that the card
-// refused, or did not answer, is remembered for the run in a [PINMemory] and is not sent to that card again. An Admin
-// PIN that is kept in a sealed file is tested and never changed here.
+// then verifies the new one once. Neither spends a last try: the card needs [MinTries] tries. A typed PIN is noted in a
+// [PINMemory] before it is sent and stays there when the card did not accept it, so it is not sent to that card again
+// in this run. So is a new PIN that the card took and then refused at its check. One exception: a new PIN whose change,
+// or whose check, was not answered is not kept, because the person has to be able to find out what the card has. An
+// Admin PIN is changed only with the word that no sealed file keeps it ([NotKeptByRitueel]); it may always be tested.
 //
-// Unlike a set-up, a change sends the old PIN as the person typed it, the factory one too. A test never sends a factory
-// PIN: that would spend a try to learn what the card has. [TypedByAYubiKey] judges an entry that a touched YubiKey may
-// have typed. Nothing here opens a blocked PIN.
+// A change of the GPG PIN sends the old PIN as the person typed it, the factory one too. A factory Admin PIN is sent
+// only for [EmptyAnswer], as in a set-up. A test never sends a factory PIN: that would spend a try to learn what the
+// card has. What a touched YubiKey typed ([TypedByAYubiKey]) is never sent. Nothing here opens a blocked PIN.
+//
+// A session that lost an answer is dead: closing it does not take the power from the card, which may hold a PIN as
+// verified until another program selects it or it is taken out. [PINReport.TakeOut] says so. A reader that panics
+// leaves the session dead too, and then there is no report.
+//
+// Known limit: the memory is asked and filled by [PINAct] only. [Card], [Setup], [PINSetup] and [Loader] do not share
+// it, so a PIN that was refused here can be sent once more by a ceremony of the same run, and a PIN that a ceremony or
+// a reset has since made right stays refused here until the program is started again.
 //
 // # The encryption key
 //
