@@ -164,8 +164,7 @@ func TestALostRootCardThatHoldsBothKinds(t *testing.T) {
 	r := aKeyOnTwoRootCards(t)
 	r.rootOnMyCards()
 	r.walk(madeRoot)
-	r.newRootCard("root-c") // the new standby key
-	r.newRootCard("root-d") // the new root key
+	r.newRootCard("root-c") // one new card for the new standby key and the new root key
 	r.mu.Lock()
 	r.states = nil
 	r.mu.Unlock()
@@ -195,7 +194,7 @@ func TestALostRootCardThatHoldsBothKinds(t *testing.T) {
 			continue
 		}
 		roots++
-		if root.rootKey("root-d") == nil || root.rootKey("root-a") != nil {
+		if root.rootKey("root-c") == nil || root.rootKey("root-a") != nil {
 			t.Errorf("the root keys: %+v", root.Company.Keys)
 		}
 	}

@@ -51,8 +51,7 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 			{Roots: roots, Below: guide.PlaceCloud},
 			{Roots: roots, Below: guide.PlaceFile},
 		},
-		// the end of a key that was brought along is one write, and keeps no plan
-		"end-brought": nil,
+		"end-brought": {{}, {Days: []string{"stolen"}}},
 		// a plan file has the ID of the goal that is practised
 		"practise": nil,
 		// "Add a signing key" writes no plan file: the bundle holds what it needs to be started again

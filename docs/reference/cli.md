@@ -501,7 +501,7 @@ These are two goals of [`ritueel app`](#ritueel-app), at a terminal. Each says w
 - **`ritueel cards lost [CARD]`** is for a card that is lost or stolen. Without `CARD` it asks which card. It revokes keys as compromised, which cannot be taken back.
   - **A day-to-day card:** its keys are revoked, and a new day-to-day card can be made after that.
   - **A root card with a main key of your GPG key:** the other root card takes over, and a new root card gets a new standby. When the published key was on the lost card, the day-to-day cards are new ones.
-  - **A root card of a certificate root:** the lost key goes off the root list, and the new files are saved for your machines. When only one root key stays, a new root card gets a second one; when two or more stay, no new card is needed. A lost card that held a main key of your GPG key too needs two new cards: one for the new standby and one for the new root key.
+  - **A root card of a certificate root:** the lost key goes off the root list, and the new files are saved for your machines. When only one root key stays, a new root card gets a second one; when two or more stay, no new card is needed. A lost card that held a main key of your GPG key too needs one new card: it takes the new standby key and then the new root key.
 
 They take test keys on test cards only, and they are tested with model cards only. You can type `stop` and run the same command again. At the end they print the `ritueel` commands that do the same. They take a terminal, no `--dir` and no JSON output (exit code 2). Their exit codes are those of `keys make gpg`.
 

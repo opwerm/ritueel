@@ -193,14 +193,15 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	if dir == "" {
 		return f, nil
 	}
-	fsys, err := fsx.OpenFS(dir)
+	disk, err := fsx.OpenFS(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return f, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("app: the folder of the keys cannot be opened: %w", err)
 	}
-	defer func() { _ = fsys.Close() }()
+	defer func() { _ = disk.Close() }()
+	fsys := disk
 	f.Started = true
 	data, err := fsx.ReadFile(fsys, wanted.SettingsPath)
 	var settings *wanted.Settings
@@ -245,7 +246,12 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		f.Open = insp.Unfinished[0]
 	}
 	if insp.State == nil {
-		return nil, errors.New("app: the history of the bundle is not clean")
+		// a run of revoke that stopped before its record: read without its files, so that it can be run again
+		view, without, ok := ceremony.LeftByRevoke(ctx, fsys)
+		if !ok {
+			return nil, errors.New("app: the history of the bundle is not clean")
+		}
+		fsys, insp = view, without
 	}
 	if f.Root != nil {
 		if err := f.root(fsys, insp.State); err != nil {
@@ -283,7 +289,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return nil, err
 	}
 	f.keys(st)
-	f.brought(st)
+	f.brought(fsys, st)
 	f.trustSet = st.SetDir
 	for _, e := range done.BornBeside(f.labelOf(f.Standby)) {
 		if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Label == e.Label }); i >= 0 {
@@ -337,8 +343,15 @@ func (f *Facts) company(c *ceremony.CompanyState) {
 // recorded are the labels of the keys on cards that a completed record holds, with their cards.
 func (f *Facts) recorded() map[string]string {
 	out := maps.Clone(f.Labels)
-	if f.Company != nil {
-		for _, k := range f.Company.Keys {
+	if c := f.Company; c != nil {
+		// a key that ended or was revoked holds its label for ever: its files stay under it
+		for _, k := range c.Revoked {
+			out[k.Label] = k.Card
+		}
+		for _, k := range c.Retired {
+			out[k.Label] = k.Card
+		}
+		for _, k := range c.Keys {
 			out[k.Label] = k.Card
 		}
 	}
@@ -442,21 +455,34 @@ func (f *Facts) keys(st *personalstate.State) {
 // BroughtKey is the main key that the person had before and brought along, once a key of the bundle took its place.
 type BroughtKey struct {
 	Label, Fingerprint string
-	// Ended is true when its end is on record. Day is the day after which it may end in good order, the zero time when
-	// the bundle gives none.
-	Ended bool
-	Day   time.Time
+	// Ended is true when its end is on record. Day is the last day of both keys: after it the old key may end in good order,
+	// from the moment Over on. Both are the zero time when the bundle gives no day. A retire_on that the person wrote in the
+	// root file takes the place of the recorded day, as the engine reads it.
+	Ended     bool
+	Day, Over time.Time
 }
 
 // brought takes over the key that was brought along.
-func (f *Facts) brought(st *personalstate.State) {
+func (f *Facts) brought(fsys fsx.FS, st *personalstate.State) {
 	a := st.Adopted()
 	if a == nil || f.Published == "" {
 		return
 	}
-	f.Brought = &BroughtKey{Label: a.Label, Fingerprint: a.Fingerprint, Ended: a.Revoked}
+	b := &BroughtKey{Label: a.Label, Fingerprint: a.Fingerprint, Ended: a.Revoked}
+	f.Brought = b
 	if r, err := st.RetirementAt(time.Time{}); err == nil && r != nil {
-		f.Brought.Day = r.OverlapEnds
+		b.Day, b.Over = r.OverlapEnds.Add(-time.Second), r.OverlapEnds
+	}
+	roots, err := wanted.ListRoots(fsys)
+	if err != nil {
+		return // the engine says what is wrong with a wanted file
+	}
+	for _, root := range roots {
+		for _, k := range root.Keys() {
+			if k.Label == a.Label && k.Role == wanted.RoleAdopted && k.Fingerprint == a.Fingerprint && !k.RetireOn.IsZero() {
+				b.Day, b.Over = k.RetireOn.Time(), k.RetireOn.Time().Add(24*time.Hour)
+			}
+		}
 	}
 }
 

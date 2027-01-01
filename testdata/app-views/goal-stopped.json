@@ -381,10 +381,10 @@
         "end": {
           "day": {
             "year": 2027,
-            "month": 7,
-            "day": 1
+            "month": 6,
+            "day": 30
           },
-          "text": "1 Jul 2027",
+          "text": "30 Jun 2027",
           "due": false
         },
         "fixedDay": true

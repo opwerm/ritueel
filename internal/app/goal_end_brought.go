@@ -20,8 +20,9 @@ import (
 
 // This file is the goal "end the key that you brought along": the main key that the person had before, in good order once
 // another key took its place, or as stolen (record 0007, rules 5 and 8). Nothing is signed: the revocation that was made
-// when the key was taken in is opened with the passphrase of its key directory, and goes on record. The goal keeps no
-// plan: the end is one write, and the page of the key says after it whether the key is ended.
+// when the key was taken in is opened with the passphrase of its key directory, and goes on record. The plan is kept
+// before the write, with whether the key is stolen: after a stop the goal finishes the same end, and still says what is
+// left to publish.
 
 type endBroughtGoal struct{}
 
@@ -56,9 +57,9 @@ func (endBroughtGoal) Read(wish window.Message) (Job, error) {
 	return &endBroughtJob{owner: owner, stolen: w.Goal == wantStolen}, nil
 }
 
-// Resume implements [Goal]. This goal keeps no plan.
-func (endBroughtGoal) Resume(Plan) (Job, error) {
-	return nil, errors.New("app: this goal keeps no plan")
+// Resume implements [Goal]. Days holds "stolen" for a key that ends as stolen.
+func (endBroughtGoal) Resume(p Plan) (Job, error) {
+	return &endBroughtJob{stolen: slices.Contains(p.Days, wantStolen)}, nil
 }
 
 type endBroughtJob struct {
@@ -117,7 +118,7 @@ func (j *endBroughtJob) refusal(f *Facts) (rows []ChangeRow, why string) {
 		text := ""
 		switch code {
 		case keyend.OverlapOpen:
-			text = "Both keys stay valid until " + dayText(f.Brought.Day) + ". It can end in good order after that day."
+			text = "Both keys stay valid until " + dayText(f.Brought.Day.UTC()) + ". It can end in good order after that day."
 		case keyend.StillNeeded:
 			text = "Your new main key cannot yet do all that the old one does. Make the keys of a day-to-day card first."
 		case keyend.TargetRequired:
@@ -151,8 +152,33 @@ func (j *endBroughtJob) Preview(f *Facts) (any, error) {
 		{Title: "End the old key", Does: "You type your name and say yes. No card and no touches. This cannot be taken back."},
 		{Title: "Publish", Does: "You publish your public key, so that others see that the old key is ended."},
 	}
+	if j.stolen {
+		p.Rows = append(j.nothingInItsPlace(f), p.Rows...)
+	}
 	p.Ready, p.CanStart = "the key directory of your old key, and its passphrase.", true
 	return p, nil
+}
+
+// nothingInItsPlace is what the person loses when a stolen key ends before a key of theirs can do all that it did.
+func (j *endBroughtJob) nothingInItsPlace(f *Facts) (rows []ChangeRow) {
+	fsys, err := fsx.OpenFS(f.Dir)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = fsys.Close() }()
+	var refused *ceremony.RefusedError
+	if !errors.As(ceremony.JudgeAdoptedEnd(context.Background(), fsys, openpgp.Superseded, f.now()), &refused) {
+		return nil
+	}
+	for _, code := range refused.Reasons {
+		switch code {
+		case keyend.StillNeeded:
+			rows = append(rows, ChangeRow{Title: "Not all is replaced", Does: "Your new main key cannot yet do all that the old one does. After this end, nothing does that part until you make it."})
+		case keyend.TargetRequired:
+			rows = append(rows, ChangeRow{Title: "Nothing takes its place", Does: "No key of yours can sign in its place. After this end you have no key that does its work."})
+		}
+	}
+	return rows
 }
 
 // Outline implements [Job].
@@ -164,7 +190,8 @@ func (j *endBroughtJob) Outline(f *Facts) Outline {
 	out := Outline{Title: title, Way: wayGPG, Place: placeCards, Parts: []string{"End", "Publish"}}
 	end := &EndKeyStep{Base: Base{Kind: "end-key", Part: 0, Title: title, Needs: "the key directory of your old key, and its passphrase"},
 		Sure: []string{"Your old GPG key ends. This cannot be taken back.", noOldMail}}
-	out.Steps = append(out.Steps, Work{View: end, Done: func(f *Facts) bool { return f.Brought != nil && f.Brought.Ended }, Do: j.end})
+	// the step has no proof in the bundle on purpose: after a stop it runs again, and says what is left to publish
+	out.Steps = append(out.Steps, Work{View: end, Do: j.end})
 	if f.Publishes {
 		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish what changed"), Which: "changed", Main: f.Published}))
 	}
@@ -186,13 +213,40 @@ func (j *endBroughtJob) keyDirIn(l *Leader, p Spot, label string) string {
 	return dirs[i]
 }
 
-// broughtPassphrase asks for the passphrase of the key directory, each time that the engine needs it.
-type broughtPassphrase struct{ l *Leader }
+// broughtPassphrase asks for the passphrase of the key directory. The engine asks once in a run, and again only after an
+// entry that it did not take, so a second question is said to be one.
+type broughtPassphrase struct {
+	l     *Leader
+	asked int
+}
+
+const wrongPassphrase = "That passphrase did not open the file"
 
 // Passphrase implements [software.PassphraseSource].
-func (a broughtPassphrase) Passphrase(ctx context.Context, _ software.Purpose) ([]byte, error) {
+func (a *broughtPassphrase) Passphrase(ctx context.Context, _ software.Purpose) ([]byte, error) {
+	if a.asked++; a.asked > 1 {
+		if err := a.l.Say(ctx, wrongPassphrase, "Nothing is changed. Type the passphrase of the key directory again."); err != nil {
+			return nil, err
+		}
+	}
 	return a.l.s.cfg.Window.Secret(ctx, question.Secret{Title: "Open the locked file of your old key", Label: "Passphrase of the key directory",
 		Lines: []string{"The key directory of your old key is locked with a passphrase. Type it."}})
+}
+
+// keep writes the plan of the goal.
+func (j *endBroughtJob) keep(l *Leader) error {
+	var how []string
+	if j.stolen {
+		how = []string{wantStolen}
+	}
+	return l.s.cfg.Keeper.KeepPlan(Plan{Goal: endBroughtID, Owner: l.owner().Name, Dir: l.s.dir, AgreedAt: l.s.cfg.Now(), Days: how})
+}
+
+// published is what is said after the end, and what stays left to do.
+func (j *endBroughtJob) published(l *Leader) []string {
+	f := l.Facts()
+	l.left = append(l.left, publishEndedLeft(f.Book, l.s.dir, f.Publishes))
+	return []string{fmt.Sprintf("Everybody who has your public key needs these. %s %s", noOldMail, broughtKeep)}
 }
 
 // end asks for the key directory and puts the end of the key on record. What the plan refused is refused here too.
@@ -201,6 +255,10 @@ func (j *endBroughtJob) end(ctx context.Context, l *Leader) error {
 		return err
 	}
 	f := l.Facts()
+	// the program ended after the record: what is left is to publish
+	if f.Brought != nil && f.Brought.Ended {
+		return l.sayPublish(ctx, "Your old key is ended. The new files are in your bundle, in "+f.trustSet+".", j.published(l)...)
+	}
 	if _, why := j.refusal(f); why != "" {
 		if err := l.Say(ctx, haltTitle, why); err != nil {
 			return err
@@ -228,9 +286,13 @@ func (j *endBroughtJob) end(ctx context.Context, l *Leader) error {
 			continue
 		}
 		l.Show(Now{Phase: PhaseWork})
+		if err := j.keep(l); err != nil {
+			return err
+		}
+		ask := &broughtPassphrase{l: l}
 		done, err := l.revoke(ctx, func(w *fsx.Writer, env ceremony.Env, window ceremony.Window) (*ceremony.RevokeDone, error) {
 			return ceremony.Revoke(ctx, ceremony.RevokeIn{Writer: w, Env: env, Window: window, Label: label, Reason: j.reason(),
-				KeyDir: dir, BundleDir: l.s.dir, Passphrases: broughtPassphrase{l}, PassphrasesAgain: true})
+				KeyDir: dir, BundleDir: l.s.dir, Passphrases: ask, PassphrasesAgain: true})
 		})
 		if errors.Is(err, ceremony.ErrNotConfirmed) {
 			continue
@@ -238,7 +300,7 @@ func (j *endBroughtJob) end(ctx context.Context, l *Leader) error {
 		if err != nil {
 			return err
 		}
-		return l.publishEnded(ctx, c.spot, done, fmt.Sprintf("Everybody who has your public key needs these. %s %s", noOldMail, broughtKeep))
+		return l.publishEnded(ctx, c.spot, done, j.published(l)...)
 	}
 }
 

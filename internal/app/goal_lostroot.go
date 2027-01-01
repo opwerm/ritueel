@@ -65,9 +65,9 @@ func (lostRootGoal) Resume(p Plan) (Job, error) {
 	}
 	j := &lostRootJob{card: p.Roots[0], days: p.Days}
 	if len(p.Roots) == 3 {
-		if p.Root {
-			j.newKey = p.Roots[2]
-		} else {
+		// also of a GPG key: the root may have its new key already, and the files of it are still to be saved
+		j.newKey = p.Roots[2]
+		if !p.Root {
 			j.newRoot = p.Roots[2]
 		}
 	}
@@ -96,6 +96,9 @@ func (j *lostRootJob) signers(f *Facts) []ceremony.CompanyStateKey {
 func (j *lostRootJob) needsKey() bool {
 	return j.root != nil && j.newKey != "" && len(j.signers(j.root)) == 1
 }
+
+// oneCard says whether one new card takes both keys of the lost one: the new standby key, and the new root key.
+func (j *lostRootJob) oneCard() bool { return j.gpg != nil && j.newKey != "" && j.newKey == j.newRoot }
 
 // rootWhole says whether the certificate root has two keys again, or never had fewer.
 func (j *lostRootJob) rootWhole() bool {
@@ -135,9 +138,12 @@ func (j *lostRootJob) see(s sight) {
 		}
 	}
 	if j.root != nil && j.root.Company != nil && j.newKey == "" && len(j.root.keysThatStay(j.card)) == 1 {
-		if k := pendingRootKey(j.root); k != nil {
+		switch k := pendingRootKey(j.root); {
+		case k != nil:
 			j.newKey = k.Card
-		} else {
+		case j.gpg != nil:
+			j.newKey = j.newRoot // a person who lost one card gets one new card
+		default:
 			j.newKey = freeRootName(j.root, j.newRoot)
 		}
 	}
@@ -250,9 +256,19 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 				return p.cannot("ritueel.yaml asks for another new root key already, on " + k.Card + "."), nil
 			}
 			cards, each := addTouches(r, j.card, j.newKey)
-			rows = append(rows, ChangeRow{Title: "A new card in its place",
-				Does: fmt.Sprintf("You need one new card, %s. It is set up, and gets a new root key, which %s signs for. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))})
-			ready = append(ready, "one new card for the new root key", "two places for files")
+			row := ChangeRow{Title: "A new card in its place",
+				Does: fmt.Sprintf("You need one new card, %s. It is set up, and gets a new root key, which %s signs for. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))}
+			card := "one new card for the new root key"
+			if j.oneCard() {
+				row = ChangeRow{Title: "The same card for your root",
+					Does: fmt.Sprintf("%s, your new card, gets a new root key too, which %s signs for. No second new card. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))}
+				card = ""
+			}
+			rows = append(rows, row)
+			if card != "" {
+				ready = append(ready, card)
+			}
+			ready = append(ready, "two places for files")
 		}
 		if j.gpg == nil {
 			ready = append(ready, "the files that can end a key")
@@ -503,6 +519,9 @@ func (j *lostRootJob) newKeySteps(out *Outline, part int, stay []ceremony.Compan
 	var signers []string
 	for _, k := range stay {
 		signers = append(signers, k.Card)
+	}
+	if j.oneCard() {
+		add.from = j.gpg.Dir
 	}
 	add.steps(out, part, j.root, signers)
 	files := &out.Steps[len(out.Steps)-1]
@@ -781,19 +800,20 @@ func (l *Leader) revoke(ctx context.Context, run func(*fsx.Writer, ceremony.Env,
 
 // publishEnded puts the new public files beside the files that the person chose, and says who needs them.
 func (l *Leader) publishEnded(ctx context.Context, folder Spot, done *ceremony.RevokeDone, who ...string) error {
-	to := l.in(folder, publishFolderName)
 	var names []string
-	err := os.MkdirAll(to, 0o700)
+	var err error
+	files := map[string][]byte{}
 	for _, a := range done.Artifacts {
-		data, readErr := os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(a.Path)))
 		name := filepath.Base(a.Path)
-		err = errors.Join(err, readErr)
-		if err == nil {
-			err = copyFile(filepath.Join(to, name), data)
-		}
+		data, readErr := os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(a.Path)))
+		files[name], err = data, errors.Join(err, readErr)
 		names = append(names, name)
 	}
-	lead := "The new files are in the folder that you chose, under " + publishFolderName + ": " + strings.Join(names, ", ") + "."
+	var under string
+	if err == nil {
+		under, err = l.publishCopy(folder, files)
+	}
+	lead := "The new files are in the folder that you chose, under " + under + ": " + strings.Join(names, ", ") + "." + olderFiles(under)
 	if err != nil {
 		lead = "ritueel could not copy the new files to the folder that you chose. They are in your bundle, in " + filepath.ToSlash(filepath.Dir(done.Artifacts[0].Path)) + "."
 	}

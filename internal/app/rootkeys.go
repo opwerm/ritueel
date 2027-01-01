@@ -1,12 +1,16 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -146,13 +150,47 @@ func addRootKey(f *Facts, card, replaces, day, drop string) error {
 			}
 			entries = slices.Delete(entries, i, i+1)
 		}
+		// a replacement is over once its old key signs no more, and the list takes one at a time
+		for i, e := range entries {
+			if m := rootReplaces.FindStringSubmatch(e); m != nil && hasMade(f.Company, m[1]) && !isActiveLabel(f.Company, m[1]) {
+				entries[i] = rootReplaces.ReplaceAllString(e, "")
+			}
+		}
 		entry := rootEntry + label + ", card: " + card
 		if replaces != "" {
 			entry += ", replaces: " + replaces + ", overlap_until: " + quoted(day)
 		}
 		entries = append(entries, entry+"}")
-		return put(w, f.Dir, wanted.SettingsPath, head+strings.Join(entries, "\n")+"\n"+tail)
+		text := head + strings.Join(entries, "\n") + "\n" + tail
+		// what the engine would refuse to read is not written
+		if _, err := wanted.ParseSettings(wanted.SettingsPath, []byte(text)); err != nil {
+			return fmt.Errorf("app: the new root_keys would not read, so nothing is written: %w", err)
+		}
+		return put(w, f.Dir, wanted.SettingsPath, text)
 	})
+}
+
+// rootReplaces is what an entry of root_keys says of the key that it replaces, as ritueel writes it. The group is its label.
+var rootReplaces = regexp.MustCompile(`, replaces: "?([A-Za-z0-9_-]+)"?(?:, overlap_until: (?:"[^"]*"|[^,}]*))?`)
+
+// openReplacement is the sentence for a folder in which another replacement is not over yet: both its keys sign. "" when
+// there is none, or when it is the one of the new card.
+func openReplacement(f *Facts, card string) string {
+	s, err := rootSettings(f.Dir)
+	if err != nil {
+		return ""
+	}
+	for _, k := range s.RootKeys() {
+		if k.Replaces == "" || k.Card == card || !isActiveLabel(f.Company, k.Replaces) {
+			continue
+		}
+		for _, old := range f.Company.Keys {
+			if old.Label == k.Replaces {
+				return "The key on " + old.Card + " is replaced already, and it still signs. One key is replaced at a time. End it first."
+			}
+		}
+	}
+	return ""
 }
 
 // dropRootKey takes the entry of a key that is not made yet out of root_keys.
@@ -237,6 +275,8 @@ type rootAdd struct {
 	// day the last day of the overlap, and drop the label of the entry that the new one takes the place of.
 	without, replaces, drop string
 	day                     func() string
+	// from is the bundle of the person's GPG key, when the new card is the one that just took a main key of it.
+	from string
 	// keep writes the plan of the goal.
 	keep func(l *Leader) error
 }
@@ -250,6 +290,59 @@ func (a rootAdd) asked(f *Facts) bool {
 	return k != nil && k.Card == a.name
 }
 
+// handOver is the step that takes the place of the new card and its set-up, when that card just took a main key of the
+// person: one card for both keys. The card file of the root says which row of the key stays alone, the root asks for the
+// secrets of the card, and the bundle of the key answers.
+func (a rootAdd) handOver(part int, colour string) Work {
+	name := a.name
+	view := &NewCardStep{Base: Base{Kind: "new-card", Part: part, Title: "Let your root use " + name, Needs: name + " and your passphrase"},
+		Card: name, Role: RoleRoot, Colour: colour, Nth: 1}
+	request, answer := secretsFiles(name)
+	return Work{View: view, Done: func(f *Facts) bool { return a.asked(f) && inBundle(f.Dir, answer) }, Do: func(ctx context.Context, l *Leader) error {
+		if err := a.check(ctx, l); err != nil {
+			return err
+		}
+		if err := a.keep(l); err != nil {
+			return err
+		}
+		key, err := readFacts(ctx, l.Facts().Book, a.from)
+		if err != nil {
+			return err
+		}
+		card, ok := key.Cards[name]
+		if !ok || !l.s.cfg.RealRootCards && card.Kind != testCard {
+			if err := l.Say(ctx, haltTitle, realRefused); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: %w", errHalt, errRealCard)
+		}
+		if err := writeOwn(l.s.dir, cardDir+"/"+name+".yaml", sharedCardFile(card)); err != nil {
+			return err
+		}
+		if err := addRootKey(l.Facts(), name, a.replaces, "", a.drop); err != nil {
+			return err
+		}
+		// the files of the key were locked with this passphrase
+		if err := l.open(ctx, key); err != nil {
+			return err
+		}
+		if !inBundle(l.s.dir, answer) {
+			if !inBundle(l.s.dir, request) {
+				if err := writeRequests(ctx, l, l.s.dir); err != nil {
+					return err
+				}
+			}
+			if err := l.sameRequest(ctx, key, name); err != nil {
+				return err
+			}
+			if err := l.takeSecrets(ctx, key, name); err != nil {
+				return err
+			}
+		}
+		return l.s.look(ctx)
+	}}
+}
+
 // otherWork is the sentence for a folder in which another step comes before the adding of a root key, "" when none does.
 func (a rootAdd) otherWork(f *Facts) string {
 	kind, err := dueNow(f)
@@ -258,6 +351,8 @@ func (a rootAdd) otherWork(f *Facts) string {
 		return sentence(err)
 	case kind == next.Nothing || kind == next.CompanyAdd || kind == next.RootCardAdoption:
 		return ""
+	case a.from != "" && (kind == next.CardRequests || kind == next.CardAnswer):
+		return "" // the hand-over of the card of the new key is under way
 	}
 	return otherStepFirst
 }
@@ -281,6 +376,8 @@ func (a rootAdd) check(ctx context.Context, l *Leader) error {
 	case f.rootKey(a.name) == nil:
 		if k := pendingRootKey(f); k != nil && k.Card != a.name {
 			why = "ritueel.yaml asks for another new root key, on " + k.Card + ". One new root key is made at a time."
+		} else if other := openReplacement(f, a.name); a.replaces != "" && other != "" {
+			why = other
 		} else if f.Open == "" {
 			why = a.otherWork(f)
 		}
@@ -300,7 +397,8 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 	name := a.name
 	colour := colourOf(RoleRoot, 0)
 	add := func(w Work) { out.Steps = append(out.Steps, w) }
-	add(Work{View: newCardStep(part, 1, name, RoleRoot, colour, "a new card"),
+	// the card of a key that the person keeps is there and set up: only its secrets go to the root
+	newCard := Work{View: newCardStep(part, 1, name, RoleRoot, colour, "a new card"),
 		Done: func(f *Facts) bool {
 			c, ok := f.Cards[name]
 			if !ok || !a.asked(f) {
@@ -330,9 +428,9 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 			}
 			// a card that has its PIN already, from a plan before this one, gets its entry here
 			return addRootKey(l.Facts(), name, a.replaces, day, a.drop)
-		}})
+		}}
 	adopt := &NewCardStep{Base: Base{Kind: "new-card", Part: part, Title: "Set up " + name, Needs: name + ", 1 touch"}, Card: name, Role: RoleRoot, Colour: colour, Nth: 1}
-	add(Work{View: adopt, Done: func(f *Facts) bool { return f.Cards[name].Ready }, Do: func(ctx context.Context, l *Leader) error {
+	setUp := Work{View: adopt, Done: func(f *Facts) bool { return f.Cards[name].Ready }, Do: func(ctx context.Context, l *Leader) error {
 		if err := a.check(ctx, l); err != nil {
 			return err
 		}
@@ -343,7 +441,13 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 			return err
 		}
 		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true})
-	}})
+	}}
+	if a.from != "" {
+		add(a.handOver(part, colour))
+	} else {
+		add(newCard)
+		add(setUp)
+	}
 	add(Work{View: plain(StepEndPlaces, part, "Choose two places for files", "two places for files, for example two USB sticks"),
 		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }})
 	with := slices.Concat([]string{name}, cards)
@@ -381,24 +485,59 @@ func (l *Leader) copyRootFiles() string {
 	if len(l.places) == 0 {
 		return lead
 	}
-	to := l.in(l.places[0], publishFolderName)
 	entries, err := os.ReadDir(filepath.Join(l.s.dir, filepath.FromSlash(set)))
-	if err == nil {
-		err = os.MkdirAll(to, 0o700)
-	}
+	files := map[string][]byte{}
 	for _, e := range entries {
 		if err != nil || !e.Type().IsRegular() {
 			continue
 		}
-		var data []byte
-		if data, err = os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(set), e.Name())); err == nil {
-			err = copyFile(filepath.Join(to, e.Name()), data)
-		}
+		files[e.Name()], err = os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(set), e.Name()))
 	}
 	if err != nil {
 		return lead
 	}
-	return "The new files of your root are in the folder that you chose, under " + publishFolderName + "."
+	under, err := l.publishCopy(l.places[0], files)
+	if err != nil {
+		return "ritueel could not copy the new files to the folder that you chose. " + lead
+	}
+	return "The new files of your root are in the folder that you chose, under " + under + "." + olderFiles(under)
+}
+
+// publishCopy copies the new public files to a folder in the place, and gives its name. An older folder of files to
+// publish that holds other files is left as it is, and the new files go into a folder of their own.
+func (l *Leader) publishCopy(p Spot, files map[string][]byte) (under string, err error) {
+	under = publishFolderName
+	for n := 2; n <= mostFolders && holdsOthers(l.in(p, under), files); n++ {
+		under = publishFolderName + "-" + strconv.Itoa(n)
+	}
+	to := l.in(p, under)
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return "", err
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if err := copyFile(filepath.Join(to, name), files[name]); err != nil {
+			return "", err
+		}
+	}
+	return under, syncDir(to)
+}
+
+// holdsOthers says whether the folder holds a file of one of the names with other content.
+func holdsOthers(dir string, files map[string][]byte) bool {
+	for name, data := range files {
+		if have, err := os.ReadFile(filepath.Join(dir, name)); err == nil && !bytes.Equal(have, data) {
+			return true
+		}
+	}
+	return false
+}
+
+// olderFiles says that the folder of an earlier run is still there, when the new files went elsewhere.
+func olderFiles(under string) string {
+	if under == publishFolderName {
+		return ""
+	}
+	return " The folder " + publishFolderName + " holds older files, which are left as they are. Take the files of " + under + "."
 }
 
 // serviceNames are the services whose certificate of a root key is asked about.
