@@ -151,6 +151,10 @@ func (j *renewJob) look(f *Facts) (out renewal, err error) {
 		return out, err
 	}
 	out.kind = c.Kind()
+	// an entry of a signing key that has no key yet is no step that stands before the renewal
+	if e, ok := f.pendingSigning(); ok && e.ARN == "" && j.software && out.kind == next.Subkeys && !c.Found().RenewalDue() {
+		out.kind = next.Nothing
+	}
 	out.due = out.kind == j.wanted() || !j.root && c.Found().RenewalDue()
 	if out.kind != j.wanted() {
 		return out, nil

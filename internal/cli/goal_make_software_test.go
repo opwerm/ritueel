@@ -52,18 +52,14 @@ func TestMakeSoftwareStoppedAndGoneOn(t *testing.T) {
 		t.Fatalf("going on: (%d)\n%s", int(r.code), p.all.String())
 	}
 
-	// The command offers the signing key of the project that is there. Another project is the second choice.
-	r, p = run(func(news string) (string, bool) {
-		if strings.HasPrefix(mgLast(news), "Type a number from 1 to 2") {
-			return "2", true
-		}
-		return mgSoftware(news)
-	})
-	if !strings.Contains(r.stderr, "add a signing key in AWS KMS to Quokka Tool") {
+	// The command leads to the signing key of the project that is there. Another project is always refused for the one
+	// owner, so it is not offered.
+	r, p = run(func(string) (string, bool) { return "stop", true })
+	if !strings.Contains(r.stderr, "Make a signing key in AWS KMS for Quokka Tool") {
 		t.Errorf("the signing key is not offered:\n%s", p.all.String())
 	}
-	if r.code == ExitOK || !strings.Contains(r.stderr, "the key of one software project for each owner") {
-		t.Errorf("a second project: (%d)\n%s", int(r.code), p.all.String())
+	if strings.Contains(r.stderr, "make the keys of another project") {
+		t.Errorf("a choice that is always refused is offered:\n%s", p.all.String())
 	}
 }
 

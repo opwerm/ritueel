@@ -87,7 +87,14 @@ func TestTheWholeGoalOfASoftwareKeyWithASigningKeyInAWS(t *testing.T) {
 	if len(r.faults) > 0 {
 		t.Errorf("faults %v", r.faults)
 	}
-	holdView(t, "software-cloud-made", v)
+	// the made-up service gives the key another id in each run
+	var swap []string
+	for _, l := range v.Left {
+		if l.Kind == leftWorkflow {
+			swap = []string{l.Key, "arn:aws:kms:" + cloudRegion + ":" + cloudAccount + ":key/12ecc4be-4e7e-6b72-03cc-6846283aaf3d"}
+		}
+	}
+	holdViewAs(t, "software-cloud-made", v, swap...)
 	r.clean()
 }
 

@@ -595,7 +595,8 @@ func (r *run) changeStop(step string, err error) error {
 	}
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; %s; %s",
 		jsonset.EscapeExact(r.plan.Name), step, cause, r.changeStands(step, w)+r.encryption().stands(), left, r.changeGoOn(w))
-	return &StoppedError{Ceremony: r.plan.Name, Step: step, Attempt: w.attempt > 0 && !w.recorded, Msg: msg, err: err}
+	noKey := w.cloud != nil && w.cloud.arn == "" && !w.cloud.unknown
+	return &StoppedError{Ceremony: r.plan.Name, Step: step, Attempt: w.attempt > 0 && !w.recorded, Msg: msg, NoCloudKey: noKey, err: err}
 }
 
 // probeChange looks at the folder for what a failed write leaves open: whether attempt.json, record.json and the trust set stand. What cannot be read stays

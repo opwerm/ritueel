@@ -41,6 +41,10 @@ type SoftwareFacts struct {
 	Ring string
 	// KMS are the entries of signing_keys: the signing keys in AWS KMS.
 	KMS []SigningEntry
+	// Bound are the names of all that the main key ever signed for, ended or not.
+	Bound []string
+	// Left are the keys in AWS KMS that a run asked for and that are not bound.
+	Left []SigningLeftover
 }
 
 // SoftwareSigning is one signing key. Card is "" for a key in a cloud key service.
@@ -85,6 +89,7 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 		return err
 	}
 	var bound []string
+	ended := map[string]bool{} // the fingerprints of the signing keys that are ended
 	for _, k := range st.MainKeys {
 		serial, err := openpgpapp.ParseSerial(k.CardSerial)
 		if err != nil {
@@ -103,6 +108,7 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 				sw.End, f.Until = k.End, dayText(k.End)
 			}
 			for _, s := range k.Subkeys {
+				ended[s.Fingerprint] = s.Revoked
 				if !s.Revoked && s.HasEnd && (f.DayEnd.IsZero() || s.End.Before(f.DayEnd)) {
 					f.DayEnd = s.End
 				}
@@ -114,6 +120,10 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 	}
 	for _, path := range bound {
 		name := strings.TrimPrefix(path, "delegations/")
+		sw.Bound = append(sw.Bound, name)
+		if _, print, err := finishedKey(fsys, name); err == nil && ended[print] {
+			continue // an ended key signs nothing
+		}
 		d, err := wanted.LoadDelegation(fsys, name, settings)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // a signing key that was taken off the list
@@ -131,6 +141,10 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 		f.Cards[card] = c
 	}
 	f.trustSet = st.SetDir
+	for i := range sw.KMS {
+		sw.KMS[i].Ended = ended[sw.KMS[i].Fingerprint]
+	}
+	sw.Left = signingLeftovers(fsys, sw.Bound, done.Closed)
 	for _, e := range done.BornBeside(f.labelOf(sw.Standby)) {
 		if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Label == e.Label }); i >= 0 {
 			f.bornFiles = append(f.bornFiles, st.MainKeys[i].Fingerprint+"."+e.Reason+".asc")

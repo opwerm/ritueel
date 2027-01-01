@@ -51,6 +51,11 @@ type Ceremony struct {
 	SignedOut func()
 	// Cloud is set for the ceremony that binds a signing key in AWS KMS: another one of its kind is not run.
 	Cloud bool
+	// NoKey is told that AWS made no signing key, after the stopped run was closed: the goal then asks the settings again.
+	NoKey func()
+	// Refused gives the words for a finished signing key that the engine does not bind, with the way out. None leaves the
+	// usual words.
+	Refused func(*ceremony.RefusedError) []string
 
 	// held gives back the window that the caller held for the questions of the first try.
 	held func()
@@ -140,8 +145,18 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 			return err
 		}
 		l.rest = Now{}
+		noKey := l.noKey
+		l.noKey = false
 		if signedOut {
 			c.SignedOut()
+			return errOtherSteps
+		}
+		// no key was made: the settings come back, so that a mistyped one can be corrected
+		if noKey && c.NoKey != nil {
+			if err := l.settle(ctx, c.Dir); err != nil {
+				return err
+			}
+			c.NoKey()
 			return errOtherSteps
 		}
 		if c.Now && c.Card != "" { // no button follows, so the card must be there first
@@ -221,7 +236,7 @@ func (l *Leader) settle(ctx context.Context, dir string) error {
 func (l *Leader) close(ctx context.Context, dir, open string) error {
 	return change(dir, func(w *fsxWriter) error {
 		env, confirm := l.confirm(yesIn(l.s.cfg.Window))
-		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: "the run stopped",
+		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: l.s.closeReason(open),
 			Confirm: confirm})
 		return err
 	})
@@ -352,9 +367,7 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		}
 	}
 	if err != nil {
-		cause := err
-		stop, err := l.refused(ctx, err)
-		return false, l.cloudStop(want, stop, cause), err
+		return l.notPlanned(ctx, want, err)
 	}
 	if !want.Now { // nobody holds the bundle while a person looks for a card
 		_ = p.bundle.Close()
@@ -369,13 +382,17 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 			}
 			l.Change(&step)
 		}
+		shown := cloudKeyOfPlan(p)
 		if err := l.ready(ctx, p, want); err != nil {
 			return false, nil, err
 		}
 		if p, err = l.plan(ctx, want); err != nil {
-			cause := err
-			stop, err := l.refused(ctx, err)
-			return false, l.cloudStop(want, stop, cause), err
+			return l.notPlanned(ctx, want, err)
+		}
+		// the page before the yes named this key: when ritueel.yaml changed since, the page is built again
+		if cloudKeyOfPlan(p) != shown {
+			_ = p.bundle.Close()
+			return false, nil, errOtherSteps
 		}
 	}
 	defer func() { _ = p.bundle.Close() }()
@@ -435,6 +452,46 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	cause := err
 	done, stop, err = l.missed(ctx, p, err)
 	return done, l.cloudStop(want, stop, cause), err
+}
+
+// cloudKeyOfPlan is what a plan says of the signing key in AWS KMS that it binds, "" for another plan.
+func cloudKeyOfPlan(p *planned) string {
+	out := p.c.Plan()
+	k := out.CloudKey()
+	if k == nil {
+		return ""
+	}
+	name := ""
+	for _, s := range out.Bindings.Subkeys {
+		name += s.Delegation
+	}
+	return fmt.Sprintf("%s %+v", name, *k)
+}
+
+// notPlanned says why there is no plan. A finished key in AWS KMS that ritueel cannot bind is said in the words of the
+// goal, which name the way out, and the step can be tried again.
+func (l *Leader) notPlanned(ctx context.Context, want Ceremony, err error) (bool, *StopView, error) {
+	var refused *ceremony.RefusedError
+	if want.Refused != nil && ctx.Err() == nil && errors.As(err, &refused) && sentence(err) == unnamedRefusal(refused.Reasons) {
+		if words := want.Refused(refused); len(words) > 0 {
+			if err := l.Say(ctx, haltTitle, words...); err != nil {
+				return false, nil, err
+			}
+			l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
+			return false, l.rest.Stop, nil
+		}
+	}
+	cause := err
+	stop, err := l.refused(ctx, err)
+	return false, l.cloudStop(want, stop, cause), err
+}
+
+// unnamedRefusal is the sentence for a refusal that has no words of its own.
+func unnamedRefusal(reasons []string) string {
+	if len(reasons) == 0 {
+		return ""
+	}
+	return "ritueel refused this step. The reason has the name " + reasons[0] + "."
 }
 
 // ready waits until the cards of the plan are plugged in and the person presses the button.
@@ -511,12 +568,21 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 		return false, nil, nil
 	}
 	stop := &StopView{Why: StopStopped}
+	// a signing key that AWS refused to make is no key: nothing may say that one is left
+	noKey := began && stopped.NoCloudKey
+	if noKey {
+		l.noKey = true
+		l.s.noteRefused(stopped.Ceremony)
+	}
 	// a run in AWS KMS that stopped in the middle may have left keys: they are named before anything else
-	if began && p.inCloud() {
+	if began && p.inCloud() && !noKey {
 		_ = p.bundle.Close() // the close reads the bundle
 		if left := keysLeft(ctx, l.env(), p.dir, stopped.Ceremony); len(left) > 0 {
 			if _, making := l.s.job.(*cloudRootJob); making {
 				left = append(left, cloudFixedWords)
+			}
+			if way := signingWayOn(p); way != "" {
+				left = append(left, way)
 			}
 			if err := l.Say(ctx, keysLeftTitle, left...); err != nil {
 				return false, nil, err
@@ -527,6 +593,10 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 		stop = &StopView{Why: StopUnplugged, Card: name}
 	} else if p.track.broken {
 		stop = &StopView{Why: StopLate}
+	} else if noKey && !signedOut(err) {
+		if err := l.Say(ctx, haltTitle, noKeyWords); err != nil {
+			return false, nil, err
+		}
 	} else if err := l.haltRun(ctx, p, err); err != nil {
 		return false, nil, err
 	}
@@ -676,7 +746,7 @@ func sentence(err error) string {
 		}
 	}
 	if len(reasons) > 0 {
-		return "ritueel refused this step. The reason has the name " + reasons[0] + "."
+		return unnamedRefusal(reasons)
 	}
 	if errors.Is(err, errOtherCeremony) {
 		return "The files of your keys ask for something else than this step. Somebody changed them outside this window."

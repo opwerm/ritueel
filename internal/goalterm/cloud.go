@@ -77,14 +77,27 @@ func (w *walker) signingSettings(ctx context.Context, now *app.SigningNow) error
 	}
 	w.c.say("Type the account, the Region and the three roles in AWS. Make the roles before you go on: https://ritueel.id/reference/bundle/")
 	act := map[string]any{"do": "aws-signing-settings"}
-	for _, q := range []struct{ member, words string }{
-		{"account", "the number of the account"}, {"region", "the Region of the key"}, {"adminRole", "the ARN of the admin role"},
-		{"signingRole", "the ARN of the signing role, which your release workflow takes"}, {"deletionRole", "the ARN of the deletion role"},
+	was := app.SigningNow{}
+	if now != nil {
+		was = *now
+	}
+	for _, q := range []struct{ member, words, was string }{
+		{"account", "the number of the account", was.Account}, {"region", "the Region of the key", was.Region},
+		{"adminRole", "the ARN of the admin role", was.AdminRole},
+		{"signingRole", "the ARN of the signing role, which your release workflow takes", was.SigningRole},
+		{"deletionRole", "the ARN of the deletion role", was.DeletionRole},
 	} {
-		w.c.say("Type %s and press Enter, or type stop.", q.words)
+		if q.was == "" {
+			w.c.say("Type %s and press Enter, or type stop.", q.words)
+		} else {
+			w.c.say("Type %s and press Enter, only press Enter to keep %s, or type stop.", q.words, q.was)
+		}
 		line, err := w.c.line()
 		if err != nil || line == "stop" {
 			return w.stop(ctx)
+		}
+		if line == "" {
+			line = q.was
 		}
 		act[q.member] = line
 	}
