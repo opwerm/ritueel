@@ -107,6 +107,9 @@ func (b *bundleLook) finding(f status.Finding, renews bool) thing {
 			says = "Only a root key that is revoked or ended signed the intermediate of " + service + ", which ends on "
 		}
 		t.words = says + dayOf(f.ExpiresAt) + ". Bring a new request of that service into a new folder under requests/."
+		if onlyRevoked(f, b.res.Company) {
+			t.words += " " + sentence(ceremony.TakeOutWords(service))
+		}
 		t.next = nextPlan
 		return t
 	}

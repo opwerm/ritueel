@@ -68,6 +68,9 @@ func (r *dueCompanyRenewal) judgeAsked(ctx context.Context, f *Found, in ChangeI
 		return nil, err
 	}
 	signable, err := r.asked.judge(ctx, f.Settings, roots, in, t)
+	if err == nil {
+		signable.nameIsNew(r.asked.before)
+	}
 	return signable, r.renewalWaits(r.asked.delegation.Name, err)
 }
 
@@ -181,9 +184,14 @@ func (p *PlanOut) intermediateWords() []string {
 		fmt.Sprintf("the intermediate is for the service %s, from the request requests/%s; the key that signs renews itself in the same ceremony", esc(service), esc(in.Stem)),
 		"the subject of the intermediate: " + jsonset.Escape(in.Subject),
 	}
-	if service != in.Stem {
-		lines = append(lines, "this renews an intermediate that an earlier ceremony signed for this service, over the same key. "+
-			"The certificate of before stays valid until its own end: a renewal revokes nothing")
+	const stays = "The certificate of before stays valid until its own end: a renewal revokes nothing"
+	switch {
+	case service == in.Stem:
+	case p.nameBefore != "":
+		lines = append(lines, "this signs again the key that an earlier ceremony signed for this service: the key is the same and the name is new. Before, the subject was: "+jsonset.Escape(p.nameBefore),
+			"certificates which the service issued under the old name do not verify through the new certificate. "+stays)
+	default:
+		lines = append(lines, "this renews an intermediate that an earlier ceremony signed for this service, over the same key. "+stays)
 	}
 	if in.Plain {
 		lines = append(lines, plainKeyWords(in)...)

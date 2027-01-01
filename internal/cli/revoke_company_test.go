@@ -126,7 +126,7 @@ func TestCzTheCommandRevokesTheRootKeyOfACompany(t *testing.T) {
 	// status says it, with exit code 11 of an alert
 	s := w.run(nil, "status")
 	for _, want := range []string{"revoked root key A, on the card root-1", "revoked as compromised", "it is the only root card that can sign",
-		"alert: root-set root-set: the root key A is revoked and no key is in its place", "losing the card root-2 ends this root"} {
+		"alert: root-set: the root key A is revoked and no key is in its place", "losing the card root-2 ends this root", ", OpenPGP fingerprint "} {
 		if !strings.Contains(s.stdout, want) {
 			t.Errorf("no %q in\n%s", want, s.stdout)
 		}
@@ -184,7 +184,9 @@ func TestCzTheCommandRevokesTheKeyOfACertificateRoot(t *testing.T) {
 	if h := w.run(nil, "check", "history"); h.code != ExitOK {
 		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
-	if s := w.run(nil, "status"); s.code != ExitAlert || !strings.Contains(s.stdout, "revoked root key A, on the card root-1") {
+	// a key of a certificate root has no OpenPGP half, and its line says nothing of one
+	if s := w.run(nil, "status"); s.code != ExitAlert || !strings.Contains(s.stdout, "revoked root key A, on the card root-1") ||
+		strings.Contains(s.stdout, "OpenPGP fingerprint") {
 		t.Errorf("status: (%d, %q, %q)", int(s.code), s.stdout, s.stderr)
 	}
 }

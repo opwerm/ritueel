@@ -323,7 +323,11 @@ func statusText(r *status.Result) string {
 		if words == "" {
 			words = findingWords(f)
 		}
-		fmt.Fprintf(&b, "%s: %s %s: %s\n", f.Level, f.Kind, f.Name, words)
+		what := string(f.Kind)
+		if what != f.Name { // such as the finding root-set, whose kind is the same word
+			what += " " + f.Name
+		}
+		fmt.Fprintf(&b, "%s: %s: %s\n", f.Level, what, words)
 	}
 	if len(r.Info) > 0 {
 		b.WriteString("information:\n")

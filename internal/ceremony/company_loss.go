@@ -73,11 +73,17 @@ func lossNotes(w companyWanted) (notes []string, err error) {
 	}
 	for _, i := range list {
 		if i.RevokedOnly && i.NoRequest && i.End.After(at) {
-			notes = append(notes, fmt.Sprintf("only a root key that signs no more signed the intermediate of the service %s, so a host with the new root list refuses it: %s, then run ritueel apply",
-				jsonset.EscapeExact(i.Delegation), askNewRequest))
+			notes = append(notes, fmt.Sprintf("only a root key that signs no more signed the intermediate of the service %s, so a host with the new root list refuses it: %s, then run ritueel apply; %s",
+				jsonset.EscapeExact(i.Delegation), askNewRequest, TakeOutWords(i.Delegation)))
 		}
 	}
 	return notes, nil
+}
+
+// TakeOutWords says the other way out for the intermediate of a service that only a root key signed that signs no more: the
+// service does not go on, and its wanted file goes. The delegation is a word of the bundle.
+func TakeOutWords(delegation string) string {
+	return "if the service must not go on, take its file " + jsonset.EscapeExact(wanted.DelegationsDir+"/"+delegation+".yaml") + " out"
 }
 
 // refuseLostCard refuses a new root key on a card that has the keys of a root key that signs no more. A card that was

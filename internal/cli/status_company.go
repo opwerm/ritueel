@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,8 +72,12 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
 	}
 	for _, k := range c.Revoked {
-		fmt.Fprintf(b, "revoked root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
-			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
+		primary := ""
+		if k.Fingerprint != "" { // a key of a certificate root has no OpenPGP half
+			primary = ", OpenPGP fingerprint " + k.Fingerprint
+		}
+		fmt.Fprintf(b, "revoked root key %s, on the card %s: X.509 pin %s%s\n",
+			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, primary)
 		fmt.Fprintf(b, "  revoked as %s %s\n", k.Reason, signedIn(k.Ceremony))
 	}
 	for _, k := range c.Retired {
@@ -106,12 +111,24 @@ func closedCompanySetWords(set string) string {
 	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: publish none of them"
 }
 
-// intermediateWords says a finding of the intermediate of a service, with what renews it. on is its end.
-func intermediateWords(f status.Finding, on string, open bool) string {
+// onlyRevoked reports whether only a root key that signs no more signed the intermediate of the finding, which it may have
+// ended since.
+func onlyRevoked(f status.Finding, company *status.Company) bool {
+	return f.Name == status.NameIntermediateRootRevoked || slices.ContainsFunc(company.Intermediates, func(i ceremony.CompanyIntermediate) bool {
+		return i.RevokedOnly && jsonset.EscapeExact("delegations/"+i.Delegation) == f.Object
+	})
+}
+
+// intermediateWords says a finding of the intermediate of a service, with what renews it. on is its end. gone is
+// [onlyRevoked]: then the words say the other way out too.
+func intermediateWords(f status.Finding, on string, open, gone bool) string {
 	service := strings.TrimPrefix(f.Object, "delegations/")
 	next := "bring a new request of the service for the same key into a new folder under requests/ and run ritueel apply --plan-only"
 	if open {
 		next = "close the open attempt first with ritueel close, then " + next
+	}
+	if gone {
+		next += "; " + ceremony.TakeOutWords(service)
 	}
 	switch f.Name {
 	case status.NameIntermediateRootRevoked:
@@ -204,7 +221,7 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 	}
 	on := f.ExpiresAt + daysWords(f)
 	if f.Kind == status.KindIntermediate {
-		return intermediateWords(f, on, company.Open)
+		return intermediateWords(f, on, company.Open, onlyRevoked(f, company))
 	}
 	switch f.Name {
 	case status.NameClockBeforeCeremony:
@@ -298,6 +315,9 @@ func companyInfoWords(i status.Info) string {
 	case status.InfoRequestMissing:
 		name := strings.TrimPrefix(i.Object, "delegations/")
 		return ceremony.MissingRequestWords(name) + "; ritueel apply stops until it is there, or until --allow-missing " + name + " says to go on"
+	case status.InfoIntermediateNotWanted:
+		return "a root key is revoked as compromised, and the service " + strings.TrimPrefix(i.Object, "delegations/") + ", which you no longer want, still has a certificate of the root key " +
+			i.By + " that is valid until " + i.At + ": a host with the new root list accepts it until then, and this version cannot revoke it"
 	case status.InfoCompanyRootNotMade:
 		return "no root of this company is made yet; ritueel apply --plan-only shows the birth on the two root cards, and refuses while an attempt is open"
 	case status.InfoCompanyCloudNotMade:

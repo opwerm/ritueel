@@ -65,6 +65,8 @@ type dueCompanyRenewal struct {
 	// intermediates are those of the wanted delegations, and without the names of --allow-missing, sorted.
 	intermediates []CompanyIntermediate
 	without       []string
+	// others are the card files of the other root keys that still sign, for the words of the plan.
+	others []string
 	// vouch is the label of the added key whose overlap is running, and vouchNow what the newest set holds of it. It is
 	// empty without one, and when that key itself renews: a key does not vouch for itself.
 	vouch    string
@@ -383,6 +385,12 @@ func (c *companyTurn) sign(request bool) (*Found, error) {
 	}
 	r.reason = reason
 	r.label, r.card, r.serial, r.row = signer.Label, signer.Card, signer.Serial, signer.Row
+	r.others = nil
+	for _, k := range past.active() {
+		if k.Label != signer.Label {
+			r.others = append(r.others, k.Card)
+		}
+	}
 	own, err := readCompanyKey(r, r.label)
 	if err != nil {
 		return nil, err

@@ -3,8 +3,10 @@ package ceremony
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -55,6 +57,8 @@ type askedIntermediate struct {
 	plainFile []byte
 	// signed are the intermediates that earlier ceremonies signed: a key is signed under one delegation only.
 	signed []pastIntermediate
+	// before is the subject, as DER, of the request that was signed last for this key, or nil when none was.
+	before []byte
 }
 
 // signableIntermediate is a request that passed every check, at one ceremony time.
@@ -72,6 +76,52 @@ type signableIntermediate struct {
 	uriHosts, dnsNames, ipRanges []string
 	excludesEveryIP              bool
 	recorded                     files.RecordRequest
+	// nameBefore is the subject of the request that was signed last for this key, when it is another name than that of this
+	// one. It is for the words of the plan only.
+	nameBefore string
+}
+
+// requestSubject is the subject, as DER, of the request in the file data, which is PEM or DER, or nil when it does not read.
+func requestSubject(data []byte) []byte {
+	if block, _ := pem.Decode(data); block != nil {
+		data = block.Bytes
+	}
+	csr, err := x509.ParseCertificateRequest(data)
+	if err != nil {
+		return nil
+	}
+	return csr.RawSubject
+}
+
+// subjectBefore is the subject of the request that was signed last for the key of the request in requests/<stem>/, or nil.
+func subjectBefore(fsys fsx.FS, stem string, signed []pastIntermediate) []byte {
+	key := requestKey(fsys, stem)
+	var last *pastIntermediate
+	for i, q := range signed {
+		if key != "" && q.Key == key && (last == nil || q.at.After(last.at)) {
+			last = &signed[i]
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	data, err := fsx.ReadFileMax(fsys, requestPath(last.Stem, handoff.FileCSR), handoff.MaxFileSize)
+	if err != nil || files.Digest(data) != last.RequestSHA256 {
+		return nil
+	}
+	return requestSubject(data)
+}
+
+// nameIsNew sets nameBefore when the subject before is another name, as the hand-off contract compares names.
+func (s *signableIntermediate) nameIsNew(before []byte) {
+	now := requestSubject(s.request)
+	if before == nil || now == nil {
+		return
+	}
+	if same, err := pki.SameName(before, now); err != nil || same {
+		return
+	}
+	s.nameBefore, _ = subjectText(before)
 }
 
 // SignsIntermediate reports whether this apply signs an intermediate.
@@ -159,6 +209,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	if err := asked.load(fsys); err != nil {
 		return nil, r.renewalWaits(stem, err)
 	}
+	asked.before = subjectBefore(fsys, stem, asked.signed)
 	r.asked = asked
 	found.Wanted = append(found.Wanted, next.File)
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
