@@ -602,7 +602,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
   parts.push(
     isRoot
       ? { title: 'Root certificate', does: 'Take your new root certificate. Every machine that trusts your old root needs it before the old root ends.' }
-      : { title: 'Publish', does: 'Publish your new main key. This cannot be taken back. Then take your new public key.', steps: steps(() => [publish(facts, { which: 'new-main', main: a, names: [...names, ...days], oldSigns: true })]) },
+      : { title: 'Publish', does: 'Publish your new main key. This cannot be taken back. Then take your new public key.', steps: steps(() => [publish(facts, { which: 'new-main', main: a, names: [a, ...days], oldSigns: true })]) },
   );
   if (!soft) {
     parts.push({

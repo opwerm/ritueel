@@ -39,9 +39,9 @@ describe('the step of the first plan', () => {
     goTo(me, 'Publish your new keys', wait);
   });
 
-  it('has every server without the key, and one yes that names them all', () => {
+  it('has every server without the key, and one yes that names them all and no standby key', () => {
     expect(states(me)).toEqual({ 'keys.openpgp.org': 'none', 'keyserver.ubuntu.com': 'none' });
-    expect(facts(me).ask).toEqual({ kind: 'send', id: MAIN, which: 'first', names: ['root-a', 'root-b', 'day-a'], servers: ['keys.openpgp.org', 'keyserver.ubuntu.com'] });
+    expect(facts(me).ask).toEqual({ kind: 'send', id: MAIN, which: 'first', names: ['root-a', 'day-a'], servers: ['keys.openpgp.org', 'keyserver.ubuntu.com'] });
   });
 
   it('sends nothing without the yes', () => {
@@ -213,10 +213,17 @@ describe('a plan that changes a published key', () => {
     const old = facts(me).fingerprint;
     await begin(me, { goal: 'lost-card', card: cardId(me, 'root-a') });
     goToChange(me, 'Publish what changed');
-    expect(facts(me).servers[0]?.lines).toEqual(['Ended: the main key of root-a', 'New here: the standby main key of root-c', 'Ended: the keys of day-a', 'New here: the keys of day-b']);
+    expect(facts(me).servers[0]?.lines).toEqual(['Ended: the main key of root-a', 'New here: the main key of root-b', 'Ended: the keys of day-a', 'New here: the keys of day-b']);
     expect(facts(me).fingerprint).not.toBe(old);
     goThrough(me, wait);
     expect(publishLines(me)).toMatchObject([{ why: 'changed' }]);
+  });
+
+  it('with the lost card of the standby key does not send the new standby key', async () => {
+    const me = at('made');
+    await begin(me, { goal: 'lost-card', card: cardId(me, 'root-b') });
+    goToChange(me, 'Publish what changed');
+    expect(facts(me).servers[0]?.lines).toEqual(['Ended: the main key of root-b']);
   });
 });
 

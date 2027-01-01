@@ -34,9 +34,12 @@ func (publishWords) noServer(leftOut bool) string {
 	return "No key server is on your list. Nothing is sent.\n"
 }
 
-// nameOf names a main key: "your key" when the run has one, and else its label.
+// nameOf names a main key: "your key" when the run has one, and else its label. A standby key is always named as one.
 func (w publishWords) nameOf(k *publish.Key) string {
-	if len(w.keys) == 1 {
+	switch {
+	case k.Standby:
+		return "your standby key " + k.Label
+	case len(w.keys) == 1:
 		return "your key"
 	}
 	return "your key " + k.Label
@@ -64,6 +67,10 @@ func (w publishWords) seen(b *strings.Builder, s publish.Seen) {
 	case publish.StateSame:
 		line("It has the newest copy of %s.", name)
 	case publish.StateNotThere:
+		if !s.Key.IsSent() {
+			line("%s is not there, as it should be. ritueel sends a standby key only when you name it: --key %s.", upperFirst(name), s.Key.Label)
+			break
+		}
 		line("It has no copy of %s.", name)
 	case publish.StateNoAnswer:
 		line("No answer: %s.", publish.CauseWords(s.Cause))
@@ -80,6 +87,9 @@ func (w publishWords) seen(b *strings.Builder, s publish.Seen) {
 		line("The copy of %s there has something that your copy does not have:", name)
 	}
 	w.differences(b, s)
+	if s.State == publish.StateOlder && !s.Key.IsSent() {
+		line("ritueel sends a standby key only when you name it: --key %s.", s.Key.Label)
+	}
 }
 
 // differences lists what each side has. What only the server has comes last, with what it can mean.
@@ -109,11 +119,15 @@ func (w publishWords) dayKey(fingerprint string, can uint8) string {
 // for ever (record 0021, rule 3).
 func (w publishWords) question(orders []publish.Order) string {
 	var servers []string
+	what := "your public key"
 	for _, o := range orders {
 		servers = append(servers, o.Server)
+		if i := slices.IndexFunc(o.Keys, func(k *publish.Key) bool { return k.Standby }); i >= 0 { // it was named, so it is the only key of the run
+			what = "the public part of " + w.nameOf(o.Keys[i])
+		}
 	}
 	return "\nThis will be sent:\n" + strings.Join(publish.Offer(orders, w.nameOf), "\n") +
-		fmt.Sprintf("\nSend your public key to %s? Type yes, and press Enter:\n", strings.Join(servers, " and "))
+		fmt.Sprintf("\nSend %s to %s? Type yes, and press Enter:\n", what, strings.Join(servers, " and "))
 }
 
 // sent says for each server what happened, from its answer and from what it showed afterwards.
@@ -176,13 +190,19 @@ func (w publishWords) gitHub(g publish.GitHubSeen) string {
 		line("GitHub gave an answer that ritueel cannot read. It does not know what is there.")
 		return b.String()
 	}
-	add := false
+	var add []*publish.Key
 	for _, s := range g.Keys {
 		name := w.nameOf(s.Key)
 		switch s.State {
 		case publish.StateNotThere:
+			if !s.Key.IsSent() {
+				line("%s is not in the list, as it should be.", upperFirst(name))
+				continue
+			}
 			line("%s is not in the list.", upperFirst(name))
-			add = add || s.Key.Active
+			if s.Key.Active {
+				add = append(add, s.Key)
+			}
 			continue
 		case publish.StateSame:
 			line("The list has the newest copy of %s.", name)
@@ -194,21 +214,37 @@ func (w publishWords) gitHub(g publish.GitHubSeen) string {
 		}
 		line("The copy of %s in the list is older:", name)
 		w.differences(&b, s)
+		if !s.Key.IsSent() {
+			line("Others do not need a standby key. To take it off the list, delete the entry with the key ID %s:", keyID(s.Key))
+			line("  %s", publish.GitHubKeysPage)
+			continue
+		}
 		line("GitHub cannot change a key. Open your keys there, and delete the entry with the key ID %s:", keyID(s.Key))
 		line("  %s", publish.GitHubKeysPage)
 		line("Leave the other entries: an older main key has another ID.")
-		add = true
+		add = append(add, s.Key)
 	}
 	if g.Others > 0 {
 		line("Other keys in the list: %d. They are not of this bundle.", g.Others)
 	}
-	if add {
-		line("To add a key: write it into a file with ritueel keys publish --save FILE. Open the page of GitHub for a new GPG key:")
+	if len(add) > 0 {
+		for _, k := range add {
+			line("To add %s: write it into a new file with %s.", w.nameOf(k), saveCommand(k))
+		}
+		line("Open the page of GitHub for a new GPG key:")
 		line("  %s", publish.GitHubNewKeyPage)
 		line("There paste the text of the file, press \"Add GPG key\", and confirm that it is you. Then let ritueel look again.")
 	}
 	line("This name lists these keys. ritueel cannot see whose account that is, and never signs in to GitHub.")
 	return b.String()
+}
+
+// saveCommand writes the key into a file. Without --key it is the key in use.
+func saveCommand(k *publish.Key) string {
+	if k.Active {
+		return "ritueel keys publish --save FILE"
+	}
+	return "ritueel keys publish --key " + k.Label + " --save FILE"
 }
 
 // keyID is the last 16 digits of the fingerprint, as GitHub shows it.
@@ -336,7 +372,7 @@ func keyRefs(keys []publish.Seen) []ServerKeyRef {
 	out := make([]ServerKeyRef, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, ServerKeyRef{
-			Label: k.Key.Label, Fingerprint: k.Key.Fingerprint, State: string(k.State),
+			Label: k.Key.Label, Fingerprint: k.Key.Fingerprint, Standby: k.Key.Standby, State: string(k.State),
 			Lacks: differenceRefs(k.Here), OnlyThere: differenceRefs(k.There),
 		})
 	}

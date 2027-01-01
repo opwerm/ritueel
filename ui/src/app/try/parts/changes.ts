@@ -118,7 +118,7 @@ function threeOwners(world: World): void {
     { day: '18 Dec 2026', text: 'Certificate root “Example Company Root” made: root-c and root-d.' },
     { day: '14 Dec 2026', text: 'Certificate root “Example Lab Root” made: root-a and root-b.' },
     { day: '12 Dec 2026', text: 'Certificate root “Example Home Root” made: root-a and root-b.' },
-    { day: '8 Dec 2026', text: 'First keys made and published: root-a, root-b and day-a.' },
+    { day: '8 Dec 2026', text: 'First keys made: root-a, root-b and day-a. Published: root-a and day-a.' },
   ];
 }
 

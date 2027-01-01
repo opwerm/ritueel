@@ -61,14 +61,15 @@ func (s ServerSeen) Known() bool {
 	return len(s.Keys) > 0
 }
 
-// ToSend are the keys that a send would bring something of to the server. A server that is not known gets nothing.
+// ToSend are the keys that a send would bring something of to the server, without those that no send takes (see [Key.IsSent]). A server that
+// is not known gets nothing.
 func (s ServerSeen) ToSend() []*Key {
 	if !s.Known() {
 		return nil
 	}
 	var out []*Key
 	for _, k := range s.Keys {
-		if k.State == StateNotThere || k.State == StateOlder {
+		if k.Key.IsSent() && (k.State == StateNotThere || k.State == StateOlder) {
 			out = append(out, k.Key)
 		}
 	}

@@ -94,7 +94,7 @@ export const publishStep = (sends: Sends, part = 0): MadeStep => ({
 });
 
 /** Before the send of a plan: each place misses what the plan changed. Nothing is sent here. */
-export function prepare(world: World, { id, which, names, adopted, lost }: Sends, keyId: string): void {
+export function prepare(world: World, { id, which, main: signer, names, adopted, lost }: Sends, keyId: string): void {
   const was = sentOf(world, id);
   const { servers } = world.areas.publish;
   const page = { off: [], again: undefined, notAdded: undefined, took: undefined, sent: undefined };
@@ -106,7 +106,8 @@ export function prepare(world: World, { id, which, names, adopted, lost }: Sends
   const found = which === 'found-keys';
   const days = lost ? lost.days : found ? [] : names;
   const ended = lost?.ended ?? [];
-  const main = lost ? [`Ended: the main key of ${lost.card}`, `New here: the standby main key of ${lost.standby}`] : found ? names.map((name) => `Changed here: ${name}`) : [];
+  // A standby key is not sent: a place misses it only when it took over.
+  const main = lost ? [`Ended: the main key of ${lost.card}`, ...(lost.took ? [`New here: the main key of ${signer}`] : [])] : found ? names.map((name) => `Changed here: ${name}`) : [];
   const keys = [...main, ...ended.map((name) => `Ended: the keys of ${name}`), ...days.map((name) => `New here: the keys of ${name}`)];
   const login = [...ended.map((name) => `Ended: the login key of ${name}`), ...days.map((name) => `New here: the login key of ${name}`)];
   // A place that has no copy still has none. One that was behind already misses both changes.

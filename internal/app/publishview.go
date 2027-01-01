@@ -73,6 +73,8 @@ type PublishServer struct {
 	Mails  bool         `json:"mails,omitempty"`
 	Read   bool         `json:"read,omitempty"`
 	Says   string       `json:"says,omitempty"`
+	// Standby says what it has of a standby key, which ritueel does not send: empty when it has none, as it should be.
+	Standby []string `json:"standby,omitempty"`
 }
 
 // PublishGitHub is what the public list of a user name has.
@@ -87,6 +89,8 @@ type GitHubEntry struct {
 	Which  string       `json:"which"`
 	Lines  List[string] `json:"lines"`
 	Remove string       `json:"remove,omitempty"`
+	// Standby is as in [PublishServer].
+	Standby []string `json:"standby,omitempty"`
 }
 
 // PublishOlder is "Look for older copies".
@@ -205,10 +209,29 @@ func (p *pubPage) asking() bool { return len(p.askingAt) > 0 || p.adding }
 
 // nameOf is "your key", and with more than one main key the label of the key with it.
 func (p *pubPage) nameOf(k *publish.Key) string {
-	if len(p.keys) == 1 {
+	switch {
+	case k.Standby:
+		return "your standby key " + k.Label
+	case len(p.keys) == 1:
 		return "your key"
 	}
 	return "your key " + k.Label
+}
+
+// standby says that a place has a standby key, which the page does not send (record 0008, rule 21). what follows its name, and then
+// is what the person can do with it.
+func (p *pubPage) standby(s publish.Seen, what, then string) []string {
+	first := "Your standby key " + s.Key.Label + " " + what
+	if s.State == publish.StateOlder {
+		first = "An older copy of " + p.nameOf(s.Key) + " " + what
+	}
+	out := []string{first}
+	if len(s.There) > 0 {
+		for _, line := range append(p.names.There(s.There), publish.Meaning(s.There)) {
+			out = append(out, p.nameOf(s.Key)+": "+line)
+		}
+	}
+	return append(out, then)
 }
 
 // differences are the lines for what the own copy and another one do not share.
@@ -232,8 +255,15 @@ func (p *pubPage) server(name string) PublishServer {
 	if !ok || p.askingAt[name] {
 		return row
 	}
-	absent, older, more, unread, silent := 0, false, false, false, false
+	sent, absent, older, more, unread, silent := 0, 0, false, false, false, false
 	for _, k := range seen.Keys {
+		if !k.Key.IsSent() && k.State.Known() {
+			if k.State != publish.StateNotThere {
+				row.Standby = append(row.Standby, p.standby(k, "is there.", "Others do not need it before it takes over, and this page does not send it.")...)
+			}
+			continue
+		}
+		sent++
 		switch k.State {
 		case publish.StateNotThere:
 			absent++
@@ -255,7 +285,7 @@ func (p *pubPage) server(name string) PublishServer {
 		row.Which = hasSilent
 	case unread:
 		row.Which = hasUnread
-	case absent > 0 && absent == len(seen.Keys):
+	case absent > 0 && absent == sent:
 		row.Which, row.Lines = hasNone, nil
 	case absent > 0 || older:
 		row.Which = hasOld
@@ -292,21 +322,26 @@ func (p *pubPage) gitHubEntry() GitHubEntry {
 	case publish.StateNotRead:
 		return GitHubEntry{Which: hasUnread}
 	}
+	// the list names a key by the last 16 digits of its fingerprint
+	id := func(k *publish.Key) string { return strings.ToUpper(k.Fingerprint[len(k.Fingerprint)-16:]) }
+	entry := GitHubEntry{Which: hasNone}
 	for _, k := range p.listed.Keys {
-		if !k.Key.Active {
-			continue
+		switch {
+		case !k.Key.IsSent():
+			if k.State != publish.StateNotThere {
+				entry.Standby = append(entry.Standby, p.standby(k, "is in the list.",
+					"Others do not need it before it takes over. To take it off the list, delete the entry with the key ID "+id(k.Key)+" on GitHub.")...)
+			}
+		case !k.Key.Active || k.State == publish.StateNotThere:
+		case k.State == publish.StateOlder:
+			entry.Which, entry.Lines, entry.Remove = hasOld, p.differences(k), id(k.Key)
+		case k.State == publish.StateHasMore:
+			entry.Which, entry.Lines = hasMore, p.differences(k)
+		default:
+			entry.Which = hasOK
 		}
-		switch k.State {
-		case publish.StateNotThere:
-			return GitHubEntry{Which: hasNone}
-		case publish.StateOlder:
-			return GitHubEntry{Which: hasOld, Lines: p.differences(k), Remove: strings.ToUpper(k.Key.Fingerprint[len(k.Key.Fingerprint)-16:])}
-		case publish.StateHasMore:
-			return GitHubEntry{Which: hasMore, Lines: p.differences(k)}
-		}
-		return GitHubEntry{Which: hasOK}
 	}
-	return GitHubEntry{Which: hasNone}
+	return entry
 }
 
 func (p *pubPage) older() *PublishOlder {
@@ -389,7 +424,7 @@ func (p *pubPage) facts(network, several bool, now time.Time) PublishFacts {
 		ask := &PublishAsk{Kind: askSend, ID: p.id, Which: "all"}
 		for _, o := range p.orders() {
 			ask.Servers = append(ask.Servers, o.Server)
-			if slices.ContainsFunc(p.seen[o.Server].Keys, func(k publish.Seen) bool { return len(k.Here) > 0 }) {
+			if slices.ContainsFunc(p.seen[o.Server].Keys, func(k publish.Seen) bool { return k.Key.IsSent() && len(k.Here) > 0 }) {
 				ask.Which = "changed"
 			}
 		}

@@ -98,6 +98,10 @@ func writeDue(b *strings.Builder, r *status.Result) {
 			fmt.Fprintf(b, "the published key %s is revoked: nothing can be bound under it\n", k.Label)
 		}
 	}
+	if k := oldWithoutNew(r.MainKeys); k != nil {
+		fmt.Fprintf(b, "key %s, which your new main keys replaced, is not ended, but the old key is not taken back; start a new bundle\n", k.Label)
+		fmt.Fprintf(b, "  ritueel revoke %s --reason compromised --material FILE ends it, on any day; FILE is its compromised revocation file, which its birth wrote\n", k.Label)
+	}
 	if d := r.Due; !dueNothing(d) {
 		for _, what := range d.Capabilities {
 			if what != "encrypt" { // the next line says it
@@ -156,15 +160,29 @@ func writeDue(b *strings.Builder, r *status.Result) {
 func leftStandbys(keys []personalstate.MainKey) []personalstate.MainKey {
 	var out []personalstate.MainKey
 	for _, k := range keys {
-		if k.Role != personalstate.RoleStandby || k.Revoked {
-			continue
-		}
-		replaced := slices.ContainsFunc(keys, func(p personalstate.MainKey) bool { return p.Replaces != "" && p.Replaces == k.VouchedBy })
-		if replaced && slices.ContainsFunc(keys, func(o personalstate.MainKey) bool { return o.Label == k.VouchedBy && o.Revoked }) {
+		if !k.Revoked && behindReplaced(keys, k) && slices.ContainsFunc(keys, func(o personalstate.MainKey) bool { return o.Label == k.VouchedBy && o.Revoked }) {
 			out = append(out, k)
 		}
 	}
 	return out
+}
+
+// behindReplaced reports whether k is a standby key of the published key that a new pair replaced: it never takes over.
+func behindReplaced(keys []personalstate.MainKey, k personalstate.MainKey) bool {
+	return k.Role == personalstate.RoleStandby &&
+		slices.ContainsFunc(keys, func(p personalstate.MainKey) bool { return p.Replaces != "" && p.Replaces == k.VouchedBy })
+}
+
+// oldWithoutNew is the key that a new pair replaced and that is not ended although both keys of the pair are: nil for none. It ends as
+// compromised only, because nothing took its place.
+func oldWithoutNew(keys []personalstate.MainKey) *personalstate.MainKey {
+	if !slices.ContainsFunc(keys, func(k personalstate.MainKey) bool { return k.Role == personalstate.RolePublished && k.Revoked }) {
+		return nil
+	}
+	if i := slices.IndexFunc(keys, func(k personalstate.MainKey) bool { return k.Role == personalstate.RoleReplaced }); i >= 0 {
+		return &keys[i]
+	}
+	return nil
 }
 
 // writeLeftStandby asks for the end of each of [leftStandbys].

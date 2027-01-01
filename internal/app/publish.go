@@ -422,7 +422,7 @@ func (s *Sitting) send(ctx context.Context, p *pubPage) (took bool) {
 		return false
 	}
 	p.sending, p.changed = true, false
-	keys, several := p.keys, len(p.keys) > 1
+	keys, nameOf := p.keys, p.nameOf
 	s.told()
 	s.mu.Unlock()
 	defer s.update(func() { p.sending = false })
@@ -432,12 +432,7 @@ func (s *Sitting) send(ctx context.Context, p *pubPage) (took bool) {
 		servers = append(servers, o.Server)
 	}
 	lines := []string{"ritueel sends your public key to " + strings.Join(servers, " and ") + ".", "This will be sent:"}
-	for _, l := range publish.Offer(orders, func(k *publish.Key) string {
-		if several {
-			return "your key " + k.Label
-		}
-		return "your key"
-	}) {
+	for _, l := range publish.Offer(orders, nameOf) {
 		lines = append(lines, strings.TrimSpace(l))
 	}
 	err := s.cfg.Window.Begin(ctx, question.Step{Title: publishTitle, Lines: lines, Button: "Publish"})
@@ -453,7 +448,7 @@ func (s *Sitting) send(ctx context.Context, p *pubPage) (took bool) {
 	s.mu.Lock()
 	now := p.orders()
 	changed := err != nil || listErr != nil || again.never != p.never || again.refusal != p.refusal ||
-		!slices.EqualFunc(again.keys, keys, func(k, l *publish.Key) bool { return slices.Equal(k.Armour, l.Armour) }) ||
+		!slices.EqualFunc(again.keys, keys, func(k, l *publish.Key) bool { return slices.Equal(k.Armour, l.Armour) && k.IsSent() == l.IsSent() }) ||
 		slices.ContainsFunc(now, func(o publish.Order) bool { return !slices.Contains(list.Servers, o.Server) }) || !sameOrders(now, orders)
 	p.changed = changed
 	s.mu.Unlock()

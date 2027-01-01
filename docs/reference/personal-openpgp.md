@@ -235,7 +235,7 @@ The revocation file of the birth carries the birth date, so `superseded` does no
 1. Fetch the `compromised` revocation file of the published primary from one of its two places.
 2. If a ceremony attempt is open, [close](/reference/cli/#commands) it.
 3. Run [`ritueel revoke`](/reference/cli/#revoke-for-a-persons-key) with that file. It needs no card. The standby is now the published primary.
-4. Publish by hand the revoked certificate and the new published certificate.
+4. Publish the revoked certificate and the new published certificate, with [`ritueel keys publish`](/reference/cli/#publish) or by hand.
 5. In the root file, remove the revoked key. Give the standby the role `published`, with `replaces` and the same `overlap_until`, or with `replaces: none` alone for a person who had no key before. With `encryption: true`, raise `encryption_generation` in the same edit.
 6. Add a card file for a new day-to-day card, and delegations with new names. Then run `ritueel apply` until the keys are made and loaded.
 
@@ -267,7 +267,8 @@ One ceremony births two new primaries on two more root cards, in the same bundle
 | During the overlap | New daily keys are bound under `D` only, and `B` binds nothing new. `B` still revokes the keys of its old day-to-day cards. When `D` is revoked, `E` takes over. A standby made later is certified by the published primary alone. |
 | `C` | It stays the standby of `B` and never becomes the published primary. `status` asks for its end after `B` ended. It may end on any day. |
 | The end of `B` | `ritueel revoke B --reason superseded --material FILE`, once its day is over and `D` has a live key to sign, to authenticate and to encrypt ([the conditions](/reference/cli/#end-a-main-key-that-a-new-pair-replaced)). `compromised` works on any day. |
-| `D` and `E` both lost | No primary can bind anything. `B` is not taken back. |
+| `D` and `E` both lost | No primary can bind anything. The old key is not taken back; start a new bundle. `B` then ends as `compromised` only, on any day. |
+| What is published | `B` and `D` during the overlap. No standby: [`ritueel keys publish`](/reference/cli/#publish) sends `C` or `E` only when `--key` names it, and `E` like any other key once it takes over. |
 
 The plan and the ceremony record of this birth have [version 2](/reference/ceremony-record/#versions-and-compatibility). `main_key_birth` of the plan has two `keys`, `certifier` with the facts of `B`, and `overlap_until`. It has neither `adopted` nor `no_earlier_key`. The record has the `overlap_until` of the plan. Versions 0.1.0 and 0.2.0 refuse the history of such a bundle and change nothing.
 

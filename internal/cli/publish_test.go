@@ -209,19 +209,113 @@ func TestPublishShowsWhatIsNewerInTheOwnCopy(t *testing.T) {
 	}
 }
 
-func TestPublishSendsEveryMainKeyAndMailsForTheActiveOne(t *testing.T) {
+func TestPublishSendsEveryPublishedKeyAndMailsForTheActiveOne(t *testing.T) {
 	p := pubNew(t)
 	p.b.Birth()
 	o := p.object(cli.ExitOK, "publish")
-	if len(o.Servers) != 2 || states(o.Servers[0].Keys) != "A same taken, B waits-for-mail taken mailed, C same taken" ||
-		states(o.Servers[1].Keys) != "A same taken, B same taken, C same taken" {
+	if len(o.Servers) != 2 || states(o.Servers[0].Keys) != "A same taken, B waits-for-mail taken mailed, C not-there" ||
+		states(o.Servers[1].Keys) != "A same taken, B same taken, C not-there" {
 		t.Errorf("%+v", o.Servers)
+	}
+	for i, k := range o.Servers[0].Keys {
+		if k.Standby != (i == 2) {
+			t.Errorf("standby of %s: %v", k.Label, k.Standby)
+		}
 	}
 	q := pubNew(t)
 	q.b.Birth()
 	q.want(cli.ExitOK, "publish", "--key", "B")
 	if n := len(q.w.At(publish.Ubuntu).Keys); n != 1 {
 		t.Errorf("%d keys were sent with --key", n)
+	}
+}
+
+// withheldWords is what a look says of a standby key that a server does not have.
+func withheldWords(label string) string {
+	return "Your standby key " + label + " is not there, as it should be. ritueel sends a standby key only when you name it: --key " + label + "."
+}
+
+// A standby key is not published (record 0008, rule 21). Without --key nothing of it is sent, and no run calls its absence a difference. With --key a
+// person sends it on purpose, and the question says what it is. A copy that a server has is named in every look.
+func TestPublishSendsAStandbyKeyOnlyWhenItIsNamed(t *testing.T) {
+	p := pubNew(t)
+	p.b.Birth()
+	out := p.want(cli.ExitOK, "publish")
+	mkWant(t, out, withheldWords("C"), "the public part of your key A, ", "the public part of your key B, ", "Send your public key to ", "It took your key B.")
+	question, _, _ := strings.Cut(out, "Type yes")
+	_, question, _ = strings.Cut(question, "This will be sent:")
+	for _, not := range []string{"standby", "key C", p.b.Fingerprint("C")} {
+		if strings.Contains(question, not) {
+			t.Errorf("the question names the standby key (%q):\n%s", not, question)
+		}
+	}
+	p.typed = ""
+	if out := p.want(cli.ExitOK, "publish"); !strings.Contains(out, "There is nothing to send.") || strings.Contains(out, "no copy of") {
+		t.Errorf("a second run:\n%s", out)
+	}
+	for _, server := range []string{publish.OpenPGPOrg, publish.Ubuntu} {
+		if p.w.At(server).Keys[p.b.Fingerprint("C")] != nil {
+			t.Errorf("%s has the standby key", server)
+		}
+	}
+	// a person who names it is told what it is, before the yes
+	p.typed = "no\n"
+	n := len(p.w.Sent())
+	out = p.want(cli.ExitNotConfirmed, "publish", "--key", "C")
+	mkWant(t, out, "It has no copy of your standby key C.", "the public part of your standby key C, fingerprint "+p.b.Fingerprint("C"), "This is a standby key.",
+		"Send the public part of your standby key C to keys.openpgp.org and keyserver.ubuntu.com? Type yes, and press Enter:")
+	if strings.Contains(out, "as it should be") || len(p.w.Sent()) != n {
+		t.Errorf("%v\n%s", p.w.Sent(), out)
+	}
+	p.typed = "yes\n"
+	if o := p.object(cli.ExitOK, "publish", "--key", "C"); states(o.Servers[0].Keys) != "C same taken" || states(o.Servers[1].Keys) != "C same taken" {
+		t.Errorf("%+v", o.Servers)
+	}
+	// and then it is seen where it is
+	mkWant(t, p.want(cli.ExitOK, "publish", "--look"), "It has the newest copy of your standby key C.")
+}
+
+// A copy of a standby key that is older, or that has more, is shown: a person must know what is there. No run without --key sends to it.
+func TestACopyOfAStandbyKeyOnAServerIsNamed(t *testing.T) {
+	p := pubNew(t)
+	p.b.Birth()
+	was := p.b.Certificate("C")
+	p.want(cli.ExitOK, "publish")
+	n := len(p.w.Sent())
+	p.w.At(publish.Ubuntu).Put(was)
+	p.b.Renew(severaltest.Renewal{By: "C", At: severaltest.Born.Add(24 * time.Hour), Self: true})
+	p.typed = ""
+	out := p.want(cli.ExitOK, "publish", "--key", "B", "--look")
+	if strings.Contains(out, "standby") {
+		t.Errorf("a look for B alone names the standby key:\n%s", out)
+	}
+	look := p.want(cli.ExitOK, "publish", "--look")
+	mkWant(t, look, "The copy of your standby key C there is older:", "ritueel sends a standby key only when you name it: --key C.")
+	o := p.object(cli.ExitOK, "publish", "--find-older")
+	if i := slices.IndexFunc(o.Servers, func(s cli.ServerRef) bool { return s.Server == publish.Ubuntu }); i < 0 || !strings.Contains(states(o.Servers[i].Keys), "C older") {
+		t.Errorf("%+v", o.Servers)
+	}
+	mkWant(t, p.want(cli.ExitOK, "publish", "--find-older"), withheldWords("C"), "The copy of your standby key C there is older:")
+	if len(p.w.Sent()) != n {
+		t.Errorf("sent: %v", p.w.Sent()[n:])
+	}
+}
+
+// A standby key that took over is the published key and is sent without --key. The next standby is not.
+func TestPublishSendsAStandbyKeyThatTookOver(t *testing.T) {
+	p := pubNew(t)
+	p.b.Birth()
+	p.want(cli.ExitOK, "publish")
+	p.b.RevokeKey("B", openpgp.Compromised)
+	o := p.object(cli.ExitOK, "publish")
+	if states(o.Servers[1].Keys) != "A same, B same taken, C same taken" || o.Servers[1].Keys[2].Standby {
+		t.Errorf("%+v", o.Servers)
+	}
+	p.b.NewStandby(severaltest.Standby{Label: "D", By: "C"})
+	p.later = 70 * 24 * time.Hour
+	o = p.object(cli.ExitOK, "publish")
+	if got := states(o.Servers[1].Keys); !strings.HasSuffix(got, "D not-there") || !o.Servers[1].Keys[3].Standby {
+		t.Errorf("%+v", o.Servers)
 	}
 }
 
@@ -239,11 +333,12 @@ func pubPair(t *testing.T) (p *pubRun, old string) {
 }
 
 // During the overlap of a new pair (record 0035) the replaced key B and the new published key D are both sent, and the mail of the address
-// is asked for D only. Once B is ended, its ended public key is sent.
+// is asked for D only. The old and the new standby are not sent. Once B is ended, its ended public key is sent.
 func TestPublishSendsBothPublishedKeysOfANewPair(t *testing.T) {
 	p, _ := pubPair(t)
+	mkWant(t, p.want(cli.ExitOK, "publish", "--look"), withheldWords("C"), withheldWords("E"))
 	o := p.object(cli.ExitOK, "publish")
-	if len(o.Servers) != 2 || states(o.Servers[0].Keys) != "B same taken, C same taken, D waits-for-mail taken mailed, E same taken" {
+	if len(o.Servers) != 2 || states(o.Servers[0].Keys) != "B same taken, C not-there, D waits-for-mail taken mailed, E not-there" {
 		t.Errorf("%+v", o.Servers)
 	}
 	p.b.RevokeKey("B", openpgp.Superseded)
@@ -568,6 +663,29 @@ func TestGitHubIsReadOnlyWhenAskedAndTheRestIsByHand(t *testing.T) {
 	p.w.Down(publish.GitHub)
 	if o := p.object(cli.ExitFailure, "publish", "--github", "ada"); o.GitHub == nil || o.GitHub.List != "no-answer" {
 		t.Errorf("%+v", o)
+	}
+}
+
+// On GitHub too a standby key that is not in the list is as it should be: there is nothing to add by hand. One that is there is named.
+func TestGitHubNeedsNoStandbyKey(t *testing.T) {
+	p := pubNew(t)
+	p.b.Birth()
+	p.w = servertest.New(publish.GitHub)
+	hub := p.w.At(publish.GitHub)
+	hub.Lists["ada"] = [][]byte{p.b.Certificate("A"), p.b.Certificate("B")}
+	out := p.want(cli.ExitOK, "publish", "--github", "ada")
+	mkWant(t, out, "The list has the newest copy of your key B.", "Your standby key C is not in the list, as it should be.")
+	if strings.Contains(out, publish.GitHubNewKeyPage) {
+		t.Errorf("there is nothing to do:\n%s", out)
+	}
+	was := p.b.Certificate("C")
+	p.b.Renew(severaltest.Renewal{By: "C", At: severaltest.Born.Add(24 * time.Hour), Self: true})
+	hub.Lists["ada"] = append(hub.Lists["ada"], was)
+	out = p.want(cli.ExitOK, "publish", "--github", "ada")
+	fp := p.b.Fingerprint("C")
+	mkWant(t, out, "The copy of your standby key C in the list is older:", "Others do not need a standby key. To take it off the list, delete the entry with the key ID "+strings.ToUpper(fp[24:]))
+	if strings.Contains(out, publish.GitHubNewKeyPage) {
+		t.Errorf("the person is told to add the standby key:\n%s", out)
 	}
 }
 

@@ -43,7 +43,7 @@ type Facts struct {
 // Key is the facts of one key: KeyFacts of the screens.
 type Key struct {
 	ID string `json:"id"`
-	// Kind is top, brought or day.
+	// Kind is top, old, brought or day. An old key is one on a card that a new pair of main keys replaced.
 	Kind  string `json:"kind"`
 	Way   string `json:"way"`
 	Place string `json:"place"`

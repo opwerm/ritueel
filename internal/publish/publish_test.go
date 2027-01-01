@@ -214,6 +214,45 @@ func TestASendReachesEveryServerAndIsReadBack(t *testing.T) {
 	}
 }
 
+// A standby key is not published (record 0008, rule 21): a server that lacks it, or has an older copy of it, lacks nothing. What the server has of it
+// is still said, and a person who names the key sends it.
+func TestAStandbyKeyIsSentOnlyWhenItIsNamed(t *testing.T) {
+	variant := func(s *exporttest.Spec) { s.Variant = 1 }
+	bare := func(s *exporttest.Spec) { variant(s); s.Subkeys = exporttest.NoSubkey }
+	a, c := keyOf(t, "A", true, made(t, nil)), keyOf(t, "C", false, made(t, variant))
+	c.Standby = true
+	labels := func(keys []*publish.Key) string {
+		var out []string
+		for _, k := range keys {
+			out = append(out, k.Label)
+		}
+		return strings.Join(out, " ")
+	}
+	keys := []*publish.Key{a, c}
+	w := servertest.New(older)
+	if s := look(t, w, older, keys...); labels(s.ToSend()) != "A" || s.Keys[1].State != publish.StateNotThere {
+		t.Errorf("a server with nothing gets %q: %+v", labels(s.ToSend()), s)
+	}
+	if s := publish.Send(t.Context(), w, []publish.Order{{Server: older, Keys: []*publish.Key{a}}}, keys)[0]; !s.Good() || s.After.Keys[1].State != publish.StateNotThere {
+		t.Errorf("a server that has all but the standby key is not good: %+v", s)
+	}
+	w.At(older).Put(made(t, bare))
+	if s := look(t, w, older, keys...); len(s.ToSend()) != 0 || s.Keys[1].State != publish.StateOlder {
+		t.Errorf("a server with an older copy of the standby key gets %q: %+v", labels(s.ToSend()), s)
+	}
+	c.Named = true
+	if s := look(t, w, older, c); labels(s.ToSend()) != "C" {
+		t.Errorf("a standby key that is named is not sent: %+v", s)
+	}
+	if s := (publish.Sent{Outcomes: []publish.Outcome{{Key: c, Taken: true}}, After: publish.ServerSeen{Keys: []publish.Seen{{Key: c, State: publish.StateNotThere}}}}); s.Good() {
+		t.Error("a standby key that was sent and is not there is good")
+	}
+	said := strings.Join(publish.Offer([]publish.Order{{Server: older, Keys: []*publish.Key{c}}}, func(k *publish.Key) string { return "your standby key " + k.Label }), "\n")
+	if !strings.Contains(said, "This is a standby key.") {
+		t.Errorf("the offer does not say that it is a standby key:\n%s", said)
+	}
+}
+
 // What a server answers to an upload cannot make the program mail an address that is not in the key.
 func TestAServerCannotNameTheAddressesOrAnotherKey(t *testing.T) {
 	k := keyOf(t, "A", true, made(t, nil))

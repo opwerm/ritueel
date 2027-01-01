@@ -651,7 +651,7 @@ const changes = members<Changes.ChangesView>({
 
 /* ---- the Publish page ---- */
 
-const entry = members<Publish.GitHubEntry>({ which: has, lines: texts, remove: maybe(text) });
+const entry = members<Publish.GitHubEntry>({ which: has, lines: texts, remove: maybe(text), standby: maybe(texts) });
 const facts = members<Publish.PublishFacts>({
   id: text,
   way,
@@ -661,7 +661,16 @@ const facts = members<Publish.PublishFacts>({
   looked: text,
   again: maybe(flag),
   servers: list(
-    members<Publish.PublishServer>({ name: text, which: has, lines: texts, ticked: maybe(flag), mails: maybe(flag), read: maybe(flag), says: maybe(text) }),
+    members<Publish.PublishServer>({
+      name: text,
+      which: has,
+      lines: texts,
+      ticked: maybe(flag),
+      mails: maybe(flag),
+      read: maybe(flag),
+      says: maybe(text),
+      standby: maybe(texts),
+    }),
   ),
   github: members<Publish.PublishFacts['github']>({ name: text, unused: flag, gpg: entry, login: maybe(entry) }),
   older: maybe(

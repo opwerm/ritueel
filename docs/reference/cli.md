@@ -94,7 +94,7 @@ The first form, as built:
 - **What it writes.** The next trust set, then a [ceremony record](/reference/ceremony-record/). Nothing is published. It opens no card and no key file and asks for no passphrase and no PIN. Neither the file's name nor its content is printed or recorded.
 - **After a stop.** The trust set is written whole or not at all. Run the same command again: it writes the set, or takes the whole set that stands, and writes the record. A temporary folder that a cut write left in `trust/` is a notice of `check history` and stops nothing.
 - **A set that no record lists.** A run that is not the one that wrote it refuses (`set-stands`). Check first that this is the newest copy of the bundle. If the folder holds, byte for byte, what `revoke` of another key or reason writes, the refusal names that command: run it first. If not, the refusal says that it cannot tell what wrote the folder. The folder may be the only copy of newer certificates: keep it. Only when nothing else fits, move it out of the bundle.
-- **After the record.** The command prints the next steps: publish the named `.asc` files, then run `ritueel status`, then make the daily keys, delegations and encryption key under the published key. For the last of these, edit the root file, add a new day-to-day card and new delegations, and run `ritueel apply` ([the steps](/guides/lost-root-card/#a-persons-main-key)). A run for a key that is revoked already prints the same steps and refuses.
+- **After the record.** The command prints the next steps: run `ritueel keys publish`, or publish the named `.asc` files by hand, then run `ritueel status`, then make the daily keys, delegations and encryption key under the published key. For the last of these, edit the root file, add a new day-to-day card and new delegations, and run `ritueel apply` ([the steps](/guides/lost-root-card/#a-persons-main-key)). A run for a key that is revoked already prints the same steps and refuses.
 - **Exit codes.** 0 done. 2 a usage error. 5 not confirmed. 3 a refusal, with nothing written: `history`, `attempt-open`, `not-personal`, `key-state`, `no-born-key`, `adopted-key`, `key-revoked`, `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`, `set-stands`, `bundle-changed` and `bundle-in-use`. 1 a failure; the line says what is written.
 
 #### End the main key that you brought along
@@ -129,6 +129,7 @@ Built, and tested with test keys and simulated cards only. It is for the publish
 - **`superseded`** works once the day of the key is over, and the new published primary has a live key to sign, to authenticate and to encrypt. The day, `retire_on` and the refusals `overlap-open`, `still-needed` and `target-required` are as for [the main key that you brought along](#end-the-main-key-that-you-brought-along). `retire_on` and `retire_reason` stand at the entry of the key in the root file: put that entry back if you took it out.
 - **`compromised`** works on any day and asks for nothing else.
 - **The published primary stays** the one of the new pair. No standby takes over.
+- **Both keys of the new pair are lost?** The old key is not taken back; start a new bundle. `superseded` is refused (`target-required`), and `compromised` ends the old key. `revoke` and `status` say so.
 - **The standby of the ended key** has no work left. The run and `status` ask you to end it too. It works on any day, with either reason, and nothing forces it.
 - **The date.** The file carries the date of the birth. GnuPG shows every signature of the key as made by a revoked key. `sqv` 1.5.0 accepts signatures that are newer than a later self-signature of the key ([measured](../research/revocation-made-ahead-2026-12-26.md)). The run says so before the yes.
 
@@ -643,7 +644,7 @@ These flags go with them:
 
 | Flag | With | Meaning |
 |---|---|---|
-| `--key LABEL` | Every form that reads the bundle, but `--add-server` | Only this main key. Without it: every main key for a send, a look, GitHub and older copies, and the active one for `--save`. |
+| `--key LABEL` | Every form that reads the bundle, but `--add-server` | Only this main key. Without it: every main key for a look, GitHub and older copies; every main key but a standby for a send; and the active one for `--save`. |
 | `--leave-out SERVER` | A send, `--look`, `--find-older` | Neither ask this server nor send to it in this run. Can be given again. |
 | `--new-mail` | A send | Send again to a server that waits for a click in its mail. |
 | `--github NAME` | `--look`, `--older`, `--find-older` | Read the public list in the same run. |
@@ -653,6 +654,8 @@ These flags go with them:
 | `--save FILE` | `--older`, `--find-older`, with `--mine` | Write the keys of `--mine` as public keys into a new file outside the bundle. |
 
 **The list.** keys.openpgp.org and keyserver.ubuntu.com are built in ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). Your first change makes your own list, which starts as a copy and then replaces the built-in one as a whole. It is the file `keyservers.json` in the folder of ritueel: `$XDG_CONFIG_HOME/ritueel` when that variable holds a whole path, and else `~/.config/ritueel`, beside [the list of owners](/reference/owners/). An empty list means that nothing is sent. A list that cannot be read stops the run; the built-in list never takes its place. A `keyservers` block in `ritueel.yaml` is not built: a bundle with one is refused with `bundle-settings`.
+
+**A standby key is not sent** ([record 0008](../decisions/0008-a-persons-own-key.md), rule 21). Others do not need it before it takes over. So a server that does not have it, or has an older copy, lacks nothing, and the run says so. This holds for every standby that is not revoked: that of a new pair, that of a key that a new pair replaced, and that of a key for software. A copy of a standby that is on a server is still named. The Publish page of `ritueel app` does the same. To send one on purpose, name it: `--key LABEL`. The question then says that it is a standby key. A standby that took over is the published key and is sent like one. `--save` with `--key` writes a standby to a file, and the keyring file of a key for software still holds both keys.
 
 **The yes.** One `yes` covers the send. The question names every server, each key with its fingerprint, and every name and address that everybody can then read. It also says when the key carries photographs, or the signatures of your other main keys. Only the word `yes` in small letters counts, and there is one try. A script cannot send: without a terminal the run is a usage error, and no server is asked.
 
@@ -664,7 +667,7 @@ These flags go with them:
 | `older` | A copy that lacks something. The run says what is new, ended or valid for longer here. |
 | `has-more` | A copy with something that your copy does not have. |
 | `waits-for-mail` | The newest copy, but an address waits for your click in the mail of the server. |
-| `not-there` | The server said that it has no copy. |
+| `not-there` | The server said that it has no copy. For a standby key that is as it should be. |
 | `no-answer` | No answer. It is not known what the server has, and nothing is sent to it. |
 | `not-read` | An answer that is not your key or cannot be read. Nothing is sent to it. |
 
@@ -672,7 +675,7 @@ These flags go with them:
 
 **Answers are foreign data.** Only https is used, and a redirection is not followed. An answer has a limit of size and of time. A signature counts only when it is good. No text of a server reaches the terminal unescaped. A proxy from the usual environment variables is used.
 
-**GitHub.** ritueel never signs in there. It cannot see whose account a name is. A key that changed is deleted there and added again by you.
+**GitHub.** ritueel never signs in there. It cannot see whose account a name is. A key that changed is deleted there and added again by you. A standby key needs no place there; when it is in the list, the run names it and says how to take it off.
 
 **Older copies.** ritueel looks only when you ask, and names the servers first. The record proposes a second list of servers that are only read; it names none yet, so this list is empty, and `--find-older` asks your own list. A server that gave no answer is named: keys that only it has are not in the list of found keys. The day-to-day keys of the copies are sorted: on a card you have, valid with an unknown place, only on GitHub, and already ended. A key counts only when the signature of your main key on it is good. ritueel ends none and adds none.
 
@@ -687,7 +690,7 @@ These flags go with them:
 
 | Code | Meaning |
 |---|---|
-| 0 | A send: every server that was asked has the newest key. A look: at least one server answered. The other forms: done. |
+| 0 | A send: every server that was asked has the newest copy of every key that is sent. A look: at least one server answered. The other forms: done. |
 | 1 | A send after which some server is not known to have the newest key, a look with no answer at all, or answers about found keys whose plan has a part that is not built yet. The object still has `servers`. |
 | 2 | Usage error, and a send with no terminal. |
 | 3 | Refused, before any key is sent. |
@@ -752,7 +755,7 @@ And these where they apply:
 | `advice` | `check restore`, for the exit codes 1, 3 and 4 | The advice to keep the original key in the person's own OpenPGP program until a copy has passed; for the exit code 1 it is also in the text of `error`. Absent for the exit codes 0 and 2, and for a copy that passed whose report could not be written. |
 | `fingerprint`, `last_record_sha256` | `check restore`, when the files of the bundle that hold them were checked | The fingerprint of the adopted key, and the digest of the newest ceremony record. Absent when they were not checked. |
 | `findings` | `status` | A list of `{ "level", "kind", "name", "expires_at", "days_left", "key", "object" }`, highest level first, and `[]` when there is none. `key` is the label of the former key of a `former-key-revoked` finding, or of a company's root key that ends or is revoked or whose CRL ends (also on a `root-list` finding that names that CRL too), and absent for every other finding. `object` is what ends under the published key (`delegations/<name>`, `<root>/encryption` or `vouches/<file>`) or of a company's root (`root-list`, `roots/<label>`), and absent for every other finding. Built: the kinds `history`, `attempt`, `root`, `root-list`, `crl`, `root-set`, `root-overlap` and `drill`, and `expires_at` and `days_left` for a date; for a `drill` finding `expires_at` is the day the check was due, and `days_left` is negative for a date that has passed. `level` is `notice`, `alert` or `critical`, `kind` is `history`, `intermediate` (the certificate of a delegation), `root`, `root-list`, `ssh-ca-keys`, `crl`, `attempt`, `root-set`, `root-overlap`, `drill`, `fork` or `wanted` (a wanted file that fails its check, not a deleted line; the name `wanted` is proposed). A deleted wanted line is a finding too (0005 rule 5); its kind is fixed with the code. |
-| `servers` | `keys publish`, when servers were asked | A list of `{ "server", "keys" }`. A key is `{ "label", "fingerprint", "state", "lacks", "only_there", "sent", "mailed" }`. `state` is as in [Publish](#publish). `lacks` is what the copy of the server lacks and `only_there` what only it has: lists of `{ "object", "change", "fingerprint", "until" }`, absent when empty. `object` is `main-key`, `subkey` or `user-id`, and `change` is `new`, `ended`, `longer`, `shorter`, `newer` or `unread`. `sent` is `taken`, `refused` or `not-known` for a key that was sent. `mailed` is `true` when the server said that it mails the addresses. No user ID is in it. |
+| `servers` | `keys publish`, when servers were asked | A list of `{ "server", "keys" }`. A key is `{ "label", "fingerprint", "standby", "state", "lacks", "only_there", "sent", "mailed" }`. `standby` is `true` for a standby key that is not revoked, and absent for any other: it is sent only when `--key` names it, so `not-there` is no fault. `state` is as in [Publish](#publish). `lacks` is what the copy of the server lacks and `only_there` what only it has: lists of `{ "object", "change", "fingerprint", "until" }`, absent when empty. `object` is `main-key`, `subkey` or `user-id`, and `change` is `new`, `ended`, `longer`, `shorter`, `newer` or `unread`. `sent` is `taken`, `refused` or `not-known` for a key that was sent. `mailed` is `true` when the server said that it mails the addresses. No user ID is in it. |
 | `github` | `keys publish --github` | `{ "list", "keys", "other_keys" }`: `list` is `read`, `not-there`, `no-answer` or `not-read`, `keys` are as in `servers`, and `other_keys` is the number of keys that are not of this bundle. |
 | `end_plan` | `keys publish` with an answer about a found key | `{ "end", "add", "stolen", "undecided" }`. `end` is a list of `{ "fingerprint", "label", "reason" }` with `superseded` or `compromised`; `add` and `undecided` are fingerprints, `stolen` labels of main keys. This command does nothing of it. |
 | `found_keys` | `keys publish --older`, `--find-older` | A list of `{ "fingerprint", "label", "group", "own_copy", "places", "valid_at", "ends_at" }`, one for each day-to-day key. `group` is `on-a-card`, `place-unknown`, `only-on-github` or `ended`. |

@@ -356,6 +356,38 @@ func TestTheNamesOfTheRootCards(t *testing.T) {
 	}
 }
 
+// A born key that a new pair replaced has a sheet of its own, and the day-to-day card under it names that sheet (record 0035).
+func TestTheKeyThatANewPairReplaced(t *testing.T) {
+	b := severaltest.New(t)
+	b.FirstBirth(nil)
+	b.BindCard("B", "sign", "day-sign", severaltest.Card{Name: "day-a", Serial: "7000001"}, true, severaltest.Born.Add(time.Hour))
+	writeFile(t, b.Dir, "want/cards/day-a.yaml", "version: 1\nserial: \"7000001\"\nkind: day-to-day\napplications: [openpgp]\n")
+	writeFile(t, b.Dir, "want/cards/root-a.yaml", "version: 1\nserial: \""+severaltest.Serial+"\"\nkind: root\napplications: [piv]\n")
+	b.NewPair(severaltest.Pair{First: "D", Second: "E", By: "B"})
+	f := read(t, b.Dir, severaltest.Reborn.AddDate(0, 1, 0))
+
+	old := keyOf(t, f, "me/old")
+	if old.Kind != "old" || old.Place != "cards" || !slices.Equal(old.Names, []string{"root-a"}) || len(old.Fingerprints) != 1 || old.Fingerprints[0].Text != b.Fingerprint("B") ||
+		old.Until == sheet.NotKnown || !slices.Equal(old.Signs, []string{"me/main", "me/day-a"}) || old.Cards[0].ID != "root-a" || doing(t, old.Doings, "end").Built {
+		t.Errorf("%+v", old)
+	}
+	if day := keyOf(t, f, "me/day-a"); day.SignedBy != old.ID || !day.Under {
+		t.Errorf("%+v", day)
+	}
+	if main := keyOf(t, f, "me/main"); main.Fingerprints[0].Text != b.Fingerprint("D") || len(main.Signs) != 0 {
+		t.Errorf("%+v", main)
+	}
+	for _, k := range f.Keys {
+		if k.SignedBy != "" {
+			keyOf(t, f, k.SignedBy)
+		}
+	}
+	card := cardOf(t, f, "root-a")
+	if !slices.ContainsFunc(card.Keys, func(k sheet.CardKey) bool { return k.ID == "me/old" && k.Text == "Your earlier main key" }) || card.Lost == nil {
+		t.Errorf("%+v", card)
+	}
+}
+
 // With one key, the adopted one, it lives in the key file.
 func TestOneKeyInAFile(t *testing.T) {
 	b := severaltest.New(t)
