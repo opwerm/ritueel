@@ -9,14 +9,14 @@ sidebar:
 The tools exist to simplify the rituals you learn about in [Learn](/learn/). They are not a reason to skip learning: a tool that signs the wrong thing signs it quickly.
 
 :::caution[Not built yet]
-ritueel is early: version 0.2.0 is an unsigned pre-release. Only some commands are built ([the list](/reference/cli/#built-so-far)); every other command is planned. Of the commands, only `apply` and `revoke` of a lost day card talk to a card. The local page exists as code and a demo (`ui/`, `proto/`), as a design to look at and click through; the program that serves it does not. The [roadmap](/roadmap/) has the order; each page says what is built.
+ritueel is early: version 0.2.0 is an unsigned pre-release. Only some commands are built ([the list](/reference/cli/#built-so-far)); every other command is planned. The app, `ritueel app`, and the guided goals in the terminal come with the next version ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md)). They replace the guided mode and the read-only local page below. The [roadmap](/roadmap/) has the order; each page says what is built.
 :::
 
 | Tool | What it is | Status |
 |---|---|---|
 | [The command line](/tools/cli/) | One or two commands for each ceremony, with a plan, a confirmation, a record and the checks before every touch. | Planned (M2 to M7) |
-| [The wizard](/tools/wizard/) | The guided mode in the terminal. It asks line by line and shows the plan with its digest. | Planned (page M2, guided mode after the first signed release) |
-| [The local page](/tools/local-page/) | The browser view of your own bundle, served on your computer and read-only. A [demo](/demo/) shows the real page over made-up data. | Partly built: the page and its demo exist; the program that serves the page is planned (M2) |
+| [The wizard](/tools/wizard/) | The guided mode in the terminal. It asks line by line and shows the plan with its digest. | Replaced: guided goals in the terminal come with the next version |
+| [The local page](/tools/local-page/) | The browser view of your own bundle, served on your computer and read-only. A [demo](/demo/) shows the real page over made-up data. | Replaced by the app, which comes with the next version |
 | [Command reference](/reference/cli/) | The commands, flags, files and exit codes. | Specified |
 
 ## One engine, three faces

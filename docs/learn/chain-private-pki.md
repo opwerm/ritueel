@@ -62,10 +62,9 @@ Another system holds the intermediate and issues the leaves. It meets ritueel th
 
 ## Not built yet
 
-- Revoking an intermediate, and signing the same key of one again.
-- Moving from one root to another.
+- Revoking an intermediate.
 
-Root keys on two root cards, and an intermediate that they sign, are built and proven with test keys only. A root key in AWS KMS is built too, and was never run against the real service.
+Root keys on two root cards are built and proven with test keys only. These come with the next version: an intermediate that they sign and renew, and adding or ending a root key. A root key in AWS KMS comes with it too, and was never run against the real service.
 
 ## Sources
 

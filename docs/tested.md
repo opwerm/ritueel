@@ -59,7 +59,7 @@ It took 73 touches and about 13 minutes. GnuPG and OpenSSL accepted the renewed 
 - The stop when swap appears during a run.
 - The words on the screen, because a script answered them and not a person.
 - Renewing a company's root with the card whose turn it is not. It is built, and tried with simulated cards only.
-- What is not built: a company's certificates under its root, retiring an old primary key, and replacing a company's lost root card.
+- What came after these rehearsals: a company's certificates under its root, retiring an old primary key, and replacing a company's lost root card. They come with the next version and did not run on a real card.
 
 One finding from before is still open: a cut during a write can break the files on a USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). Keep a copy.
 

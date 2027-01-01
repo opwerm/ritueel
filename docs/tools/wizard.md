@@ -5,8 +5,8 @@ sidebar:
   order: 2
 ---
 
-:::caution[Not built yet]
-The page exists as code and a demo (`ui/`, `proto/`); the program that serves it is planned for milestone M2 ([issue #17](https://github.com/truvity/ritueel/issues/17)), and the guided mode comes after the first signed release ([issue #16](https://github.com/truvity/ritueel/issues/16)). This page is the design that [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md) decides; the exact rules are in [the reference](/reference/wizard/).
+:::caution[Replaced]
+This page is the earlier design of [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md), and it was not built as written. [Record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) replaced it with the app and guided goals in the terminal. Both come with the next version.
 :::
 
 Some people prefer a page to a terminal, and a ceremony is easier to follow when each step is shown with its explanation next to it. The read-only page does that. The wizard is the guided mode in the terminal, a front end that keeps you in charge.

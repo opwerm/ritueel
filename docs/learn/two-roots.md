@@ -4,7 +4,7 @@
 
 Two keys are redundancy, not control. One holder operates both cards, which are stored in two locations, and the cards alternate by year. Losing a card is survivable, because the other key already exists.
 
-This page teaches a design. Most of it is not built yet: see [Not built yet](#not-built-yet).
+This page teaches a design. Parts of it are not built yet, and parts come with the next version: see [Not built yet](#not-built-yet).
 
 This page assumes the [basics](what-is-a-root.mdx#keys-from-zero), [the custody chain](custody-chain.md), and a first look at where a key lives: [a card](how-a-yubikey-holds-keys.md) and [a cloud key](how-a-kms-key-works.md).
 
@@ -45,7 +45,7 @@ The effects below appear during an overlap. They appear whenever a cross-certifi
 
 ## Moving and mixing
 
-A root is built from one or more keys, in any key store. Cards and a cloud key may belong to one root. For example, a company that wants a root independent of one provider gives it keys on cards too. The keys of one root change by steps, which [moving from one root to another](transitions.md) teaches in full. Much of this is not built yet: see [Not built yet](#not-built-yet).
+A root is built from one or more keys, in any key store. Cards and a cloud key may belong to one root. For example, a company that wants a root independent of one provider gives it keys on cards too. The keys of one root change by steps, which [moving from one root to another](transitions.md) teaches in full. Not all of this is built: see [Not built yet](#not-built-yet).
 
 **From one kind of key store to another.** A transition never moves a key. It makes a new key in the new key store, and an old key vouches for it. The new key store must give evidence for a root. So a key file cannot be the new home of a root that others rely on.
 
@@ -78,11 +78,10 @@ ritueel's own signed [root list](../reference/root-list.md#who-signs) is the one
 
 ## Not built yet
 
-- Cards as root keys, and a cloud root key.
-- Adding, overlapping and retiring a root key.
-- `revoke`, and the CRL of each root key.
-- Revocation material for a root's OpenPGP primary keys, for keys on cards or in the cloud, and for a root key added later. It is built for an adopted personal OpenPGP key and for an X.509 test root.
-- The guide to a lost root card.
+- One root with keys on cards and in a cloud together.
+- Replacing a cloud root key.
+
+Root keys on two cards are built, and proven with test keys only. These come with the next version: a root key in AWS KMS, never run against AWS; adding, overlapping and retiring a root key on cards; `revoke` of a root key; and the CRL of each root key. The [guide to a lost root card](../guides/lost-root-card.md) says what is built.
 
 ## Sources
 

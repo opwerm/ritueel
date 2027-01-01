@@ -7,10 +7,10 @@
 
 ## What to do
 
-- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
+- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support comes with the next version, [M4](roadmap.md)).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. It cannot yet certify anything under it.
+M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. Today it cannot certify anything under it. Signing intermediates comes with the next version, with test keys only.
 
 ## What not to do
 
@@ -19,7 +19,7 @@ M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a compan
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. So far it makes the root, not intermediates. HSMs and AWS Private CA roots are not covered.
+ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. Intermediates come with the next version; revoking their certificates is not built. HSMs and AWS Private CA roots are not covered.
 
 ---
 

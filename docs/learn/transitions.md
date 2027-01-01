@@ -5,7 +5,7 @@ sidebar:
   order: 19
 ---
 
-*Design phase: this page teaches the model. The tools that carry out each step are planned; see the [roadmap](/roadmap/).*
+*Design phase: this page teaches the model. Tools for some steps come with the next version; the others are planned. See the [roadmap](/roadmap/).*
 
 Keys change. A key store is replaced, an algorithm ages, a key nears its expiry, or a key is lost. The step from one key to the next is a *transition*, and doing it without breaking anyone is the skill this page teaches. [The life of a root](/learn/life-of-a-root/) says when it happens; [why more than one key](/learn/layered-trust/) says why you are rarely left with only one.
 

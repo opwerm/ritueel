@@ -104,8 +104,10 @@ It writes such files also for the keys that it makes on root cards. `ritueel rev
 
 ## Not built yet
 
-- Revoking an intermediate, or a primary key that you adopted.
+- Revoking an intermediate.
 - The command that checks a stored revocation file.
+
+Revoking a primary key that you adopted is built and comes with the next version.
 
 ## Sources
 

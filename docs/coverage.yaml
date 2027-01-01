@@ -49,11 +49,11 @@
   rows:
     - way: Root in a cloud key
       state: tool-planned
-      why: The recommended path with a cloud account.
+      why: The recommended path with a cloud account. A certificate root comes with the next version; never run against AWS.
       milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; nothing is certified under them yet.
+      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only. Certifying under them comes with the next version.
       milestone: M6
     - way: Root key in a file
       state: rejected
@@ -83,11 +83,11 @@
   rows:
     - way: Root in a cloud key
       state: tool-planned
-      why: The recommended path with a cloud account.
+      why: The recommended path with a cloud account. A root in AWS KMS comes with the next version; never run against AWS.
       milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; no release is signed yet.
+      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only. A GPG key for software comes with the next version.
       milestone: M6
     - way: cosign together with OpenPGP
       state: no-tool
@@ -103,7 +103,7 @@
       why: An HSM is not a key store of ritueel now.
     - way: "Daily: release subkey in a cloud key, used by the release workflow"
       state: tool-planned
-      why: "One signer: the release workflow."
+      why: "One signer: the release workflow. Comes with the next version, for AWS KMS; never run against AWS."
       milestone: M5
     - way: "Daily: release subkey in a file"
       advice: accepted

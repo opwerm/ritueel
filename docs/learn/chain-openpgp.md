@@ -52,9 +52,10 @@ If your subkeys are already on a card, these guides work today:
 
 ## Not built yet
 
-- A primary key in the cloud.
-- The yearly renewal of the subkeys of a company's key. For a person's main key on a root card it is built, and proven with test keys only. For an adopted key in a key file it is built too, and tested with simulated cards only.
-- The full keyring file.
+- A person's primary key in the cloud.
+- The keyring package.
+
+These come with the next version: a company's primary key in AWS KMS, never run against AWS, and a keyring file for a software key with its yearly renewal. The renewal below an adopted key comes with it too. It is tested with simulated cards only.
 
 ## Sources
 
