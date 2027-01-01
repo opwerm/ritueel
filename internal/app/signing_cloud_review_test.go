@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/service/kms/types"
-
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/cloudkms/kmstest"
 	"ritueel.id/ritueel/internal/handoff"
@@ -278,7 +276,7 @@ func TestAFinishedKeyThatCannotBeBoundHasAWayOut(t *testing.T) {
 			k.Policy = strings.ReplaceAll(k.Policy, "role/ritueel-signing", "role/ritueel-glass")
 		},
 			func(k *kmstest.Key, was kmstest.Key) { k.Policy = was.Policy }, 1},
-		{"the key waits for its deletion", func(k *kmstest.Key) { k.State = types.KeyStatePendingDeletion }, nil, 2},
+		{"the key waits for its deletion", func(k *kmstest.Key) { k.State = "PendingDeletion" }, nil, 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
