@@ -290,8 +290,7 @@ func (r *RootSigner) check(ctx context.Context) error {
 		return &rootFinding{reason: ReasonPINLocked, backend: true, msg: pinLockedWords(name)}
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return &rootFinding{reason: ReasonPINTriesLow, backend: true, msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel asks for a PIN only then: "+
-			"look at the card with ykman piv info, and use the PIN once with the maker's tool (ykman), which gives the tries back",
-			name, files.MainKeyPINTries)}
+			"%s", name, files.MainKeyPINTries, wayToPINTries(name, st.PIN.TriesLeft))}
 	}
 	return nil
 }

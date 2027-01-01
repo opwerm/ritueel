@@ -37,7 +37,7 @@ const (
 
 const (
 	ownKeysKept   = "These were test keys of a practice run. Your real keys were not touched."
-	emptyCaution  = "Do it only with a card that is used for no other key, and look twice which card is plugged in."
+	emptyCaution  = "Do it only with a card that is used for no other key. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is."
 	notSeenOnSrv  = "ritueel has not seen your public key, as it is now, on a key server. The page of your key says where it is, and you publish it there."
 	seenOnSrv     = "A key server shows your public key."
 	testNotSent   = "Your public key is not published. This is a test key, and a test key is never sent."

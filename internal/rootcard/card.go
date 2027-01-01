@@ -162,9 +162,10 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // Open opens the card with the serial number of the options. It refuses another card ([ErrWrongCard]), firmware
 // below 5.7.4 ([ErrFirmware]), a card that does not say whether its PIN, PUK and management key are factory values
 // ([ErrNotReported]) and a factory PIN ([ErrFactory]). For a birth and a signature it also refuses a factory PUK or
-// management key (record 0003, rule 14). Only [JobSetPIN] takes a card with any factory value, the PIN too. A secret is
-// factory when its present value is the factory one, also after a change back to it. A card that is not found is
-// [ErrNoCard]. It sends no secret. The caller closes the card.
+// management key (record 0003, rule 14). [JobCheckPIN] takes a card with a factory PUK or management key, because a
+// set-up that stopped leaves such a card with the PIN of its person. Only [JobSetPIN] takes a card with any factory
+// value, the PIN too. A secret is factory when its present value is the factory one, also after a change back to it.
+// A card that is not found is [ErrNoCard]. It sends no secret. The caller closes the card.
 //
 // The card is opened for one key: that of the row and the purpose of the options. The driver is told of no other. A
 // purpose that is not built is [ErrOptions] with [port.ErrCardNotBuilt], and [JobSign] for a key that does not sign
@@ -239,8 +240,8 @@ func admit(d yubikey.CardDescription, job Job) error {
 		refused bool // for this job
 	}{
 		{"PIN", d.PIN.Factory, job != JobSetPIN},
-		{"PUK", d.PUK.Factory, job != JobSetPIN && job != JobAdopt},
-		{"management key", d.ManagementKey.Factory, job != JobSetPIN && job != JobAdopt},
+		{"PUK", d.PUK.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN},
+		{"management key", d.ManagementKey.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN},
 	}
 	for _, s := range secrets {
 		if s.factory != yubikey.CardYes && s.factory != yubikey.CardNo {

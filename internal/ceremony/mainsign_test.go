@@ -407,7 +407,7 @@ func TestRootSignerPINNotTaken(t *testing.T) {
 			t.Fatal(n)
 		}
 		err := k.signer().Prove(context.Background())
-		if !slices.Contains(rsReasons(err), ceremony.ReasonPINTriesLow) || !strings.Contains(err.Error(), "ykman piv info") {
+		if !slices.Contains(rsReasons(err), ceremony.ReasonPINTriesLow) || !strings.Contains(err.Error(), "ritueel cards check-pin ") {
 			t.Error(err)
 		}
 		if k.asked != 0 || k.unlocks != 0 || k.tries() != 2 {

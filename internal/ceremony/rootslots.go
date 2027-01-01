@@ -33,5 +33,9 @@ func CheckRootSlots(ctx context.Context, card, serial string, row int, open func
 	if err := guardCard(func() (e error) { st, e = c.Look(ctx); return e }); err != nil {
 		return rootCardRefusal(name, serial, err, companyPrepNothing)
 	}
+	// the card of the check of a PIN opens with a factory PUK too, and a birth takes no such card
+	if st.PUK.Factory != rootcard.No || st.ManagementKeyFactory != rootcard.No {
+		return rootCardRefusal(name, serial, rootcard.ErrFactory, companyPrepNothing)
+	}
 	return checkCompanySlots(files.CompanyKeyPlan{Card: card, Serial: serial, Row: int64(row)}, st)
 }
