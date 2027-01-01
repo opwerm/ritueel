@@ -95,6 +95,8 @@ func (j *addCardJob) Preview(f *Facts) (any, error) {
 		return p.cannot("You have as many day-to-day cards as ritueel makes a list for."), nil
 	case f.Open != "":
 		return p.cannot(unfinished), nil
+	case f.HalfEnded != nil:
+		return p.cannot(f.endFirst()), nil
 	}
 	due, err := dueNow(f)
 	if err != nil {
@@ -208,9 +210,7 @@ func cardBack(card, apart string, part int) Work {
 		if err != nil {
 			return err
 		}
-		if !a.yes {
-			l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: apart})
-		}
+		l.place(card, apart, a.yes)
 		return nil
 	}}
 }

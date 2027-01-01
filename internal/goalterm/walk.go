@@ -598,6 +598,14 @@ func (w *walker) left(all []app.Left) {
 			w.c.say("Left to do: save your dates. ritueel files calendar writes them.")
 			continue
 		}
+		if l.Kind == "end-stopped" {
+			key := "your old GPG key"
+			if l.Card != "" {
+				key = "the key on " + l.Card
+			}
+			w.c.say("Left to do: the end of %s stopped half way. Finish that end before any other work with these keys.", key)
+			continue
+		}
 		if l.Card == "" {
 			w.c.say("Left to do: put the root card back in its place.")
 			continue

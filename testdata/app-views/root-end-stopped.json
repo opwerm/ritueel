@@ -1,0 +1,279 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "The end of the key on root-a stopped half way.",
+          "about": "The end of the key on root-a stopped half way: its new files are in the folder of your keys, and no record lists them. Finish that end first, from the page of root-a: “It is lost or stolen”. If another copy of this folder is newer, use that one instead.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-2",
+      "plugged": false,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "The end of its key stopped half way. Finish it.",
+      "good": false
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "The end of the key on root-a stopped half way, and comes first.",
+      "good": false
+    }
+  ],
+  "left": [
+    {
+      "kind": "end-stopped",
+      "card": "root-a",
+      "key": "card-2",
+      "why": "lost"
+    }
+  ],
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/root-main",
+        "kind": "top",
+        "way": "root",
+        "place": "cards",
+        "title": "Quokka Lab Root",
+        "names": [
+          "root-a",
+          "root-b"
+        ],
+        "things": [
+          {
+            "name": "root-a",
+            "kind": "card",
+            "role": "root",
+            "colour": "blue"
+          },
+          {
+            "name": "root-b",
+            "kind": "card",
+            "role": "root",
+            "colour": "gold"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [
+          {
+            "id": "card-2",
+            "name": "root-a",
+            "others": []
+          },
+          {
+            "id": "card-3",
+            "name": "root-b",
+            "others": []
+          }
+        ],
+        "places": []
+      }
+    ],
+    "cards": [
+      {
+        "id": "card-2",
+        "keys": [
+          {
+            "id": "owner-1/root-main",
+            "text": "Your certificate root"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card takes its place.",
+          "root": true
+        }
+      },
+      {
+        "id": "card-3",
+        "keys": [
+          {
+            "id": "owner-1/root-main",
+            "text": "Your certificate root"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "A new card takes its place.",
+          "root": true
+        }
+      }
+    ],
+    "nextDay": {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
+  },
+  "goals": [
+    {
+      "id": "make-gpg",
+      "title": "Make my GPG key",
+      "summary": "Set up your own GPG key with day-to-day cards, for signing, logging in and mail.",
+      "ways": [
+        "gpg"
+      ],
+      "built": true
+    },
+    {
+      "id": "make-root",
+      "title": "Make my own certificate root",
+      "summary": "Make the root keys that your certificates go back to.",
+      "ways": [
+        "root"
+      ],
+      "built": true
+    },
+    {
+      "id": "make-software",
+      "title": "Make a GPG key for my software",
+      "summary": "Make a key that others check your releases with.",
+      "ways": [
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "add-card",
+      "title": "Add a day-to-day card",
+      "summary": "Give one more card its own day-to-day keys.",
+      "ways": [
+        "gpg"
+      ],
+      "built": true
+    },
+    {
+      "id": "sign-intermediate",
+      "title": "Sign an intermediate",
+      "summary": "Sign it so that a service can make its own certificates.",
+      "ways": [
+        "root"
+      ],
+      "built": true
+    },
+    {
+      "id": "renew",
+      "title": "Renew for a year",
+      "summary": "Sign again what ends soon, with the same keys.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "replace",
+      "title": "Replace a key",
+      "summary": "Make a new key in the place of one that you have, or in another place.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "end",
+      "title": "End a key",
+      "summary": "Say for good that a key counts no more.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "publish",
+      "title": "Publish my public key",
+      "summary": "Put your public key where others look for it.",
+      "ways": [
+        "gpg",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "lost-card",
+      "title": "A card is lost or stolen",
+      "summary": "End the keys of a lost, broken or stolen card, and put a new card in its place.",
+      "ways": [
+        "gpg",
+        "root",
+        "software"
+      ],
+      "built": true
+    },
+    {
+      "id": "practise",
+      "title": "Practise with test cards",
+      "summary": "Do every step with test keys and spare cards, before a real key is made.",
+      "ways": [
+        "gpg",
+        "root"
+      ],
+      "built": true
+    }
+  ]
+}

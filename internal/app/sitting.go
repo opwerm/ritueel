@@ -339,7 +339,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(append(s.leftNow(), s.publishLeft()...), s.signingLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Concat(s.stoppedEnds(), s.leftNow(), s.publishLeft(), s.signingLeft()), Just: s.just, Choose: s.choose, Changes: s.changesView(),
 		Publish: s.publishFacts(), Practice: s.practice}
 	if s.goal != nil {
 		g := *s.goal
@@ -686,12 +686,7 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	practised := s.practising
-	left := slices.Clone(s.left)
-	for _, l := range words.left {
-		if !slices.Contains(left, l) {
-			left = append(left, l)
-		}
-	}
+	left := withLines(slices.Clone(s.left), words.left)
 	dated := made && s.goal.ID != signID && !practised
 	s.mu.Unlock()
 	if dated {
@@ -716,6 +711,16 @@ func (l *Leader) drop(ctx context.Context) error {
 	return nil
 }
 
+// withLines adds the lines of a goal to "Left to do". A line that is there already is not said twice.
+func withLines(left List[Left], lines []Left) List[Left] {
+	for _, l := range lines {
+		if !slices.Contains(left, l) {
+			left = append(left, l)
+		}
+	}
+	return left
+}
+
 // end takes the state after a goal was led: it is finished, or it can be continued.
 func (s *Sitting) end(l *Leader, err, why error) {
 	// a goal that ends with nothing made is gone too, and says nothing that it made
@@ -724,11 +729,15 @@ func (s *Sitting) end(l *Leader, err, why error) {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
 			s.mu.Lock()
 			practised := s.practising
-			left := append(slices.DeleteFunc(slices.Clone(s.left), func(old Left) bool {
-				// a line that is said again stands once
+			if lost, is := s.job.(*lostRootJob); is {
+				l.placed = append(l.placed, lost.card) // a lost card has no place any more
+			}
+			left := withLines(slices.DeleteFunc(slices.Clone(s.left), func(old Left) bool {
+				// a line that is said again stands once, as the newest
 				return slices.Contains(l.left, old) ||
-					old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root })
-			}), l.left...)
+					old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root }) ||
+					old.Kind == leftCardPlace && slices.Contains(l.placed, old.Card)
+			}), l.left)
 			dated := !ended && s.goal.ID != signID && !practised // a signature of an intermediate makes and renews no key of the person
 			s.mu.Unlock()
 			if dated {

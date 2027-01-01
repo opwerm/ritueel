@@ -150,7 +150,7 @@ func TestEveryWordSaysWhetherItOpensSecrets(t *testing.T) {
 		}
 	}
 	walk(append(slices.Clone(specs), revokeSpec), "")
-	if want := []string{"check restore", "check recovery-pair", "new", "apply", "keys make gpg", "keys make root", "keys make software", "keys sign intermediate", "keys add", "keys renew", "cards check-pin", "cards lost", "cards unlock", "app", "practise", "revoke"}; !slices.Equal(opening, want) {
+	if want := []string{"check restore", "check recovery-pair", "new", "apply", "keys make gpg", "keys make root", "keys make software", "keys sign intermediate", "keys add", "keys renew", "keys replace", "keys end", "cards check-pin", "cards lost", "cards unlock", "app", "practise", "revoke"}; !slices.Equal(opening, want) {
 		t.Errorf("the words that open secrets are %q, want %q; give a new one a case in the tests of the protection", opening, want)
 	}
 }
@@ -187,6 +187,8 @@ func protectedRuns(t *testing.T) map[string][]string {
 		"keys sign intermediate":    {"keys", "sign", "intermediate"},
 		"keys add":                  {"keys", "add"},
 		"keys renew":                {"keys", "renew"},
+		"keys replace":              {"keys", "replace"},
+		"keys end":                  {"keys", "end"},
 		"cards lost":                {"cards", "lost", "day-a"},
 		"practise":                  {"practise"},
 		"apply plan with an import": {"--dir", ca, "apply", "--plan-only", "--import", root + "/no-file"},

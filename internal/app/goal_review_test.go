@@ -136,7 +136,7 @@ func neverEndsAnother(t *testing.T, stop bool) {
 	if f := r.factsNow(); len(f.Company.Keys) != 3 {
 		t.Fatalf("a key was ended: %+v; said %q", f.Company.Keys, r.person.said)
 	}
-	if said := strings.Join(r.person.said, " "); !strings.Contains(said, "End that key, then this one.") {
+	if said := strings.Join(r.person.said, " "); !strings.Contains(said, "End that key, then this one.") || !strings.Contains(said, "end this plan first") {
 		t.Errorf("it said %q", said)
 	}
 }

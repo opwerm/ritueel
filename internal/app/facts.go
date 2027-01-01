@@ -122,7 +122,11 @@ type Facts struct {
 	Labels map[string]string
 	// Ended are the labels of the main keys and of the root keys that were ended, by the names of their cards.
 	Ended map[string]string
-	// Sealed are the files that the passphrase of the owner opens, oldest first.
+	// HalfEnded is the end of a key that stopped between its new files and its record: nil when none did. Everything else in the
+	// facts is then as it was before that end, so the key still counts as one that signs. See halfended.go.
+	HalfEnded *ceremony.StoppedRevoke
+	// Sealed are the files of this bundle that the passphrase of the owner opens, oldest first. A certificate root on the cards
+	// of the person's GPG key has none for these cards: see [lockedBundle].
 	Sealed []SealedFile
 	// Encrypted is true when the published key has its encryption key.
 	Encrypted bool
@@ -155,7 +159,7 @@ type RootFacts struct {
 	Account, Region, ReplicaRegion string
 	// Made is true once the two root keys were made.
 	Made bool
-	// Cards are the names of the two root cards, as ritueel.yaml has them.
+	// Cards are the names of the root cards, as ritueel.yaml has them, and once the root is made those whose key signs.
 	Cards []string
 	// Until is the end of the certificates, and Certificates the file with both, in the bundle.
 	Until, Certificates string
@@ -247,11 +251,11 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	}
 	if insp.State == nil {
 		// a run of revoke that stopped before its record: read without its files, so that it can be run again
-		view, without, ok := ceremony.LeftByRevoke(ctx, fsys)
-		if !ok {
+		view, without, left := ceremony.LeftByRevoke(ctx, fsys)
+		if left == nil {
 			return nil, errors.New("app: the history of the bundle is not clean")
 		}
-		fsys, insp = view, without
+		fsys, insp, f.HalfEnded = view, without, left
 	}
 	if f.Root != nil {
 		if err := f.root(fsys, insp.State); err != nil {
@@ -322,6 +326,10 @@ func (f *Facts) root(fsys fsx.FS, st *history.State) error {
 	}
 	f.Root.Made, f.Root.Certificates = true, company.SetDir+"/"+trustset.CABundleFile
 	f.company(company)
+	if !f.Root.Cloud {
+		// root_keys keeps the entry of a key that ended, and has one for a key that is not made yet
+		f.Root.Cards = slices.DeleteFunc(f.Root.Cards, func(name string) bool { return f.rootKey(name) == nil })
+	}
 	var end time.Time
 	for _, k := range company.Keys {
 		if end.IsZero() || k.CertificateEnd.Before(end) {

@@ -608,6 +608,12 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'old-login': { card: text },
   'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }), publish: maybe(text) },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
+  'end-stopped': {
+    why: word<Extract<Changes.ChangesLeft, { kind: 'end-stopped' }>['why']>({ lost: 1, end: 1, stolen: 1, elsewhere: 1 }),
+    key: maybe(text),
+    card: maybe(text),
+    owner: maybe(text),
+  },
   'service-soon': { key: text, name: text, until: text, owner: maybe(text) },
 });
 

@@ -121,6 +121,33 @@ export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
   </TaskBox>
 );
 
+/** The end of a key that stopped half way comes before all other work with these keys. Only the same end finishes it, on its own page. */
+export function StoppedLine({ left: { why, key, card, owner } }: LeftOf<'end-stopped'>) {
+  const label = useLabel();
+  const says = (
+    <>
+      {'The end of '}
+      {card ? (
+        <>
+          {'the key on '}
+          <Name>{label(card)}</Name>
+        </>
+      ) : (
+        'your old GPG key'
+      )}
+      {' stopped half way. Nothing else can be done with these keys until it is finished.'}
+      {why === 'elsewhere' && ' This window cannot finish it: the command ritueel revoke does.'}
+      <span className="block text-small text-dim">If another copy of this folder is newer, use that one instead.</span>
+    </>
+  );
+  if (!key || why === 'elsewhere') return <TaskBox button={null}>{says}</TaskBox>;
+  return (
+    <Line owner={owner} to={why === 'lost' ? link.card(key, 'lost') : link.key(key, why)} button="Finish it">
+      {says}
+    </Line>
+  );
+}
+
 export function BehindLine({ left }: LeftOf<'card-behind'>) {
   const label = useLabel();
   return (

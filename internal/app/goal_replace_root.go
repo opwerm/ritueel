@@ -117,6 +117,8 @@ func (j *replaceRootJob) refused(f *Facts) string {
 		return "Choose the root key that the new one replaces, on the page of its card."
 	case f.rootKey(j.old) == nil:
 		return "The card " + j.old + " holds no root key that signs."
+	case f.HalfEnded != nil:
+		return f.endFirst()
 	}
 	if why := openReplacement(f, j.name); why != "" {
 		return why

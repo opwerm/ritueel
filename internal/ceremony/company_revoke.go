@@ -80,6 +80,10 @@ type CompanyRevokeIn struct {
 	// Swap asks the person to put in a card that was not found, and returns when the person says that it is done. It is asked only when two or
 	// more cards sign, since a machine may have one port. With nil a card that is not there is refused at once.
 	Swap func(ctx context.Context, ask CompanySwap) error
+
+	// looks is a look at a run that stopped, which has no revocation file to show: see [LeftByRevoke]. Every other rule holds for it, and it
+	// writes nothing.
+	looks bool
 }
 
 // revocationDraft is a revocation that was checked and has no signature yet: [CompanyRevocationBySeveral], or
@@ -500,8 +504,10 @@ func (p *companyRevocation) judgeMaterial(in CompanyRevokeIn, view fsx.FS, newes
 		return ownErr(err, "the root.json of key %s is not that of the key on the newest root list; nothing was written", p.key.Label)
 	}
 	if !newest.certificateOnly {
-		if err := p.judgeRevocation(in, root, newest); err != nil {
-			return err
+		if !in.looks {
+			if err := p.judgeRevocation(in, root, newest); err != nil {
+				return err
+			}
 		}
 	} else if len(in.Revocation) != 0 {
 		return refused(ReasonRevocationInvalid, "key %s is of a certificate root, which has no OpenPGP key and no revocation file: leave --material out", p.key.Label)

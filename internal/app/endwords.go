@@ -344,7 +344,10 @@ func (j *lostRootJob) abandon(*Facts) error {
 func (j *lostRootJob) ending(*Facts) ending {
 	var e ending
 	if g := j.gpg; g != nil {
-		if g.Ended[j.card] == "" {
+		if g.halfEndedCard() == j.card {
+			e.stays = []string{"No record says yet that the main key on " + j.card + " is ended. " + halfDone}
+			e.later = "To finish it, start this again from the page of " + j.card + "."
+		} else if g.Ended[j.card] == "" {
 			e.stays = []string{"No key is ended. " + j.card + " still holds valid keys."}
 			e.later = "If the card is lost, start this again from the page of " + j.card + "."
 		} else {
@@ -365,7 +368,10 @@ func (j *lostRootJob) ending(*Facts) ending {
 		}
 	}
 	if r := j.root; r != nil {
-		if !j.rootEnded() {
+		if r.halfEndedCard() == j.card {
+			e.stays = append(e.stays, "No record says yet that the root key on "+j.card+" is ended. "+halfDone)
+			e.later = "To finish it, start this again from the page of " + j.card + "."
+		} else if !j.rootEnded() {
 			e.stays = append(e.stays, "The root key on "+j.card+" is still on the list of your root.")
 			if e.later == "" {
 				e.later = "If the card is lost, start this again from the page of " + j.card + "."

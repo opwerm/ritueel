@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,12 +149,7 @@ func addRootKey(f *Facts, card, replaces, day, drop string) error {
 			}
 			entries = slices.Delete(entries, i, i+1)
 		}
-		// a replacement is over once its old key signs no more, and the list takes one at a time
-		for i, e := range entries {
-			if m := rootReplaces.FindStringSubmatch(e); m != nil && hasMade(f.Company, m[1]) && !isActiveLabel(f.Company, m[1]) {
-				entries[i] = rootReplaces.ReplaceAllString(e, "")
-			}
-		}
+		endReplacements(f.Company, entries) // the list takes one at a time
 		entry := rootEntry + label + ", card: " + card
 		if replaces != "" {
 			entry += ", replaces: " + replaces + ", overlap_until: " + quoted(day)
@@ -170,18 +164,123 @@ func addRootKey(f *Facts, card, replaces, day, drop string) error {
 	})
 }
 
-// rootReplaces is what an entry of root_keys says of the key that it replaces, as ritueel writes it. The group is its label.
-var rootReplaces = regexp.MustCompile(`, replaces: "?([A-Za-z0-9_-]+)"?(?:, overlap_until: (?:"[^"]*"|[^,}]*))?`)
+// signsNoMore reports whether the root key with the label was made and signs no more: it was revoked or retired.
+func signsNoMore(c *ceremony.CompanyState, label string) bool {
+	return hasMade(c, label) && !isActiveLabel(c, label)
+}
+
+// endReplacements takes what an entry of root_keys says of a replacement out of each entry whose replacement is over, and
+// reports whether it changed one. A replacement is over when one of its two keys signs no more: the old key was ended as
+// planned, or the new key was lost, and then it takes the place of nothing.
+func endReplacements(c *ceremony.CompanyState, entries []string) (changed bool) {
+	for i, e := range entries {
+		own, _, _ := strings.Cut(strings.TrimPrefix(e, rootEntry), ",")
+		rest, replaced := withoutReplaces(e)
+		if replaced != "" && (signsNoMore(c, strings.Trim(own, `"'`)) || signsNoMore(c, replaced)) {
+			entries[i], changed = rest, true
+		}
+	}
+	return changed
+}
+
+// withoutReplaces is an entry of root_keys without its members replaces and overlap_until, in whatever order they stand, and
+// the label that it replaces, "" when it names none. Every other byte stays as it is.
+func withoutReplaces(entry string) (rest, replaced string) {
+	head, members, tail, ok := entryMembers(entry)
+	if !ok {
+		return entry, ""
+	}
+	members = slices.DeleteFunc(members, func(m string) bool {
+		name, value, _ := strings.Cut(m, ":")
+		switch strings.TrimSpace(name) {
+		case "replaces":
+			replaced = strings.Trim(strings.TrimSpace(value), `"'`)
+			return true
+		case "overlap_until":
+			return true
+		}
+		return false
+	})
+	return head + strings.Join(members, ",") + tail, replaced
+}
+
+// entryMembers splits one entry of root_keys at the commas between its members: not at a comma inside quotes, or inside a list
+// or a map. ok is false when the entry does not end where its line ends.
+func entryMembers(entry string) (head string, members []string, tail string, ok bool) {
+	at := strings.IndexByte(entry, '{') + 1
+	if at == 0 {
+		return "", nil, "", false
+	}
+	head = entry[:at]
+	start, depth := at, 0
+	quote, last := byte(0), byte('{') // last is the last byte that is no space: a quote opens a value only at its start
+	for i := at; i < len(entry); i++ {
+		b := entry[i]
+		switch {
+		case quote != 0:
+			if b == '\\' && quote == '"' || b == '\'' && quote == '\'' && strings.HasPrefix(entry[i+1:], "'") {
+				i++ // \" and '' are a quote inside the text
+			} else if b == quote {
+				quote = 0
+			}
+		case (b == '"' || b == '\'') && strings.IndexByte("{[,:", last) >= 0:
+			quote = b
+		case b == '{' || b == '[':
+			depth++
+		case b == '}' && depth == 0:
+			return head, append(members, entry[start:i]), entry[i:], true
+		case b == '}' || b == ']':
+			depth--
+		case b == ',' && depth == 0:
+			members, start = append(members, entry[start:i]), i+1
+		}
+		if b != ' ' {
+			last = b
+		}
+	}
+	return "", nil, "", false
+}
+
+// tidyReplacements takes the replacements that are over out of ritueel.yaml: see [endReplacements]. A file that was changed by
+// hand stays as it is, and the goals do not count such an entry.
+func tidyReplacements(f *Facts) error {
+	if f.Company == nil || !canWriteRootKeys(f.Dir) {
+		return nil
+	}
+	old, err := os.ReadFile(filepath.Join(f.Dir, wanted.SettingsPath))
+	if err != nil {
+		return err
+	}
+	if _, entries, _, err := rootKeysBlock(string(old)); err != nil || !endReplacements(f.Company, entries) {
+		return err
+	}
+	return change(f.Dir, func(w *fsx.Writer) error {
+		old, err := fsx.ReadFile(w.FS, wanted.SettingsPath)
+		if err != nil {
+			return err
+		}
+		head, entries, tail, err := rootKeysBlock(string(old))
+		if err != nil {
+			return err
+		}
+		endReplacements(f.Company, entries)
+		text := head + strings.Join(entries, "\n") + "\n" + tail
+		if _, err := wanted.ParseSettings(wanted.SettingsPath, []byte(text)); err != nil {
+			return fmt.Errorf("app: the new root_keys would not read, so nothing is written: %w", err)
+		}
+		return put(w, f.Dir, wanted.SettingsPath, text)
+	})
+}
 
 // openReplacement is the sentence for a folder in which another replacement is not over yet: both its keys sign. "" when
-// there is none, or when it is the one of the new card.
+// there is none, or when it is the one of the new card. An entry whose own key was made and signs no more replaces nothing.
 func openReplacement(f *Facts, card string) string {
 	s, err := rootSettings(f.Dir)
 	if err != nil {
 		return ""
 	}
 	for _, k := range s.RootKeys() {
-		if k.Replaces == "" || k.Card == card || !isActiveLabel(f.Company, k.Replaces) {
+		if k.Replaces == "" || k.Card == card || signsNoMore(f.Company, k.Label) {
 			continue
 		}
 		for _, old := range f.Company.Keys {
@@ -309,6 +408,9 @@ func (a rootAdd) handOver(part int, colour string) Work {
 		if err != nil {
 			return err
 		}
+		if err := l.stopFor(ctx, key.endFirst()); err != nil {
+			return err
+		}
 		card, ok := key.Cards[name]
 		if !ok || !l.s.cfg.RealRootCards && card.Kind != testCard {
 			if err := l.Say(ctx, haltTitle, realRefused); err != nil {
@@ -371,6 +473,8 @@ func (a rootAdd) check(ctx context.Context, l *Leader) error {
 	switch {
 	case f.Company == nil || f.Root == nil || f.Root.Cloud:
 		why = "This folder holds no certificate root on two cards."
+	case f.HalfEnded != nil:
+		why = f.endFirst()
 	case !canWriteRootKeys(f.Dir):
 		why = handEditedKeys
 	case f.rootKey(a.name) == nil:
@@ -382,13 +486,17 @@ func (a rootAdd) check(ctx context.Context, l *Leader) error {
 			why = a.otherWork(f)
 		}
 	}
-	if why == "" {
-		return nil
-	}
-	if err := l.Say(ctx, haltTitle, why); err != nil {
+	return l.stopFor(ctx, why)
+}
+
+// unlock asks for the passphrase that the next ceremony locks the secrets and the file of the new key with. Both ceremonies
+// need it, so a folder in which ritueel finds no file to try it on stops here, and not in the middle of the ceremony.
+func (a rootAdd) unlock(ctx context.Context, l *Leader) error {
+	if err := l.open(ctx, l.Facts()); err != nil || l.pass != nil {
 		return err
 	}
-	return errHalt
+	return l.stopFor(ctx, "ritueel found no locked file of your root cards, so it cannot check your passphrase. "+
+		"When these cards hold your GPG key too, its folder must be in the list of this window. Open that folder first, then try again.")
 }
 
 // steps are the new card, its two places for files, the new key and the second copy of the files. cards are the root cards
@@ -434,7 +542,7 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 		if err := a.check(ctx, l); err != nil {
 			return err
 		}
-		if err := l.open(ctx, l.Facts()); err != nil {
+		if err := a.unlock(ctx, l); err != nil {
 			return err
 		}
 		if err := l.back(ctx, name); err != nil {
@@ -462,7 +570,7 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 		if err := a.check(ctx, l); err != nil {
 			return err
 		}
-		if err := l.open(ctx, l.Facts()); err != nil {
+		if err := a.unlock(ctx, l); err != nil {
 			return err
 		}
 		return l.Ceremony(ctx, Ceremony{Kind: next.CompanyAdd, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: keys, EndNotices: l.noticeFolder})
@@ -559,14 +667,27 @@ func rootsAway(part int, cards []string, after func(l *Leader)) Work {
 			if err != nil {
 				return err
 			}
-			for i, card := range cards {
-				if !slices.Contains(a.there, card) {
-					l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: cards[(i+1)%len(cards)]})
-				}
-			}
+			l.putAway(cards, a.there)
 			after(l)
 			return nil
 		}}
+}
+
+// putAway takes the answer about the places of cards that are kept apart from each other.
+func (l *Leader) putAway(cards, there []string) {
+	for i, card := range cards {
+		l.place(card, cards[(i+1)%len(cards)], slices.Contains(there, card))
+	}
+}
+
+// place keeps one line of "Left to do" for a card that is not in its place yet. A goal about two keys on the same cards asks
+// twice, and an earlier goal can have left a line too: the last answer about a card is the one that counts.
+func (l *Leader) place(card, apart string, there bool) {
+	l.placed = append(l.placed, card)
+	l.left = slices.DeleteFunc(l.left, func(old Left) bool { return old.Kind == leftCardPlace && old.Card == card })
+	if !there {
+		l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: apart})
+	}
 }
 
 // readDay reads a day as the bundle writes one, and says whether it is after today.

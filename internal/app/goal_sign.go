@@ -320,6 +320,9 @@ func (j *signJob) Preview(f *Facts) (any, error) {
 	case j.service != "":
 		p.Why = renewalElsewhere
 		return p, nil
+	case root.HalfEnded != nil:
+		p.Why = root.endFirst()
+		return p, nil
 	case root.Root.Cloud:
 		j.dir, j.cards = root.Dir, nil
 		return cloudSignPlan(p, root, f.realRootCards), nil
@@ -1225,8 +1228,6 @@ func (j *signJob) putBack(ctx context.Context, l *Leader, step *CardBackStep) er
 	if err != nil {
 		return err
 	}
-	if !a.yes {
-		l.left = append(l.left, Left{Kind: leftCardPlace, Card: step.Card, ApartFrom: step.ApartFrom})
-	}
+	l.place(step.Card, step.ApartFrom, a.yes)
 	return nil
 }

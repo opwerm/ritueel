@@ -355,11 +355,7 @@ func (j *gpgJob) putAway(ctx context.Context, l *Leader) error {
 	if err != nil {
 		return err
 	}
-	for i, name := range j.roots {
-		if !slices.Contains(a.there, name) {
-			l.left = append(l.left, Left{Kind: leftCardPlace, Card: name, ApartFrom: j.roots[1-i]})
-		}
-	}
+	l.putAway(j.roots, a.there)
 	if j.use == actCardUseLater {
 		l.left = append(l.left, Left{Kind: leftUseCard, Card: j.days[0]})
 	}

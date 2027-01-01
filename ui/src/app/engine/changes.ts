@@ -136,6 +136,9 @@ export type ChangesLeft =
   /** A key was ended, and its files are not published yet. `key`: a GPG key or a certificate root. `publish`: the id of the Publish page of a GPG key. */
   | { kind: 'publish-ended'; key: 'gpg' | 'root'; publish?: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
+  /** The end of a key stopped half way. `why`: the page that finishes it, of the card (`lost`) or of the key (`end`, `stolen`), with its id in `key`.
+   *  `elsewhere`: this window cannot finish it. `card`: the name of the card of the key. */
+  | { kind: 'end-stopped'; why: 'lost' | 'end' | 'stolen' | 'elsewhere'; key?: string; card?: string; owner?: string }
   /** The certificate of a service ends in the next weeks. */
   | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
 

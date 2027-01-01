@@ -117,6 +117,8 @@ func (j *lostCardJob) Preview(f *Facts) (any, error) {
 		return p.cannot(j.card + " holds no key of yours that can be ended."), nil
 	case f.Open != "":
 		return p.cannot(unfinished), nil
+	case f.HalfEnded != nil:
+		return p.cannot(f.endFirst()), nil
 	}
 	plan, err := j.revocation(f)
 	if err != nil {
