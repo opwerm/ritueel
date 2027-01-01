@@ -101,6 +101,7 @@ func (s *Session) begin(want Serial, needExtended bool) error {
 	}
 	raw, err := s.object(tagApplicationID)
 	if err != nil {
+		s.offAtFirstRead(err)
 		return err
 	}
 	id, err := parseIdentity(raw)
@@ -108,7 +109,7 @@ func (s *Session) begin(want Serial, needExtended bool) error {
 		return err
 	}
 	if id.Serial != want {
-		return fmt.Errorf("%w: it is %s, not %s", ErrWrongSerial, id.Serial, want)
+		return ErrWrongSerial // no number in the text of an error
 	}
 	s.identity = id
 	r, err := s.related()

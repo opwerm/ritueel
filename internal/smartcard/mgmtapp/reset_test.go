@@ -2,7 +2,9 @@ package mgmtapp_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
@@ -39,6 +41,26 @@ func TestOpenForReset(t *testing.T) {
 	}
 }
 
+var errPowerStays = errors.New("the power stays on")
+
+// powered is a reader that cannot take the power from the card.
+type powered struct{ *openpgpcardtest.Transport }
+
+func (*powered) PowerOff(time.Duration) error { return errPowerStays }
+
+// No text of a wrong serial number shows a number, whichever function gives it.
+func TestNoSerialNumberInAnError(t *testing.T) {
+	c, _ := both(mgmtcardtest.Options{Serial: 7654321}, openpgpcardtest.Options{Serial: "07654321"})
+	_, _, e1 := mgmtapp.OpenForReset(c.Transport(), 1234567, openpgpapp.Options{})
+	_, e2 := mgmtapp.Open(c.Transport(), 1234567, mgmtapp.Options{})
+	e3 := mgmtapp.CheckOTPOff(mgmtapp.Info{Serial: 7654321}, mgmtapp.Info{Serial: 1234567})
+	for _, err := range []error{e1, e2, e3} {
+		if !errors.Is(err, openpgpapp.ErrWrongSerial) || strings.ContainsAny(err.Error(), "0123456789") {
+			t.Error(err)
+		}
+	}
+}
+
 func TestOpenForResetRefuses(t *testing.T) {
 	withoutGPG := mgmtcardtest.Supported &^ uint16(mgmtapp.AppOpenPGP)
 	for name, tc := range map[string]struct {
@@ -68,6 +90,12 @@ func TestOpenForResetRefuses(t *testing.T) {
 				t.Errorf("%s: the card got %s", name, l)
 			}
 		}
+	}
+	// The card keeps its power after the first application: the work ends there, and the GPG part gets nothing.
+	stays, _ := both(mgmtcardtest.Options{}, openpgpcardtest.Options{})
+	on := &powered{Transport: stays.Transport()}
+	if info, s, err := mgmtapp.OpenForReset(on, 1, openpgpapp.Options{}); !errors.Is(err, errPowerStays) || s != nil || info.Serial != 1 || on.Closed() != 1 || len(stays.Log()) != 0 {
+		t.Errorf("%v, closed %d, the GPG part got %v", err, on.Closed(), stays.Log())
 	}
 	if _, _, err := mgmtapp.OpenForReset(nil, 1, openpgpapp.Options{}); !errors.Is(err, mgmtapp.ErrNoTransport) {
 		t.Error(err)

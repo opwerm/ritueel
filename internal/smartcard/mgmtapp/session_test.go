@@ -208,8 +208,8 @@ func TestSwitchJudgesWhatItReadsThen(t *testing.T) {
 	second.PowerOn()
 	second.Exchange(first.Log()[0])
 	outcome, err := s.SwitchOTPOff()
-	if outcome != mgmtapp.Unchanged || !errors.Is(err, openpgpapp.ErrWrongSerial) {
-		t.Errorf("%v, %v", outcome, err)
+	if outcome != mgmtapp.Unchanged || !errors.Is(err, openpgpapp.ErrWrongSerial) || err.Error() != openpgpapp.ErrWrongSerial.Error() {
+		t.Errorf("%v, %v", outcome, err) // the text shows no number of a card
 	}
 	if len(writes(first))+len(writes(second)) != 0 {
 		t.Error("a card was written")

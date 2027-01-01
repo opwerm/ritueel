@@ -87,7 +87,8 @@ type Options struct {
 	// TerminateOnAdminAlone makes a card that takes TERMINATE DF as the card specification says it: with the Admin
 	// PIN blocked or verified, whatever the user PIN is (M27).
 	TerminateOnAdminAlone bool
-	// OffAnswer is the word that a switched-off application gives to its selection. Zero means 6285 (M28).
+	// OffAnswer is the word that a switched-off application gives to its selection: 6285, 6985 or 9000. Zero means 6285
+	// (M28).
 	OffAnswer uint16
 	// MaxUserTries and MaxAdminTries are the tries that a PIN has when it is fresh, as the maker's command for the
 	// number of tries leaves them, 1 to 255. Zero means 3.
@@ -95,6 +96,9 @@ type Options struct {
 	// UncountedForm makes a card that refuses a wrong PIN of another length than its own with 6A80 and spends no try.
 	// No source says that a YubiKey does so.
 	UncountedForm bool
+	// NoLifeCycle makes a card whose historical bytes say that it has no TERMINATE DF and no ACTIVATE FILE: the status
+	// indicator byte is 00 and not 05 (section 6 of the card specification).
+	NoLifeCycle bool
 	// Beside is another application on the same card. It gets every command from its selection to the next selection of
 	// the OpenPGP application. Nil is a card where every other selection is refused.
 	Beside Application
@@ -135,6 +139,7 @@ type key struct {
 	private     *ecdsa.PrivateKey
 	edwards     ed25519.PrivateKey
 	montgomery  *ecdh.PrivateKey
+	other       []byte // what the object 7F49 holds for a key of a kind that the model cannot use (M33)
 	origin      byte
 	fingerprint [20]byte
 	created     [4]byte
@@ -294,12 +299,28 @@ func (c *Card) SetTouch(s Slot, setting byte) {
 	c.keys[s].touch = setting
 }
 
-// SetRSA puts a key of the kind RSA into a slot, as another program would have left it. The model holds no RSA
-// key: the slot names RSA and says that it holds an imported key.
+// SetRSA puts a key of the kind RSA-2048 into a slot, as another program would have left it: an imported key. The model
+// holds no RSA key that works: it gives a modulus of random bytes as the public key, and a new one at each call.
 func (c *Card) SetRSA(s Slot, k Key) {
+	modulus := make([]byte, 256)
+	_, _ = rand.Read(modulus) // it never fails
+	k.Imported = true
+	c.SetOther(s, attributesRSA2048, slices.Concat(object(0x81, modulus), object(0x82, []byte{1, 0, 1})), k)
+}
+
+// SetOther puts a key of a kind that the model cannot use into a slot (M33): its algorithm attributes, and what the object
+// 7F49 holds for it.
+func (c *Card) SetOther(s Slot, attributes, public []byte, k Key) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.keys[s] = key{attributes: attributesRSA2048, origin: keyImported, fingerprint: k.Fingerprint, touch: k.Touch}
+	n := key{attributes: slices.Clone(attributes), other: slices.Clone(public), origin: keyGenerated, fingerprint: k.Fingerprint, touch: k.Touch}
+	if k.Imported {
+		n.origin = keyImported
+	}
+	if !k.Created.IsZero() {
+		n.created = seconds(k.Created)
+	}
+	c.keys[s] = n
 }
 
 // Touch is the touch setting of a slot.

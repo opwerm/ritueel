@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +43,7 @@ func resettable(o openpgpcardtest.Options, m mgmtcardtest.Options) *openpgpcardt
 	if m.Firmware == [3]byte{} {
 		m.Firmware = o.Firmware
 	}
+	m.SaysAll = true
 	o.Resettable, o.Beside = true, mgmtcardtest.New(m)
 	c := newCard(o)
 	c.SetKey(openpgpcardtest.Signature, openpgpcardtest.Key{Fingerprint: oldFingerprint, Created: oldCreated})
@@ -166,8 +168,10 @@ func TestEmpty(t *testing.T) {
 			isEmptied(t, c, certificate)
 			// One call ends the work.
 			n := len(c.Log())
-			if _, err := r.Empty(t.Context(), got.Part); !errors.Is(err, daycard.ErrEnded) {
-				t.Error(err)
+			// A second call, as after a double click, says what the first one did.
+			again, err := r.Empty(t.Context(), got.Part)
+			if !errors.Is(err, daycard.ErrEnded) || !reflect.DeepEqual(again, got) || !reflect.DeepEqual(r.Result(), got) {
+				t.Errorf("%v, %+v", err, again)
 			}
 			if _, err := r.Look(); !errors.Is(err, daycard.ErrEnded) {
 				t.Error(err)
@@ -193,6 +197,7 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 		"both PINs are needed":         {},
 		"the Admin PIN is enough":      {o: options{TerminateOnAdminAlone: true}},
 		"6985 to the selection":        {o: options{OffAnswer: 0x6985}},
+		"9000 to the selection":        {o: options{OffAnswer: 0x9000}},
 		"two and four tries":           {o: options{MaxUserTries: 2, MaxAdminTries: 4}},
 		"from a blocked Admin PIN":     {tries: []byte{3, 0, 0}},
 		"from both PINs being blocked": {tries: []byte{0, 0, 0}},
@@ -330,8 +335,11 @@ func TestAChangedCardIsLeftAlone(t *testing.T) {
 		"another key under the same fingerprint": setKey(openpgpcardtest.Signature, openpgpcardtest.Key{Fingerprint: oldFingerprint, Created: oldCreated}),
 		"another decryption key":                 setKey(openpgpcardtest.Decryption, openpgpcardtest.Key{Imported: true, Fingerprint: [20]byte{2}, Created: oldCreated}),
 		"another kind of key": func(c *openpgpcardtest.Card, _ *daycard.Part) {
-			c.SetRSA(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: [20]byte{3}})
+			c.SetRSA(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: [20]byte{3}, Created: oldCreated})
 		},
+		"another digest":                  part(func(p *daycard.Part) { p.Keys[0].Digest[31]++ }),
+		"other attributes":                part(func(p *daycard.Part) { p.Keys[0].Attributes = append(bytes.Clone(p.Keys[0].Attributes), 0xFF) }),
+		"it was not to be renewed":        part(func(p *daycard.Part) { p.Renewable = false }),
 		"one user try less":               tries(2, 0, 3),
 		"one Admin try less":              tries(3, 0, 2),
 		"a reset code that was not there": tries(3, 3, 3),
@@ -452,14 +460,20 @@ func TestACardThatMustNotBeEmptied(t *testing.T) {
 		"the reset is blocked":         {m: device{ResetBlocked: uint16(mgmtapp.AppOpenPGP)}, err: daycard.ErrResetBlocked},
 		"another reset is blocked":     {m: device{ResetBlocked: 1}, err: daycard.ErrResetBlocked},
 		"a configuration lock":         {m: device{Locked: true}, err: daycard.ErrConfigurationLock},
-		"can be FIPS":                  {m: device{Extra: []byte{0x14, 2, 0, 8}}, err: daycard.ErrFIPSCard},
-		"is FIPS":                      {m: device{Extra: []byte{0x15, 2, 0, 8}}, err: daycard.ErrFIPSCard},
+		"can be FIPS":                  {m: device{FIPSCapable: 8}, err: daycard.ErrFIPSCard},
+		"is FIPS":                      {m: device{FIPSApproved: 8}, err: daycard.ErrFIPSCard},
+		"no word of the form factor":   {m: device{Without: []byte{0x04}}, err: daycard.ErrFactsNotReported},
+		"no word of can be FIPS":       {m: device{Without: []byte{0x14}}, err: daycard.ErrFactsNotReported},
+		"no word of is FIPS":           {m: device{Without: []byte{0x15}}, err: daycard.ErrFactsNotReported},
+		"no word of a blocked reset":   {m: device{Without: []byte{0x18}}, err: daycard.ErrFactsNotReported},
+		"a yes goes before no word":    {m: device{FIPSApproved: 8, Without: []byte{0x14, 0x18}}, err: daycard.ErrFIPSCard},
+		"it cannot be switched off":    {o: openpgpcardtest.Options{NoLifeCycle: true}, err: daycard.ErrNotRenewable},
 		"firmware 5.7.4":               {o: openpgpcardtest.Options{Firmware: [3]byte{5, 7, 4}}},
 	} {
 		// In operation, and switched off.
 		for _, off := range []bool{false, true} {
-			if off && name == "two versions of the firmware" {
-				continue // a part that is switched off says no version
+			if off && (name == "two versions of the firmware" || tc.o.NoLifeCycle) {
+				continue // a part that is switched off says no version, and that it can be switched off it has shown
 			}
 			c := resettable(tc.o, tc.m)
 			if off {
@@ -472,7 +486,14 @@ func TestACardThatMustNotBeEmptied(t *testing.T) {
 			info, s, err := mgmtapp.OpenForReset(c.Transport(), cardSerial, openpgpapp.Options{})
 			must(t, err)
 			r := daycard.NewReset(s, info)
-			seen, _ := r.Look()
+			seen, looked := r.Look()
+			// The refusal is known before the person's yes, and it is the one that Empty gives.
+			if judged := r.Judge(seen); looked == nil && !errors.Is(judged, tc.err) {
+				t.Errorf("%s, off %v: judged %v", name, off, judged)
+			}
+			if looked == nil && !errors.Is(daycard.JudgeReset(info, seen), tc.err) || len(acts(c, n)) != 0 {
+				t.Errorf("%s, off %v: sent %v", name, off, acts(c, n))
+			}
 			got, err := r.Empty(t.Context(), seen)
 			if !errors.Is(err, tc.err) || got.Sent != (tc.err == nil) || (tc.err != nil && len(acts(c, n)) != 0) {
 				t.Errorf("%s, off %v: %v, %+v", name, off, err, got)
@@ -492,6 +513,19 @@ func TestACardThatMustNotBeEmptied(t *testing.T) {
 	must(t, err)
 	if got, err := r.Empty(t.Context(), seen); !errors.Is(err, daycard.ErrFIPSCard) || got.Sent || len(acts(c, 0)) != 0 {
 		t.Error(err)
+	}
+	// A reading that is of no card, or of another one than the device information, is judged as neither.
+	info.FIPSSeries = false
+	must(t, daycard.JudgeReset(info, seen))
+	other := seen
+	other.Serial++
+	for _, p := range []daycard.Part{{}, other, {Off: true}} {
+		if err := daycard.JudgeReset(info, p); !errors.Is(err, openpgpapp.ErrWrongSerial) {
+			t.Error(err)
+		}
+	}
+	if err := daycard.JudgeReset(mgmtapp.Info{}, daycard.Part{}); err == nil {
+		t.Error("nothing at all is judged as a card that may be emptied")
 	}
 }
 
@@ -622,6 +656,10 @@ func TestAStopOfTheContext(t *testing.T) {
 		if !errors.Is(err, daycard.ErrStoppedEarly) || !errors.Is(err, context.Canceled) || got.State != want || truth(c) != want || got.Sent != (k > 0) || len(acts(c, 0)) != k {
 			t.Errorf("stop %d: %v, %+v, sent %v", k, err, got, acts(c, 0))
 		}
+		// The text says which PINs are blocked.
+		if !strings.Contains(fmt.Sprint(err), want.String()) {
+			t.Errorf("stop %d: %v", k, err)
+		}
 	}
 	// A card that is found blocked, or switched off: before the first command, and not after it.
 	for _, off := range []bool{false, true} {
@@ -645,7 +683,8 @@ func TestAStopOfTheContext(t *testing.T) {
 				cancel()
 			}
 			got, err := r.Empty(ctx, seen)
-			if before && (!errors.Is(err, daycard.ErrStoppedEarly) || got.Sent || got.State != start || len(acts(c, from)) != 0) {
+			if before && (!errors.Is(err, daycard.ErrStoppedEarly) || got.Sent || got.State != start || len(acts(c, from)) != 0 ||
+				!strings.Contains(err.Error(), start.String()) || strings.Contains(err.Error(), "before both")) {
 				t.Errorf("off %v: %v, %+v", off, err, got)
 			}
 			if !before && (err != nil || truth(c) != daycard.PartEmpty) {
@@ -663,15 +702,17 @@ func TestTheCardRefusesAStep(t *testing.T) {
 		sw   uint16
 		done bool // the card did the step all the same
 		left daycard.PartState
+		off  uint16 // the answer of the switched-off part to its selection
 	}{
-		"the termination":                      {0xE6, 0x6985, false, daycard.PartBothBlocked},
-		"the activation":                       {0x44, 0x6985, false, daycard.PartOff},
-		"an activation that was not done":      {0x44, 0x6F00, false, daycard.PartOff},
-		"an activation that was done":          {0x44, 0x6F00, true, daycard.PartEmpty},
-		"a termination that was not done":      {0xE6, 0x6F00, false, daycard.PartBothBlocked},
-		"a termination that was done in truth": {0xE6, 0x6F00, true, daycard.PartUnknown},
+		"the termination":                      {0xE6, 0x6985, false, daycard.PartBothBlocked, 0},
+		"the activation":                       {0x44, 0x6985, false, daycard.PartOff, 0},
+		"the activation, 9000 when it is off":  {0x44, 0x6985, false, daycard.PartOff, 0x9000},
+		"an activation that was not done":      {0x44, 0x6F00, false, daycard.PartOff, 0},
+		"an activation that was done":          {0x44, 0x6F00, true, daycard.PartEmpty, 0},
+		"a termination that was not done":      {0xE6, 0x6F00, false, daycard.PartBothBlocked, 0},
+		"a termination that was done in truth": {0xE6, 0x6F00, true, daycard.PartUnknown, 0},
 	} {
-		c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+		c := resettable(openpgpcardtest.Options{OffAnswer: tc.off}, mgmtcardtest.Options{})
 		r, seen := plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, pass func([]byte)) []byte {
 			if b[1] == tc.ins {
 				if tc.done {
@@ -718,9 +759,10 @@ func TestTheCardOnlySaysSo(t *testing.T) {
 // odd is a session that says something else than the card.
 type odd struct {
 	*openpgpapp.ResetSession
-	slots       func([3]openpgpapp.KeySlot) [3]openpgpapp.KeySlot
-	certificate []byte // after the reset
-	renewed     bool
+	slots         func([3]openpgpapp.KeySlot) [3]openpgpapp.KeySlot
+	certificate   []byte // after the reset
+	noCertificate bool   // before and after it
+	renewed       bool
 }
 
 func (o *odd) KeySlots() ([3]openpgpapp.KeySlot, error) {
@@ -734,7 +776,7 @@ func (o *odd) KeySlots() ([3]openpgpapp.KeySlot, error) {
 func (o *odd) Renew() error { o.renewed = true; return o.ResetSession.Renew() }
 
 func (o *odd) FactoryCertificate() ([]byte, error) {
-	if o.renewed && o.certificate != nil {
+	if o.renewed && o.certificate != nil || o.noCertificate {
 		return o.certificate, nil
 	}
 	return o.ResetSession.FactoryCertificate()
@@ -758,6 +800,11 @@ func TestWhatTheSessionSays(t *testing.T) {
 	if !errors.Is(err, daycard.ErrFactoryKeyChanged) || got.Factory != daycard.FactoryChanged || got.State != daycard.PartEmpty {
 		t.Errorf("%v, %+v", err, got)
 	}
+	// A card with no certificate before and none after: there was nothing to compare.
+	_, got, err = work(&odd{noCertificate: true})
+	if err != nil || got.Factory != daycard.FactoryNotCompared || got.State != daycard.PartEmpty {
+		t.Errorf("%v, %+v", err, got)
+	}
 	// The card does not say whether a place holds a key.
 	c, got, err := work(&odd{slots: func(k [3]openpgpapp.KeySlot) [3]openpgpapp.KeySlot {
 		k[1].Origin = openpgpapp.KeyNotReported
@@ -768,17 +815,244 @@ func TestWhatTheSessionSays(t *testing.T) {
 	}
 }
 
-// A key of a kind that the layer does not read can be emptied too: it is held by its fingerprint.
-func TestAnRSAKeyIsEmptied(t *testing.T) {
-	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
-	c.SetRSA(openpgpcardtest.Signature, openpgpcardtest.Key{Fingerprint: [20]byte{9}})
-	r, seen := plugged(t, c.Transport())
-	if seen.Keys[0].Origin != openpgpapp.KeyImported || seen.Keys[0].Fingerprint != [20]byte{9} || len(seen.Keys[0].Public.Bytes) != 0 {
-		t.Errorf("%+v", seen.Keys[0])
+var (
+	attributesP256    = []byte{0x13, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07}
+	attributesRSA4096 = []byte{0x01, 0x10, 0x00, 0x00, 0x11, 0x00}
+)
+
+// pointP256 is the public key of a P-256 key, as a card gives it. The model does not judge it.
+func pointP256(last byte) []byte {
+	return slices.Concat([]byte{0x86, 65, 0x04}, make([]byte, 63), []byte{last})
+}
+
+// A key of a kind that the layer does not know can be emptied too: it is held by its whole public key. When such a key was
+// made anew under the old fingerprint and time, nothing is sent.
+func TestAKeyOfAnotherKind(t *testing.T) {
+	type card = openpgpcardtest.Card
+	record := openpgpcardtest.Key{Fingerprint: [20]byte{9}, Created: oldCreated}
+	rsa := func(c *card) { c.SetRSA(openpgpcardtest.Signature, record) }
+	p256 := func(last byte) func(*card) {
+		return func(c *card) {
+			c.SetOther(openpgpcardtest.Signature, attributesP256, pointP256(last), record)
+		}
 	}
-	if got, err := r.Empty(t.Context(), seen); err != nil || got.State != daycard.PartEmpty {
+	big := func(attributes []byte) func(*card) { // the same answer, under two sets of attributes
+		return func(c *card) {
+			c.SetOther(openpgpcardtest.Signature, attributes, []byte{0x81, 1, 0x55, 0x82, 1, 3}, record)
+		}
+	}
+	for name, tc := range map[string]struct{ first, second func(*card) }{
+		"RSA":                 {rsa, rsa}, // the model makes a new one at each call
+		"P-256":               {p256(1), p256(2)},
+		"the attributes only": {big([]byte{0x01, 0x08, 0x00, 0x00, 0x11, 0x00}), big(attributesRSA4096)},
+	} {
+		c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+		tc.first(c)
+		r, seen := plugged(t, c.Transport())
+		k := seen.Keys[0]
+		if k.Fingerprint != record.Fingerprint || len(k.Public.Bytes) != 0 || len(k.Attributes) == 0 || k.Digest == [32]byte{} {
+			t.Errorf("%s: %+v", name, k)
+		}
+		if got, err := r.Empty(t.Context(), seen); err != nil || got.State != daycard.PartEmpty {
+			t.Errorf("%s: %v, %+v", name, err, got)
+		}
+
+		c = resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+		tc.first(c)
+		r, seen = plugged(t, c.Transport())
+		tc.second(c)
+		if got, err := r.Empty(t.Context(), seen); !errors.Is(err, daycard.ErrPartChanged) || got.Sent || got.State != daycard.PartWorking || len(acts(c, 0)) != 0 {
+			t.Errorf("%s: a key that was made anew: %v, %+v, sent %v", name, err, got, acts(c, 0))
+		}
+	}
+	// A key whose public half the card does not give cannot be compared, so it is not shown and not emptied.
+	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+	info, s, err := mgmtapp.OpenForReset(&judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
+		if b[1] == 0x47 && bytes.Contains(b, []byte{0xA4, 0x00}) {
+			return []byte{0x69, 0x85}
+		}
+		return nil
+	}}, cardSerial, openpgpapp.Options{})
+	must(t, err)
+	r := daycard.NewReset(s, info)
+	defer func() { _ = r.Done() }()
+	if p, err := r.Look(); err == nil || p.Serial != 0 {
+		t.Errorf("%v, %+v", err, p)
+	}
+}
+
+// died panics at the command number at, counted from the moment that it is armed: before the card got it, or after.
+type died struct {
+	openpgpapp.Transport
+	n, at int // at 0: never
+	after bool
+}
+
+func (d *died) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	d.n++
+	if d.n != d.at {
+		return d.Transport.Transmit(command, budget)
+	}
+	if d.after {
+		_, _ = d.Transport.Transmit(command, budget)
+	}
+	panic("the transport died")
+}
+
+// A panic anywhere in the work, which the caller recovers from, and then a second call: what is said of the card is never
+// "nothing was sent" when it was changed.
+func TestAPanicInTheMiddle(t *testing.T) {
+	changed, untouched := 0, 0
+	for _, after := range []bool{false, true} {
+		for at, done := 1, false; !done; at++ {
+			c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+			tr := c.Transport()
+			w := &died{Transport: tr, after: after}
+			r, seen := plugged(t, w)
+			w.n, w.at = 0, at
+			panicked := func() (p bool) {
+				defer func() { p = recover() != nil }()
+				_, err := r.Empty(t.Context(), seen)
+				must(t, err)
+				return false
+			}()
+			w.at = 0
+			if done = !panicked; done {
+				continue
+			}
+			result := r.Result()
+			again, err := r.Empty(t.Context(), seen)
+			if !errors.Is(err, daycard.ErrEnded) || !reflect.DeepEqual(again, result) {
+				t.Errorf("command %d: %v, %+v and %+v", at, err, again, result)
+			}
+			sent := len(acts(c, 0)) != 0
+			if sent && !result.Sent {
+				t.Errorf("command %d: the card got %v, and the result says that nothing was sent", at, acts(c, 0))
+			}
+			// The state is the last one that was read, or unknown. After a command that changes the card it is unknown.
+			if result.State != daycard.PartUnknown && result.State != truth(c) {
+				t.Errorf("command %d: the card is %q, and the result says %q", at, truth(c), result.State)
+			}
+			if sent {
+				changed++
+			} else {
+				untouched++
+			}
+			must(t, r.Done())
+			if tr.Closed() != 1 {
+				t.Errorf("command %d: the reader is not given back", at)
+			}
+		}
+	}
+	if changed < 16 || untouched == 0 {
+		t.Errorf("%d panics after a change, and %d before", changed, untouched)
+	}
+}
+
+// fake is a session that answers what a test wants, and counts the tries.
+type fake struct {
+	daycard.ResetSession // nil: what is not written here is not called
+	tries                openpgpapp.PINTries
+	next                 func(openpgpapp.PINTries) openpgpapp.PINTries
+	spent, renewed       int
+}
+
+func (f *fake) Off() bool                              { return false }
+func (f *fake) Identity() openpgpapp.Identity          { return openpgpapp.Identity{Serial: cardSerial} }
+func (f *fake) CanRenew() (bool, error)                { return true, nil }
+func (f *fake) FactoryCertificate() ([]byte, error)    { return nil, nil }
+func (f *fake) PINTries() (openpgpapp.PINTries, error) { return f.tries, nil }
+func (f *fake) Renew() error                           { f.renewed++; return errors.New("enough") }
+func (f *fake) Firmware() (openpgpapp.Firmware, error) {
+	return openpgpapp.Firmware{Major: 5, Minor: 8}, nil
+}
+
+func (f *fake) KeySlots() (k [3]openpgpapp.KeySlot, _ error) {
+	for i := range k {
+		k[i] = openpgpapp.KeySlot{Slot: openpgpapp.SlotSignature + openpgpapp.Slot(i), Origin: openpgpapp.KeyAbsent}
+	}
+	return k, nil
+}
+
+func (f *fake) SpendTry(openpgpapp.PINRef) error {
+	if f.spent++; f.spent > 100000 {
+		panic("the tries do not end")
+	}
+	f.tries = f.next(f.tries)
+	return nil
+}
+
+// The number of tries has a fixed end, whatever the counters say.
+func TestTheTriesHaveAnEnd(t *testing.T) {
+	type tries = openpgpapp.PINTries
+	down := func(p tries) tries { p.Admin--; return p }
+	for name, tc := range map[string]struct {
+		start tries
+		next  func(tries) tries
+		spent int
+	}{
+		"a counter that no card has":    {tries{User: 3, Admin: 1 << 40}, down, 255},
+		"a counter that stands still":   {tries{User: 3, Admin: 3}, func(p tries) tries { return p }, 1},
+		"a counter that goes up":        {tries{User: 3, Admin: 3}, func(p tries) tries { p.Admin++; return p }, 1},
+		"a counter that goes below all": {tries{User: 3, Admin: 2}, func(p tries) tries { p.Admin -= 5; return p }, 2},
+		"a counter below zero":          {tries{User: 3, Admin: -1}, down, 0},
+	} {
+		f := &fake{tries: tc.start, next: tc.next}
+		r := daycard.NewReset(f, mgmtapp.Info{Serial: cardSerial, Firmware: [3]byte{5, 8, 0}, HasFIPS: true, HasResetBlocked: true})
+		seen, err := r.Look()
+		must(t, err)
+		_, err = r.Empty(t.Context(), seen)
+		if !errors.Is(err, daycard.ErrTryNotCounted) || f.spent != tc.spent || f.renewed != 0 {
+			t.Errorf("%s: %v, %d tries, %d steps after them", name, err, f.spent, f.renewed)
+		}
+	}
+}
+
+// After a termination that the card refused, the counters are the ones that it has then, and not the ones of before.
+func TestTheCountersAfterARefusal(t *testing.T) {
+	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+	r, seen := plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
+		if b[1] == 0xE6 {
+			c.SetTries(0, 0, 3)
+			return []byte{0x69, 0x85}
+		}
+		return nil
+	}})
+	got, err := r.Empty(t.Context(), seen)
+	if err == nil || got.State != daycard.PartUserBlocked || got.Part.Tries.Admin != 3 || !got.Sent {
 		t.Errorf("%v, %+v", err, got)
 	}
+}
+
+// Another card answers after the reset: the error says so, and shows neither of the two serial numbers.
+func TestAnotherCardAfterTheReset(t *testing.T) {
+	const second = 9182736
+	a := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+	b := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{Serial: second})
+	b.PowerOn()
+	w := &swap{Transport: a.Transport(), to: b}
+	r, seen := plugged(t, &judgedCard{Transport: w, answer: func(cmd []byte, pass func([]byte)) []byte {
+		if cmd[1] == 0x44 {
+			pass(cmd)
+			w.active = true
+			return []byte{0x90, 0x00}
+		}
+		return nil
+	}})
+	got, err := r.Empty(t.Context(), seen)
+	if !errors.Is(err, daycard.ErrResetUnchecked) || !errors.Is(err, openpgpapp.ErrWrongSerial) || got.State != daycard.PartUnknown || !got.Sent || len(acts(b, 0)) != 0 {
+		t.Errorf("%v, %+v", err, got)
+	}
+	plainError(t, err)
+	if strings.Contains(fmt.Sprint(err), fmt.Sprint(second)) {
+		t.Errorf("the error shows the second serial number: %v", err)
+	}
+	// The same from the opening.
+	_, _, err = mgmtapp.OpenForReset(b.Transport(), cardSerial, openpgpapp.Options{})
+	if !errors.Is(err, openpgpapp.ErrWrongSerial) || strings.Contains(err.Error(), fmt.Sprint(second)) {
+		t.Error(err)
+	}
+	plainError(t, err)
 }
 
 func TestTheStateOfAPart(t *testing.T) {
@@ -791,5 +1065,45 @@ func TestTheStateOfAPart(t *testing.T) {
 	}
 	if len(texts) != 7 || daycard.PartState(99).String() != daycard.PartUnknown.String() {
 		t.Errorf("%v", texts)
+	}
+}
+
+// The words are true in each state, with keys, without one, and with a reset code.
+func TestTheWordsOfAPart(t *testing.T) {
+	const (
+		none   = openpgpapp.KeyAbsent
+		made   = openpgpapp.KeyGenerated
+		unsaid = openpgpapp.KeyNotReported
+	)
+	part := func(user, code, admin int, origin openpgpapp.KeyOrigin) daycard.Part {
+		p := daycard.Part{Serial: 1, Tries: openpgpapp.PINTries{User: user, ResetCode: code, Admin: admin}}
+		for i := range p.Keys {
+			p.Keys[i].Origin = none
+		}
+		p.Keys[2].Origin = origin
+		return p
+	}
+	for _, tc := range []struct {
+		p    daycard.Part
+		want string
+	}{
+		{daycard.Part{}, "it is unknown what the GPG part holds"},
+		{daycard.Part{Serial: 1, Off: true}, "the GPG part is switched off and not yet on again, and its keys are gone"},
+		{part(3, 0, 3, none), "the GPG part holds no key"},
+		{part(3, 0, 3, made), "no PIN is blocked; the keys work with the user PIN"},
+		{part(3, 0, 3, unsaid), "no PIN is blocked; the card does not say whether a key is there"},
+		{part(3, 0, 0, made), "the Admin PIN is blocked, and the user PIN is not; the keys still work with the user PIN, and nothing can unblock that PIN later"},
+		{part(3, 2, 0, made), "the Admin PIN is blocked, and the user PIN is not; the keys still work with the user PIN, and the reset code can unblock that PIN later"},
+		{part(3, 0, 0, none), "the Admin PIN is blocked, and the user PIN is not; no key is there"},
+		{part(3, 2, 0, unsaid), "the Admin PIN is blocked, and the user PIN is not; the card does not say whether a key is there"},
+		{part(0, 0, 3, made), "the user PIN is blocked, and the Admin PIN is not; the keys do not work until the Admin PIN unblocks the user PIN"},
+		{part(0, 1, 3, made), "the user PIN is blocked, and the Admin PIN is not; the keys do not work until the Admin PIN or the reset code unblocks the user PIN"},
+		{part(0, 0, 0, made), "the Admin PIN and the user PIN are blocked; the keys can never be used again"},
+		{part(0, 1, 0, made), "the Admin PIN and the user PIN are blocked; the keys do not work until the reset code unblocks the user PIN"},
+		{part(0, 0, 0, none), "the Admin PIN and the user PIN are blocked; no key is there"},
+	} {
+		if got := tc.p.Words(); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.p.Tries, got, tc.want)
+		}
 	}
 }

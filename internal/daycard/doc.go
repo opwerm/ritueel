@@ -96,10 +96,12 @@
 // # The reset
 //
 // Emptying the GPG part of a card is its own work, [Reset], on a session of its own kind ([ResetSession]), which no
-// other work of this package has: read the part ([Reset.Look]), show it to the person, then hand the same reading back
-// to [Reset.Empty], which holds the card to it, blocks both PINs, and switches the part off and on again. It deletes
-// the keys for ever. [PartState] lists what a cut leaves, which of it still lets the person use the keys, and how a
-// later run goes on. Whether the card may be emptied is the caller's decision, never this package's.
+// other work of this package has: read the part ([Reset.Look]), ask whether such a card is refused ([Reset.Judge]), show
+// it to the person, then hand the same reading back to [Reset.Empty], which judges the card again, holds it to the
+// reading, blocks both PINs, and switches the part off and on again. It deletes the keys for ever. [PartState] lists
+// what a cut leaves, which of it still lets the person use the keys, and how a later run goes on, and [Part.Words] says
+// it of one card. After a panic, [Reset.Result] says what was done. Whether the card may be emptied is the caller's
+// decision, never this package's: a nil of Judge only says that no rule of this package is against it.
 //
 // # What it does not do
 //

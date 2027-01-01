@@ -229,7 +229,7 @@ func TestWhoUsesTheWayToTheReset(t *testing.T) {
 		}
 	}
 	for name, want := range map[string][]string{
-		"sendPermanent": {"Renew", "SetTouch", "SpendTry"}, "resetList": {"OpenReset"}, "renews": {"OpenReset", "exchange"},
+		"sendPermanent": {"Renew", "SetTouch", "SpendTry"}, "resetList": {"OpenReset"}, "renews": {"OpenReset", "exchange", "offAtFirstRead"},
 	} {
 		slices.Sort(uses[name])
 		if !slices.Equal(uses[name], want) {
@@ -339,7 +339,7 @@ func TestTheAnswerToATry(t *testing.T) {
 }
 
 func TestASwitchedOffApplication(t *testing.T) {
-	for _, word := range []uint16{0x6285, 0x6985} {
+	for _, word := range []uint16{0x6285, 0x6985, 0x9000} {
 		c := resetCard(openpgpcardtest.Options{OffAnswer: word})
 		c.SetTries(0, 0, 0)
 		r := openReset(t, c.Transport())
@@ -355,10 +355,11 @@ func TestASwitchedOffApplication(t *testing.T) {
 		}
 		_, e1 := r.PINTries()
 		_, e2 := r.KeySlots()
-		_, e3 := r.PublicKey(SlotSignature)
+		_, e3 := r.Key(SlotSignature)
 		_, e4 := r.Firmware()
 		_, e5 := r.FactoryCertificate()
-		for _, err := range []error{e1, e2, e3, e4, e5} {
+		_, e6 := r.CanRenew()
+		for _, err := range []error{e1, e2, e3, e4, e5, e6} {
 			if !errors.Is(err, ErrSwitchedOff) {
 				t.Error(err)
 			}
@@ -381,6 +382,223 @@ func TestASwitchedOffApplication(t *testing.T) {
 		q := &qaTransport{script: []qaStep{qaWord(word)}}
 		if r, err := OpenReset(q, 1, 1, Options{}); err == nil || r != nil || q.closed != 1 {
 			t.Errorf("%04X: %v", word, err)
+		}
+	}
+}
+
+// Only the word 6985, only to the read of the application identifier that follows the selection, and only for a
+// [ResetSession], says that the application is switched off. Everything else stays the error that it was.
+func TestWhatTheFirstReadSays(t *testing.T) {
+	identifier, err := hex.DecodeString("D276000124010304000600000001" + "0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		script []qaStep
+		off    bool
+	}{
+		"6985":                       {[]qaStep{qaOK(), qaWord(0x6985)}, true},
+		"6A88":                       {[]qaStep{qaOK(), qaWord(0x6A88)}, false},
+		"6982":                       {[]qaStep{qaOK(), qaWord(0x6982)}, false},
+		"6285":                       {[]qaStep{qaOK(), qaWord(0x6285)}, false},
+		"6F00":                       {[]qaStep{qaOK(), qaWord(0x6F00)}, false},
+		"9000 with no data":          {[]qaStep{qaOK(), qaOK()}, false},
+		"a lost answer":              {[]qaStep{qaOK(), {err: errors.New("lost")}}, false},
+		"6985 to the read after it":  {[]qaStep{qaOK(), qaOK(identifier...), qaWord(0x6985)}, false},
+		"6985 to the selection only": {[]qaStep{qaWord(0x6985)}, true},
+	} {
+		q := &qaTransport{script: tc.script}
+		r, err := OpenReset(q, 1, 1, Options{})
+		if tc.off != (err == nil) || (r != nil && r.Off()) != tc.off || q.calls() != len(tc.script) || (!tc.off && q.closed != 1) {
+			t.Errorf("%s: %v, %d commands", name, err, q.calls())
+		}
+		// A session of another kind never takes any of it for more than an error.
+		q = &qaTransport{script: tc.script}
+		if s, err := Open(q, 1, Options{}); err == nil || s != nil || q.calls() != len(tc.script) {
+			t.Errorf("%s: Open: %v, %d commands", name, err, q.calls())
+		}
+	}
+	// 6985 to a later read is an error, and the application stays in operation.
+	for name, read := range map[string]func(*ResetSession) error{
+		"6E":                    func(r *ResetSession) error { _, err := r.KeySlots(); return err },
+		"C4":                    func(r *ResetSession) error { _, err := r.PINTries(); return err },
+		"6E for the life cycle": func(r *ResetSession) error { _, err := r.CanRenew(); return err },
+	} {
+		w := &answering{Transport: resetCard(openpgpcardtest.Options{}).Transport(), answer: []byte{0x69, 0x85}}
+		r := openReset(t, w)
+		w.ins = 0xCA
+		var status *StatusError
+		if err := read(r); !errors.As(err, &status) || status.SW != 0x6985 || r.Off() {
+			t.Errorf("%s: %v, off %v", name, err, r.Off())
+		}
+	}
+}
+
+// The key of a slot, of every kind: the whole answer, and the public key only when its algorithm is known.
+func TestTheRecordOfAKey(t *testing.T) {
+	c := resetCard(openpgpcardtest.Options{})
+	p256 := []byte{0x13, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07}
+	point := slices.Concat([]byte{0x86, 65, 0x04}, bytes.Repeat([]byte{7}, 64))
+	c.SetOther(openpgpcardtest.Decryption, p256, point, openpgpcardtest.Key{Fingerprint: testFingerprint})
+	c.SetRSA(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: testFingerprint})
+	r := openReset(t, c.Transport())
+	known, err := r.Key(SlotSignature)
+	if err != nil || known.Public.Algorithm != ECDSAP384 || !bytes.Contains(known.Answer, known.Public.Bytes) || len(known.Attributes) == 0 {
+		t.Errorf("%+v, %v", known, err)
+	}
+	other, err := r.Key(SlotDecryption)
+	if want := slices.Concat([]byte{0x7F, 0x49, 67}, point); err != nil || !bytes.Equal(other.Answer, want) || !bytes.Equal(other.Attributes, p256) || len(other.Public.Bytes) != 0 {
+		t.Errorf("%+v, %v", other, err)
+	}
+	first, err := r.Key(SlotAuthentication)
+	if err != nil || len(first.Answer) < 256 || len(first.Public.Bytes) != 0 {
+		t.Errorf("%+v, %v", first, err)
+	}
+	c.SetRSA(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: testFingerprint})
+	if second, err := r.Key(SlotAuthentication); err != nil || bytes.Equal(first.Answer, second.Answer) {
+		t.Errorf("another key gives the same answer, %v", err)
+	}
+	if _, err := r.Key(9); !errors.Is(err, ErrBadArgument) {
+		t.Error(err)
+	}
+	// An answer that is no public key is none.
+	for name, answer := range map[string][]byte{"nothing": {}, "another object": {0x5F, 0x49, 1, 0}, "an empty object": {0x7F, 0x49, 0}, "a cut object": {0x7F, 0x49, 5, 0x86}} {
+		c := resetCard(openpgpcardtest.Options{})
+		c.SetRSA(openpgpcardtest.Signature, openpgpcardtest.Key{})
+		r := openReset(t, &answering{Transport: c.Transport(), ins: 0x47, answer: append(answer, 0x90, 0x00)})
+		if k, err := r.Key(SlotSignature); !errors.Is(err, ErrUnexpectedData) || k.Answer != nil {
+			t.Errorf("%s: %v, %+v", name, err, k)
+		}
+	}
+}
+
+// answering answers one instruction itself, in place of the card.
+type answering struct {
+	Transport
+	ins    byte
+	answer []byte
+}
+
+func (a *answering) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	if command[1] == a.ins {
+		return bytes.Clone(a.answer), nil
+	}
+	return a.Transport.Transmit(command, budget)
+}
+
+func TestWhetherTheCardCanRenew(t *testing.T) {
+	for _, no := range []bool{false, true} {
+		r := openReset(t, resetCard(openpgpcardtest.Options{NoLifeCycle: no}).Transport())
+		if can, err := r.CanRenew(); err != nil || can == no {
+			t.Errorf("%v, %v", can, err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		history []byte
+		can     bool
+	}{
+		"operational":       {[]byte{0x00, 0x73, 0x00, 0x00, 0xE0, 0x05, 0x90, 0x00}, true},
+		"no such commands":  {[]byte{0x00, 0x73, 0x00, 0x00, 0xE0, 0x00, 0x90, 0x00}, false},
+		"being initialised": {[]byte{0x00, 0x73, 0x00, 0x00, 0xE0, 0x03, 0x90, 0x00}, false},
+		"another category":  {[]byte{0x80, 0x73, 0x00, 0x00, 0xE0, 0x05, 0x90, 0x00}, false},
+		"short":             {[]byte{0x05, 0x90, 0x00}, false},
+		"empty":             {nil, false},
+	} {
+		inner := slices.Concat([]byte{0x5F, 0x52, byte(len(tc.history))}, tc.history)
+		answer := slices.Concat([]byte{0x6E, byte(len(inner))}, inner, []byte{0x90, 0x00})
+		r := &ResetSession{s: qaSession(t, &qaTransport{script: []qaStep{{resp: answer}}}, Options{}, resetList), want: 1}
+		if can, err := r.CanRenew(); err != nil || can != tc.can {
+			t.Errorf("%s: %v, %v", name, can, err)
+		}
+	}
+	// No historical bytes at all.
+	r := &ResetSession{s: qaSession(t, &qaTransport{script: []qaStep{{resp: []byte{0x6E, 3, 0x4F, 1, 0, 0x90, 0x00}}}}, Options{}, resetList), want: 1}
+	if can, err := r.CanRenew(); !errors.Is(err, ErrUnexpectedData) || can {
+		t.Errorf("%v, %v", can, err)
+	}
+}
+
+// Reopen takes the power from the card, and only then gives it back and selects.
+func TestReopenTakesThePowerAway(t *testing.T) {
+	c := resetCard(openpgpcardtest.Options{})
+	w := &events{Transport: c.Transport()}
+	r := openReset(t, w)
+	w.seen = nil
+	cycles := c.PowerCycles()
+	if err := r.Reopen(); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.seen) < 3 || !slices.Equal(w.seen[:3], []string{"off", "on", "A4"}) || c.PowerCycles() != cycles+1 {
+		t.Errorf("%v, %d power cycles", w.seen, c.PowerCycles()-cycles)
+	}
+	// When the power cannot be taken away, nothing is sent.
+	w.seen, w.refuse = nil, errors.New("the power stays")
+	if err := r.Reopen(); err == nil || !slices.Equal(w.seen, []string{"off"}) {
+		t.Errorf("%v, %v", err, w.seen)
+	}
+}
+
+// events writes down what a transport is asked for.
+type events struct {
+	Transport
+	seen   []string
+	refuse error
+}
+
+func (e *events) PowerOn(budget time.Duration) ([]byte, error) {
+	e.seen = append(e.seen, "on")
+	return e.Transport.PowerOn(budget)
+}
+
+func (e *events) PowerOff(budget time.Duration) error {
+	e.seen = append(e.seen, "off")
+	if e.refuse != nil {
+		return e.refuse
+	}
+	return e.Transport.PowerOff(budget)
+}
+
+func (e *events) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	e.seen = append(e.seen, fmt.Sprintf("%02X", command[1]))
+	return e.Transport.Transmit(command, budget)
+}
+
+// After a termination nothing is selected any more: no try goes to a switched-off application.
+func TestNoTryAfterTheTermination(t *testing.T) {
+	blocked := qaOK(0x01, 0x7F, 0x7F, 0x7F, 0, 0, 0)
+	q := &qaTransport{script: []qaStep{blocked, qaOK(), qaWord(0x6985)}}
+	r := &ResetSession{s: qaSession(t, q, Options{}, resetList), want: 1}
+	r.s.renews = true
+	if err := r.Renew(); err == nil || !r.Off() || q.calls() != 3 {
+		t.Fatalf("%v, off %v", err, r.Off())
+	}
+	for _, ref := range []PINRef{PINAdmin, PINSignature} {
+		if err := r.SpendTry(ref); !errors.Is(err, ErrNotSelected) || q.calls() != 3 {
+			t.Errorf("%v, %d commands", err, q.calls())
+		}
+	}
+}
+
+func TestTheWordOfTheLastTry(t *testing.T) {
+	q := &qaTransport{script: []qaStep{qaWord(0x6982), qaWord(0x63C1), qaOK(), {err: errors.New("lost")}}}
+	r := &ResetSession{s: qaSession(t, q, Options{}, resetList), want: 1}
+	for i, want := range []uint16{0, 0x6982, 0x63C1, 0x9000, 0} {
+		if got := r.TryAnswer(); got != want {
+			t.Errorf("after %d tries: %04X, want %04X", i, got, want)
+		}
+		_ = r.SpendTry(PINAdmin)
+	}
+}
+
+// The text of a wrong serial number holds no number, whichever part finds it.
+func TestNoSerialNumberInAnError(t *testing.T) {
+	c := resetCard(openpgpcardtest.Options{Serial: "07654321"})
+	_, e1 := OpenReset(c.Transport(), 1234567, 1234567, Options{})
+	_, e2 := OpenReset(c.Transport(), 7654321, 1234567, Options{})
+	_, e3 := Open(c.Transport(), 1234567, Options{})
+	for _, err := range []error{e1, e2, e3} {
+		if !errors.Is(err, ErrWrongSerial) || strings.ContainsAny(err.Error(), "0123456789") {
+			t.Error(err)
 		}
 	}
 }

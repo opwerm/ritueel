@@ -3,6 +3,7 @@ package daycard
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 
@@ -16,8 +17,8 @@ import (
 //
 // # The steps
 //
-//  1. Read the card and compare it with what the person saw. Nothing was sent that changes it.
-//  2. Spend the tries of the Admin PIN, one by one, and read the counter after each.
+//  1. Read the card, judge it again ([JudgeReset]) and compare it with what the person saw. Nothing was sent that changes it.
+//  2. Spend the tries of the Admin PIN, one by one, and read the counter after each. No more are sent than it showed.
 //  3. Spend the tries of the user PIN in the same way.
 //  4. Switch the application off and on again. This deletes everything.
 //  5. Take the power from the card, open it again and read what is there.
@@ -43,14 +44,18 @@ import (
 // PartState is what the GPG part of a card is, as the card itself says it. No note is needed for it, and it does not say
 // who brought the card there: another program can have blocked a PIN.
 //
-//	state             how a reset leaves it          do the keys still work?
+//	state             how a reset leaves it          do the keys, when there are any, still work?
 //	PartWorking       before the first blocked PIN   yes, and a right PIN gives its tries back
-//	PartAdminBlocked  a cut between the two PINs     yes, with the user PIN; nobody can change the card any more
+//	PartAdminBlocked  a cut between the two PINs     yes, with the user PIN; nobody can change the keys any more
 //	PartUserBlocked   never; somebody else did it    not until the Admin PIN, or a reset code, unblocks the user PIN
-//	PartBothBlocked   a cut before the termination   no; only a reset code that was set before could unblock the user PIN
+//	PartBothBlocked   a cut before the termination   not until a reset code unblocks the user PIN; without one, never again
 //	PartOff           a cut before the activation    no, and nothing is left to lose
 //	PartEmpty         the reset is done              there are none
 //	PartUnknown       an answer was lost             nobody knows: open the card again and read it
+//
+// A reset code is one that was set before and has tries left ([openpgpapp.PINTries]). Its holder can unblock the user PIN
+// in PartAdminBlocked too, when that PIN is blocked later. A state alone says nothing about keys and reset codes:
+// [Part.Words] does.
 //
 // From each state a later [Reset.Empty] goes on with the steps that are left, and nothing else of this package takes a card
 // out of PartAdminBlocked, PartBothBlocked or PartOff. To leave the card as it is stays possible in every state.
@@ -69,17 +74,17 @@ const (
 	PartEmpty
 )
 
-// String says the state in words.
+// String says the state in words, without a word about keys that the state does not know of.
 func (s PartState) String() string {
 	switch s {
 	case PartWorking:
-		return "both PINs have tries left, and a key is there"
+		return "no PIN is blocked"
 	case PartAdminBlocked:
-		return "the Admin PIN is blocked, and the keys still work with the user PIN"
+		return "the Admin PIN is blocked, and the user PIN is not"
 	case PartUserBlocked:
-		return "the user PIN is blocked, and the Admin PIN has tries left"
+		return "the user PIN is blocked, and the Admin PIN is not"
 	case PartBothBlocked:
-		return "both PINs are blocked"
+		return "the Admin PIN and the user PIN are blocked"
 	case PartOff:
 		return "the GPG part is switched off and not yet on again, and its keys are gone"
 	case PartEmpty:
@@ -91,8 +96,13 @@ func (s PartState) String() string {
 // PartKey is one key place of the GPG part.
 type PartKey struct {
 	openpgpapp.KeySlot
-	// Public is the public key. It is the zero value for an empty place, and for a key of a kind that the layer does not
-	// read, such as RSA: of such a key only the origin, the fingerprint and the time can be compared.
+	// Attributes are the algorithm attributes of the place, as the card gives them, and Digest is the SHA-256 of the whole
+	// answer with its public key. They are there for a key of every kind, and zero for an empty place. A key that was made
+	// anew has another digest, also when the old fingerprint and time still stand beside it.
+	Attributes []byte
+	Digest     [sha256.Size]byte
+	// Public is the public key when it is of a kind that the layer knows, and the zero value for any other, such as RSA or
+	// P-256.
 	Public openpgpapp.PublicKey
 }
 
@@ -104,6 +114,8 @@ type Part struct {
 	// Off says that the part is switched off. A card then says nothing else, and the members below are zero.
 	Off   bool
 	Tries openpgpapp.PINTries
+	// Renewable says that the card says that the part can be switched off and on again, which the last step needs.
+	Renewable bool
 	// Keys are the key places in the order signature, decryption, authentication.
 	Keys [3]PartKey
 	// FactoryCertificate is the card's own certificate, in DER, or nil when the card says that it has none. It is not
@@ -133,16 +145,54 @@ func (p Part) State() PartState {
 	return PartEmpty
 }
 
+// Words says which PINs are blocked, and what that means for the keys: whether any is there, and whether they work, also by
+// way of a reset code. It is true in every state. It names no card.
+func (p Part) Words() string {
+	state := p.State()
+	switch state {
+	case PartUnknown, PartOff, PartEmpty:
+		return state.String()
+	}
+	some, unsaid := false, false
+	for _, k := range p.Keys {
+		some = some || k.Origin == openpgpapp.KeyGenerated || k.Origin == openpgpapp.KeyImported
+		unsaid = unsaid || k.Origin == openpgpapp.KeyNotReported
+	}
+	code := p.Tries.ResetCode > 0
+	keys := ""
+	switch {
+	case !some && unsaid:
+		keys = "the card does not say whether a key is there"
+	case !some:
+		keys = "no key is there"
+	case state == PartWorking:
+		keys = "the keys work with the user PIN"
+	case state == PartAdminBlocked && code:
+		keys = "the keys still work with the user PIN, and the reset code can unblock that PIN later"
+	case state == PartAdminBlocked:
+		keys = "the keys still work with the user PIN, and nothing can unblock that PIN later"
+	case state == PartUserBlocked && code:
+		keys = "the keys do not work until the Admin PIN or the reset code unblocks the user PIN"
+	case state == PartUserBlocked:
+		keys = "the keys do not work until the Admin PIN unblocks the user PIN"
+	case code:
+		keys = "the keys do not work until the reset code unblocks the user PIN"
+	default:
+		keys = "the keys can never be used again"
+	}
+	return state.String() + "; " + keys
+}
+
 // same reports whether two readings are of one card with the same content.
 func (p Part) same(q Part) bool {
-	if p.Serial != q.Serial || p.Firmware != q.Firmware || p.Off != q.Off || p.Tries != q.Tries ||
+	if p.Serial != q.Serial || p.Firmware != q.Firmware || p.Off != q.Off || p.Tries != q.Tries || p.Renewable != q.Renewable ||
 		!bytes.Equal(p.FactoryCertificate, q.FactoryCertificate) {
 		return false
 	}
 	for i, k := range p.Keys {
 		o := q.Keys[i]
 		if k.Slot != o.Slot || k.Origin != o.Origin || k.Fingerprint != o.Fingerprint || !k.Created.Equal(o.Created) ||
-			!sameKey(k.Public, o.Public) {
+			!bytes.Equal(k.Attributes, o.Attributes) || k.Digest != o.Digest || !sameKey(k.Public, o.Public) {
 			return false
 		}
 	}
@@ -162,10 +212,18 @@ var (
 	ErrConfigurationLock = errors.New("daycard: a configuration lock is set on the card")
 	// ErrFIPSCard marks a card of the FIPS series.
 	ErrFIPSCard = errors.New("daycard: the card is one of the FIPS series")
-	// ErrTryNotCounted marks a wrong value after which the counter of the PIN did not go down. The work stopped there.
-	ErrTryNotCounted = errors.New("daycard: the card did not count a wrong value, and the work stopped")
-	// ErrStoppedEarly marks a context that ended before both PINs were blocked. The error of the context is in the chain.
-	ErrStoppedEarly = errors.New("daycard: the work was stopped before both PINs were blocked")
+	// ErrFactsNotReported marks a card that leaves out of its device information whether it is one of the FIPS series, or
+	// whether the reset of a part is blocked. That is not taken for a no.
+	ErrFactsNotReported = errors.New("daycard: the card does not say whether it is one of the FIPS series, or whether a reset is blocked")
+	// ErrNotRenewable marks a card that does not say that its GPG part can be switched off and on again. Blocked PINs would
+	// stay blocked on it for ever.
+	ErrNotRenewable = errors.New("daycard: the card does not say that its GPG part can be switched off and on again")
+	// ErrTryNotCounted marks a wrong value after which the counters are not what they have to be: the counter of the PIN did
+	// not go down, or another one moved. The work stopped there.
+	ErrTryNotCounted = errors.New("daycard: after a wrong value the counters of the card are not what they have to be, and the work stopped")
+	// ErrStoppedEarly marks a context that ended before the last try was spent, or, on a card that had none left, before the
+	// part was switched off and on. The text says which PINs are blocked, and the error of the context is in the chain.
+	ErrStoppedEarly = errors.New("daycard: the work was stopped before the GPG part was emptied")
 	// ErrResetUnchecked marks a reset that the card said it had done, after which the card could not be read.
 	ErrResetUnchecked = errors.New("daycard: the card said that the GPG part was emptied, and reading it again failed")
 	// ErrNotEmptied marks a card that said that it did the reset and that still shows a key, or no try of a PIN.
@@ -181,7 +239,8 @@ type ResetSession interface {
 	Firmware() (openpgpapp.Firmware, error)
 	PINTries() (openpgpapp.PINTries, error)
 	KeySlots() ([3]openpgpapp.KeySlot, error)
-	PublicKey(openpgpapp.Slot) (openpgpapp.PublicKey, error)
+	Key(openpgpapp.Slot) (openpgpapp.KeyRecord, error)
+	CanRenew() (bool, error)
 	FactoryCertificate() ([]byte, error)
 	SpendTry(openpgpapp.PINRef) error
 	Renew() error
@@ -194,7 +253,8 @@ var _ ResetSession = (*openpgpapp.ResetSession)(nil)
 // FactoryCheck is what became of the factory certificate in a reset.
 type FactoryCheck int
 
-// The answers. The zero value is that nobody knows, which is also so when the part was off before the reset.
+// The answers. The zero value is that nobody knows, which is also so when the part was off before the reset, and when the
+// card gave no certificate before and none after it.
 const (
 	FactoryNotCompared FactoryCheck = iota
 	FactorySame
@@ -222,6 +282,9 @@ type Reset struct {
 	info   mgmtapp.Info
 	ended  bool
 	closed bool
+	// result is kept here, and not in Empty, and it is changed before each command that changes the card. So it is right
+	// also when a panic ends Empty in the middle.
+	result ResetResult
 }
 
 // NewReset returns the work with the card of a session. info and the session are of one [mgmtapp.OpenForReset], so of one
@@ -269,14 +332,17 @@ func (c *Reset) read() (Part, error) {
 		if k.Origin != openpgpapp.KeyGenerated && k.Origin != openpgpapp.KeyImported {
 			continue
 		}
-		public, err := c.s.PublicKey(k.Slot)
-		if errors.Is(err, openpgpapp.ErrUnexpectedData) {
-			continue // a key of a kind that the layer does not read, such as RSA
-		}
+		// A key that cannot be read cannot be compared, so the whole reading fails then.
+		key, err := c.s.Key(k.Slot)
 		if err != nil {
 			return Part{}, err
 		}
-		p.Keys[i].Public = public
+		p.Keys[i].Attributes = bytes.Clone(key.Attributes)
+		p.Keys[i].Digest = sha256.Sum256(key.Answer)
+		p.Keys[i].Public = key.Public
+	}
+	if p.Renewable, err = c.s.CanRenew(); err != nil {
+		return Part{}, err
 	}
 	if p.FactoryCertificate, err = c.s.FactoryCertificate(); err != nil {
 		return Part{}, err
@@ -284,19 +350,40 @@ func (c *Reset) read() (Part, error) {
 	return p, nil
 }
 
-// permitted holds the card to what its device information says. Nothing is sent.
-func (c *Reset) permitted() error {
-	i := c.info
-	firmware := openpgpapp.Firmware{Major: int(i.Firmware[0]), Minor: int(i.Firmware[1]), Patch: int(i.Firmware[2])}
+// Judge says whether the card of this work may be emptied at all, from its device information and a reading of it
+// ([JudgeReset]). A caller asks it after [Reset.Look] and before the person's yes. Nothing is sent.
+func (c *Reset) Judge(p Part) error { return JudgeReset(c.info, p) }
+
+// JudgeReset says whether a card with this device information and this GPG part may be emptied. Nil is yes. It sends
+// nothing and looks at no person's yes. [Reset.Empty] asks it again with its own reading before the first step.
+//
+// A card of which something is not known is refused: [ErrFactsNotReported], [ErrNotRenewable] and [ErrKeyNotReported]. The
+// other refusals are [ErrFirmwareOld], [ErrResetBlocked], [ErrConfigurationLock] and [ErrFIPSCard], and a part that is not
+// of the card of info is [openpgpapp.ErrWrongSerial]. A part that is switched off is judged by the device information alone.
+func JudgeReset(info mgmtapp.Info, p Part) error {
+	firmware := openpgpapp.Firmware{Major: int(info.Firmware[0]), Minor: int(info.Firmware[1]), Patch: int(info.Firmware[2])}
 	switch {
+	case p.Serial == 0 || p.Serial != info.Serial:
+		return openpgpapp.ErrWrongSerial
 	case older(firmware, minFirmware):
 		return fmt.Errorf("%w: it is %s, and the oldest allowed is %s", ErrFirmwareOld, firmware, minFirmware)
-	case i.ResetBlocked != 0:
+	case info.ResetBlocked != 0:
 		return ErrResetBlocked
-	case i.Locked:
+	case info.Locked:
 		return ErrConfigurationLock
-	case i.FIPSSeries || i.FIPSCapable != 0 || i.FIPSApproved != 0:
+	case info.FIPSSeries || info.FIPSCapable != 0 || info.FIPSApproved != 0:
 		return ErrFIPSCard
+	case !info.HasFIPS || !info.HasResetBlocked:
+		return ErrFactsNotReported
+	case p.Off:
+		return nil
+	case !p.Renewable:
+		return ErrNotRenewable
+	}
+	for _, k := range p.Keys {
+		if k.Origin == openpgpapp.KeyNotReported {
+			return ErrKeyNotReported
+		}
 	}
 	return nil
 }
@@ -305,22 +392,30 @@ func (c *Reset) permitted() error {
 // shown. It also goes on with a reset that was cut: seen is then a reading of the card as the cut left it, and only the steps
 // that are left are done.
 //
-// Before the first step it refuses, and the card is as it was: another serial number, a key, a counter or a certificate
-// that differs ([ErrPartChanged]), a card that cannot be read, a place that is not reported ([ErrKeyNotReported]), firmware
-// below 5.7.4 ([ErrFirmwareOld]), [ErrResetBlocked], [ErrConfigurationLock] and [ErrFIPSCard].
+// Before the first step it refuses, and the card is as it was: a card that cannot be read, every refusal of [JudgeReset], and
+// another serial number, a key, a counter or a certificate that differs ([ErrPartChanged]).
 //
 // Later errors: [ErrTryNotCounted], [openpgpapp.ErrSpentValueTaken], [ErrStoppedEarly], [ErrResetUnchecked],
 // [ErrNotEmptied], [ErrFactoryKeyChanged], and the errors of the session. Nothing is sent a second time to repair a
 // failure. The result is filled in with every error, and the caller reads it first: it says what the card holds now.
+//
+// A second call sends nothing and gives the result of the first one again, with [ErrEnded].
 func (c *Reset) Empty(ctx context.Context, seen Part) (ResetResult, error) {
 	if c.ended {
-		return ResetResult{}, ErrEnded
+		return c.Result(), ErrEnded
 	}
 	c.ended = true
-	var r ResetResult
-	err := c.empty(ctx, seen, &r)
+	err := c.empty(ctx, seen, &c.result)
+	return c.Result(), err
+}
+
+// Result is what this work did until now, as [Reset.Empty] returns it. A caller that recovers from a panic of Empty reads it
+// here: a command that was on its way then counts as sent, and the state is PartUnknown. Before Empty it says that nothing
+// was sent. It sends nothing.
+func (c *Reset) Result() ResetResult {
+	r := c.result
 	r.State = r.Part.State()
-	return r, err
+	return r
 }
 
 // empty does the steps and keeps in r.Part the last thing that is known: the zero value while nobody knows.
@@ -330,18 +425,13 @@ func (c *Reset) empty(ctx context.Context, seen Part, r *ResetResult) error {
 		return err
 	}
 	r.Part = now
-	if err := c.permitted(); err != nil {
+	if err := c.Judge(now); err != nil {
 		return err
 	}
 	if seen.Serial == 0 || !now.same(seen) {
 		return ErrPartChanged
 	}
 	if !now.Off {
-		for _, k := range now.Keys {
-			if k.Origin == openpgpapp.KeyNotReported {
-				return ErrKeyNotReported
-			}
-		}
 		for _, ref := range []openpgpapp.PINRef{openpgpapp.PINAdmin, openpgpapp.PINSignature} {
 			if err := c.block(ctx, ref, r); err != nil {
 				return err
@@ -351,21 +441,25 @@ func (c *Reset) empty(ctx context.Context, seen Part, r *ResetResult) error {
 	// The one look at the context for a part that was blocked or off already. When this work sent a try, both PINs are
 	// blocked by it now, and it does not stop any more.
 	if !r.Sent {
-		if err := stopped(ctx); err != nil {
+		if err := stopped(ctx, now); err != nil {
 			return err
 		}
 	}
 	return c.renew(now, r)
 }
 
-// block spends the tries of one PIN until the counter is at zero.
+// maxTries is the largest number that the counter of a PIN can have: a card gives it in one byte.
+const maxTries = 255
+
+// block spends the tries of one PIN until the counter is at zero. It never sends more tries than the counter showed at the
+// start, and never more than maxTries, whatever the card answers.
 func (c *Reset) block(ctx context.Context, ref openpgpapp.PINRef, r *ResetResult) error {
-	for {
+	for range min(*counter(&r.Part.Tries, ref), maxTries) {
 		before := r.Part.Tries
 		if *counter(&before, ref) == 0 {
-			return nil
+			return nil // it went down by more than one
 		}
-		if err := stopped(ctx); err != nil {
+		if err := stopped(ctx, r.Part); err != nil {
 			return err
 		}
 		known := r.Part
@@ -390,6 +484,10 @@ func (c *Reset) block(ctx context.Context, ref openpgpapp.PINRef, r *ResetResult
 			return ErrTryNotCounted
 		}
 	}
+	if *counter(&r.Part.Tries, ref) != 0 {
+		return ErrTryNotCounted
+	}
+	return nil
 }
 
 // counter is the counter of a PIN.
@@ -400,9 +498,10 @@ func counter(t *openpgpapp.PINTries, ref openpgpapp.PINRef) *int {
 	return &t.User
 }
 
-func stopped(ctx context.Context) error {
+// stopped looks at the context. p is the card as it is now.
+func stopped(ctx context.Context, p Part) error {
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("%w: %w", ErrStoppedEarly, err)
+		return fmt.Errorf("%w (%s): %w", ErrStoppedEarly, p.Words(), err)
 	}
 	return nil
 }
@@ -423,7 +522,7 @@ func (c *Reset) renew(before Part, r *ResetResult) error {
 		return fmt.Errorf("%w: %w", ErrResetUnchecked, err)
 	}
 	r.Part = now
-	if !before.Off && !now.Off {
+	if !before.Off && !now.Off && (before.FactoryCertificate != nil || now.FactoryCertificate != nil) {
 		r.Factory = FactoryChanged
 		if bytes.Equal(before.FactoryCertificate, now.FactoryCertificate) {
 			r.Factory = FactorySame

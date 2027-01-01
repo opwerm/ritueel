@@ -177,7 +177,7 @@ func identify(s identified, want openpgpapp.Serial) (SetupState, error) {
 		return st, fmt.Errorf("%w: no card was named", openpgpapp.ErrBadSerial)
 	}
 	if st.Serial != want {
-		return st, fmt.Errorf("%w: it is %s, not %s", openpgpapp.ErrWrongSerial, st.Serial, want)
+		return st, openpgpapp.ErrWrongSerial // no number in the text of an error: st holds the one of the card
 	}
 	var err error
 	if st.Firmware, err = s.Firmware(); err != nil {

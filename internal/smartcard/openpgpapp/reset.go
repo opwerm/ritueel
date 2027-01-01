@@ -27,7 +27,9 @@ import (
 //     nothing between them. A selection that answers 6285 or 6985 means "not activated": it sends 44 and selects again.
 //   - The maker's open applet of an older product
 //     (https://github.com/Yubico/ykneo-openpgp/blob/045889082ef4e0c9cab046f6793164433eb29fd8/applet/src/openpgpcard/OpenPGPApplet.java).
-//     It takes E6 only when both PINs are blocked, and answers 6985 before. Switched off, it answers 6985 to all but 44.
+//     It takes E6 only when both PINs are blocked, and answers 6985 before. Switched off, it still answers 9000 to its own
+//     selection (process returns at once there), and 6985 to every later command but 44. So on such a card the selection
+//     does not say that the application is off, and the first read does.
 //   - GnuPG, factory_reset (https://github.com/gpg/gnupg/blob/master/g10/card-util.c): the same order of commands, with 32
 //     bytes 40, and a reset of the reader at the end.
 //   - The maker's page on attestation (https://developers.yubico.com/PGP/Attestation.html): "The attestation key and
@@ -108,6 +110,22 @@ func sameRow(name string) commandSpec {
 // changes nothing (section 7.2.17), so a card that means something else by 6985 loses nothing.
 func saysOff(st apdu.Status) bool { return st == 0x6285 || st == 0x6985 }
 
+// offAtFirstRead takes the answer 6985 to the first read after a selection that succeeded, that of the application
+// identifier, as "switched off": so the maker's open applet answers. No other word and no other read counts, and only the
+// session of a [ResetSession] does it. The identifier needs no PIN in any state (section 5), so a card in operation has no
+// reason for this answer. Should one give it all the same, the activation changes nothing on it.
+func (s *Session) offAtFirstRead(err error) {
+	var refused *StatusError
+	if !errors.As(err, &refused) || refused.SW != 0x6985 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.renews && s.usable() == nil {
+		s.selected, s.off = false, true
+	}
+}
+
 var (
 	// ErrSpentValueTaken marks a card that took the value of [ResetSession.SpendTry] as its PIN. No try is spent, and the
 	// counter is back at its largest number.
@@ -122,8 +140,9 @@ var (
 // with [OpenReset]. It decides nothing: whether a card may be emptied, and that it is the card that a person saw, is the
 // caller's part (package daycard).
 type ResetSession struct {
-	s    *Session
-	want Serial
+	s      *Session
+	want   Serial
+	answer uint16 // to the last try that was spent
 }
 
 // OpenReset is [Open] for a reset: it powers the card on, selects the application and holds the card to the serial number
@@ -204,12 +223,74 @@ func (r *ResetSession) KeySlots() ([3]KeySlot, error) {
 	return r.s.KeySlots()
 }
 
-// PublicKey is [Session.PublicKey].
-func (r *ResetSession) PublicKey(slot Slot) (PublicKey, error) {
-	if r.Off() {
-		return PublicKey{}, ErrSwitchedOff
+// KeyRecord is all that a card says about the key of one slot itself, for a key of any kind.
+type KeyRecord struct {
+	// Attributes are the algorithm attributes of the slot (C1 to C3), as the card gives them, nil when it gives none.
+	Attributes []byte
+	// Answer is the whole answer to the read of the public key, the object 7F49, as the card gives it. A key that was made
+	// anew has another one, also under the old fingerprint and time, and whether the layer knows its algorithm or not.
+	Answer []byte
+	// Public is the public key when it is of an algorithm that the layer knows, and the zero value for any other, such as
+	// RSA or P-256.
+	Public PublicKey
+}
+
+// Key reads the key of a slot, of any kind. A slot with no key is a [*StatusError]. An answer that is not the object of
+// a public key is [ErrUnexpectedData].
+func (r *ResetSession) Key(slot Slot) (KeyRecord, error) {
+	crt, ok := slot.template()
+	if !ok {
+		return KeyRecord{}, badSlot()
 	}
-	return r.s.PublicKey(slot)
+	if r.Off() {
+		return KeyRecord{}, ErrSwitchedOff
+	}
+	related, err := r.s.related()
+	if err != nil {
+		return KeyRecord{}, err
+	}
+	k := KeyRecord{Attributes: related.attributes[slot-SlotSignature]}
+	if k.Answer, err = r.s.send(apdu.Command{INS: 0x47, P1: 0x81, Data: crt, Le: apdu.MaxShortLe}); err != nil {
+		return KeyRecord{}, err
+	}
+	root, err := tlv.ParseOne(k.Answer)
+	if err != nil || root.Tag != tagPublicKey || len(root.Children) == 0 {
+		return KeyRecord{}, unexpected("the public key", "the answer is not the object of a public key")
+	}
+	if algorithm, known := algorithmOf(slot, k.Attributes); known {
+		if k.Public, err = parsePublicKey(k.Answer, algorithm); err != nil {
+			return KeyRecord{}, err
+		}
+	}
+	return k, nil
+}
+
+// lifeCycleOperational is the status indicator byte of an application that has the commands TERMINATE DF and ACTIVATE FILE
+// and is in operation (section 6): the third byte from the end of the historical bytes. 00 says that the card has no such
+// commands.
+const lifeCycleOperational = 0x05
+
+// CanRenew reports whether the card says that it has the two commands of [ResetSession.Renew]. Without them a card with both
+// PINs blocked would stay so for ever, so a caller asks this before the first try.
+func (r *ResetSession) CanRenew() (bool, error) {
+	if r.Off() {
+		return false, ErrSwitchedOff
+	}
+	b, err := r.s.object(tagRelated)
+	if err != nil {
+		return false, err
+	}
+	root, err := tlv.ParseOne(b)
+	if err != nil {
+		return false, unexpected(objectRelatedData, "it cannot be read")
+	}
+	history, err := tlv.Find(root.Children, tagHistorical)
+	if err != nil {
+		return false, unexpected(objectRelatedData, "it has no historical bytes")
+	}
+	// A category byte 00 stands before a status indicator byte and two status bytes at the end.
+	v := history.Value
+	return len(v) >= 4 && v[0] == 0x00 && v[len(v)-3] == lifeCycleOperational, nil
 }
 
 // FactoryCertificate reads the card's own certificate, that of the key that attests (object FC). It is nil, without an
@@ -245,15 +326,29 @@ func (r *ResetSession) SpendTry(ref PINRef) error {
 	defer r.s.op.Unlock()
 	value := apdu.NewSecret(spentValue)
 	defer value.Wipe()
+	r.answer = 0
 	_, err := r.s.sendPermanent(apdu.Command{INS: 0x20, P2: p2}.WithSecretData(value))
+	var refused *StatusError
 	if err == nil {
+		r.answer = uint16(apdu.StatusSuccess)
 		return ErrSpentValueTaken
+	}
+	if errors.As(err, &refused) {
+		r.answer = refused.SW
 	}
 	err = pinError(err, "a try of the "+ref.String()+" may have been spent")
 	if errors.Is(err, ErrWrongPIN) || errors.Is(err, ErrPINBlocked) {
 		return nil
 	}
 	return err
+}
+
+// TryAnswer is the status word of the card to the last [ResetSession.SpendTry], or 0 when there was none. It is for a report
+// of a trial on a real card, where the word is what nobody knows yet; no decision rests on it.
+func (r *ResetSession) TryAnswer() uint16 {
+	r.s.op.Lock()
+	defer r.s.op.Unlock()
+	return r.answer
 }
 
 // Renew switches the application off and on again, which deletes every key and every object of it for ever. When it is

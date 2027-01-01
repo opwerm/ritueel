@@ -388,6 +388,9 @@ func (c *Card) keyPair(params uint16, template []byte) answer {
 	a := answer{sw: swSuccess}
 	switch params {
 	case 0x8100:
+		if k.other != nil {
+			return success(object(0x7F49, k.other)) // M33
+		}
 		if !k.present() {
 			return refuse(swNotFound) // M10
 		}
