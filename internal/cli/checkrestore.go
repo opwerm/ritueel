@@ -289,6 +289,12 @@ const (
 	verdictNotPassed = "not-passed"
 )
 
+// endedKeyWords is said after the steps when the person ended the adopted key with revoke. The key file of an adoption holds the main key and no
+// subkey, so the words must not promise old mail.
+const endedKeyWords = "\nThis key is ended: it was revoked as %s with ritueel revoke. That is no fault of this copy, so step 4 does not count it.\n" +
+	"This copy is for the key file, which holds the old main key, and the revocation files. It opens no old mail: it holds no key for mail. " +
+	"For old mail, keep the old day-to-day cards, and the old encryption key where you have it, such as in your GnuPG, in an exported file, or in a backup in the bundle.\n"
+
 // restoreResult is the result of a check that ran to its verdict: exit code 0 when every step passed or did not run and was
 // accepted, and exit code 3, with the codes of the steps that stand in the way, when not. The lines for a person are on standard
 // output in both cases; with --output json it is the object.
@@ -310,6 +316,9 @@ func restoreResult(rep *ceremony.RestoreReport) *Result {
 				}
 			}
 		}
+	}
+	if rep.EndedAs != "" {
+		fmt.Fprintf(&text, endedKeyWords, jsonset.Escape(rep.EndedAs))
 	}
 	if rep.Passed {
 		fmt.Fprintf(&text, "\nThe copy passed the restore check.\n"+

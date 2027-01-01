@@ -32,7 +32,7 @@ func mstIn(t *testing.T, b *severaltest.Bundle, label string, reason openpgp.Rea
 		t.Fatal(err)
 	}
 	in := ceremony.MainSetIn{
-		Dir: st.SetDir, Files: map[string][]byte{}, Listed: map[string]string{}, Published: st.Published().Fingerprint,
+		Dir: st.SetDir, Files: map[string][]byte{}, Listed: map[string]string{}, Published: st.Fingerprint, // the active key
 		Sequence: st.Facts.TrustSequence, Closed: st.Facts.ClosedSequence, Next: st.Facts.NextSequence(),
 	}
 	root := filepath.Join(b.Dir, filepath.FromSlash(st.SetDir))
@@ -49,6 +49,9 @@ func mstIn(t *testing.T, b *severaltest.Bundle, label string, reason openpgp.Rea
 		t.Fatal(err)
 	}
 	for _, k := range []struct{ label, by string }{{"A", ""}, {"B", "A"}, {"C", "B"}} {
+		if len(st.MainKeys) == 1 && k.label != "A" {
+			continue
+		}
 		in.Keys = append(in.Keys, personalset.MainKey{Label: k.label, Fingerprint: b.Fingerprint(k.label), Adopted: k.label == "A", VouchedBy: k.by})
 	}
 	r := b.RevocationFile(label, reason)
@@ -98,6 +101,68 @@ func TestMainSetOfTheRevocationOfAKey(t *testing.T) {
 	}
 }
 
+// The key that the person brought along gets its revocation too: beside born keys, where the published key stays, after both of them
+// ended, and as the only key.
+func TestMainSetOfTheRevocationOfTheAdoptedKey(t *testing.T) {
+	for name, c := range map[string]struct {
+		before    func(*severaltest.Bundle)
+		published string
+	}{
+		"beside born keys": {func(b *severaltest.Bundle) { b.Birth() }, "B"},
+		"after both born keys ended": {func(b *severaltest.Bundle) {
+			b.Birth()
+			b.RevokeKey("B", openpgp.Compromised)
+			b.RevokeKey("C", openpgp.Compromised)
+		}, "B"},
+		"the only key": {func(*severaltest.Bundle) {}, "A"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := severaltest.New(t)
+			b.Adopt()
+			c.before(b)
+			in := mstIn(t, b, "A", openpgp.Superseded)
+			out, err := ceremony.NextMainSet(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Published != b.Fingerprint(c.published) || len(out.Files) != len(in.Files) {
+				t.Errorf("published %s, %d files of %d", out.Published, len(out.Files), len(in.Files))
+			}
+			b.RevokeKey("A", openpgp.Superseded)
+			for _, f := range out.Files {
+				data, err := os.ReadFile(filepath.Join(b.Dir, filepath.FromSlash(f.Path)))
+				if err != nil || !bytes.Equal(data, f.Data) {
+					t.Errorf("%s is not the file of the set that was read: %v", f.Path, err)
+				}
+			}
+			mstIn(t, b, "A", openpgp.Superseded) // the bundle reads
+		})
+	}
+}
+
+func TestMainSetOfTheOnlyKeyRefuses(t *testing.T) {
+	b := severaltest.New(t)
+	b.Adopt()
+	good := mstIn(t, b, "A", openpgp.Compromised)
+	for name, c := range map[string]struct {
+		change func(*ceremony.MainSetIn)
+		says   string
+	}{
+		"another digest":          {func(in *ceremony.MainSetIn) { in.Change.RevocationSHA256 = files.Digest([]byte("x")) }, "its digest differs"},
+		"another number":          {func(in *ceremony.MainSetIn) { in.Next++ }, "the next one is 2"},
+		"another key":             {func(in *ceremony.MainSetIn) { in.Change.Key = b.Fingerprint("B") }, "not a main key of the set"},
+		"no change":               {func(in *ceremony.MainSetIn) { in.Change = ceremony.MainKeyChange{} }, "gets a revocation of the key and no other change"},
+		"a file that was changed": {func(in *ceremony.MainSetIn) { in.Listed = map[string]string{} }, "does not pass the rules"},
+	} {
+		in := good
+		c.change(&in)
+		out, err := ceremony.NextMainSet(in)
+		if out != nil || err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestMainSetRefusesAWrongRevocationOfAKey(t *testing.T) {
 	b := mstBorn(t)
 	good := mstIn(t, b, "B", openpgp.Compromised)
@@ -112,8 +177,8 @@ func TestMainSetRefusesAWrongRevocationOfAKey(t *testing.T) {
 			r := b.RevocationFile("C", openpgp.Compromised)
 			in.Change.Revocation, in.Change.RevocationSHA256 = r, r.SHA256()
 		}, "another key"},
-		"the adopted key":   {func(in *ceremony.MainSetIn) { in.Change.Key = b.Fingerprint("A") }, "born on a card"},
-		"no key":            {func(in *ceremony.MainSetIn) { in.Change.Key = "" }, "born on a card"},
+		"the adopted key":   {func(in *ceremony.MainSetIn) { in.Change.Key = b.Fingerprint("A") }, "another key"},
+		"no key":            {func(in *ceremony.MainSetIn) { in.Change.Key = "" }, "not a main key of the set"},
 		"with a revocation": {func(in *ceremony.MainSetIn) { in.Change.Revocations = []*openpgp.SubkeyRevocation{nil} }, "a change of its own"},
 	} {
 		in := good

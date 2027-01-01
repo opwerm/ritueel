@@ -223,6 +223,37 @@ func TestPublishSendsEveryMainKeyAndMailsForTheActiveOne(t *testing.T) {
 	}
 }
 
+// After the end of the main key that was brought along, publish sends its ended public key: beside a born key, and as the only key of the bundle.
+func TestPublishSendsTheEndedKeyThatWasBroughtAlong(t *testing.T) {
+	for name, birth := range map[string]bool{"with born keys": true, "the only key": false} {
+		t.Run(name, func(t *testing.T) {
+			p := pubNew(t)
+			if birth {
+				p.b.Birth()
+			}
+			fp := p.b.Fingerprint("A")
+			p.want(cli.ExitOK, "publish")
+			n := len(p.w.Sent())
+			p.b.RevokeKey("A", openpgp.Compromised)
+			o := p.object(cli.ExitOK, "publish", "--look", "--key", "A", "--leave-out", publish.OpenPGPOrg)
+			if len(o.Servers) != 1 || states(o.Servers[0].Keys) != "A older" {
+				t.Errorf("before the send: %+v", o.Servers)
+			}
+			if len(p.w.Sent()) != n {
+				t.Error("the look sent something")
+			}
+			p.want(cli.ExitOK, "publish")
+			ended, err := os.ReadFile(filepath.Join(p.b.Dir, p.b.Set(), fp+".pgp"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(p.w.At(publish.Ubuntu).Keys[fp], ended) || bytes.Equal(ended, p.b.Certificate("A")) {
+				t.Error("the server does not have the ended key")
+			}
+		})
+	}
+}
+
 func TestOnlyTheWordYesSends(t *testing.T) {
 	for _, typed := range []string{"", "yes", "y\n", "Yes\n", "YES\n", " yes\n", "yes \n", "no\n", "\n", "yes" + strings.Repeat(" ", 70) + "\n"} {
 		p := pubNew(t)

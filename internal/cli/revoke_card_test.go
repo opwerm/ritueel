@@ -73,7 +73,7 @@ func TestRevokeCardRefusesAndWritesNothing(t *testing.T) {
 		"another reason":         {args: []string{"--card", "day", "--reason", "lost"}, code: ExitUsage, words: "--reason compromised or --reason superseded"},
 		"the card twice":         {args: append([]string{"--card", "day"}, day...), code: ExitUsage, words: "--card is given once"},
 		"no terminal":            {args: day, noTerm: true, code: ExitUsage, words: revokeNoTerminal},
-		"a key dir with a label": {args: []string{"B", "--key-dir", "x", "--reason", "compromised"}, code: ExitUsage, words: "--key-dir is for revoke --card"},
+		"a key dir with a label": {args: []string{"B", "--key-dir", "x", "--reason", "compromised"}, code: ExitRefused, words: "give --material FILE in place of --key-dir"},
 		"a key dir with a card of the published key": {args: append([]string{"--key-dir", t.TempDir()}, day...), code: ExitUsage, words: revokeNoKeyDir},
 		"a card that nobody wrote":                   {args: []string{"--card", "other", "--reason", "compromised"}, code: ExitRefused, words: "no ceremony of the history wrote a card other"},
 		"a root card":                                {args: []string{"--card", root, "--reason", "compromised"}, code: ExitRefused, words: "is a root card"},

@@ -174,7 +174,10 @@ func (b *Bundle) certifyAt(issuer, target string, at time.Time) {
 func (b *Bundle) Adopt() {
 	b.t.Helper()
 	fp := b.Fingerprint("A")
-	revocations := map[string]string{files.ReasonCompromised: files.Digest([]byte("c")), files.ReasonSuperseded: files.Digest([]byte("s"))}
+	revocations := map[string]string{
+		files.ReasonCompromised: b.RevocationFile("A", openpgp.Compromised).SHA256(),
+		files.ReasonSuperseded:  b.RevocationFile("A", openpgp.Superseded).SHA256(),
+	}
 	root := &files.RootJSON{
 		Version: 1, Label: "A", Store: files.StoreSoftware, CreatedAt: Adopted.Format(time.RFC3339),
 		OpenPGPFingerprint: fp, OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339), Adopted: true, Revocations: revocations,

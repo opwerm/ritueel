@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// The record of the command revoke of a main key that was born on a root card (record 0008, rule 31). It has no
-// plan, no attempt, no journal and no wanted file: it signs nothing. It lists the files of the trust set that it
-// writes, which is the set before it and the revocation made at the birth.
+// The record of the command revoke of a main key of a person: one that was born on a root card (record 0008, rule 31), or
+// the one that the person brought along (rule 23 of it). It has no plan, no attempt, no journal and no wanted file: it
+// signs nothing. It lists the files of the trust set that it writes, which is the set before it and the revocation made
+// at the birth or at the adoption.
 
 const (
 	// CommandRevoke is the command of the record.
@@ -73,8 +74,8 @@ func (c checker) revokeRecord(r *Record) error {
 		return formatError(c.what, "revokes.removal_sha256", "is only in a record that revokes a key of a company's root")
 	case r.Root == nil || r.Root.Label == "" || r.Root.OpenPGP == "":
 		return c.missing("root")
-	case r.Root.Store != StorePIV || r.Root.X509 != "" || r.Root.Copyable:
-		return formatError(c.what, "root", "is the published key: a key on a PIV card with no X.509 key")
+	case r.Root.X509 != "" || (!publishedRoot(r.Root) && !onlyRoot(r.Root, k)):
+		return formatError(c.what, "root", "is the published key, a key on a PIV card with no X.509 key, or the revoked key itself, in its key file")
 	}
 	if err := c.label("revokes.label", k.Label); err != nil {
 		return err
@@ -113,6 +114,14 @@ func (c checker) revokeRecord(r *Record) error {
 		}
 	}
 	return nil
+}
+
+// publishedRoot is the root of a bundle with several keys: the published key, on a root card.
+func publishedRoot(root *PlanRoot) bool { return root.Store == StorePIV && !root.Copyable }
+
+// onlyRoot is the root of a bundle that holds only the key that a person brought along: that key, which is the revoked one.
+func onlyRoot(root *PlanRoot, k *RevokedKey) bool {
+	return root.Store == StoreSoftware && root.Copyable && root.Label == k.Label && root.OpenPGP == k.Fingerprint
 }
 
 // setNumber is the trust number of the folder trust/<n>-<8 lower-case hexadecimal characters>.

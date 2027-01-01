@@ -64,6 +64,12 @@ func ReadKeyRevocation(armoured []byte) (*KeyRevocationFile, error) {
 	return keyRevocation(pkt)
 }
 
+// ReadStoredKeyRevocation reads the revocation of an adopted key as its key store gives it: the bare packet, with no
+// armour. It verifies nothing, as [ReadKeyRevocation]. A fault is an [ErrRevocation] or an [ErrRevocationReason].
+func ReadStoredKeyRevocation(packet []byte) (*KeyRevocationFile, error) {
+	return keyRevocation(slices.Clone(packet))
+}
+
 // AddedKeyRevocation gives the revocation of the primary that after holds and before does not, when that is the whole
 // difference: after is exactly what [MergeKeyRevocation] makes of before with that one packet. Every other difference,
 // a second packet too, is an [ErrMerge] or the error of the merge.
@@ -125,8 +131,8 @@ func keyRevocation(pkt []byte) (*KeyRevocationFile, error) {
 //
 // It refuses with an [ErrMerge] a certificate that holds a key revocation already and a revocation that names another
 // key, with an [ErrRevocationReason] an unknown reason and a reason that is not the one of the file, and with an
-// [ErrRevocation] a revocation that [ReadRevocation] does not accept for the primary. The primary must be one that
-// ReadRevocation takes: a key on P-384. The certificate without the certifications of others is read with the reader
+// [ErrRevocation] a revocation that [ReadRevocation] does not accept for the primary. The primary is one that ritueel
+// made or one that an adoption takes. The certificate without the certifications of others is read with the reader
 // of the package, before and after.
 func MergeKeyRevocation(cert []byte, r *KeyRevocationFile, reason Reason) ([]byte, error) {
 	if r == nil || len(r.packet) == 0 {

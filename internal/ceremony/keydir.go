@@ -91,21 +91,42 @@ func CheckAdoptionKeyDir(keyDir, bundleDir string) error {
 // adoption, or a copy of it that passed the restore check; a change writes nothing in it. A refusal is a [*BackendError] (exit code 4) with the reason
 // code key-dir or key-file. The file is not opened: whether it holds the key is found when the person gives its passphrase.
 func CheckChangeKeyDir(keyDir, bundleDir, label string) error {
+	return checkKeyDirFile(keyDir, bundleDir, "the key file "+adoptedKeyFile(label), adoptedKeyFile(label))
+}
+
+// noCopyLeft is what a person reads when the key directory of the adoption, or the revocation in it, is not found.
+const noCopyLeft = "With no copy left, ritueel cannot end this key"
+
+// CheckRevocationKeyDir is every refusal about the key directory of the end of an adopted key that needs no passphrase: the same rules of the place as
+// [CheckChangeKeyDir], and the directory must hold the revocation of the key for the reason, as the adoption stored it. The key file itself may be
+// missing. A refusal is a [*BackendError] (exit code 4) with the reason code key-dir or key-file.
+func CheckRevocationKeyDir(keyDir, bundleDir, label, reason string) error {
+	name := adoptedRevocationFile(label, reason)
+	err := checkKeyDirFile(keyDir, bundleDir, "the revocation file "+name, name)
+	var be *BackendError
+	if errors.As(err, &be) {
+		return &BackendError{Reasons: be.Reasons, Msg: be.Msg + ". " + noCopyLeft}
+	}
+	return err
+}
+
+// checkKeyDirFile judges the place of the key directory and looks for the file name in it, which what names for a person.
+func checkKeyDirFile(keyDir, bundleDir, what, name string) error {
 	d, err := keydir.Open(keyDir, bundleDir)
 	if err != nil {
 		return keyDirError(err)
 	}
-	fi, err := os.Lstat(filepath.Join(d.Path(), adoptedKeyFile(label)))
+	fi, err := os.Lstat(filepath.Join(d.Path(), name))
 	if cerr := d.Close(); cerr != nil && err == nil {
 		err = cerr
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key directory does not hold the key file " + adoptedKeyFile(label) + ": give the key directory of the adoption, or a copy of it that passed the restore check; nothing was written"}
+		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key directory does not hold " + what + ": give the key directory of the adoption, or a copy of it that passed the restore check; nothing was written"}
 	case err != nil:
 		return keyDirError(err)
 	case !fi.Mode().IsRegular():
-		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key file " + adoptedKeyFile(label) + " in the key directory is not a plain file; nothing was written"}
+		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: what + " in the key directory is not a plain file; nothing was written"}
 	}
 	return nil
 }

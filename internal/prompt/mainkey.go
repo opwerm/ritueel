@@ -17,6 +17,8 @@ const (
 		"It is used to certify both new keys: "
 	birthStandbyKeyQuestion = "The passphrase of the key file %s, your adopted main key (it is not shown).\n" +
 		"It is used to certify the new standby key: "
+	storedRevocationQuestion = "The passphrase of the stored revocation of key %s (it is not shown).\n" +
+		"It is the passphrase that you chose for the key directory when you brought this key along: "
 	birthStandbyYesQuestion = "This is the new standby key:\n%s" +
 		"Nothing has been signed yet.\n" +
 		"To sign with this key, type yes in small letters and press Enter. You have one try.\n" +
@@ -82,6 +84,14 @@ func digestGroups(digest string) string {
 func (s *Source) BirthKeyPassphrase(ctx context.Context, p software.Purpose, label string) ([]byte, error) {
 	return s.ask(ctx, func(h Hidden) ([]byte, error) {
 		return s.entry(h, p.Role, fmt.Sprintf(birthKeyQuestion, label))
+	})
+}
+
+// StoredRevocationPassphrase asks for the passphrase of the stored revocation of the adopted key, whose label is label, once. An adoption seals the
+// key file and the revocations with one passphrase. p is what the key store asks for.
+func (s *Source) StoredRevocationPassphrase(ctx context.Context, p software.Purpose, label string) ([]byte, error) {
+	return s.ask(ctx, func(h Hidden) ([]byte, error) {
+		return s.entry(h, p.Role, fmt.Sprintf(storedRevocationQuestion, label))
 	})
 }
 

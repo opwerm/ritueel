@@ -108,7 +108,7 @@ func datesOf(res *status.Result, now time.Time) (dates []Date, why string) {
 		dates = append(dates, signedRenewals(res.Company, today, end)...)
 		noRenewal = false // the day of a company comes from its records alone
 	case res.Key != nil:
-		if len(res.MainKeys) == 0 {
+		if len(res.MainKeys) == 0 && !res.Key.Revoked {
 			if res.Key.HasEnd {
 				end(res.Key.End)
 			}

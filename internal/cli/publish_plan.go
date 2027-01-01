@@ -101,8 +101,8 @@ func pathWord(path string) string {
 }
 
 // stolenWays says for each main key that somebody else can use what ritueel can do about it today: the revocation that was
-// made at the birth of a key that was born on a root card (record 0007, rule 11). For a key that the person brought along
-// there is no command (record 0021, rule 14).
+// made at the birth of a key that was born on a root card (record 0007, rule 11), or at the adoption of a key that the
+// person brought along. When record 0021 was written the second had no command (rule 14).
 func (p *publishing) stolenWays(stolen []*publish.Key) []planWay {
 	out := make([]planWay, 0, len(stolen))
 	for _, k := range stolen {
@@ -111,8 +111,8 @@ func (p *publishing) stolenWays(stolen []*publish.Key) []planWay {
 			switch {
 			case m.Label != k.Label || p.state.ForSoftware:
 			case m.Role == personalstate.RoleAdopted:
-				way.words = "Ending a main key that you brought along is not built yet. Its revocation was made when ritueel took the key in, and is in the key directory. " +
-					"What is missing is the command that puts it into your public key."
+				way = planWay{command: "ritueel revoke " + m.Label + " --reason compromised --" + flagKeyDir + " DIR",
+					words: "It ends the main key that you brought along. DIR is the key directory where ritueel put the key when it took it in: its revocation is there. The command asks for the passphrase."}
 			case m.CardSerial != "":
 				way = planWay{command: "ritueel revoke " + m.Label + " --reason compromised --material FILE", words: "It ends the main key with the revocation file made at its birth."}
 			}

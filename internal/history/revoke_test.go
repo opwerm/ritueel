@@ -56,6 +56,96 @@ func TestARecordOfRevokeIsReadAndASecondOne(t *testing.T) {
 	}
 }
 
+// The key that a person brought along ends by a record of revoke too: beside born keys, before and after one of them ended, and in
+// a bundle that holds no other key.
+func TestARecordOfRevokeOfTheAdoptedKeyIsRead(t *testing.T) {
+	later := severaltest.Born.Add(time.Hour)
+	for name, do := range map[string]func(*severaltest.Bundle){
+		"beside born keys": func(b *severaltest.Bundle) { b.Birth(); b.RevokeKey("A", openpgp.Superseded) },
+		"and later sets": func(b *severaltest.Bundle) {
+			b.Birth()
+			b.RevokeKey("A", openpgp.Compromised)
+			b.Bind("B", "sign", "daily", later)
+			b.RevokeKey("B", openpgp.Compromised)
+		},
+		"after both born keys ended": func(b *severaltest.Bundle) {
+			b.Birth()
+			b.RevokeKey("B", openpgp.Compromised)
+			b.RevokeKey("C", openpgp.Compromised)
+			b.RevokeKey("A", openpgp.Compromised)
+		},
+		"the only key": func(b *severaltest.Bundle) { b.RevokeKey("A", openpgp.Compromised) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := severaltest.New(t)
+			b.Adopt()
+			do(b)
+			if got := rvFindings(t, b); got != "" {
+				t.Errorf("findings: %s", got)
+			}
+		})
+	}
+}
+
+func TestAForgedRecordOfRevokeOfTheAdoptedKeyIsRefused(t *testing.T) {
+	at := severaltest.Born.Add(time.Hour)
+	for name, c := range map[string]struct {
+		born   bool
+		before func(*severaltest.Bundle)
+		edit   func(*severaltest.Bundle, *files.Record)
+		want   string
+	}{
+		"a subkey beside the revocation": {born: true, before: func(b *severaltest.Bundle) { b.AddSubkey("A", at) }, want: "exactly one revocation"},
+		"a revocation that is not the one of the adoption": {born: true, before: func(b *severaltest.Bundle) {
+			b.RemakeRevocation("A", openpgp.Compromised)
+		}, want: "not the one that the root.json of the key names"},
+		"the only key, with another revocation": {before: func(b *severaltest.Bundle) {
+			b.RemakeRevocation("A", openpgp.Compromised)
+		}, want: "not the one that the root.json of the key names"},
+		"the only key, with a subkey": {before: func(b *severaltest.Bundle) { b.AddSubkey("A", at) }, want: "exactly one revocation"},
+		"another reason": {born: true, edit: func(_ *severaltest.Bundle, r *files.Record) {
+			r.Revokes.Reason = files.ReasonSuperseded
+		}, want: "does not hold the reason"},
+		"the adopted key as the root beside born keys": {born: true, edit: func(b *severaltest.Bundle, r *files.Record) {
+			r.Root = &files.PlanRoot{Label: "A", Store: files.StoreSoftware, OpenPGP: b.Fingerprint("A"), Copyable: true}
+		}, want: "not that of the published key"},
+		"another set before": {edit: func(_ *severaltest.Bundle, r *files.Record) { r.Revokes.BaseSet = "trust/1-00000000" }, want: "base_set is not"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := severaltest.New(t)
+			b.Adopt()
+			if c.born {
+				b.Birth()
+			}
+			if c.before != nil {
+				c.before(b)
+			}
+			b.RevokeRecord("A", openpgp.Compromised, func(r *files.Record) {
+				if c.edit != nil {
+					c.edit(b, r)
+				}
+			})
+			if got := rvFindings(t, b); !strings.Contains(got, c.want) {
+				t.Errorf("no %q in the findings: %s", c.want, got)
+			}
+		})
+	}
+}
+
+// A record that names the adopted key and has no set of its own does not pass because an ordinary apply may bring that revocation.
+func TestARecordOfRevokeOfTheAdoptedKeyAddsTheRevocationItself(t *testing.T) {
+	b := rvBorn(t)
+	b.SetRevocation("A", openpgp.Superseded)
+	b.Bind("B", "sign", "daily", severaltest.Born.Add(time.Hour))
+	if got := rvFindings(t, b); got != "" {
+		t.Fatalf("an ordinary apply brings it: %s", got)
+	}
+	b.RevokeKey("A", openpgp.Superseded)
+	if got := rvFindings(t, b); !strings.Contains(got, "exactly one revocation") {
+		t.Errorf("a revoke of the key that is revoked already: %q", got)
+	}
+}
+
 func TestAForgedRecordOfRevokeIsRefused(t *testing.T) {
 	const (
 		notOne  = "exactly one revocation"
@@ -95,7 +185,11 @@ func TestAForgedRecordOfRevokeIsRefused(t *testing.T) {
 		{name: "the adopted key", edit: func(b *severaltest.Bundle, r *files.Record) {
 			r.Revokes.Label, r.Revokes.Fingerprint = "A", b.Fingerprint("A")
 			r.Applied = []any{map[string]any{"change": files.ChangeRevokeMainKey, "object": "openpgp/A"}}
-		}, want: "born on a card"},
+		}, want: other},
+		{name: "a key that no record made", edit: func(b *severaltest.Bundle, r *files.Record) {
+			r.Revokes.Label = "D"
+			r.Applied = []any{map[string]any{"change": files.ChangeRevokeMainKey, "object": "openpgp/D"}}
+		}, want: "does not name a main key"},
 		{name: "another set before", edit: func(_ *severaltest.Bundle, r *files.Record) {
 			r.Revokes.BaseSet = "trust/1-00000000"
 		}, want: "base_set is not"},

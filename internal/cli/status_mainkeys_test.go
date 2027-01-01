@@ -75,7 +75,8 @@ func TestStatusListsTheMainKeysWhatIsDueAndTheRetirement(t *testing.T) {
 	b.Bind("B", "authenticate", "ssh", now.Add(-2*time.Hour))
 	b.Bind("B", "encrypt", "", now.Add(-time.Hour))
 	_, out = mkStatus(t, b, severaltest.Born.AddDate(0, 7, 0))
-	mkWant(t, out, "retirement of key A: the overlap ended 2026-09-01T10:00:00Z; sign, authenticate and encrypt each have a live binding under key B; it may retire\n")
+	mkWant(t, out, "retirement of key A: the overlap ended 2026-09-01T10:00:00Z; sign, authenticate and encrypt each have a live binding under key B; it may retire\n"+
+		"  ritueel revoke A --reason superseded --key-dir DIR ends it; DIR is the key directory of its adoption\n")
 	if strings.Contains(out, "due under key") {
 		t.Errorf("nothing is due under B:\n%s", out)
 	}

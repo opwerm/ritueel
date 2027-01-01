@@ -471,6 +471,11 @@ func sameInputs(p *PlanOut, f *Found) error {
 // adoptedKeyFile is the name of the key file of an adopted key in the key directory.
 func adoptedKeyFile(label string) string { return label + ".openpgp.key.age" }
 
+// adoptedRevocationFile is the name of the stored revocation of an adopted key for the reason, in the key directory.
+func adoptedRevocationFile(label, reason string) string {
+	return label + ".revocation." + reason + ".pgp.age"
+}
+
 // openChangeStore is step 4: the key directory must hold the key file of the adopted key, and the store is opened over a session that asks for its
 // passphrase once.
 func (r *run) openChangeStore(p *changePrep) error {
@@ -523,7 +528,7 @@ func (r *run) openAdoptedKey(p *changePrep) error {
 		case classifyEntry(err) == entryRule:
 			said = "that passphrase is not accepted: " + ruleWords(err)
 		default:
-			return changeKeyError(what, st.Label, err)
+			return changeKeyError(what, "the key file "+adoptedKeyFile(st.Label), err)
 		}
 		if ferr := p.session.Forget(software.KeyFile); ferr != nil {
 			return ferr
@@ -536,12 +541,11 @@ func (r *run) openAdoptedKey(p *changePrep) error {
 }
 
 // changeKeyError is the error of a key file that did not open for another reason than its passphrase: a refusal of the file or of the key directory is a
-// refusal of the key store (exit code 4), and anything else is a fault of the source of the passphrase.
-func changeKeyError(what, label string, err error) error {
+// refusal of the key store (exit code 4), and anything else is a fault of the source of the passphrase. what names the passphrase and file the file.
+func changeKeyError(what, file string, err error) error {
 	back := func(reason, msg string) error {
 		return &BackendError{Reasons: []string{reason}, Msg: msg + "; nothing was written"}
 	}
-	file := "the key file " + adoptedKeyFile(label)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return back(ReasonKeyFile, "the key directory does not hold "+file)

@@ -33,7 +33,7 @@ func acAdopt(t *testing.T, algorithm exporttest.Algorithm) *rcFixture {
 		if r.code != ExitOK {
 			t.Fatalf("the adoption: (%d, %q)", int(r.code), r.stderr)
 		}
-		return &rcFixture{bundle: dir, keys: keys, fingerprint: k.Fingerprint, export: file, plan: plan, planDigest: digest}
+		return &rcFixture{bundle: dir, keys: keys, fingerprint: k.Fingerprint, secret: qtSecret(t, k.File), export: file, plan: plan, planDigest: digest}
 	})
 }
 

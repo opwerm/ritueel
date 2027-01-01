@@ -21,7 +21,7 @@ const (
 	revokeNoRemoval = "--removal is for a root key of a company: leave it out"
 	revokeRemoval   = "the root key of a company is revoked with two stored files: give --removal FILE too, the removal authorisation of the key, " +
 		"whose name ends in .removal.jws"
-	revokeNoMaterial          = "revoke needs --material FILE, the revocation file of the key; only a key of a certificate root of a company has none, and it needs --removal FILE alone"
+	revokeNoMaterial          = "revoke needs --material FILE, the revocation file of the key; the main key that you brought along takes --key-dir DIR in its place, the key directory of its adoption; only a key of a certificate root of a company has none, and it needs --removal FILE alone"
 	revokeCertificateMaterial = "the root of this company is a certificate root: its keys have no OpenPGP half and no revocation file, so leave --material out and give --removal FILE, the removal authorisation of the key"
 	revokeCompanyNoTerminal   = "the other root card signs the new root list, so revoke asks for its PIN at a terminal, and standard input is not a terminal: run it at a terminal"
 	removalUnread             = "the file of --removal cannot be read: give the removal authorisation of the key, a regular file"

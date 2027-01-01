@@ -102,8 +102,8 @@ func identOf(s *fkSnapshot) (*key, error) {
 
 // AdoptedPrimaryKey is the primary of an adopted key as [VerifyBackSignature] takes it, so that a request for a subkey
 // under it is checked by the code that checks every other one. The primary may be RSA with 4096 bits or Ed25519: it then
-// has no ECDSA key, and [PrimaryKey.PublicKey] is nil. The functions that check a signature made by a primary
-// ([VerifyBinding], [ReadRevocation]) are for primaries on P-384 and refuse such a signature. A nil key, a key that no
+// has no ECDSA key, and [PrimaryKey.PublicKey] is nil. [ReadRevocation] takes a revocation made by each kind of primary.
+// [VerifyBinding] is for primaries on P-384 and refuses a signature of another. A nil key, a key that no
 // reader made and a key whose primary is revoked are an [ErrParams].
 func AdoptedPrimaryKey(k *ForeignKey) (*PrimaryKey, error) {
 	if k == nil {
