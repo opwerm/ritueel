@@ -11,6 +11,9 @@ export const pinName = (pin: PinWanted) => `the ${pin.which === 'gpg' ? 'GPG PIN
 /** Said where the passphrase is chosen and where the root cards are put away. */
 export const PASSPHRASE_APART = 'Keep the passphrase and the root cards in different places: both together can set a new PIN.';
 
+/** Said on the step after "Use it on this computer" when the person said "Done" and saved no file. */
+export const useNotSaved = (card: string) => `The commands for this computer were not saved as a file: you find them again under Cards, ${card}, “Use it on this computer”.`;
+
 /** For whom an intermediate makes certificates. */
 export const USE_WORDS: Record<Use, string> = { servers: 'servers', clients: 'clients', both: 'servers and clients' };
 

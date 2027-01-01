@@ -1,8 +1,9 @@
 // The steps of this area that have no touches.
 import { Desk, KeyLane } from '../../draw/Desk';
 import { useEngine, useView } from '../../engine/context';
-import { list } from '../../lib/words';
-import { Actions, Button, DoneLine, H1, Lead } from '../../ui/bits';
+import { list, useNotSaved } from '../../lib/words';
+import { Actions, Button, DoneLine, H1, Lead, Quiet } from '../../ui/bits';
+import { T } from '../../ui/T';
 import type { StepProps } from '../area';
 
 const usePlugged = (name: string) => useView().cards.some((c) => c.name === name && c.plugged);
@@ -35,6 +36,11 @@ export function CardBack({ step }: StepProps<'card-back'>) {
     <>
       <H1>{`Put ${step.card || 'the root card'} back in its place.`}</H1>
       {say && <Lead>{say}</Lead>}
+      {step.useNotSaved && (
+        <Quiet say>
+          <T>{useNotSaved(step.useNotSaved)}</T>
+        </Quiet>
+      )}
       <Actions>
         <Button tone="main" onClick={() => back(true)}>
           It is back in its place

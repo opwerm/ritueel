@@ -69,6 +69,23 @@ describe('Use day-a on this computer', () => {
     expect(left(me.engine.view())).not.toContain('use-card');
   });
 
+  it('says on the next page that nothing was saved, and where the page is, when done with no file', () => {
+    const me = atUse();
+    void me.engine.act({ do: 'card-used', card: 'day-a' });
+    const said = wordsOf(drawn(me.engine.view()));
+    expect(said).toContain('were not saved as a file');
+    expect(said).toContain('Use it on this computer');
+  });
+
+  it('says nothing of it after a saved file, or after “Later”', () => {
+    const saved = atUse();
+    void saved.engine.act({ do: 'use-save', card: 'day-a' });
+    void saved.engine.act({ do: 'card-used', card: 'day-a' });
+    const later = atUse();
+    void later.engine.act({ do: 'card-use-later', card: 'day-a' });
+    for (const me of [saved, later]) expect(wordsOf(drawn(me.engine.view()))).not.toContain('were not saved as a file');
+  });
+
   it('stays as a thing left when the person leaves it for later, until they tick it', () => {
     const me = atUse();
     void me.engine.act({ do: 'card-use-later', card: 'day-a' });

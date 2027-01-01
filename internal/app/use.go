@@ -177,6 +177,16 @@ func useText(card, address, file string) (string, error) {
 	return b.String(), nil
 }
 
+// noteUseNotSaved writes on the step after [useCard] that the person said "done" and no file was saved, so that its page
+// can say where the commands are found again.
+func (l *Leader) noteUseNotSaved(note *string, card, answer string) {
+	l.s.update(func() {
+		if answer == actCardUsed && l.s.saved[card] == nil {
+			*note = card
+		}
+	})
+}
+
 // useCard is the step: it ends when the person says that the computer uses the card, or leaves it for later. The job keeps
 // the answer, in answer: a goal that was stopped after it does not ask again, and a line for later is added when the goal ends. The
 // bundle does not keep it, so after a restart of the program the question comes again.

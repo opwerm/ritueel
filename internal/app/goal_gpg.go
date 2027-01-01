@@ -233,7 +233,13 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 	if f.Window {
 		add(useCard(j.days[0], use, &j.use))
 	}
-	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: away, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: j.putAway})
+	last := &AwayStep{Base: Base{Kind: "root-away", Part: away, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}
+	add(Work{View: last, Do: func(ctx context.Context, l *Leader) error {
+		if f.Window {
+			l.noteUseNotSaved(&last.UseNotSaved, j.days[0], j.use)
+		}
+		return j.putAway(ctx, l)
+	}})
 	return out
 }
 

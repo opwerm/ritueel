@@ -18,7 +18,7 @@ type MakeStep = StepBase &
      */
     | { kind: 'root-certificate'; colour?: Colour; both: boolean; newOf?: string }
     /** The root cards go to their places. Without cards it is the two places with the files (Now.places). */
-    | { kind: 'root-away'; cards: string[] }
+    | { kind: 'root-away'; cards: string[]; useNotSaved?: string }
   );
 
 export type RootAct =

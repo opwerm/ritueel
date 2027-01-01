@@ -348,7 +348,7 @@ const rootSteps = {
   'root-name': base,
   'root-make': { ...base, thing },
   'root-certificate': { ...base, colour: maybe(colour), both: flag, newOf: maybe(text) },
-  'root-away': { ...base, cards: texts },
+  'root-away': { ...base, cards: texts, useNotSaved: maybe(text) },
   'sign-program': base,
   'sign-get': base,
   'sign-open': base,
@@ -360,7 +360,7 @@ const rootSteps = {
 };
 const changeSteps = {
   'new-card-now': { ...base, card: text, here: maybe(text) },
-  'card-back': { ...base, card: text, apartFrom: maybe(text) },
+  'card-back': { ...base, card: text, apartFrom: maybe(text), useNotSaved: maybe(text) },
   'end-key': { ...base, card: text, sure: texts },
   'old-cards': { ...base, cards: texts },
   'by-itself': { ...base, thing, lead: text, done: text, after: text, working: text, ready: text },

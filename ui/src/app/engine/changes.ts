@@ -91,7 +91,7 @@ export type ChangesStep = StepBase &
     | /** After the keys of a lost day-to-day card ended: a new card now, or not now. `here`: the root card that is plugged in. */
     { kind: 'new-card-now'; card: string; here?: string }
     /** One root card goes back. `apartFrom` is the other card of the pair. */
-    | { kind: 'card-back'; card: string; apartFrom?: string }
+    | { kind: 'card-back'; card: string; apartFrom?: string; useNotSaved?: string }
     /** A key on a lost root card is ended: choose the folder with the files that can end it. `sure`: what ends for ever. */
     | { kind: 'end-key'; card: string; sure: string[] }
     /** Cards that hold no valid key any more. */
