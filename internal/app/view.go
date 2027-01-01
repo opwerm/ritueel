@@ -284,6 +284,14 @@ type NewCardNowStep struct {
 	Here string `json:"here,omitempty"`
 }
 
+// RootNameStep is the step "name your root".
+type RootNameStep struct {
+	Base
+	Labels List[string] `json:"labels"`
+	// Test: the names of the certificates end in " (TEST ONLY)".
+	Test bool `json:"test,omitempty"`
+}
+
 // CardBackStep puts one root card back in its place. ApartFrom is the other card of the pair. A signature names neither: either
 // card can have signed.
 type CardBackStep struct {

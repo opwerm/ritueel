@@ -9,7 +9,8 @@ export type RootStep = SignStep | MakeStep;
 
 type MakeStep = StepBase &
   (
-    | { kind: 'root-name' }
+    /** `labels` are those of the keys that the goal makes. `test`: the certificates carry the mark of test keys. */
+    | { kind: 'root-name'; labels?: string[]; test?: boolean }
     /** The cloud service or ritueel makes the root key by itself. */
     | { kind: 'root-make'; thing: Thing }
     /**
@@ -56,3 +57,10 @@ export function rootNameProblem(name: string): 'empty' | 'signs' | undefined {
   if (!name) return 'empty';
   return name.length <= ROOT_NAME_LONGEST && /^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$/.test(name) ? undefined : 'signs';
 }
+
+/** What the certificates of a root with this name will be called. ritueel adds " Root " and a label to the name. */
+export const rootCertificateNames = (name: string, labels: readonly string[], test?: boolean): string[] =>
+  labels.map((label) => `${name.trim()} Root ${label}${test ? ' (TEST ONLY)' : ''}`);
+
+/** The name ends in the word that ritueel adds itself. It is a hint only: the name is sent as typed. */
+export const endsInRoot = (name: string): boolean => /(^|[ -])root *$/i.test(name);

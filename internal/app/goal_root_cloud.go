@@ -98,8 +98,7 @@ func cloudMade(f *Facts) bool { return f.Root != nil && f.Root.Made }
 func (j *cloudRootJob) Outline(*Facts) Outline {
 	out := Outline{Title: "Make my own certificate root", Way: wayRoot, Place: placeCloud, Parts: []string{"Prepare", "Root key", "Root certificate"}, Later: true}
 	add := func(w Work) { out.Steps = append(out.Steps, w) }
-	add(Work{View: plain(StepRootName, 0, "Name your root", "a name for it"),
-		Done: func(f *Facts) bool { return j.name != "" || f.Root != nil && f.Name != "" }, Do: j.askName})
+	add(rootNameWork(func(f *Facts) bool { return j.name != "" || f.Root != nil && f.Name != "" }, j.askName, "A"))
 	add(Work{View: plain(StepCloudSettings, 0, "Say the account and the roles", "the account, two Regions and four role ARNs"),
 		Done: func(f *Facts) bool { return f.Root != nil && f.Root.Cloud }, Do: j.askSettings})
 	add(signInWork(j, 0, func(l *Leader) string { return l.s.dir }, cloudMade, cloudAdminKey, cloudCeremonyKey))

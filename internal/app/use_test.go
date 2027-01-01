@@ -127,3 +127,18 @@ func TestDoneWithNoSavedFileIsSaidOnTheNextStep(t *testing.T) {
 		})
 	}
 }
+
+// The same note stands on "Put … back in its place" when a day-to-day card is added.
+func TestDoneWithNoSavedFileIsSaidWhenACardIsAdded(t *testing.T) {
+	t.Parallel()
+	r := made(t)
+	r.wish(r.addCard())
+	r.walk(at("use-card", PhaseForm))
+	if err := r.do(`{"do":"card-used","card":"day-b"}`); err != nil {
+		t.Fatal(err)
+	}
+	v := r.walk(at("card-back", PhaseForm))
+	if step := v.Goal.Steps[v.Goal.At].(*CardBackStep); step.UseNotSaved != "day-b" {
+		t.Errorf("the step says %q", step.UseNotSaved)
+	}
+}

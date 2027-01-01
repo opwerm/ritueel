@@ -26,6 +26,8 @@ func mgRoot(news string) (string, bool) {
 		return "1", true
 	case strings.HasPrefix(last, "Type a name and press Enter"):
 		return mgRootName, true
+	case strings.HasPrefix(last, "Press Enter to keep this name"):
+		return "", true
 	}
 	return "", false
 }

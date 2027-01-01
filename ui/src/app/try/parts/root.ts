@@ -198,7 +198,7 @@ export function goal(world: World, want: Want): MadeGoal {
   const cards = want.place === 'cards';
   const fresh = cards && !pair ? names : [];
   const steps: MadeStep[] = [
-    { step: { kind: 'root-name', part: 0, title: 'Name your root', needs: 'a name for it' } },
+    { step: { kind: 'root-name', part: 0, title: 'Name your root', needs: 'a name for it', labels: want.place === 'cards' ? ['A', 'B'] : ['A'] } },
     // A key in AWS KMS takes no passphrase of ritueel.
     ...(world.locked || want.place === 'cloud' ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
     ...fresh.map(
