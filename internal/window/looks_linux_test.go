@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -58,8 +59,7 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 	}
 	no := func(end <-chan secretEnd) {
 		t.Helper()
-		k.click("no", 1)
-		if got := take(t, end); !errors.Is(got.err, question.ErrNo) {
+		if got := clickUntil(k, "no", end); !errors.Is(got.err, question.ErrNo) {
 			t.Errorf("the no gave %v", got.err)
 		}
 	}
@@ -118,8 +118,7 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 	k.settled("Say yes to this plan.")
 	k.page("the reason at the name", `!document.getElementById('field-problem').hidden`)
 	look("9-wrong-name")
-	k.click("no", 1)
-	if err := take(t, yes); !errors.Is(err, question.ErrNo) {
+	if err := clickUntil(k, "no", yes); !errors.Is(err, question.ErrNo) {
 		t.Errorf("the no gave %v", err)
 	}
 
@@ -127,16 +126,14 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 	yes = k.confirm(plan)
 	k.settled("Say yes to this plan.")
 	look("10-yes-by-email")
-	k.click("no", 1)
-	if err := take(t, yes); !errors.Is(err, question.ErrNo) {
+	if err := clickUntil(k, "no", yes); !errors.Is(err, question.ErrNo) {
 		t.Errorf("the no gave %v", err)
 	}
 
 	step := k.begin(testStep())
 	k.settled("Make root-a ready.")
 	look("11-step")
-	k.click("no", 1)
-	if err := take(t, step); !errors.Is(err, question.ErrNo) {
+	if err := clickUntil(k, "no", step); !errors.Is(err, question.ErrNo) {
 		t.Errorf("the no gave %v", err)
 	}
 
@@ -156,4 +153,20 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 	}
 	k.page("the page that asks for no secret", `document.readyState === 'complete' && !!document.getElementById('leave')`)
 	look("13-no-field")
+}
+
+// clickUntil clicks a button until its question ends. Right after a window takes its size back, the browser may still
+// send a click to the place that the button had before, and the click is lost.
+func clickUntil[T any](k *kit, id string, from <-chan T) T {
+	k.t.Helper()
+	for range 4 {
+		k.click(id, 1)
+		select {
+		case v := <-from:
+			return v
+		case <-time.After(3 * time.Second):
+		}
+	}
+	k.click(id, 1)
+	return take(k.t, from)
 }
