@@ -59,7 +59,7 @@ func planStandbyVisit(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, p
 	}
 	var standby *personalstate.MainKey
 	if publishedOf(found.Key) != nil {
-		standby = liveStandby(found.Key)
+		standby = found.Key.LiveStandby()
 	}
 	if standby == nil {
 		return &UsageError{Msg: standbyWords(SoftwareKey(found.Key)) + "; this bundle has no standby key that is not revoked"}
@@ -176,7 +176,7 @@ func standbyKey(st *personalstate.State, label, fingerprint string) *personalsta
 	if st == nil {
 		return nil
 	}
-	if s := liveStandby(st); s != nil && s.Label == label && s.Fingerprint == fingerprint {
+	if s := st.LiveStandby(); s != nil && s.Label == label && s.Fingerprint == fingerprint {
 		return s
 	}
 	return nil
@@ -199,6 +199,9 @@ func (r *run) signedCertificate() ([]byte, string) {
 func (r *run) rootKeyWords() string {
 	if r.plan.renewsStandby() {
 		return "the standby key"
+	}
+	if k := r.signsAsReplaced(); k != nil {
+		return "the earlier main key " + jsonset.EscapeExact(k.Label)
 	}
 	return "the published key"
 }

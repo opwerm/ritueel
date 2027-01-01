@@ -444,8 +444,8 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, &checkFault{what: checkTrustSet, err: err}
 	}
-	if r.plan.underAdopted() {
-		st = st.AdoptedState() // the subkeys of the adopted key changed, and the published key stays the active one
+	if r.plan.underEarlier() {
+		st = st.EarlierState(made.Fingerprint) // the subkeys of an earlier key changed, and the published key stays the active one
 	}
 	held := st.CertificateSHA256 == made.CertificateSHA256 && st.Fingerprint == made.Fingerprint
 	if r.plan.renewsStandby() {
@@ -468,7 +468,7 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		k.end = timeText(r.state.End) // a make or a renewal with no extension leaves the end of the key as it was
 	}
 	store := storeSoftware
-	if r.underRoot() || r.plan.SignsNothing() && !r.plan.underAdopted() {
+	if r.underRoot() || r.plan.SignsNothing() && r.plan.Plan.Root.Store == files.StorePIV {
 		store = files.StorePIV
 	}
 	done := &Done{

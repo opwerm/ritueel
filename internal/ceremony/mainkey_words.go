@@ -23,6 +23,8 @@ func (p *PlanOut) mainKeyWords() []string {
 	if b.Adopted != nil {
 		adopted = esc(b.Adopted.Label)
 	}
+	// c is the published key that a new pair replaces, on its root card
+	c := b.Certifier
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 	}
@@ -33,6 +35,13 @@ func (p *PlanOut) mainKeyWords() []string {
 			fmt.Sprintf("makes the two main keys of a key for software on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
 			fmt.Sprintf("each key names the release address and no person; %s certifies %s; the trust set gets the keyring file of both public keys", esc(published.Label), esc(standby.Label)),
 			"apply runs it at a terminal, with --revocation-dir")
+	case c != nil:
+		lines = append(lines,
+			fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
+			fmt.Sprintf("they replace your published key %s (%s), which certifies both on its root card %s, serial %s, row %d, slot %s",
+				esc(c.Label), esc(c.Fingerprint), esc(c.Card), esc(c.Serial), c.Row, esc(c.Slot)),
+			fmt.Sprintf("%s certifies %s; both the key %s and the key %s are valid until the overlap ends", esc(published.Label), esc(standby.Label), esc(c.Label), esc(published.Label)),
+			"apply runs it at a terminal, with --revocation-dir; the three root cards are plugged in at the same time")
 	case adopted != "":
 		lines = append(lines,
 			fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
@@ -48,6 +57,9 @@ func (p *PlanOut) mainKeyWords() []string {
 	for _, k := range b.Keys {
 		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)))
 	}
+	if c != nil {
+		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its PIN", esc(c.Card), esc(c.Serial)))
+	}
 	if adopted != "" {
 		lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", adopted))
 	}
@@ -58,9 +70,17 @@ func (p *PlanOut) mainKeyWords() []string {
 	if adopted != "" {
 		lines = append(lines, fmt.Sprintf("  the passphrase of the key file of %s", adopted))
 	}
+	if c != nil {
+		lines = append(lines,
+			"  the passphrase of the sealed file of each new root card",
+			fmt.Sprintf("  the PIN of the root card %s, once", esc(c.Card)),
+			"  the PIN of each new root card, once; the factory PIN is never sent")
+	} else {
+		lines = append(lines,
+			"  the passphrase of the sealed file of each root card",
+			"  the PIN of each root card, once; the factory PIN is never sent")
+	}
 	lines = append(lines,
-		"  the passphrase of the sealed file of each root card",
-		"  the PIN of each root card, once; the factory PIN is never sent",
 		fmt.Sprintf("signatures: %d; none can be fixed before the keys are born, so each is derived from a key made in this ceremony", len(p.MainKeySignatures)))
 	lines = append(lines, p.mainSignatureWords()...)
 	lines = append(lines, fmt.Sprintf("the certifications (%s) end after %d months", kindOpenPGPVouch, certificationLives),
@@ -70,11 +90,19 @@ func (p *PlanOut) mainKeyWords() []string {
 		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the key (%s) and %d for signatures",
 			esc(k.Card), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
 	}
+	if c != nil {
+		_, certifies := cardTouches(files.MainKeyPlan{Label: c.Label}, p.MainKeySignatures)
+		lines = append(lines, fmt.Sprintf("  card %s: %d, for signatures only; nothing on it is changed", esc(c.Card), certifies))
+	}
 	if adopted != "" {
 		lines = append(lines, fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted))
 	}
+	two := "two"
+	if c != nil {
+		two = "two new"
+	}
 	lines = append(lines,
-		"  touches 1 and 2 prove the management keys of the two cards before an attempt is opened: one that is missed ends the run, changes no card and leaves nothing to close",
+		"  touches 1 and 2 prove the management keys of the "+two+" cards before an attempt is opened: one that is missed ends the run, changes no card and leaves nothing to close",
 		"  a touch that is missed after them stops the birth",
 		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
 	lines = append(lines, halfBornWords(b)...)
@@ -82,7 +110,7 @@ func (p *PlanOut) mainKeyWords() []string {
 	switch {
 	case software:
 		lines = append(lines, "these keys sign no release by themselves: a signing key on a day-to-day card is bound below the published key in a ceremony of its own, after this one")
-	case adopted != "":
+	case adopted != "" || c != nil:
 		lines = append(lines, p.overlapWords()...)
 		lines = append(lines, "a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own")
 	default:
@@ -91,6 +119,10 @@ func (p *PlanOut) mainKeyWords() []string {
 	lines = append(lines, "writes into the bundle:")
 	for _, w := range b.Writes {
 		lines = append(lines, "  "+jsonset.Escape(w))
+	}
+	if c != nil {
+		lines = append(lines,
+			"copies unchanged into the new trust set every other file of the present one: the .pgp and .asc of each other main key, revoked ones too, and each vouch file")
 	}
 	lines = append(lines, "writes these revocation files to a folder apart from the bundle and the cards:")
 	for _, f := range b.RevocationFiles {
@@ -256,15 +288,25 @@ func leftBehindWords(b *files.MainKeyBirthPlan) []string {
 	return lines
 }
 
-// overlapWords says when the overlap ends, how many days after the day of the ceremony that is, when the adopted key may be retired, and when that key
-// ends by itself. The reader of the plan held both times to their forms.
+// overlapWords says when the overlap ends, how many days after the day of the ceremony that is, when the replaced key may be retired, and when that key
+// ends by itself: the adopted key, or the published key that a new pair replaces. The reader of the plan held both times to their forms.
 func (p *PlanOut) overlapWords() []string {
 	b, esc := p.MainKeyBirth, jsonset.EscapeExact
-	adopted, until := esc(b.Adopted.Label), esc(b.OverlapUntil)
+	until := esc(b.OverlapUntil)
 	day, _ := time.Parse(time.DateOnly, b.OverlapUntil)
 	born := p.Time.UTC().Truncate(24 * time.Hour)
+	ends := fmt.Sprintf("the overlap ends on %s, %d days after this ceremony", until, int(day.Sub(born)/(24*time.Hour)))
+	if c := b.Certifier; c != nil {
+		// the plan is refused when this key ends before the overlap does, so its own end needs no line
+		return []string{
+			ends,
+			fmt.Sprintf("the key %s is ended only after that day, and only when signing, sign-in and encryption work under the new key", esc(c.Label)),
+			fmt.Sprintf("keep the root card %s until then: with it you revoke the daily keys of the key %s when their card is lost", esc(c.Card), esc(c.Label)),
+		}
+	}
+	adopted := esc(b.Adopted.Label)
 	lines := []string{
-		fmt.Sprintf("the overlap ends on %s, %d days after this ceremony", until, int(day.Sub(born)/(24*time.Hour))),
+		ends,
 		fmt.Sprintf("the key %s is retired only after that day, and only when signing, sign-in and encryption work under the new key", adopted),
 	}
 	if b.Adopted.Ends == "" {

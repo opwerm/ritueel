@@ -44,6 +44,8 @@ type pubRun struct {
 	typed      string
 	noTerminal bool
 	noNetwork  bool
+	// later moves the clock of the runs, a month after the birth of the first keys.
+	later time.Duration
 }
 
 // pubNew is a bundle with one adopted key and the two built-in servers, which are empty.
@@ -73,7 +75,7 @@ func (p *pubRun) runIn(dir string, args ...string) (cli.ExitCode, string, string
 	var stdout, stderr bytes.Buffer
 	env := cli.Env{
 		Stdin: strings.NewReader(p.typed), Stdout: &stdout, Stderr: &stderr, StdinIsTerminal: !p.noTerminal,
-		Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) },
+		Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0).Add(p.later) },
 		Network: p.w, ConfigDir: p.config,
 	}
 	if p.noNetwork {
@@ -220,6 +222,37 @@ func TestPublishSendsEveryMainKeyAndMailsForTheActiveOne(t *testing.T) {
 	q.want(cli.ExitOK, "publish", "--key", "B")
 	if n := len(q.w.At(publish.Ubuntu).Keys); n != 1 {
 		t.Errorf("%d keys were sent with --key", n)
+	}
+}
+
+// pubPair is a bundle whose published key B is replaced by the new pair D and E, and the signing key that B has on the day-to-day card day-old. The runs
+// are some weeks after that birth.
+func pubPair(t *testing.T) (p *pubRun, old string) {
+	t.Helper()
+	p = pubNew(t)
+	p.b, p.later = severaltest.New(t), 70*24*time.Hour
+	p.b.FirstBirth(nil)
+	p.settings(pubSettings)
+	old = p.b.BindCard("B", "sign", "old", severaltest.Card{Name: "day-old", Serial: "7000002"}, true, severaltest.Born.Add(time.Hour))
+	p.b.NewPair(severaltest.Pair{First: "D", Second: "E", By: "B"})
+	return p, old
+}
+
+// During the overlap of a new pair (record 0035) the replaced key B and the new published key D are both sent, and the mail of the address
+// is asked for D only. Once B is ended, its ended public key is sent.
+func TestPublishSendsBothPublishedKeysOfANewPair(t *testing.T) {
+	p, _ := pubPair(t)
+	o := p.object(cli.ExitOK, "publish")
+	if len(o.Servers) != 2 || states(o.Servers[0].Keys) != "B same taken, C same taken, D waits-for-mail taken mailed, E same taken" {
+		t.Errorf("%+v", o.Servers)
+	}
+	p.b.RevokeKey("B", openpgp.Superseded)
+	if o := p.object(cli.ExitOK, "publish", "--look", "--key", "B", "--leave-out", publish.OpenPGPOrg); len(o.Servers) != 1 || states(o.Servers[0].Keys) != "B older" {
+		t.Errorf("before the send: %+v", o.Servers)
+	}
+	p.want(cli.ExitOK, "publish", "--key", "B", "--leave-out", publish.OpenPGPOrg)
+	if o := p.object(cli.ExitOK, "publish", "--look", "--key", "B", "--leave-out", publish.OpenPGPOrg); len(o.Servers) != 1 || states(o.Servers[0].Keys) != "B same" {
+		t.Errorf("after the send: %+v", o.Servers)
 	}
 }
 

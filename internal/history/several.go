@@ -133,7 +133,7 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			ck.col.add(RecordInvalid, record, "it says that the person had no key before, and not exactly one root.json that it lists says so")
 		}
 	}
-	ck.noteStandbyBirth(folder, rec, named)
+	ck.noteBirth(folder, rec, named)
 	return nil
 }
 

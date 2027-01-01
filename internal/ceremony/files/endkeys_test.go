@@ -75,6 +75,12 @@ func TestThePlanOfEndedKeysIsHeldToItsShape(t *testing.T) {
 	if r == nil || r.DayCard != "" || len(r.Subkeys) != 2 || r.Subkeys[0].Reason != "compromised" || r.Subkeys[0].Delegation != "work" || r.Subkeys[1].Reason != "superseded" || len(r.Added) != 0 {
 		t.Errorf("the common form: %+v", r)
 	}
+	// the key that a new pair of main keys replaces ends its keys on its own root card, beside the published key
+	replaced := subkeyChangesDoc()
+	replaced["subkey_changes"].(map[string]any)["published"] = strings.Repeat("b", 40)
+	if r := planBack(t, replaced).ChangesSubkeys(); r.RootCard == nil || r.Fingerprint == r.Published {
+		t.Errorf("the plan of a replaced key: %+v", r)
+	}
 	at := func(i int, name string, value any) func(map[string]any) {
 		return func(m map[string]any) {
 			m["subkey_changes"].(map[string]any)["ended"].([]any)[i].(map[string]any)[name] = value
@@ -91,7 +97,7 @@ func TestThePlanOfEndedKeysIsHeldToItsShape(t *testing.T) {
 		"version 1":                    {set("version", 1), "version"},
 		"a label":                      {of("label", "BB"), "subkey_changes.label"},
 		"a fingerprint":                {of("fingerprint", "x"), "subkey_changes.fingerprint"},
-		"another published key":        {of("published", strings.Repeat("b", 40)), "subkey_changes.root_card"},
+		"a published key":              {of("published", "x"), "subkey_changes.published"},
 		"a certificate digest":         {of("certificate_sha256", "x"), "subkey_changes.certificate_sha256"},
 		"no root card":                 {func(m map[string]any) { delete(m["subkey_changes"].(map[string]any), "root_card") }, "subkey_changes.root_card"},
 		"no subkeys":                   {of("ended", []any{}), "subkey_changes.ended"},

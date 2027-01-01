@@ -33,11 +33,7 @@ func (r *reader) person(insp *history.Inspection) bool {
 	var standby, brought *personalstate.MainKey
 	if p := st.Published(); p != nil {
 		top, place, kind = *p, "cards", "card"
-		for i := range st.MainKeys {
-			if k := &st.MainKeys[i]; k.Role == personalstate.RoleStandby && !k.Revoked {
-				standby = k
-			}
-		}
+		standby = st.LiveStandby()
 		brought = st.Adopted()
 	}
 	if top.Revoked {

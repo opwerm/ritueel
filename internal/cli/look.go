@@ -94,6 +94,7 @@ type bundleLook struct {
 const (
 	holdsPublished    = "published-main-key"
 	holdsStandby      = "standby-main-key"
+	holdsReplaced     = "replaced-main-key"
 	holdsFormer       = "revoked-main-key"
 	holdsRootKey      = "root-key"
 	holdsSign         = "sign"
@@ -334,6 +335,8 @@ func personalCards(cards []heldCard, fsys fsx.FS, st *personalstate.State, res *
 			what = holdsFormer
 		case k.Role == personalstate.RoleStandby:
 			what = holdsStandby
+		case k.Role == personalstate.RoleReplaced:
+			what = holdsReplaced
 		}
 		c.kind = cmp.Or(c.kind, wanted.CardRoot)
 		c.holds = append(c.holds, what)

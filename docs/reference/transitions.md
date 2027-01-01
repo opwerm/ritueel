@@ -144,6 +144,8 @@ The adopted primary's certification of each new primary is also inside the new p
 
 A published primary on a card that is lost, broken or stolen is revoked with `compromised`, and the standby takes over ([the steps](/reference/personal-openpgp/#when-the-published-primary-is-lost)). `revoke` writes the trust set with the revoked certificate still in it; no root list is involved. Built, and proven with test keys only ([rehearsals](../research/rehearsals-on-real-cards-2026-12-27.md)).
 
+A published primary and its standby can be replaced by [a new pair](/reference/personal-openpgp/#a-new-pair-of-main-keys), on two more root cards. The published primary of before certifies both, and binds nothing new after that: new daily keys are bound under the new one. It still revokes the keys of its own lost day-to-day cards. It ends [with the revocation made at its birth](/reference/cli/#end-a-main-key-that-a-new-pair-replaced), under the checks `target-required`, `overlap-open` and `still-needed` above. Its standby may end on any day. One replacement goes on at a time: no new pair is planned while an older primary, other than such a standby, is not ended. Built, and tested on simulated cards only.
+
 ## What each state does to the trust files
 
 | Trust file | `active` | `retired` | `revoked` |

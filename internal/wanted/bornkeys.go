@@ -41,6 +41,9 @@ var bornKeyMembers = append(slices.Clone(keyMembers),
 	member{name: keyUserIDs},
 )
 
+// whyRetireOn refuses retire_on and retire_reason at a key that no key of the file replaces.
+const whyRetireOn = "is for the adopted key only, or for a published key that another published key of this file replaces"
+
 // born reports whether the key is one that is born on a root card: the role published or standby.
 func (k Key) born() bool { return k.Role == RolePublished || k.Role == RoleStandby }
 
@@ -107,7 +110,14 @@ func RetireReasonFault(r string) string {
 // bornKey reads the members of a key of the role published or standby. It has no fingerprint and no day of
 // expiry: it is not born when the file is written.
 func (km *mapping) bornKey(k *Key, at string) error {
-	if err := km.refuseMembers(at, "is for the adopted key only", "fingerprint", "valid_until", keyRetireOn, keyRetireReason); err != nil {
+	if err := km.refuseMembers(at, "is for the adopted key only", "fingerprint", "valid_until"); err != nil {
+		return err
+	}
+	if k.Role != RolePublished {
+		if err := km.refuseMembers(at, whyRetireOn, keyRetireOn, keyRetireReason); err != nil {
+			return err
+		}
+	} else if err := km.retirement(&k.RetireOn, &k.RetireReason, at); err != nil {
 		return err
 	}
 	need := []string{keyCard, keyUserIDs}
@@ -185,8 +195,35 @@ func (km *mapping) keyUserIDs(k *Key, at string) error {
 	return nil
 }
 
-// checkKeys judges the keys of a root file against each other. No role is there twice.
-func (m *mapping) checkKeys(keys []Key) error {
+// takeReplaced takes the published key that a new pair replaces out of the keys of a root file (record 0035): of two keys
+// of the role published, the one that the other names in replaces. It is the zero Key when the file has no such key.
+func (m *mapping) takeReplaced(keys []Key) ([]Key, Key, error) {
+	var published []int
+	for i, k := range keys {
+		if k.Role == RolePublished {
+			published = append(published, i)
+		}
+	}
+	if len(published) < 2 {
+		return keys, Key{}, nil
+	}
+	a, b := keys[published[0]], keys[published[1]]
+	old := published[0]
+	if a.Replaces == b.Label {
+		old = published[1]
+	}
+	if len(published) > 2 || (a.Replaces == b.Label) == (b.Replaces == a.Label) {
+		k := keys[published[len(published)-1]]
+		return nil, Key{}, errorf(m.d.file.Path, k.line, fmt.Sprintf("%s[%d].role published is used twice: at most one key is published, and a second one stands only when one of the two names the other in replaces",
+			rootMemberKeys, published[len(published)-1]+1))
+	}
+	replaced := keys[old]
+	return slices.Delete(slices.Clone(keys), old, old+1), replaced, nil
+}
+
+// checkKeys judges the keys of a root file against each other. No role is there twice: replaced is the one published key
+// that [mapping.takeReplaced] took out.
+func (m *mapping) checkKeys(keys []Key, replaced Key) error {
 	var adopted, published, standby *Key
 	for i := range keys {
 		switch keys[i].Role {
@@ -204,10 +241,16 @@ func (m *mapping) checkKeys(keys []Key) error {
 		return fail(standby, "a key of the role standby stands only beside a key of the role published; after a takeover, give this key the role published, with replaces and overlap_until")
 	case published != nil && published.First && adopted != nil:
 		return fail(published, "replaces of the published key is none, and this file lists an adopted key: write the label of the adopted key, or take that key out if you never had it")
-	case published != nil && !published.First && (adopted == nil || published.Replaces != adopted.Label):
-		return fail(published, "replaces of the published key must be the label of the adopted key of this file")
+	case published != nil && adopted != nil && published.Replaces != adopted.Label:
+		return fail(published, "replaces of the published key must be the label of the adopted key of this file. A new pair of main keys replaces the key that is published now: the file then lists the two new keys, and no adopted key")
+	case published != nil && published.Replaces == published.Label:
+		return fail(published, "the published key names itself in replaces: write the label of the key that it replaces")
+	case published != nil && !published.RetireOn.IsZero():
+		return fail(published, "the member retire_on "+whyRetireOn)
 	case standby != nil && published.Card == standby.Card:
 		return fail(standby, "the published key and the standby are on one card: each needs a root card of its own")
+	case replaced.Label != "" && (published.Card == replaced.Card || standby != nil && standby.Card == replaced.Card):
+		return fail(published, "a new main key is on the card of the key "+replaced.Label+", which it is to replace: each needs a root card of its own")
 	case adopted != nil && !adopted.RetireOn.IsZero() && published == nil:
 		return fail(adopted, "retire_on stands only beside a published key that replaces this one")
 	}

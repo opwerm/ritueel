@@ -431,8 +431,9 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 		},
 		"more vouch files than a set has": {
 			change: func(w *severalWorld, bn *birth) {
-				for i := range 62 {
-					bn.vouches["openpgp-"+string(rune('D'+i/3))+"-by-"+string(rune('A'+i%3))+".pgp"] = []byte("x")
+				for i := range 62 { // each names a key of the birth: a vouch of two older keys is that of a new pair
+					other := string(rune('D' + i/4))
+					bn.vouches["openpgp-"+[]string{other + "-by-B", other + "-by-C", "B-by-" + other, "C-by-" + other}[i%4]+".pgp"] = []byte("x")
 				}
 			},
 			words: "more files than a set does",

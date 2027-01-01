@@ -14,8 +14,9 @@ import (
 	"ritueel.id/ritueel/internal/personalstate"
 )
 
-// This file is what the run of a birth does more for one new standby key (record 0008, rule 34): the present trust
-// set, the proof of the PIN of the published key and the whole new set.
+// This file is what the run of a birth does more when the published key certifies it on its card, for one new standby key
+// (record 0008, rule 34) and for a new pair (record 0035): the present trust set, the proof of the PIN of the published
+// key and the whole new set.
 
 // judgePresent reads the newest trust set, which holds the published key, and holds it to the rules of a set.
 func (s *mainRun) judgePresent(fsys fsx.FS, st *personalstate.State) error {
@@ -107,13 +108,17 @@ func (s *mainRun) proveCertifier() error {
 	return signer.Prove(s.ctx)
 }
 
-// standbyIn is the input of the make step for one standby: its card is opened by the make step, and both PINs are
-// proven already.
-func (s *mainRun) standbyIn() ([]MainKeyCard, *MainKeyCertifierIn) {
-	return []MainKeyCard{{PIN: s.pins[0], ManagementKey: s.keys[0], Proven: true, Doomed: s.old.doomed[0], Named: s.old.named,
-		OpenBirth: func(ctx context.Context) (MainKeyBirthCard, error) { return s.birthCard(ctx, 0) },
-		Sign:      func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, 0) },
-	}}, &MainKeyCertifierIn{Certificate: s.certifierFile(), PIN: s.certPIN, proven: s.signer}
+// certifiedIn is the input of the make step for a birth that the published key certifies: the cards of the new keys are
+// opened by the make step, and every PIN is proven already.
+func (s *mainRun) certifiedIn() ([]MainKeyCard, *MainKeyCertifierIn) {
+	cards := make([]MainKeyCard, len(s.birth.Keys))
+	for i := range cards {
+		cards[i] = MainKeyCard{PIN: s.pins[i], ManagementKey: s.keys[i], Proven: true, Doomed: s.old.doomed[i], Named: s.old.named,
+			OpenBirth: func(ctx context.Context) (MainKeyBirthCard, error) { return s.birthCard(ctx, i) },
+			Sign:      func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, i) },
+		}
+	}
+	return cards, &MainKeyCertifierIn{Certificate: s.certifierFile(), PIN: s.certPIN, proven: s.signer}
 }
 
 // wholeSet adds to the files that were made every other file of the present trust set, byte for byte, and judges the

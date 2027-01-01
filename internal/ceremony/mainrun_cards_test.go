@@ -175,7 +175,7 @@ func mrCardCases() map[string]mrCards {
 			says: []string{"3 cards are connected, at USB ports 3-1, 3-2, 3-3, and only the root cards root-a and root-b take part: take out every other card, " +
 				"because a YubiKey can type characters when it is touched, and they would go into a question that has one try, such as the one for a PIN"},
 			ask: func(ask ceremony.MainKeyCards) bool {
-				return ask.Connected == 3 && len(ask.Missing) == 0 && ask.Both[0].Card == "root-a" && ask.Both[1].Card == "root-b"
+				return ask.Connected == 3 && len(ask.Missing) == 0 && len(ask.All) == 2 && ask.All[0].Card == "root-a" && ask.All[1].Card == "root-b"
 			}, kind: "card-unknown",
 		},
 		"a card held by another program": {

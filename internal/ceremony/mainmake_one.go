@@ -6,26 +6,29 @@ import (
 	"crypto/x509"
 	"fmt"
 	"slices"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 )
 
-// This file is what the make step does more for a birth of one standby key (record 0008, rule 34). The published key,
-// on a root card of its own, certifies the new key. One card is open at a time: the PIN of the published key is proven
-// and its card closed, then the PIN of the new key's card is proven and that card closed, and only then is the key
-// born. After the new key signed, its card is closed and the card of the published key is opened.
+// This file is what the make step does more for a birth that the published key certifies, on a root card of its own: of
+// one standby key (record 0008, rule 34), and of a new pair that replaces the published key (record 0035). The card of
+// the published key is never open beside another one: its PIN is proven and it is closed, then the PIN of each new
+// key's card is proven and that card closed, and only then is the first key born. After the new keys signed, their cards
+// are closed and the card of the published key is opened.
 
-// MainKeyCertifierIn is the published key of a birth of one standby. The secret stays the caller's, which wipes it.
+// MainKeyCertifierIn is the published key that certifies a new standby or a new pair. The secret stays the caller's,
+// which wipes it.
 type MainKeyCertifierIn struct {
 	// Certificate is the .pgp file of the published key in the present trust set, held to the record by the caller.
 	Certificate []byte
 	PIN         []byte
 	// Open opens its root card for its signatures; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int) (RootSignCard, error)
-	// proven is the signer of the published key when the run proved its PIN, and that of the new key's card, before
-	// the attempt. Then neither PIN is proven again.
+	// proven is the signer of the published key when the run proved its PIN, and that of each new key's card, before
+	// the attempt. Then no PIN is proven again.
 	proven *RootSigner
 }
 
@@ -59,6 +62,16 @@ func (m *mainMaker) checkCertifier(b *files.MainKeyBirthPlan) error {
 	if basis.Revoked {
 		return ownf("the key %s is revoked and certifies nothing", want.Label)
 	}
+	if b.NewPair() { // the published key is replaced, so it lives to the end of the overlap, and need not live longer
+		day, err := time.Parse(time.DateOnly, b.OverlapUntil)
+		if err != nil {
+			return ownErr(err, "the day of the overlap does not read")
+		}
+		if e := basis.ExpiryEarliest; !e.IsZero() && e.Before(day.Add(24*time.Hour)) {
+			return ownf("the key %s ends before the overlap is over: write an earlier day in overlap_until", want.Label)
+		}
+		return nil
+	}
 	end, err := pki.AddMonths(t, certificationLives)
 	if err != nil {
 		return ownErr(err, "the end of a certification cannot be computed")
@@ -69,8 +82,9 @@ func (m *mainMaker) checkCertifier(b *files.MainKeyBirthPlan) error {
 	return nil
 }
 
-// proveOne proves both PINs before the new key is born, and leaves the card of the new key open for its birth.
-func (m *mainMaker) proveOne(ctx context.Context) error {
+// proveCertifier proves every PIN before a new key is born, that of the published key first, and leaves the cards of the
+// new keys open for their births.
+func (m *mainMaker) proveCertifier(ctx context.Context) error {
 	c := m.birth.Certifier
 	touched := func() {
 		m.touched = true
@@ -79,10 +93,7 @@ func (m *mainMaker) proveOne(ctx context.Context) error {
 	}
 	if signer := m.in.Certifier.proven; signer != nil {
 		signer.in.Touched, m.root = touched, signer
-		if err := m.openBirth(ctx); err != nil {
-			return err
-		}
-		return m.look(ctx)
+		return m.openBirths(ctx)
 	}
 	signer, err := NewRootSigner(RootSignerIn{Card: c.Card, Serial: c.Serial, Row: int(c.Row), Certificate: m.certifierOwn,
 		MinFirmware: files.RootCardFirmware, Touches: certifierSignatures(m.in.Plan.MainKeySignatures, c.Label),
@@ -94,24 +105,22 @@ func (m *mainMaker) proveOne(ctx context.Context) error {
 	if err := signer.Prove(ctx); err != nil {
 		return err
 	}
-	// the card of the new key is read before it gets its PIN: a card that is not the one of the plan gets none
-	if err := m.openBirth(ctx); err != nil {
+	// the card of a new key is read before it gets its PIN: a card that is not the one of the plan gets none
+	if err := m.openBirths(ctx); err != nil {
 		return err
 	}
-	if err := m.look(ctx); err != nil {
-		return err
+	for i := range m.keys {
+		if err := m.in.Cards[i].Birth.Close(); err != nil {
+			return err
+		}
 	}
-	if err := m.in.Cards[0].Birth.Close(); err != nil {
-		return err
+	for i := range m.keys {
+		if err := m.provePIN(ctx, i); err != nil {
+			return err
+		}
 	}
-	if err := m.provePIN(ctx); err != nil {
-		return err
-	}
-	if err := m.openBirth(ctx); err != nil {
-		return err
-	}
-	// the card may have been changed in between
-	return m.look(ctx)
+	// a card may have been changed in between, so each is read again
+	return m.openBirths(ctx)
 }
 
 func certifierSignatures(sigs []MainKeySignature, label string) (n int) {
@@ -123,22 +132,25 @@ func certifierSignatures(sigs []MainKeySignature, label string) (n int) {
 	return n
 }
 
-func (m *mainMaker) openBirth(ctx context.Context) error {
-	card := m.keys[0].plan.Card
-	c, err := m.in.Cards[0].OpenBirth(ctx)
-	if err != nil {
-		return ownErr(err, "the root card %s was not opened: %v", card, err)
+// openBirths opens the card of each new key for its birth, and holds the cards to the plan.
+func (m *mainMaker) openBirths(ctx context.Context) error {
+	for i, k := range m.keys {
+		card := k.plan.Card
+		c, err := m.in.Cards[i].OpenBirth(ctx)
+		if err != nil {
+			return ownErr(err, "the root card %s was not opened: %v", card, err)
+		}
+		if isNilValue(c) {
+			return ownf("the root card %s was not opened", card)
+		}
+		m.in.Cards[i].Birth = c
 	}
-	if isNilValue(c) {
-		return ownf("the root card %s was not opened", card)
-	}
-	m.in.Cards[0].Birth = c
-	return nil
+	return m.look(ctx)
 }
 
-// provePIN gives the card of the new key its PIN once, and closes it again.
-func (m *mainMaker) provePIN(ctx context.Context) error {
-	c, name := m.in.Cards[0], m.keys[0].plan.Card
+// provePIN gives the card of the new key i its PIN once, and closes it again.
+func (m *mainMaker) provePIN(ctx context.Context, i int) error {
+	c, name := m.in.Cards[i], m.keys[i].plan.Card
 	var card MainKeySignCard
 	card, err := c.Sign(ctx)
 	if err != nil {
@@ -157,18 +169,20 @@ func (m *mainMaker) provePIN(ctx context.Context) error {
 
 // notThePublishedKey refuses a new key that is the key of the published key's card.
 func (m *mainMaker) notThePublishedKey() error {
-	spki, err := x509.MarshalPKIXPublicKey(m.keys[0].pub)
-	if err != nil || bytes.Equal(spki, m.root.spki) {
-		return ownErr(err, "the two cards hold one key")
+	for _, k := range m.keys {
+		spki, err := x509.MarshalPKIXPublicKey(k.pub)
+		if err != nil || bytes.Equal(spki, m.root.spki) {
+			return ownErr(err, "the two cards hold one key")
+		}
 	}
 	return nil
 }
 
-// certify has the published key certify the new key: the card of the new key is closed first.
+// certify has the published key certify each new key: the cards of the new keys are closed first.
 func (m *mainMaker) certify(ctx context.Context) error {
-	open := m.sign
-	m.sign = nil
-	for _, c := range open {
+	for len(m.sign) > 0 { // a card that does not close leaves the others to [mainMaker.close]
+		c := m.sign[0]
+		m.sign = m.sign[1:]
 		if err := c.Close(); err != nil {
 			return err
 		}
@@ -187,8 +201,10 @@ func (m *mainMaker) certify(ctx context.Context) error {
 		gate.armed = true
 		return m.root.Next(fmt.Sprintf("signature %d: %s of %s by the key %s", m.current.N, m.current.Kind, m.current.Subject, label))
 	}
-	if err := m.vouch(ctx, label, fp, issuer, m.certifier, arm, 0); err != nil {
-		return err
+	for i := range m.keys {
+		if err := m.vouch(ctx, label, fp, issuer, m.certifier, arm, i); err != nil {
+			return err
+		}
 	}
 	return m.root.Close()
 }

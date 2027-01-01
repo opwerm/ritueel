@@ -140,6 +140,78 @@ func TestAPublishedKeyThatReplacesNone(t *testing.T) {
 	}
 }
 
+// The root file of a new pair (record 0035): D replaces B, and the entry of B may stay beside it.
+const (
+	pairOld = `  - {label: B, role: published, card: root-a, replaces: none, user_ids: [person@example.org]}` + "\n"
+	pairNew = `  - {label: D, role: published, card: root-c, replaces: B, overlap_until: "2028-05-26", user_ids: [person@example.org]}` + "\n"
+	pairTwo = `  - {label: E, role: standby, card: root-d, user_ids: [person@example.org]}` + "\n"
+)
+
+func pairBorn() bornBundle {
+	b := goodBorn()
+	b.root = "version: 1\nkind: openpgp\nencryption: true\nkeys:\n" + pairOld + pairNew + pairTwo
+	b.cards["root-c"] = swap0(bornCardA, "00000001", "00000003")
+	b.cards["root-d"] = swap0(bornCardA, "00000001", "00000004")
+	return b
+}
+
+func TestTheKeysOfANewPairAreRead(t *testing.T) {
+	retired := swap0(pairOld, "replaces: none", `replaces: none, retire_on: "2028-03-01", retire_reason: the card is worn`)
+	for name, c := range map[string]struct{ old, repl, day string }{
+		"the old key first":                    {"", "", ""},
+		"the old key last":                     {pairOld + pairNew + pairTwo, pairNew + pairTwo + pairOld, ""},
+		"the old key with a day":               {pairOld, retired, "2028-03-01"},
+		"the old key replaced the adopted one": {pairOld, swap0(pairOld, "replaces: none", `replaces: A, overlap_until: "2027-05-26"`), ""},
+	} {
+		b := pairBorn()
+		b.root = swap0(b.root, c.old, c.repl)
+		if err := b.check(t); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		root := mustRoot(t, "openpgp", b.root)
+		keys := root.Keys()
+		old, ok := root.Replaced()
+		if len(keys) != 2 || keys[0].Label != "D" || keys[0].Replaces != "B" || keys[1].Label != "E" || !ok || old.Label != "B" || old.Card != "root-a" {
+			t.Errorf("%s: keys %+v, replaced %+v %t", name, keys, old, ok)
+		}
+		if c.day != "" && (old.RetireOn.String() != c.day || old.RetireReason != "the card is worn") {
+			t.Errorf("%s: the day %s, %q", name, old.RetireOn, old.RetireReason)
+		}
+	}
+	b := pairBorn()
+	b.root = swap0(b.root, pairOld, "")
+	if err := b.check(t); err != nil {
+		t.Errorf("a file without the old key: %v", err)
+	}
+	if old, ok := mustRoot(t, "openpgp", b.root).Replaced(); ok || old.Label != "" {
+		t.Errorf("a file without the old key has one: %+v", old)
+	}
+	if old, ok := mustRoot(t, "openpgp", bornRoot).Replaced(); ok {
+		t.Errorf("a file with an adopted key has a published key that is replaced: %+v", old)
+	}
+}
+
+func TestTheKeysOfANewPairAreRefused(t *testing.T) {
+	for _, c := range []struct{ name, old, repl, words string }{
+		{"neither names the other", "replaces: B", "replaces: X", "role published is used twice"},
+		{"each names the other", "replaces: none", `replaces: D, overlap_until: "2027-05-26"`, "role published is used twice"},
+		{"three published", pairTwo, swap0(pairTwo, "role: standby", `role: published, replaces: D, overlap_until: "2029-05-26"`), "role published is used twice"},
+		{"an adopted key beside the pair", "keys:\n", "keys:\n" + bornAdopted, "A new pair of main keys replaces the key that is published now"},
+		{"a day for the new key", "replaces: B", `replaces: B, retire_on: "2028-03-01", retire_reason: why`, "the member retire_on is for the adopted key only, or for a published key that another published key of this file replaces"},
+		{"a day for the standby", "role: standby", `role: standby, retire_on: "2028-03-01", retire_reason: why`, "the member retire_on is for the adopted key only, or"},
+		{"a day with no reason", "replaces: none", `replaces: none, retire_on: "2028-03-01"`, "retire_on needs retire_reason"},
+		{"the card of the old key", "card: root-c", "card: root-a", "a new main key is on the card of the key B"},
+		{"the standby on the card of the old key", "card: root-d", "card: root-a", "a new main key is on the card of the key B"},
+	} {
+		b := pairBorn()
+		b.root = swap(t, b.root, c.old, c.repl)
+		if err := b.check(t); err == nil || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
 func TestCardBornKeysAreRefused(t *testing.T) {
 	const nine = "[a@example.org, b@example.org, c@example.org, d@example.org, e@example.org, f@example.org, g@example.org, h@example.org, i@example.org]"
 	root := func(old, repl string) func(*testing.T, *bornBundle) {
@@ -163,7 +235,9 @@ func TestCardBornKeysAreRefused(t *testing.T) {
 		{"another role", false, root("role: standby", "role: primary"), "keys[3].role must be adopted, published or standby"},
 		{"standby alone", false, root(bornPublished, ""), "stands only beside a key of the role published"},
 		{"replaces no key", false, root("replaces: A", "replaces: C"), "replaces of the published key must be the label of the adopted key"},
-		{"no adopted key", false, root(bornAdopted, ""), "replaces of the published key"},
+		{"replaces itself", false, func(t *testing.T, b *bornBundle) {
+			b.root = swap(t, swap(t, b.root, bornAdopted, ""), "replaces: A", "replaces: B")
+		}, "the published key names itself in replaces"},
 		{"one card for both", false, root("card: root-b", "card: root-a"), "are on one card"},
 		{"retirement with no successor", false, root(bornPublished+bornStandby, ""), "retire_on stands only beside a published key"},
 		{"date with no reason", false, root(", retire_reason: replaced by B", ""), "retire_on needs retire_reason"},

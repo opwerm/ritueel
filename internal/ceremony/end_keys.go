@@ -59,7 +59,7 @@ type judgedKeys struct {
 }
 
 // JudgeNamedKeys judges the addition and the end of the named keys at the time at. It writes nothing and signs nothing. The
-// main key that they belong to is By of the result: the published key, or the adopted one during the overlap.
+// main key that they belong to is By of the result: the published key, or during the overlap the adopted one or the one that a new pair replaces.
 func JudgeNamedKeys(ctx context.Context, fsys fsx.FS, named NamedKeys, at time.Time) (*CardRevocation, error) {
 	reasons, err := named.reasons()
 	if err != nil {
@@ -88,8 +88,8 @@ func JudgeNamedKeys(ctx context.Context, fsys fsx.FS, named NamedKeys, at time.T
 		return nil, refused(ReasonKeyRevoked, "the main key %s is revoked, and with it every day-to-day key of it is ended: nothing is left to change", main.Label)
 	case main.EndedAt(at):
 		return nil, refused(ReasonKeyExpired, "the main key %s has ended, and with it every day-to-day key of it: nothing is left to change", main.Label)
-	case main.Role != personalstate.RolePublished && main.Role != personalstate.RoleAdopted:
-		return nil, refused(ReasonNoSuchKey, "the main key %s is neither your published key nor the key that you brought along, so no day-to-day key of it is changed", main.Label)
+	case !changesDayKeys(main):
+		return nil, refused(ReasonNoSuchKey, "the main key %s is neither your published key, nor the key that you brought along, nor one that your new main keys replace, so no day-to-day key of it is changed", main.Label)
 	}
 	over := func(s personalstate.Subkey) bool { return s.Revoked || s.HasEnd && !s.End.After(at) }
 	out := &CardRevocation{At: at, state: st, named: &judgedKeys{cloudKeys: map[string]string{}}}
@@ -268,7 +268,7 @@ func (p *PlanOut) endedWords() []string {
 	}
 	signer := fmt.Sprintf("the key %s that you brought along signs with its key file", esc(r.Label))
 	if r.RootCard != nil {
-		signer = fmt.Sprintf("the published key %s signs on the root card %s, serial %s, with %s", esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
+		signer = p.rootSignerWords()
 	}
 	out := []string{fmt.Sprintf("ends %s of the main key %s; %s", plural(int64(len(r.Ended)), "day-to-day key", "day-to-day keys"), esc(r.Label), signer)}
 	for _, s := range r.Ended {

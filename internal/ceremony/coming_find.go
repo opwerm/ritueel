@@ -17,23 +17,28 @@ import (
 // comingKey is a published main key that the root file asks for and that is not born yet.
 type comingKey struct {
 	label string
-	// old are the serials of the cards of the adopted key, on which its work goes on.
+	// present names the main key of today: the adopted key, or the published key that a new pair replaces.
+	present string
+	// old are the serials of the cards of that key, on which its work goes on.
 	old []string
 }
 
-// comingKeyOf is the main key that the root file asks to be born and published, or nil when there is none or a published key stands.
+// comingKeyOf is the main key that the root file asks to be born and published, or nil when there is none: the first published key, or that of a new pair
+// ([wantedPair]), for which everything below holds with the published key of today in the place of the adopted key.
 //
 // A card is one of the adopted key when a ceremony that ran, a stopped one included, bound a subkey for it or loaded an encryption key onto it, or when a
 // request stands for a subkey on it: a request names the key that it was made for, and no request can name a key that is not born. The published key will
 // write nothing to such a card (record 0008, rules 26 and 27), so what is wanted on it is for the adopted key. Every other card is for the coming key. A
 // card that is only set up holds no key of either, so it is free.
 func comingKeyOf(fsys fsx.FS, root *wanted.Root, pf personalFiles, facts *personalstate.Facts, key *personalstate.State, requests []string) (*comingKey, error) {
-	if key.Published() != nil {
-		return nil, nil
+	next := wantedPair(root, key)
+	if key.Published() == nil {
+		keys := root.Keys()
+		if i := slices.IndexFunc(keys, func(k wanted.Key) bool { return k.Role == wanted.RolePublished }); i >= 0 {
+			next = &keys[i]
+		}
 	}
-	keys := root.Keys()
-	i := slices.IndexFunc(keys, func(k wanted.Key) bool { return k.Role == wanted.RolePublished })
-	if i < 0 {
+	if next == nil {
 		return nil, nil
 	}
 	old, err := key.WrittenCards(fsys)
@@ -50,7 +55,7 @@ func comingKeyOf(fsys fsx.FS, root *wanted.Root, pf personalFiles, facts *person
 		}
 		old = append(old, card.SerialKey())
 	}
-	return &comingKey{label: keys[i].Label, old: old}, nil
+	return &comingKey{label: next.Label, present: signerWords(key), old: old}, nil
 }
 
 // waits reports whether what is wanted on the card waits for the coming key.
@@ -90,7 +95,7 @@ func (c *comingKey) setUpNow(found *Found, cardFiles []*wanted.Card, facts *pers
 	return slices.DeleteFunc(slices.Clone(cardFiles), c.waits), nil
 }
 
-// loadNow are the loads of the encryption key of the adopted key that do not wait. A note names each card that waits for the key of the coming one.
+// loadNow are the loads of the encryption key of the present key that do not wait. A note names each card that waits for the key of the coming one.
 func (c *comingKey) loadNow(found *Found, loads []dueLoad) []dueLoad {
 	if c == nil {
 		return loads
@@ -106,12 +111,12 @@ func (c *comingKey) loadNow(found *Found, loads []dueLoad) []dueLoad {
 	return now
 }
 
-// noteGeneration says that the root file asks for no encryption key of the coming key: the one of its encryption_generation stands under the adopted key,
+// noteGeneration says that the root file asks for no encryption key of the coming key: the one of its encryption_generation stands under the present key,
 // and the coming key needs one of its own (record 0008, rule 28).
 func (c *comingKey) noteGeneration(found *Found, root *wanted.Root, current *personalstate.EncryptionKey) {
 	if c == nil || current == nil || int64(root.EncryptionGeneration()) > current.Generation {
 		return
 	}
-	found.Notes = append(found.Notes, fmt.Sprintf("the encryption key of generation %d is of the adopted key, and the new main key %s needs one of its own: write encryption_generation: %d in %s",
-		current.Generation, c.label, current.Generation+1, jsonset.EscapeExact(root.File.Path)))
+	found.Notes = append(found.Notes, fmt.Sprintf("the encryption key of generation %d is of %s, and the new main key %s needs one of its own: write encryption_generation: %d in %s",
+		current.Generation, c.present, c.label, current.Generation+1, jsonset.EscapeExact(root.File.Path)))
 }

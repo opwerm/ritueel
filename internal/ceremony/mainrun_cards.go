@@ -13,7 +13,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file is what the run of a birth does with its root cards before the attempt: it waits until the two cards of the birth are there and no other
+// This file is what the run of a birth does with its root cards before the attempt: it waits until the cards of the birth are there and no other
 // one, and proves the management key of each card that gets a key, with the touch that the plan counts for it. What was proven serves no later step:
 // each write and each birth gives the card its management key again, with a touch of its own.
 
@@ -30,8 +30,8 @@ func (c MainKeyCardName) words() string {
 
 // MainKeyCards is what is wrong with the connected cards before a birth goes on. Either Connected is set, or Missing is not empty.
 type MainKeyCards struct {
-	// Both are the two root cards of the birth. No other card may be connected.
-	Both [2]MainKeyCardName
+	// All are the root cards of the birth, two, or three for a new pair. No other card may be connected.
+	All []MainKeyCardName
 	// Missing are the root cards of the birth that were not found.
 	Missing []MainKeyCardName
 	// TakeOut are the names of the card files of connected cards that take no part, and Unknown is true when such a card has no card file.
@@ -39,29 +39,43 @@ type MainKeyCards struct {
 	Unknown bool
 	// Unread says which ports could not be read, and why, or is empty.
 	Unread string
-	// Connected is the number of connected cards when there are more than two. No card was opened then.
+	// Connected is the number of connected cards when there are more than All. No card was opened then.
 	Connected int
 }
 
-// rootCards are the two root cards of the birth, the one of the published key first.
-func (s *mainRun) rootCards() [2]MainKeyCardName {
-	first, last := s.birth.Keys[0], s.birth.Keys[len(s.birth.Keys)-1]
-	both := [2]MainKeyCardName{{first.Card, first.Serial}, {last.Card, last.Serial}}
+// rootCards are the root cards of the birth: that of the published key which certifies, when one does, and that of each new key.
+func (s *mainRun) rootCards() []MainKeyCardName {
+	var out []MainKeyCardName
 	if c := s.birth.Certifier; c != nil {
-		both[0] = MainKeyCardName{c.Card, c.Serial}
+		out = append(out, MainKeyCardName{c.Card, c.Serial})
 	}
-	return both
+	for _, k := range s.birth.Keys {
+		out = append(out, MainKeyCardName{k.Card, k.Serial})
+	}
+	return out
 }
 
-// bringCards returns when both root cards of the birth are there and no other card. It sends no secret and leaves every card closed.
+// cardNames are the names of the cards in a sentence: a and b, or a, b and c.
+func cardNames(cards []MainKeyCardName) string {
+	var names []string
+	for _, c := range cards {
+		names = append(names, jsonset.EscapeExact(c.Card))
+	}
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// bringCards returns when every root card of the birth is there and no other card. It sends no secret and leaves every card closed.
 func (s *mainRun) bringCards() error {
 	return s.waitForCards(s.ctx, "the change of the connected cards", mainRunNothing, s.cardsAway)
 }
 
-// cardsAway looks at the connected cards once. More than two are counted before one is opened.
+// cardsAway looks at the connected cards once. More than the birth has are counted before one is opened.
 func (s *mainRun) cardsAway() (*cardsAway, error) {
 	in := s.in.MainKeys
-	ask := MainKeyCards{Both: s.rootCards()}
+	ask := MainKeyCards{All: s.rootCards()}
 	away := &cardsAway{ask: func() error { return in.Prompts.Cards(s.ctx, ask) }}
 	var ports []string
 	if in.Ports != nil {
@@ -69,17 +83,17 @@ func (s *mainRun) cardsAway() (*cardsAway, error) {
 			return nil, fmt.Errorf("the connected cards could not be listed; %s: %w", mainRunNothing, err)
 		}
 	}
-	if len(ports) > len(ask.Both) {
+	if len(ports) > len(ask.All) {
 		ask.Connected = len(ports)
-		away.gone = fmt.Sprintf("%d cards are connected, at USB ports %s, and only the root cards %s and %s take part", len(ports),
-			jsonset.Escape(strings.Join(ports, ", ")), jsonset.EscapeExact(ask.Both[0].Card), jsonset.EscapeExact(ask.Both[1].Card))
+		away.gone = fmt.Sprintf("%d cards are connected, at USB ports %s, and only the root cards %s take part", len(ports),
+			jsonset.Escape(strings.Join(ports, ", ")), cardNames(ask.All))
 		away.wanted = away.gone + ": take out every other card, because a YubiKey can type characters when it is touched, " +
 			"and they would go into a question that has one try, such as the one for a PIN"
 		return away, nil
 	}
 
 	var missing, there []string
-	for _, c := range ask.Both {
+	for _, c := range ask.All {
 		serial, err := openpgpapp.ParseSerial(c.Serial)
 		if err != nil {
 			return nil, ownErr(err, "the serial number of the card %s is not one of a card; %s", jsonset.EscapeExact(c.Card), mainRunNothing)
@@ -108,7 +122,7 @@ func (s *mainRun) cardsAway() (*cardsAway, error) {
 		there = append(there, "no card is connected")
 	}
 	if len(ports) > len(there) {
-		ask.TakeOut = s.otherCards(ask.Both)
+		ask.TakeOut = s.otherCards(ask.All)
 		for _, name := range ask.TakeOut {
 			there = append(there, "the card "+jsonset.EscapeExact(name)+" is there and takes no part")
 		}
@@ -135,7 +149,7 @@ func (s *mainRun) cardsAway() (*cardsAway, error) {
 }
 
 // otherCards are the names of the card files of the bundle whose cards are connected and are none of the birth.
-func (s *mainRun) otherCards(both [2]MainKeyCardName) []string {
+func (s *mainRun) otherCards(birth []MainKeyCardName) []string {
 	names, err := wanted.ListCardNames(s.in.Writer.FS)
 	if err != nil {
 		return nil // the card is then one that no card file names
@@ -143,7 +157,7 @@ func (s *mainRun) otherCards(both [2]MainKeyCardName) []string {
 	var out []string
 	for _, name := range names {
 		c, err := wanted.LoadCard(s.in.Writer.FS, name)
-		if err != nil || slices.ContainsFunc(both[:], func(b MainKeyCardName) bool { return wanted.SerialKey(b.Serial) == c.SerialKey() }) {
+		if err != nil || slices.ContainsFunc(birth, func(b MainKeyCardName) bool { return wanted.SerialKey(b.Serial) == c.SerialKey() }) {
 			continue
 		}
 		if cardThere(s.ctx, s.in.MainKeys.Management, c.Serial) {
@@ -209,8 +223,8 @@ func (s *mainRun) proveManagementKey(i int) error {
 	return nil
 }
 
-// openCards is the last look at the cards before the attempt. The cards that get a key stay open for [MakeMainKeys]. A birth of one standby keeps one
-// card open at a time, so its card is closed again and the make step opens it.
+// openCards is the last look at the cards before the attempt. The cards that get a key stay open for [MakeMainKeys]. In a birth that a published key on
+// its card certifies, they are closed again and the make step opens them.
 func (s *mainRun) openCards() error {
 	if err := s.bringCards(); err != nil {
 		return err
@@ -222,13 +236,15 @@ func (s *mainRun) openCards() error {
 		}
 		s.cards[i] = card
 	}
-	if !s.standby() {
+	if !s.certified() {
 		return nil
 	}
-	card := s.cards[0]
-	s.cards[0] = nil
-	if err := guardCard(card.Close); err != nil {
-		return s.cardRefusal(s.birth.Keys[0], err)
+	for i, k := range s.birth.Keys {
+		card := s.cards[i]
+		s.cards[i] = nil
+		if err := guardCard(card.Close); err != nil {
+			return s.cardRefusal(k, err)
+		}
 	}
 	return nil
 }

@@ -93,6 +93,10 @@ const (
 	NameStandbyKeyEnds    = "standby-key-ends"
 	NameStandbyKeyNoEnd   = "standby-key-has-no-end"
 	NameStandbyKeyRevoked = "standby-key-revoked"
+	// A replaced key is a published key whose place a new pair of main keys took, and that is not ended yet (record 0035).
+	NameReplacedKeyEnded = "replaced-key-ended"
+	NameReplacedKeyEnds  = "replaced-key-ends"
+	NameReplacedKeyNoEnd = "replaced-key-has-no-end"
 	// A former key is one that was published and that a standby took over. NameStandbyDue says that no standby stands
 	// behind the published key.
 	NameFormerKeyRevoked = "former-key-revoked"
@@ -561,7 +565,8 @@ func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated boo
 // The adopted key that is revoked as superseded or retired has none once the published key has taken its place, and the
 // one that revoke ended, as compromised too, has none once nothing is missing under the published key (record 0007,
 // rule 11); when dated is false neither can be told. A former key, which is revoked, has a finding until sign, authenticate and
-// encrypt are live under the published key: critical for a compromised one.
+// encrypt are live under the published key: critical for a compromised one. The standby of a key that a new pair replaced has
+// none once it is revoked: status asks for that end itself (record 0035, rule 9).
 func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey, now time.Time, dated bool) error {
 	if k.Role == personalstate.RoleFormer {
 		if dated && st.NothingMissingUnderPublished(now) {
@@ -577,12 +582,18 @@ func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey
 	}
 	names := endNames{NameStandbyKeyNoEnd, NameStandbyKeyEnded, NameStandbyKeyEnds}
 	revoked := NameStandbyKeyRevoked
-	if k.Role == personalstate.RoleAdopted {
+	switch k.Role {
+	case personalstate.RoleAdopted:
 		names = endNames{NameAdoptedKeyNoEnd, NameAdoptedKeyEnded, NameAdoptedKeyEnds}
 		revoked = NameAdoptedKeyRevoked
+	case personalstate.RoleReplaced: // it is never revoked: see [personalstate.RoleReplaced]
+		names = endNames{NameReplacedKeyNoEnd, NameReplacedKeyEnded, NameReplacedKeyEnds}
 	}
 	if !k.Revoked {
 		return r.judgeEnd(names, k.End, k.HasEnd, now, dated)
+	}
+	if st.LeftByPair(k) {
+		return nil
 	}
 	level := Alert
 	if k.Role == personalstate.RoleAdopted {

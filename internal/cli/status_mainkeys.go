@@ -106,7 +106,7 @@ func writeDue(b *strings.Builder, r *status.Result) {
 		}
 		// a person who had no key before has no earlier one until a standby takes over
 		earlier := slices.ContainsFunc(r.MainKeys, func(k personalstate.MainKey) bool {
-			return k.Role == personalstate.RoleAdopted || k.Role == personalstate.RoleFormer
+			return k.Role == personalstate.RoleAdopted || k.Role == personalstate.RoleFormer || k.Role == personalstate.RoleReplaced
 		})
 		switch {
 		case d.Encryption && earlier:
@@ -118,6 +118,7 @@ func writeDue(b *strings.Builder, r *status.Result) {
 			fmt.Fprintf(b, "due under key %s: a new standby key\n", d.Label)
 		}
 	}
+	writeLeftStandby(b, r.MainKeys)
 	x := r.Retirement
 	if x == nil {
 		return
@@ -140,8 +141,37 @@ func writeDue(b *strings.Builder, r *status.Result) {
 		may = "it may retire"
 	}
 	fmt.Fprintf(b, "retirement of key %s: the overlap %s %s; %s; %s\n", x.Label, over, x.OverlapEnds.UTC().Format(time.RFC3339), live, may)
-	if x.Over && len(x.Missing) == 0 {
-		fmt.Fprintf(b, "  ritueel revoke %s --reason superseded --key-dir DIR ends it; DIR is the key directory of its adoption\n", x.Label)
+	if !x.Over || len(x.Missing) > 0 {
+		return
+	}
+	if slices.ContainsFunc(r.MainKeys, func(k personalstate.MainKey) bool { return k.Label == x.Label && k.Role == personalstate.RoleReplaced }) {
+		fmt.Fprintf(b, "  ritueel revoke %s --reason superseded --material FILE ends it; FILE is its superseded revocation file, which its birth wrote\n", x.Label)
+		return
+	}
+	fmt.Fprintf(b, "  ritueel revoke %s --reason superseded --key-dir DIR ends it; DIR is the key directory of its adoption\n", x.Label)
+}
+
+// leftStandbys are the standby keys that are not ended although the published key that they stood behind is: a new pair replaced that key
+// (record 0035). Nothing waits for their end, because they were never published.
+func leftStandbys(keys []personalstate.MainKey) []personalstate.MainKey {
+	var out []personalstate.MainKey
+	for _, k := range keys {
+		if k.Role != personalstate.RoleStandby || k.Revoked {
+			continue
+		}
+		replaced := slices.ContainsFunc(keys, func(p personalstate.MainKey) bool { return p.Replaces != "" && p.Replaces == k.VouchedBy })
+		if replaced && slices.ContainsFunc(keys, func(o personalstate.MainKey) bool { return o.Label == k.VouchedBy && o.Revoked }) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// writeLeftStandby asks for the end of each of [leftStandbys].
+func writeLeftStandby(b *strings.Builder, keys []personalstate.MainKey) {
+	for _, k := range leftStandbys(keys) {
+		fmt.Fprintf(b, "key %s stood behind key %s, which is ended, and has no work left: end it too, on any day\n", k.Label, k.VouchedBy)
+		fmt.Fprintf(b, "  ritueel revoke %s --reason superseded --material FILE ends it; FILE is its superseded revocation file, which its birth wrote\n", k.Label)
 	}
 }
 

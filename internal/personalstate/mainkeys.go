@@ -31,12 +31,22 @@ const (
 	RoleStandby   Role = "standby"
 	// RoleFormer is a key that was published, is revoked, and was taken over by a standby. No root file says it.
 	RoleFormer Role = "former"
+	// RoleReplaced is a key that was published, and whose place a new pair of main keys took (record 0035). It is not
+	// revoked yet: both pairs are valid until the day of the overlap. Once it is ended it is a [RoleFormer]. No root file
+	// says it, and at most one key has it.
+	RoleReplaced Role = "replaced"
 )
 
 // MainKey is one main key of the person.
 type MainKey struct {
 	Label, Fingerprint string
 	Role               Role
+	// VouchedBy is the label of the key that certified a born key, as its root file names it. It is "" for the adopted key
+	// and for the first key of a person who had none.
+	VouchedBy string
+	// Replaces is the label of the key whose place this one took as the published key of a new pair (record 0035). It is ""
+	// for every other key, the published key of the first birth too.
+	Replaces string
 	// Active is true for the published key when there is one, and else for the adopted key (rule 21).
 	Active bool
 	// Created is the creation time of the primary, and MadeAt the time of the ceremony that made or adopted it.
@@ -44,8 +54,8 @@ type MainKey struct {
 	// CertifiedAt is the signed creation time of the adopted key's first certification of the published key. It is zero
 	// for every other key.
 	CertifiedAt time.Time
-	// OverlapUntil is the day the overlap ends, as the record of the birth holds it. It is only of the published key,
-	// and zero when the record holds no day.
+	// OverlapUntil is the day the overlap ends, as the record of the newest birth of two main keys holds it. It is only of
+	// the published key, and zero when the record holds no day.
 	OverlapUntil time.Time
 	// End is the end of the key, and HasEnd is true only when the certificate states one.
 	End    time.Time
@@ -97,6 +107,37 @@ func (st *State) Published() *MainKey { return st.keyOfRole(RolePublished) }
 // person who had no key before ([State.NoEarlierKey]).
 func (st *State) Adopted() *MainKey { return st.keyOfRole(RoleAdopted) }
 
+// Replaced returns the key whose place the published key takes and that is not ended yet: the adopted key, or a born key
+// that a new pair replaces. It is nil when there is none. One replacement goes on at a time, so there is at most one.
+func (st *State) Replaced() *MainKey {
+	if a := st.Adopted(); a != nil && !a.Revoked && st.Published() != nil {
+		return a
+	}
+	return st.keyOfRole(RoleReplaced)
+}
+
+// PublishedReplaces is the key that the published key names in replaces of the root file: the born key that the newest new
+// pair replaces, whoever of that pair is published now, or else the adopted key. It is nil for a person who had no key before
+// and has made no new pair, and when no key is published. The key that it returns may be ended.
+func (st *State) PublishedReplaces() *MainKey {
+	byLabel := func(label string) *MainKey {
+		i := slices.IndexFunc(st.MainKeys, func(k MainKey) bool { return label != "" && k.Label == label })
+		if i < 0 {
+			return nil
+		}
+		return &st.MainKeys[i]
+	}
+	for k, n := st.Published(), 0; k != nil; k, n = byLabel(k.VouchedBy), n+1 {
+		if k.Replaces != "" {
+			return byLabel(k.Replaces)
+		}
+		if k.Role == RoleAdopted || n > len(st.MainKeys) {
+			return k
+		}
+	}
+	return nil
+}
+
 // AdoptedState is the state with the facts of the adopted key in its members, for what works with the key file: the
 // key file holds the adopted key and no other. It is the state itself when the adopted key is the active one, and when
 // there is none: such a bundle has no key file, and a caller that needs one asks [State.Adopted] first.
@@ -108,6 +149,20 @@ func (st *State) AdoptedState() *State {
 	out := *st
 	out.takeKey(a)
 	return &out
+}
+
+// EarlierState is the state with the facts of an earlier key that may still change its day-to-day keys in its members: the
+// adopted key, or the born one that a new pair replaces. It is the state itself when the fingerprint is that of neither.
+func (st *State) EarlierState(fingerprint string) *State {
+	if k := st.keyOfRole(RoleReplaced); k != nil && k.Fingerprint == fingerprint {
+		out := *st
+		out.takeKey(k)
+		return &out
+	}
+	if a := st.Adopted(); a != nil && a.Fingerprint == fingerprint {
+		return st.AdoptedState()
+	}
+	return st
 }
 
 // takeKey puts the facts of the key into the members of the state that are those of one key.
@@ -158,11 +213,50 @@ type Due struct {
 	Standby bool
 }
 
-// StandbyDue reports whether a new standby is due: the published key is not revoked and every standby is, or there is
-// none.
+// StandbyDue reports whether a new standby is due: the published key is not revoked and every standby of it is, or there
+// is none.
 func (st *State) StandbyDue() bool {
 	p := st.Published()
-	return p != nil && !p.Revoked && !slices.ContainsFunc(st.MainKeys, func(k MainKey) bool { return k.Role == RoleStandby && !k.Revoked })
+	return p != nil && !p.Revoked && st.LiveStandby() == nil
+}
+
+// LiveStandby returns the standby that stands behind the published key and is not revoked, nil when there is none. A
+// standby that an earlier published key vouched for is not one: it never takes the place of this one (record 0035).
+func (st *State) LiveStandby() *MainKey {
+	p := st.Published()
+	for i := range st.MainKeys {
+		if k := &st.MainKeys[i]; p != nil && k.Role == RoleStandby && !k.Revoked && k.VouchedBy == p.Label {
+			return k
+		}
+	}
+	return nil
+}
+
+// LeftStandbys are the standby keys that are not revoked and stand behind a key that a new pair replaced, by label. They
+// never become the published key, and a person may end them on any day.
+func (st *State) LeftStandbys() []*MainKey {
+	var out []*MainKey
+	live := st.LiveStandby()
+	for i := range st.MainKeys {
+		if k := &st.MainKeys[i]; k.Role == RoleStandby && !k.Revoked && k != live && st.behindEarlier(k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// behindEarlier reports whether the key that vouched for k is an earlier published one.
+func (st *State) behindEarlier(k *MainKey) bool {
+	return slices.ContainsFunc(st.MainKeys, func(o MainKey) bool {
+		return o.Label == k.VouchedBy && (o.Role == RoleFormer || o.Role == RoleReplaced)
+	})
+}
+
+// LeftByPair reports whether k is a standby of a key that a new pair of main keys replaced, revoked or not. Nothing is
+// missing when it is revoked: the new published key has a standby of its own (record 0035).
+func (st *State) LeftByPair(k *MainKey) bool {
+	return k.Role == RoleStandby && st.behindEarlier(k) &&
+		slices.ContainsFunc(st.MainKeys, func(o MainKey) bool { return o.Replaces != "" && o.Replaces == k.VouchedBy })
 }
 
 // NothingMissingUnderPublished reports whether sign, authenticate and encrypt each have a live binding under the
@@ -194,9 +288,10 @@ func (st *State) DueUnderPublished(now time.Time) *Due {
 	return d
 }
 
-// Retirement is the retirement rule of the adopted key as a fact.
+// Retirement is the retirement rule of the key that the published one replaces, as a fact: of the adopted key, or of a
+// born key that a new pair replaces ([State.Replaced]).
 type Retirement struct {
-	// Label is the label of the adopted key, and Under that of the published key.
+	// Label is the label of the key that is replaced, and Under that of the published key.
 	Label, Under string
 	// OverlapEnds is the end of the day overlap_until of the record of the birth, or, with no such day, six calendar
 	// months after the birth ceremony. Over is true from that time on. The birth is
@@ -204,30 +299,31 @@ type Retirement struct {
 	OverlapEnds time.Time
 	Over        bool
 	// Missing are the capabilities that have no live binding under the published key, in the order sign,
-	// authenticate, encrypt. The adopted key may retire when Over is true and Missing is empty.
+	// authenticate, encrypt. The replaced key may retire when Over is true and Missing is empty.
 	Missing []string
 }
 
-// RetirementAt says the retirement rule at the time now. It is nil when there is no published key, and when the adopted
-// key is revoked already.
+// RetirementAt says the retirement rule at the time now. It is nil when there is no published key, and when no key that
+// it replaces is left that is not revoked.
 func (st *State) RetirementAt(now time.Time) (*Retirement, error) {
-	if a := st.Adopted(); a == nil || a.Revoked {
-		return nil, nil
-	}
-	return st.overlapAt(now)
+	return st.overlapAt(st.Replaced(), now)
 }
 
 // ReplacedAt reports whether the published key has taken the place of the adopted key at the time now: the overlap is
 // over, and nothing is missing under the published key. It does not ask whether the adopted key is revoked.
 func (st *State) ReplacedAt(now time.Time) (bool, error) {
-	r, err := st.overlapAt(now)
+	r, err := st.overlapAt(st.Adopted(), now)
 	return r != nil && r.Over && len(r.Missing) == 0, err
 }
 
-func (st *State) overlapAt(now time.Time) (*Retirement, error) {
-	a, p := st.Adopted(), st.Published()
+func (st *State) overlapAt(a *MainKey, now time.Time) (*Retirement, error) {
+	p := st.Published()
 	if a == nil || p == nil {
 		return nil, nil
+	}
+	if a.Role != RoleAdopted { // the birth of a new pair always records the day
+		ends := p.OverlapUntil.Add(24 * time.Hour)
+		return &Retirement{Label: a.Label, Under: p.Label, OverlapEnds: ends, Over: !now.Before(ends), Missing: p.missing(now)}, nil
 	}
 	// The overlap counts from the first birth. A standby that was born later, and took over, does not move it.
 	born := p.MadeAt
@@ -358,7 +454,7 @@ type mainWalk struct {
 	listed map[string]bool
 	// revocations are, by label, those that the first record to list the root file of a key lists.
 	revocations map[string]map[string]string
-	// overlap is the member overlap_until of the record of the birth.
+	// overlap is the member overlap_until of the record of the newest birth of two main keys that has one.
 	overlap string
 	judged  *personalset.Several
 	// read are the files of the judged set, by their paths inside it, as they were judged.
@@ -390,7 +486,8 @@ func (w *mainWalk) bind(rec *files.Record, under string) error {
 // rootFiles reads the root.json files that a record lists, held to their digests.
 func (w *mainWalk) rootFiles(fsys fsx.FS, rec *files.Record) error {
 	const words = "the root file of a main key is not the one that a record lists"
-	if w.overlap == "" {
+	// the birth of a new pair starts an overlap of its own
+	if w.overlap == "" || rec.BearsNewPair() {
 		w.overlap = rec.OverlapUntil
 	}
 	for _, a := range rec.Artifacts {
@@ -525,6 +622,9 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		if k.Fingerprint != r.OpenPGPFingerprint {
 			return fault(StageFiles, nil, "the certificate of a main key is not of the key that its root file names")
 		}
+		if role == RoleFormer && !k.Revoked {
+			k.Role = RoleReplaced
+		}
 		made, err := time.Parse(time.RFC3339, r.CreatedAt)
 		if err != nil {
 			return fault(StageFiles, err, "the root file has a time of making that cannot be read")
@@ -546,13 +646,24 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 				return fault(StageFiles, err, "the record of the birth has a day of the overlap that cannot be read")
 			}
 		}
-		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations
+		k.Label, k.VouchedBy, k.MadeAt, k.Revocations = label, r.VouchedBy, made.UTC(), r.Revocations
 		k.Delegations, k.Ended = w.bound[k.Fingerprint], st.Facts.ended(k.Fingerprint)
 		k.TookOver = role == RoleStandby && k.Revoked && w.published[k.Fingerprint]
 		if r.StoreRef != nil {
 			k.CardSerial, k.Row = r.StoreRef.Serial, r.StoreRef.Row
 		}
 		st.MainKeys = append(st.MainKeys, *k)
+	}
+	for i := range st.MainKeys {
+		// the birth of a new pair is the one ceremony in which the key that is replaced certifies the standby of its follower
+		k := &st.MainKeys[i]
+		for _, s := range st.MainKeys {
+			if old := w.roots[k.VouchedBy]; old != nil && !old.Adopted && s.VouchedBy == k.Label {
+				if _, pair := w.judged.Vouches[personalset.VouchName(s.Label, old.Label)]; pair {
+					k.Replaces = old.Label
+				}
+			}
+		}
 	}
 	active, adopted := st.Published(), st.Adopted()
 	switch {

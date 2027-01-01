@@ -118,6 +118,9 @@ func CheckSoftware(s *Settings, roots []*Root, cards []*Card) error {
 		if !k.born() {
 			return fail(": a key for software has no adopted key: it starts with its own two keys, and the published one says replaces: " + ReplacesNone)
 		}
+		if k.Role == RolePublished && !k.First {
+			return fail(": the published key of a key for software says replaces: " + ReplacesNone + "; a new pair of main keys for it is not built")
+		}
 		published = published || k.Role == RolePublished
 		standby = standby || k.Role == RoleStandby
 		if k.nUserIDs != 1 || k.userIDs[0] != s.ReleaseAddress {

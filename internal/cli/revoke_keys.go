@@ -34,7 +34,7 @@ const (
 	revokeKeysTwice      = "one key is given with --lost and with --unused: give it once"
 	revokeKeysNoTerminal = "revoke --mine, --lost and --unused show a plan to confirm at a terminal, and to end a key they ask for a PIN or a passphrase there; standard input is not a terminal: run it at a terminal"
 	revokeKeysNeedKeyDir = "these keys belong to the main key that you brought along, which signs with its key file: give --key-dir DIR, the key directory of the adoption"
-	revokeKeysNoKeyDir   = "these keys belong to the published key, which signs on its root card and opens no key file: leave --key-dir out"
+	revokeKeysNoKeyDir   = "these keys belong to a main key on a root card, which signs there and opens no key file: leave --key-dir out"
 	revokeKeysNoSigning  = "adding keys signs nothing and opens no key file: leave --key-dir out"
 	revokeMineFound      = "--mine and --found go together: --mine names a key that you made, and --found gives the file that ritueel keys publish --find-older --mine FINGERPRINT --save FILE wrote"
 	revokeFoundUnread    = "the file of --found cannot be read: give the file that ritueel keys publish --find-older and --save wrote, a regular file"

@@ -572,9 +572,9 @@ func changeKeyError(what, file string, err error) error {
 // fit is stale. It keeps the verified state of the key for the run.
 func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phase, facts *personalstate.Facts) error {
 	k := r.plan.changeKey()
-	// the adopted key revokes an old card while the published key is the active one
-	if r.plan.underAdopted() && st != nil {
-		st = st.AdoptedState()
+	// an earlier key revokes an old card while the published key is the active one
+	if r.plan.underEarlier() && st != nil {
+		st = st.EarlierState(k.fingerprint)
 	}
 	// the published key may be renewed alone, which the plan does not tell from a visit of the standby
 	r.plan.ofPublished = st != nil && st.Label == k.label && st.Fingerprint == k.fingerprint
