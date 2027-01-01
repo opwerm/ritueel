@@ -75,7 +75,10 @@ func (w *walker) same(changed bool) Done {
 			first = "The commands renew what is due in that folder. Run them in this order in a copy of the folder as it was before the goal."
 		}
 		d.Notes = []string{first}
-		if w.goal != goalRenew && !w.noNewCard {
+		if w.goal == goalSigningKey {
+			d.Notes = append(d.Notes, "Sign in to AWS first: apply takes the session of the admin role from --admin-profile.")
+		}
+		if w.goal != goalRenew && w.goal != goalSigningKey && !w.noNewCard {
 			d.Notes = append(d.Notes, "A new card needs a PIN of its own first. No command of ritueel sets one: the goal did it, so set it with the tool of the maker of the card.")
 		}
 		d.Notes = append(d.Notes, "Plug in the cards of one step at a time, or name the port with --card-port.")

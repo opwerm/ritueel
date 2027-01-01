@@ -115,7 +115,7 @@ func MakeRoot(ctx context.Context, s Setup) (Done, error) {
 
 // MakeSoftware leads a person to a GPG key for their software.
 func MakeSoftware(ctx context.Context, s Setup) (Done, error) {
-	return lead(ctx, s, waySoftware, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
+	return lead(ctx, s, waySoftware, func(ctx context.Context, w *walker, v app.View) error { return w.softwareStart(ctx, s.Place, v) })
 }
 
 const practiceTitle = "Practice: "

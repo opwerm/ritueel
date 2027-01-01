@@ -24,7 +24,7 @@ export function SignIn({ step, now }: StepProps<'aws-sign-in'>) {
           <Fact name="Account">
             <Mono>{step.account}</Mono>
           </Fact>
-          <Fact name="Regions">{`${step.region}, copy in ${step.replicaRegion}`}</Fact>
+          <Fact name={step.replicaRegion ? 'Regions' : 'Region'}>{step.replicaRegion ? `${step.region}, copy in ${step.replicaRegion}` : step.region}</Fact>
           {found.map((session) => (
             <Fact key={session.key} name={step.roles.find((r) => r.key === session.key)?.name ?? session.key}>
               <Mono>{session.who}</Mono>
@@ -53,13 +53,14 @@ export function SignIn({ step, now }: StepProps<'aws-sign-in'>) {
       field(missing[0])?.focus();
       return;
     }
+    // A goal that asks for one role sends the other one empty.
     void engine.act({ do: 'aws-profiles', admin: value('admin'), ceremony: value('ceremony') });
   }
 
   return (
     <>
       <H1>Sign in to AWS.</H1>
-      <Lead>Sign in to each role below in a terminal of this computer. Then type the name of its profile here.</Lead>
+      <Lead>{step.roles.length > 1 ? 'Sign in to each role below' : 'Sign in to the role below'} in a terminal of this computer. Then type the name of its profile here.</Lead>
       <Quiet>
         For example <Mono>aws sso login --profile NAME</Mono>. ritueel asks for no password and no key of AWS, and keeps none.
       </Quiet>

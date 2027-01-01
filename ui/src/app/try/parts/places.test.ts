@@ -3,7 +3,7 @@ import { doPlaceStep, goToPlace, nameOf, PLACES, PROJECT, SOFTWARE, SOFTWARE_WAN
 import { AREAS } from '../../areas';
 import type { Want } from '../../engine/types';
 import { planOf } from '../../lists/catalogue';
-import { beginFields, person, SECRETS, TYPED, WANT, type Person } from '../testkit';
+import { person,SECRETS, TYPED, WANT, type Person } from '../testkit';
 import { NOT_IN_THE_APP } from './first';
 
 // The made-up engine for keys that live in no card, and for the GPG key for software: each place that a person can choose has
@@ -125,8 +125,11 @@ describe('the GPG key for software', () => {
       'store-cards': 'Put the root cards away',
     };
     const steps = me.goal().steps.map((s) => s.title);
+    // A signing key in AWS KMS under root cards has its own steps in place of these.
+    const inAws = place === 'cards' && below === 'cloud';
+    if (inAws) expect(steps).toEqual(expect.arrayContaining(['Say where your signing key lives', 'Sign in to AWS', 'Make the signing key in AWS KMS']));
     for (const { kind, group } of plan?.steps ?? []) {
-      if (NOT_IN_THE_APP.has(kind)) continue;
+      if (NOT_IN_THE_APP.has(kind) || (inAws && group === 'signing')) continue;
       expect(steps, kind).toContain(kind === 'check-cloud-account' ? (group === 'signing' ? 'Check the account of sign-a' : 'Check your cloud account') : title[kind]);
     }
   });
@@ -303,7 +306,6 @@ describe('the area', () => {
   });
   it('begins a step with touches with the questions that it needs, and no others', () => {
     me.controls.jump('software-bind');
-    expect(me.goal().now.ask).toMatchObject({ kind: 'begin', oldKey: false });
-    expect(beginFields(me.asks('begin'))).toEqual({});
+    expect(me.goal().now.ask).toMatchObject({ kind: 'yes', name: PROJECT.name });
   });
 });

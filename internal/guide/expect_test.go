@@ -389,7 +389,9 @@ func TestAnswersThatAreNotAsked(t *testing.T) {
 			return slices.ContainsFunc(goal.Questions(key), func(q guide.Question) bool { return q.ID == id })
 		}
 		plain := a
-		plain.Below = guide.PlaceCloud // no list reads it yet
+		if !asked(guide.AskBelow) {
+			plain.Below = guide.PlaceCloud
+		}
 		if !asked(guide.AskNewPlace) {
 			plain.NewPlace = guide.PlaceFile
 		}

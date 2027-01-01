@@ -16,7 +16,7 @@ import (
 func mgSoftware(news string) (string, bool) {
 	switch last := mgLast(news); {
 	case strings.HasPrefix(last, "Type a number from 1 to 3"):
-		return "2", true // the signing key: in a cloud key service
+		return "3", true // the signing key: in a locked file, which is not built, so none is made
 	case strings.HasPrefix(last, "Type the name of the project"):
 		return "Quokka Tool", true
 	case strings.HasPrefix(last, "Type the release address"):
@@ -52,7 +52,16 @@ func TestMakeSoftwareStoppedAndGoneOn(t *testing.T) {
 		t.Fatalf("going on: (%d)\n%s", int(r.code), p.all.String())
 	}
 
-	r, p = run(mgSoftware)
+	// The command offers the signing key of the project that is there. Another project is the second choice.
+	r, p = run(func(news string) (string, bool) {
+		if strings.HasPrefix(mgLast(news), "Type a number from 1 to 2") {
+			return "2", true
+		}
+		return mgSoftware(news)
+	})
+	if !strings.Contains(r.stderr, "add a signing key in AWS KMS to Quokka Tool") {
+		t.Errorf("the signing key is not offered:\n%s", p.all.String())
+	}
 	if r.code == ExitOK || !strings.Contains(r.stderr, "the key of one software project for each owner") {
 		t.Errorf("a second project: (%d)\n%s", int(r.code), p.all.String())
 	}
@@ -71,7 +80,7 @@ func TestMakeSoftwareFromStartToEnd(t *testing.T) {
 	for _, words := range []string{
 		"This version makes test keys on test cards only.",
 		"Where does the signing key live?",
-		"The signing key in AWS KMS is added after the main keys, with ritueel apply.",
+		"A signing key in a locked file is not built yet.",
 		"Your software key is made. These are TEST keys",
 		"ritueel publishes nothing: put it on the release page",
 		"Left to do: put root-",

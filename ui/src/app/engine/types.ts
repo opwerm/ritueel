@@ -9,7 +9,7 @@
 //    a page of its own, outside this code. So no screen can see a secret.
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
-import type { AwsAct, AwsNow, AwsStep } from './aws';
+import type { AwsAct, AwsLeft, AwsNow, AwsSigning, AwsStep, AwsTouchRun } from './aws';
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
@@ -183,7 +183,7 @@ export interface StepBase {
 export type Step = FirstStep | PublishStep | ChangesStep | RootStep | PlacesStep | AwsStep;
 export type StepKind = Step['kind'];
 /** The steps with touches: what is made or signed in them. */
-export type Run = FirstRun | PublishRun | ChangesRun | RootRun | PlacesRun;
+export type Run = FirstRun | PublishRun | ChangesRun | RootRun | PlacesRun | AwsTouchRun;
 
 /**
  * How far the step of now is.
@@ -229,6 +229,8 @@ export interface Now {
   root?: RootNow;
   /** The sessions of AWS that the step "Sign in to AWS" found. */
   cloud?: AwsNow;
+  /** The page of the signing key in AWS KMS. */
+  signing?: AwsSigning;
   /** The cloud account that the person looks at. */
   account?: CloudAccount;
   /** What a workflow needs to use a signing key. */
@@ -286,7 +288,7 @@ export interface MenuGoal {
 }
 
 /** One line of "Left to do". */
-export type Left = FirstLeft | PublishLeft | ChangesLeft | RootLeft | PlacesLeft;
+export type Left = FirstLeft | PublishLeft | ChangesLeft | RootLeft | PlacesLeft | AwsLeft;
 export type LeftKind = Left['kind'];
 
 /** How an unlock of a root card stands: it asks, it is at work, or it ended. Each end has its page. */

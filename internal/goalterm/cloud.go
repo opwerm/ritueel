@@ -43,8 +43,11 @@ func (w *walker) cloudForm(ctx context.Context, step app.Step, now app.Now) (boo
 		}
 		return true, w.send(ctx, map[string]any{"do": "root-away", "there": []string{}})
 	}
-	if base(step).Kind == app.StepCloudSettings {
+	switch base(step).Kind {
+	case app.StepCloudSettings:
 		return true, w.cloudSettings(ctx)
+	case app.StepSigningSettings:
+		return true, w.signingSettings(ctx, now.Signing)
 	}
 	return false, nil
 }
@@ -67,9 +70,34 @@ func (w *walker) cloudSettings(ctx context.Context) error {
 	return w.send(ctx, act)
 }
 
+// signingSettings asks where the signing key of a software key shall be made.
+func (w *walker) signingSettings(ctx context.Context, now *app.SigningNow) error {
+	if now != nil && now.Problem != "" {
+		w.c.say("%s", now.Problem)
+	}
+	w.c.say("Type the account, the Region and the three roles in AWS. Make the roles before you go on: https://ritueel.id/reference/bundle/")
+	act := map[string]any{"do": "aws-signing-settings"}
+	for _, q := range []struct{ member, words string }{
+		{"account", "the number of the account"}, {"region", "the Region of the key"}, {"adminRole", "the ARN of the admin role"},
+		{"signingRole", "the ARN of the signing role, which your release workflow takes"}, {"deletionRole", "the ARN of the deletion role"},
+	} {
+		w.c.say("Type %s and press Enter, or type stop.", q.words)
+		line, err := w.c.line()
+		if err != nil || line == "stop" {
+			return w.stop(ctx)
+		}
+		act[q.member] = line
+	}
+	return w.send(ctx, act)
+}
+
 // signInCloud shows whose session each profile gives, or asks for the profiles.
 func (w *walker) signInCloud(ctx context.Context, step *app.CloudSignInStep, now *app.CloudNow) error {
-	w.c.say("AWS account %s, Region %s, copy in %s.", step.Account, step.Region, step.ReplicaRegion)
+	if step.ReplicaRegion == "" {
+		w.c.say("AWS account %s, Region %s.", step.Account, step.Region)
+	} else {
+		w.c.say("AWS account %s, Region %s, copy in %s.", step.Account, step.Region, step.ReplicaRegion)
+	}
 	if now != nil && len(now.Sessions) > 0 {
 		for _, s := range now.Sessions {
 			w.c.say("  The profile %s is signed in as %s", s.Profile, s.Who)
@@ -102,6 +130,12 @@ func (w *walker) signInCloud(ctx context.Context, step *app.CloudSignInStep, now
 
 // cloudSure says what the signature in AWS KMS is, before its plan is shown.
 func (w *walker) cloudSure(step app.Step) {
+	if touch, ok := step.(*app.TouchStep); ok && touch.Run == app.RunCloudKey {
+		for _, line := range touch.Sure {
+			w.c.say("  %s", line)
+		}
+		return
+	}
 	s, ok := step.(*app.CloudRunStep)
 	if !ok {
 		return

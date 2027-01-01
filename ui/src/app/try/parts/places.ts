@@ -6,6 +6,7 @@ import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type Names } from '../../lists/catalogue';
 import type { Machine, TryPart } from '../part';
 import { freeNames, learn, OLD_KEY, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
+import { signingKeySteps, workflowLeft } from './aws';
 import { fingerprint } from './changesKeys';
 import { askPlaces, awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withNames, withYes } from './first';
 import { mainAccount, signAccount, signStep, slug, thingAt, useOf, type SoftMain } from './soft';
@@ -126,15 +127,22 @@ function goal(world: World, want: Want): MadeGoal {
   const signing = { key, own, way: 'software', main: soft ?? roots[0] ?? '', part: 2 } as const;
   let n = 0;
   const nth = () => (n += 1);
-  // The list of a goal that is built names the commands, and the other one the screens. What they differ in is put in here.
   const cards = want.place === 'cards';
+  // The list of a goal that is built names the commands, and the other one the screens. What they differ in is put in here.
   const first: MadeStep[] = [
     { step: { kind: 'project', part: 0, title: 'Name your project', needs: 'the name of the project and a release address' } },
     ...(world.locked ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
   ];
+  // A signing key in AWS KMS under two root cards, which the program builds: its own three steps, the same as
+  // "Add a signing key".
+  const inAws = cards && key.place === 'cloud';
   const listed = listOf(want, names).steps.flatMap((from): MadeStep[] => {
     // The card of the signing key is made ready in the step that makes its key.
     if (from.kind === 'set-up-daily-card') return [];
+    if (inAws && from.group === 'signing') {
+      const name = () => world.areas.places.project?.name ?? EXAMPLE.name;
+      return from.kind === 'check-cloud-account' ? signingKeySteps(2, roots[0] ?? '', thingAt(key.name, 'cloud', 'sign'), name) : [];
+    }
     // With the main keys on cards ritueel publishes nothing of them: it saves the keyring file, and the person publishes it.
     if (cards && (from.kind === 'publish' || from.kind === 'use-signing-key')) return [];
     if (cards && from.kind === 'store-cards') {
@@ -213,7 +221,9 @@ const atKeyring = (m: Machine) => m.current()?.step.kind === 'keyring' && m.worl
 function keyringOf(world: World): Keyring {
   const { project = EXAMPLE, savedIn = 'Folder Documents' } = world.areas.places;
   const card = (step: MadeStep['step']) => (step.kind === 'new-card' && step.role === 'root' ? [step.card] : []);
-  const roots = world.goal?.steps.flatMap((s) => card(s.step)) ?? [];
+  const fresh = world.goal?.steps.flatMap((s) => card(s.step)) ?? [];
+  // A goal on keys that are there makes no root card.
+  const roots = fresh.length ? fresh : (world.areas.places.software?.main ?? []);
   return {
     project: project.name,
     address: project.address,
@@ -227,6 +237,10 @@ const lookAt = (m: Machine) => m.show({ phase: 'form', account: mainAccount(m.wo
 
 export const places: TryPart = {
   makes: { software: { preview, goal } },
+  left: (world) => {
+    const made = world.areas.places.software;
+    return world.just?.made === 'software' && made?.place === 'cards' && made.sign.some((k) => k.place === 'cloud') ? [workflowLeft(made.sign[0]?.name ?? '')] : [];
+  },
   enter: {
     'cloud-account': ({ world }) => ({ phase: 'form', account: mainAccount(world.areas.places.otherAccount) }),
     'sign-account': ({ world }, { step }) => {
@@ -287,7 +301,7 @@ export const places: TryPart = {
     { id: 'cloud-account', title: 'GPG, main key in the cloud: check the account', set: upTo(GPG, isKind('cloud-account')) },
     { id: 'cloud-sign', title: 'GPG, signing key in the cloud: check its account', set: upTo(GPG, isKind('sign-account')) },
     { id: 'file-main', title: 'GPG, main key in a locked file: lock the old key', set: upTo({ ...GPG, place: 'file', cloudSign: false }, isKind('make-key', 'old')) },
-    { id: 'software-bind', title: 'Software, root cards: the main key signs for sign-a', set: upTo(SOFTWARE, isKind('touch', 'bind-key')) },
+    { id: 'software-bind', title: 'Software, signing key in AWS KMS: the yes and one touch', set: upTo(SOFTWARE, isKind('touch', 'cloud-key')) },
     { id: 'software-card', title: 'Software, signing card: make its key', set: upTo({ ...SOFTWARE, signPlace: 'cards' }, isKind('touch', 'sign-key')) },
     { id: 'software-use', title: 'Software: what your release needs', set: upTo(SOFTWARE, isKind('use-key')) },
     { id: 'cloud-made', title: 'Your keys: GPG key and a signing key in the cloud', set: have(GPG) },

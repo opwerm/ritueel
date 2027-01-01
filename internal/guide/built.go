@@ -41,10 +41,10 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalMakeSoftware, key: KeySoftware, built: cards(), today: []string{"ritueel new --template software", "ritueel apply"},
-			limit: "The main keys on two cards, and a signing key on a day-to-day card. A signing key in AWS KMS is added with ritueel apply, was never run against the real service, and this list does not show that step yet. A signing key in a locked file is not built.",
+			limit: "The main keys on two cards, and a signing key on a day-to-day card or in AWS KMS. The one in AWS KMS was never run against the real service. A signing key in a locked file is not built.",
 			part:  true,
-			// the signing key on a card, or none said
-			whole: func(a Answers) bool { return a.Below == PlaceCards || a.Below == "" },
+			// the signing key on a card or in AWS KMS, or none said
+			whole: func(a Answers) bool { return a.Below != PlaceFile },
 			steps: (*list).softwareKeys,
 		},
 		{

@@ -480,8 +480,8 @@ func (l *list) firstKeys() {
 }
 
 // softwareKeys is the list of a key for software: the folder, the two root cards, the two main keys, and the signing key on a
-// day-to-day card when it lives on one. The list has no step for a signing key in another place, and publishing the keyring file
-// is not built.
+// day-to-day card or in AWS KMS. The list has no step for a signing key in a locked file, and publishing the keyring file is
+// not built.
 func (l *list) softwareKeys() {
 	a := l.a
 	var rehearsed string
@@ -498,7 +498,16 @@ func (l *list) softwareKeys() {
 		Cards: l.only(a.Names.Root...), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
 	})
 	done := l.you(KindKeepRevocationFiles, "", made)
-	for _, c := range a.Names.Signing {
+	signing := a.Names.Signing
+	if a.Below == PlaceCloud {
+		// One ceremony: AWS KMS makes the key, and the published root card signs for it.
+		signing = nil
+		done = l.add(Step{
+			Kind: KindMakeSigningKey, At: AtCloud, Change: files.ChangeBindSubkey, After: []string{l.you(KindCheckCloud, "", done)},
+			Cards: with(PresenceIn, a.Names.Root[0]), Command: "ritueel apply --admin-profile ADMIN",
+		})
+	}
+	for _, c := range signing {
 		setUp := l.add(Step{
 			Kind: KindSetUpDailyCard, At: AtCard, Change: files.ChangeSetCardSecret, Card: c, After: []string{done},
 			Cards: l.only(c), NoOthers: true, Command: "ritueel apply",

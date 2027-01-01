@@ -103,9 +103,18 @@ export function doStep(me: Person, wait: (milliseconds: number) => void): boolea
     case 'touch':
       for (const name of goal().now.missing ?? []) me.plugCard(name);
       for (const name of goal().now.extra ?? []) me.plugCard(name);
-      answer(asks('begin'), beginFields(asks('begin')));
+      // A signing key in AWS KMS asks the yes by name on its own page.
+      if (goal().now.ask?.kind === 'yes') answer(asks('yes'), { 'yes-name': asks('yes').name });
+      else answer(asks('begin'), beginFields(asks('begin')));
       controls.allTouches();
       wait(1800);
+      return true;
+    case 'aws-signing-settings':
+      void engine.act({ do: 'aws-signing-settings', account: '111122223333', region: 'eu-central-1', adminRole: 'admin', signingRole: 'signing', deletionRole: 'deletion' });
+      return true;
+    case 'aws-sign-in':
+      void engine.act({ do: 'aws-profiles', admin: 'example-admin', ceremony: '' });
+      void engine.act({ do: 'aws-yes' });
       return true;
     case 'end-places':
       void engine.act({ do: 'places-chosen' });

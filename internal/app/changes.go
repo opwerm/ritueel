@@ -189,6 +189,10 @@ type KeyCloud struct {
 	Account       string `json:"account"`
 	Region        string `json:"region"`
 	ReplicaRegion string `json:"replicaRegion"`
+	// Name, Key and SigningRole are of a signing key of a software key: its name, its ARN and the role that signs with it.
+	Name        string `json:"name,omitempty"`
+	Key         string `json:"key,omitempty"`
+	SigningRole string `json:"signingRole,omitempty"`
 }
 
 // NamedText is a text under a name.

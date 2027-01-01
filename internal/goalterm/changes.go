@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -23,6 +24,8 @@ const (
 	goalLostCard = "lost-card"
 	goalRenew    = "renew"
 	goalLostRoot = "lost-root"
+	// goalSigningKey adds a signing key in AWS KMS to a software key that is there.
+	goalSigningKey = "signing-key"
 )
 
 // gpgKeys are the main keys of the GPG keys, without those of certificate roots.
@@ -115,6 +118,27 @@ func Renew(ctx context.Context, s Setup) (Done, error) {
 		}
 		return w.change(ctx, app.ChangesWant{Goal: "renew", Key: keys[i].ID})
 	})
+}
+
+// software leads to the keys of a software project, or to the signing key of one that is there.
+func (w *walker) softwareStart(ctx context.Context, place guide.Place, v app.View) error {
+	keys := slices.DeleteFunc(mainKeys(v), func(k app.KeyFacts) bool { return k.Way != waySoftware })
+	if len(keys) == 0 {
+		return w.start(ctx, place)
+	}
+	var names []string
+	for _, k := range keys {
+		names = append(names, "add a signing key in AWS KMS to "+k.Title+", or save its keyring file again")
+	}
+	names = append(names, "make the keys of another project")
+	i, err := w.pick("What do you want to do?", names)
+	if err != nil {
+		return err
+	}
+	if i == len(keys) {
+		return w.start(ctx, place)
+	}
+	return w.change(ctx, app.ChangesWant{Goal: goalSigningKey, Key: keys[i].ID})
 }
 
 // mainKeys are the main keys on cards that the person has.

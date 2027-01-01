@@ -29,6 +29,8 @@ type Ceremony struct {
 	Only bool
 	// Step is the step for the page, when its number of touches comes from the plan.
 	Step *TouchStep
+	// Words changes the words of Step before the yes, when they depend on the plan.
+	Words func(*ceremony.PlanOut, *TouchStep)
 	// Now is true when the person pressed the button already, and the questions follow at once.
 	Now bool
 	// Revoke is set for the end of the keys of a lost card, which no wanted file asks for. Its yes ends a key.
@@ -47,6 +49,8 @@ type Ceremony struct {
 	// SignedOut is set for a ceremony in AWS KMS. It is told that the session of a role ended, and the goal then signs in
 	// again before the next try.
 	SignedOut func()
+	// Cloud is set for the ceremony that binds a signing key in AWS KMS: another one of its kind is not run.
+	Cloud bool
 
 	// held gives back the window that the caller held for the questions of the first try.
 	held func()
@@ -263,7 +267,10 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 		return nil, fmt.Errorf("%w: it is not about %s", errOtherCeremony, want.Card)
 	}
 	f := l.Facts()
-	if c.InCloud() && !l.s.cfg.RealRootCards && !f.Test {
+	if want.Cloud && c.Plan().CloudKey() == nil {
+		return nil, fmt.Errorf("%w: it binds no signing key in AWS KMS", errOtherCeremony)
+	}
+	if p.inCloud() && !l.s.cfg.RealRootCards && !f.Test {
 		return nil, errRealCloud
 	}
 	for _, k := range p.needs.Cards {
@@ -292,6 +299,9 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 	p.track = newTrack(c.Plan().Lines(), names)
 	return p, nil
 }
+
+// inCloud reports whether the run of the plan works in AWS KMS: with the key of a root there, or with a signing key.
+func (p *planned) inCloud() bool { return p.c.InCloud() || p.c.Plan().CloudKey() != nil }
 
 // about reports whether the plan uses the card, or binds a key of it. A card that made its keys before a stop is not used again.
 func (p *planned) about(card string) bool {
@@ -353,6 +363,9 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 			step.Touches, step.Cards = p.track.touches(), nil
 			for _, k := range p.needs.Cards {
 				step.Cards = append(step.Cards, k.Name)
+			}
+			if want.Words != nil {
+				want.Words(p.c.Plan(), &step)
 			}
 			l.Change(&step)
 		}
@@ -499,7 +512,7 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 	}
 	stop := &StopView{Why: StopStopped}
 	// a run in AWS KMS that stopped in the middle may have left keys: they are named before anything else
-	if began && p.c.InCloud() {
+	if began && p.inCloud() {
 		_ = p.bundle.Close() // the close reads the bundle
 		if left := keysLeft(ctx, l.env(), p.dir, stopped.Ceremony); len(left) > 0 {
 			if _, making := l.s.job.(*cloudRootJob); making {
@@ -526,7 +539,7 @@ const cloudFailed = "A step in AWS did not work. Nothing was retried. Look at th
 
 // haltRun says why a run did not end well.
 func (l *Leader) haltRun(ctx context.Context, p *planned, err error) error {
-	if p.c != nil && p.c.InCloud() && sentence(err) == noWords {
+	if p.c != nil && p.inCloud() && sentence(err) == noWords {
 		l.s.cfg.Fault(&Unworded{err}) // the cause stands only there
 		return l.Say(ctx, haltTitle, cloudFailed)
 	}

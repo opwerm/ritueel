@@ -50,6 +50,8 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 		},
 		// a plan file has the ID of the goal that is practised
 		"practise": nil,
+		// "Add a signing key" writes no plan file: the bundle holds what it needs to be started again
+		"signing-key": nil,
 	}
 	ids := app.GoalIDs()
 	for _, id := range ids {

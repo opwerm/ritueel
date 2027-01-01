@@ -127,3 +127,33 @@ func CloudRootGoesOnWithKeeper(t *testing.T, open func(now func() time.Time) (Ke
 		t.Errorf("keys: %d, then %d", keys, len(r.cloud.ARNs()))
 	}
 }
+
+// SoftwareCloudGoesOnWithKeeper walks the goal of a software key with its signing key in AWS KMS with the keeper that open
+// gives, and ends the program at the sign-in, and again after the key is bound.
+func SoftwareCloudGoesOnWithKeeper(t *testing.T, open func(now func() time.Time) (Keeper, func())) {
+	r := newRig(t)
+	r.cloud = newCloud()
+	r.want = softwareCloudWish
+	r.open = open
+	r.start()
+	endAt := func(kind string, phase Phase) {
+		t.Helper()
+		r.walk(at(kind, phase))
+		r.stop()
+		r.start()
+		if v := r.view0(); v.Goal == nil || v.Goal.Title != "Make a GPG key for my software" {
+			t.Fatalf("after the end of the program the goal does not go on: %s", asJSON(t, v.Goal))
+		}
+	}
+	endAt(StepSigningSettings, PhaseForm)
+	endAt(StepCloudSignIn, PhaseForm)
+	endAt(StepKeyring, PhaseForm)
+	r.walk(r.oneKeyMade)
+	if n := len(r.cloud.ARNs()); n != 1 {
+		t.Fatalf("%d keys", n)
+	}
+	book, err := r.keeping.Read()
+	if err != nil || book.Plan != nil {
+		t.Fatalf("after the end: %+v, %v", book.Plan, err)
+	}
+}

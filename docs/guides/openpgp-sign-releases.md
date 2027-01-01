@@ -14,6 +14,8 @@ You need:
 
 **No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. [`ritueel keys make software`](../reference/cli.md#ritueel-keys-make-software) makes the main keys and a signing subkey on a card, with test keys on test cards only. It is tested on simulated cards only.
 
+**A release workflow with no person there?** The same command, and `ritueel app`, can also make the signing key in [AWS KMS](../reference/bundle.md#a-signing-key-in-aws-kms), and your published root card signs for it with one touch. You need an AWS account with three roles. The workflow then signs with [`ritueel sign release`](../reference/cli.md#sign-a-release), not with the steps below. This takes test keys only, and it was never run against the real AWS KMS.
+
 ## Steps
 
 1. Show the card, and copy the fingerprint after "Signature key" without the spaces.

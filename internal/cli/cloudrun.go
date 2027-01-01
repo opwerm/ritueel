@@ -42,7 +42,7 @@ type CloudSigningAdminConnector func(ctx context.Context, s cloudkms.SigningSett
 
 // goalCloud is what a goal command takes its sessions in AWS KMS with. The zero value is the real service.
 func goalCloud(c *Call) app.CloudConnect {
-	return app.CloudConnect{Admin: c.Env.CloudAdmin, Ceremony: c.Env.CloudCeremony, Pause: c.Env.CloudPause}
+	return app.CloudConnect{Admin: c.Env.CloudAdmin, Ceremony: c.Env.CloudCeremony, SigningAdmin: c.Env.CloudSigningAdmin, Pause: c.Env.CloudPause}
 }
 
 // cloudSessions are the sessions of an apply, from the profiles that its flags name. An empty profile is the caller's

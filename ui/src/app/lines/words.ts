@@ -86,14 +86,17 @@ function textOf(line: TouchLine, facts: Facts): string {
     case 'extend-key':
       return `${who} extends ${mine(facts)}, when that is due${rest}`;
     case 'make-subkey':
+      if (run === 'cloud-key') return 'AWS KMS makes the signing key, and ritueel waits until the admin role signs no more';
       return `${who} makes the ${WHICH[subject] ?? 'key'}`;
     case 'make-encryption-key':
       return `${who} makes the mail key`;
     case 'seal-backup':
       return 'ritueel locks a backup of the mail key';
     case 'confirm-subkey':
+      if (run === 'cloud-key') return 'AWS KMS: the signing key says that it belongs to your main key';
       return `${who}: the ${WHICH[subject] ?? 'key'} belongs to ${mine(facts)}`;
     case 'bind-subkey':
+      if (run === 'cloud-key') return `${who} signs for the signing key in AWS KMS${rest}`;
       return `${who} signs for ${run === 'sign-key' && !card ? step.card : below(line, facts)}${rest}`;
     case 'bind-encryption-key':
       return `${who} signs for ${below({ ...line, subject: 'mail' }, facts)}${rest}`;

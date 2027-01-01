@@ -24,14 +24,14 @@ import (
 )
 
 // This file is the goal "a GPG key for my software": the published main key and its standby on two root cards, the signing key on
-// a day-to-day card when the person wants one there, and the keyring file that checks the releases. It uses the engine as ritueel
-// apply does. A signing key in AWS KMS is added with ritueel apply, and this goal publishes nothing.
+// a day-to-day card or in AWS KMS (signing_cloud.go) when the person wants one there, and the keyring file that checks the
+// releases. It uses the engine as ritueel apply does, and it publishes nothing.
 
 type softwareGoal struct{}
 
 const softwareID = "first-software"
 
-// The places of the signing key that the page can ask for. Only a card is made here.
+// The places of the signing key that the page can ask for. A card and AWS KMS are made here.
 const (
 	signCloud = "cloud"
 	signFile  = "file"
@@ -76,6 +76,7 @@ func (softwareGoal) Resume(p Plan) (Job, error) {
 
 // softwareJob is the goal with its answers. The names of the cards are chosen when the goal starts.
 type softwareJob struct {
+	signingPart
 	// sign is where the signing key lives, and card the name of its card, "" when it is on no card.
 	sign, card string
 	roots      []string
@@ -127,7 +128,6 @@ const (
 const (
 	softwareGuide = "openpgp-sign-releases"
 	// The words for the signing key that this goal does not make, as the list of what is built has them.
-	signLater     = "The signing key in AWS KMS is added after the main keys, with ritueel apply. It was never run against the real service."
 	signNoFile    = "A signing key in a locked file is not built yet."
 	keyringBySelf = "ritueel publishes nothing of a software key yet. You publish the keyring file yourself."
 	onlyNewCards  = " This version cannot put these keys on root cards that hold other keys, so it takes two new cards."
@@ -176,7 +176,12 @@ func (j *softwareJob) Preview(f *Facts) (any, error) {
 	case signFile:
 		p.NotBuilt = append(p.NotBuilt, signNoFile)
 	default:
-		p.NotBuilt = append(p.NotBuilt, signLater)
+		p.Have = append(p.Have, Have{Thing: Thing{Name: "AWS account", Kind: kindCloud, Role: roleSign},
+			Text: "An account of Amazon Web Services with three roles. The signing key is made in AWS KMS."})
+		p.Plan.Rows = append(p.Plan.Rows, PlanRow{Title: "Signing key", Does: "Make the signing key in AWS KMS. " + signingPrice,
+			Needs: fmt.Sprintf("You need the sign-in to AWS, and %s. 1 touch, about 10 minutes.", roots[0])})
+		p.Plan.Minutes += 10
+		p.NotBuilt = append(p.NotBuilt, cloudUntried)
 	}
 	p.Plan.Rows = append(p.Plan.Rows,
 		PlanRow{Title: "Keyring file", Does: "Save the file that checks your releases.", Needs: "You publish it yourself. 2 minutes."},
@@ -194,7 +199,8 @@ func (j *softwareJob) Outline(f *Facts) Outline {
 	out := Outline{Title: "Make a GPG key for my software", Way: waySoftware, Place: placeCards,
 		Parts: []string{"Prepare", "Root cards", "Keyring file", "Put away"}}
 	keyring, away := 2, 3
-	if j.card != "" {
+	inCloud := j.sign == signCloud
+	if j.card != "" || inCloud {
 		out.Parts = []string{"Prepare", "Root cards", "Signing key", "Keyring file", "Put away"}
 		keyring, away = 3, 4
 	}
@@ -235,7 +241,14 @@ func (j *softwareJob) Outline(f *Facts) Outline {
 		// the bundle does not say that the files were copied, but the step after this one begins with a card file
 		files.Done = func(f *Facts) bool { _, there := f.Cards[j.card]; return there }
 	}
+	if inCloud {
+		// the step after this one writes the entry of the signing key
+		files.Done = func(f *Facts) bool { return f.Software != nil && len(f.Software.KMS) > 0 }
+	}
 	add(files)
+	if inCloud {
+		out.Steps = append(out.Steps, j.signingSteps(2, j.roots)...)
+	}
 	if j.card != "" {
 		add(j.signingCard(f))
 		sign := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the signing key of " + j.card,
@@ -246,7 +259,11 @@ func (j *softwareJob) Outline(f *Facts) Outline {
 			return l.Ceremony(ctx, Ceremony{Kind: next.Subkeys, Card: j.card, Phase: PhaseRun, Name: l.Facts().Name, Step: sign})
 		}})
 	}
-	add(keyringWork(keyring))
+	if inCloud {
+		add(workflowWork(keyring))
+	} else {
+		add(keyringWork(keyring))
+	}
 	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: away, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: root.putAway})
 	return out
 }
@@ -475,12 +492,25 @@ func (j *softwareJob) ending(f *Facts) ending {
 		later: fmt.Sprintf("This window does not offer this goal again. Put %s in two different places, and look that the files that can end a key are in both of your places. "+
 			"The keyring file is in the folder of your keys: publish it yourself.", strings.Join(roots, " and ")),
 	}
+	if j.sign == signCloud {
+		stays, later := signingEnding(f)
+		e.stays = append(e.stays, stays)
+		e.later += " " + later
+	}
 	if card != "" && !f.Cards[card].Keys {
 		if due, err := dueNow(f); err == nil && due != next.Nothing {
 			e.stays = append(e.stays, "The files of your keys still wait for a step. "+waitsFor+"does it.")
 		}
 	}
 	return e
+}
+
+// abandon takes out the entry of the signing key when the plan is ended before AWS was asked for the key.
+func (j *softwareJob) abandon(f *Facts) error {
+	if j.sign != signCloud {
+		return nil
+	}
+	return abandonSigning(f)
 }
 
 // madeCards are the cards that the plan sets up.

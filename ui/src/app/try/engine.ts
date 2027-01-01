@@ -496,7 +496,9 @@ export function createTryEngine(): TryEngine {
           machine.later(2000, () => machine.finishStep(1900));
           return [];
         }
-        next();
+        // A step with touches that asked for the yes itself begins its touches.
+        if (current()?.step.kind === 'touch') run(0);
+        else next();
         return [];
       default:
         return [];

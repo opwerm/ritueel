@@ -43,14 +43,14 @@ type cloudWorld struct {
 	signedOut bool
 	// broken is what a profile gives in place of a session.
 	broken error
-	// settings and profiles are what the person types on the two pages, when it is not the right thing.
-	settings, profiles string
+	// settings, signing and profiles are what the person types on the pages, when it is not the right thing.
+	settings, signing, profiles string
 }
 
 func newCloud() *cloudWorld {
 	w := &cloudWorld{World: kmstest.New(cloudAccount)}
 	w.Principal(cloudRoleARN("admin"), "kms:CreateKey", "kms:TagResource")
-	for _, name := range []string{"ceremony", "glass", "deletion"} {
+	for _, name := range []string{"ceremony", "glass", "deletion", "signing"} {
 		w.Principal(cloudRoleARN(name))
 	}
 	return w
@@ -88,8 +88,22 @@ func (w *cloudWorld) connect() CloudConnect {
 			return &cloudkms.Ceremony{Settings: s, Key: w.Client(cloudRegion, as), Replica: w.Client(cloudReplica, as),
 				Identity: w.Client(cloudRegion, as)}, nil
 		},
+		SigningAdmin: func(_ context.Context, s cloudkms.SigningSettings, profile string) (cloudkms.SigningAdmin, error) {
+			as, err := role(profile)
+			if err != nil {
+				return cloudkms.SigningAdmin{}, err
+			}
+			client := w.Client(s.Region, as)
+			return cloudkms.SigningAdmin{Settings: s, Key: client, Identity: client, Pause: quickPause}, nil
+		},
 		Pause: quickPause,
 	}
+}
+
+// signingSettingsAct is what the person types on the page of the signing key.
+func signingSettingsAct() string {
+	return `{"do":"aws-signing-settings","account":"` + cloudAccount + `","region":"` + cloudRegion + `","adminRole":"` +
+		cloudRoleARN("admin") + `","signingRole":"` + cloudRoleARN("signing") + `","deletionRole":"` + cloudRoleARN("deletion") + `"}`
 }
 
 // cloudStep does what a page of a goal with a key in AWS KMS asks for, and reports false for any other state.
@@ -100,6 +114,8 @@ func (r *rig) cloudStep(g *GoalView, act func(string)) bool {
 	switch g.Steps[g.At].base().Kind {
 	case StepCloudSettings:
 		act(cmp.Or(r.cloud.settings, cloudSettingsAct()))
+	case StepSigningSettings:
+		act(cmp.Or(r.cloud.signing, signingSettingsAct()))
 	case StepCloudSignIn:
 		if c := g.Now.Cloud; c != nil && len(c.Sessions) > 0 {
 			act(`{"do":"aws-yes"}`)

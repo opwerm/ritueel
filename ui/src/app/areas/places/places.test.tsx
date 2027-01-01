@@ -80,8 +80,15 @@ describe('the words', () => {
   it('a key beside the cards of a step says what it does there', () => {
     expect(words({ ...WANT, place: 'cloud' }, 'Make the keys of day-a')).toContain('signs in the cloud, no touch needed');
     expect(words({ ...WANT, place: 'file' }, 'Make the keys of day-a')).toContain('signs here, no touch needed');
-    expect(words(SOFTWARE, 'The main key signs for sign-a')).toContain('made in the cloud, waits for your main key');
     expect(words({ ...SOFTWARE, signPlace: 'file' }, 'The main key signs for sign-a')).toContain('made, waits for your main key');
+  });
+
+  it('a signing key in AWS KMS says what is made and what it costs before the yes', () => {
+    const page = words(SOFTWARE, 'Make the signing key in AWS KMS');
+    expect(page).toContain('What happens when you say yes');
+    expect(page).toContain('Then only the signing role signs with it');
+    expect(page).toContain('USD 1 a month');
+    expect(page).toContain('never run against the real AWS KMS');
   });
 
   it('what a release needs has nothing to copy: only the page of the finished public key gives it out', () => {
