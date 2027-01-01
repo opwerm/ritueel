@@ -278,10 +278,19 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 	}
 	p.Rows = rows
 	for _, b := range []*Facts{j.gpg, j.root} {
+		if b == nil {
+			continue
+		}
+		label := b.labelOf(j.card)
+		if k := b.rootKey(j.card); k != nil {
+			label = k.Label
+		}
+		why := b.otherEndFirst(label, openpgp.Compromised)
 		switch {
-		case b == nil:
 		case b.Open != "":
 			return p.cannot(unfinished), nil
+		case why != "":
+			return p.cannot(why), nil
 		case b.Cards[j.card].Kind != testCard && !b.realRootCards:
 			return p.cannot(realRefused), nil
 		}
@@ -459,11 +468,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 			if err != nil {
 				return err
 			}
-			for i, card := range cards {
-				if !slices.Contains(a.there, card) {
-					l.left = append(l.left, Left{Kind: leftCardPlace, Card: card, ApartFrom: cards[1-i]})
-				}
-			}
+			l.putAway(cards, a.there)
 			l.left = append(l.left, publishEndedLeft(l.Facts().Book, j.gpg.Dir, l.Facts().Publishes))
 			return nil
 		}})
@@ -638,6 +643,9 @@ func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
 	if label == "" || print == "" {
 		return errors.New("app: the lost card has no main key")
 	}
+	if err := l.stopFor(ctx, f.otherEndFirst(label, openpgp.Compromised)); err != nil {
+		return err
+	}
 	name := print + "." + openpgp.Compromised.Text + ".asc"
 	if err := j.keep(l); err != nil {
 		return err
@@ -704,6 +712,9 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 	key := f.rootKey(j.card)
 	if key == nil {
 		return errors.New("app: the lost card has no root key")
+	}
+	if err := l.stopFor(ctx, f.otherEndFirst(key.Label, openpgp.Compromised)); err != nil {
+		return err
 	}
 	stay := f.keysThatStay(j.card)
 	names := []string{key.Pin + ".removal.jws"}
@@ -781,6 +792,10 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 			if err := dropRootKey(j.root, k.Label); err != nil {
 				return err
 			}
+		}
+		// and when the lost key was itself the new one, its entry replaces nothing any more
+		if err := tidyReplacements(j.root); err != nil {
+			return err
 		}
 		return l.publishEnded(ctx, folder, done, "Every machine and person that trusts your root needs these at once. Until a machine has them, it still trusts the lost key.",
 			"A machine that has only the pins of your root, and no list yet, needs new pins.")

@@ -319,6 +319,9 @@ func (j *foundKeysJob) Preview(f *Facts) (any, error) {
 	if f.Open != "" {
 		return p.cannot(unfinished), nil
 	}
+	if f.HalfEnded != nil {
+		return p.cannot(f.endFirst()), nil
+	}
 	var cards []string
 	for _, c := range j.changes {
 		plan, err := c.plan(f)

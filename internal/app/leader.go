@@ -21,6 +21,8 @@ type Leader struct {
 	noKey, settings bool
 	// left is what stays to do after the goal.
 	left []Left
+	// placed are the cards whose place the person was asked about: what an earlier goal said of it holds no more.
+	placed []string
 	// pass is the one passphrase of the owner, nil until it was typed.
 	pass []byte
 	old  *oldKey
@@ -64,7 +66,7 @@ func (l *Leader) lead(ctx context.Context) error {
 	}
 	first := min(out.first(f), len(out.Steps)-1)
 	l.s.update(func() { l.s.goal = out.view(l.s.kind.ID(), first) })
-	if !out.Later {
+	if !out.Later && len(f.Sealed) > 0 {
 		if err := l.open(ctx, f); err != nil {
 			return err
 		}
@@ -186,9 +188,41 @@ func (l *Leader) ChoosePassphrase(ctx context.Context) error {
 	}
 }
 
-// open asks for the passphrase of the owner when a file of the bundle of the facts is locked with it already, and tries it on that file.
+// lockedBundle are the facts of the bundle whose locked files the passphrase of the owner opens, for work in the bundle of f. That is
+// f itself, with one exception: a certificate root on the cards of the person's GPG key. Those cards were adopted by the bundle of the
+// key, and the root got their secrets in an answer that no passphrase opens. So the bundle of the key is found by these cards.
+func lockedBundle(ctx context.Context, f *Facts) *Facts {
+	if len(f.Sealed) > 0 || f.Root == nil || f.Root.Cloud {
+		return f
+	}
+	shares := func(other *Facts) bool {
+		for _, c := range f.Cards {
+			if c.Serial != 0 && other.nameOf(c.Serial) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, o := range f.Book.Owners {
+		for _, dir := range o.Bundles {
+			if dir == f.Dir {
+				continue
+			}
+			if other, err := readFacts(ctx, f.Book, dir); err == nil && other.Root == nil && len(other.Sealed) > 0 && shares(other) {
+				return other
+			}
+		}
+	}
+	return f
+}
+
+// open asks for the passphrase of the owner when a file is locked with it already, and tries it on that file. Which bundle holds
+// that file, [lockedBundle] says.
 func (l *Leader) open(ctx context.Context, f *Facts) error {
-	if l.pass != nil || len(f.Sealed) == 0 {
+	if l.pass != nil {
+		return nil
+	}
+	if f = lockedBundle(ctx, f); len(f.Sealed) == 0 {
 		return nil
 	}
 	sealed := f.Sealed[0]

@@ -134,6 +134,9 @@ func (j *endRootJob) holds(f *Facts) (out []held, end *ceremony.CompanyKeyEnd, e
 	return out, &e, nil
 }
 
+// endThisPlan is the way out of a plan that waits for the end of another key: one plan runs at a time, and this one stops here on each try.
+const endThisPlan = "This plan waits for that end and cannot go on before it, so end this plan first. Then end the other key, from the page of your root."
+
 // dueFirst says that the engine takes another key before that of the job.
 func (j *endRootJob) dueFirst(f *Facts) string {
 	if first := j.firstDue(f); first != "" && first != j.card {
@@ -178,6 +181,9 @@ func (j *endRootJob) Preview(f *Facts) (any, error) {
 	}
 	if f.Open != "" {
 		return p.cannot(unfinished), nil
+	}
+	if f.HalfEnded != nil {
+		return p.cannot(f.endFirst()), nil
 	}
 	obstacles, end, err := j.holds(f)
 	if err != nil {
@@ -297,6 +303,8 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 	} else if f.Open == "" {
 		obstacles, _, err := j.holds(f)
 		switch {
+		case f.HalfEnded != nil:
+			why = f.endFirst()
 		case err != nil:
 			why = sentence(err)
 		case len(obstacles) > 0:
@@ -306,8 +314,8 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 				why = sentence(err)
 			} else if kind != next.CompanyRetire {
 				why = otherStepFirst
-			} else {
-				why = j.dueFirst(f)
+			} else if why = j.dueFirst(f); why != "" {
+				why += " " + endThisPlan
 			}
 		}
 	}

@@ -98,6 +98,8 @@ func (j *endBroughtJob) refusal(f *Facts) (rows []ChangeRow, why string) {
 		return nil, "Your old key is ended already."
 	case f.Open != "":
 		return nil, unfinished
+	case f.otherEndFirst(f.Brought.Label, j.reason()) != "":
+		return nil, f.endFirst()
 	case f.Cards[f.Published].Kind != testCard && !f.realRootCards:
 		return nil, realRefused
 	}
@@ -305,6 +307,9 @@ func (j *endBroughtJob) end(ctx context.Context, l *Leader) error {
 }
 
 func (j *endBroughtJob) ending(f *Facts) ending {
+	if h := f.HalfEnded; h != nil && f.Brought != nil && h.Label == f.Brought.Label {
+		return ending{stays: []string{"No record says yet that your old key is ended. " + halfDone}, later: "To finish it, open the page of your old key and end it again."}
+	}
 	if f.Brought != nil && !f.Brought.Ended {
 		return ending{stays: []string{"No key is ended. Your old key is still valid."}, later: "To end it later, start this again from the page of your old key."}
 	}

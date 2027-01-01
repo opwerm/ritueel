@@ -33,7 +33,7 @@ func (r *rig) endFolder() string {
 		r.t.Fatal(err)
 	}
 	err := filepath.WalkDir(r.places.folders[0].Path, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Base(filepath.Dir(p)) != noticeFolderName {
+		if err != nil || d.IsDir() || !strings.HasPrefix(filepath.Base(filepath.Dir(p)), noticeFolderName) {
 			return err
 		}
 		data, err := os.ReadFile(p)

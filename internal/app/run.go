@@ -9,6 +9,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/cloudkms"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/wanted"
 	"ritueel.id/ritueel/internal/window/question"
@@ -734,6 +735,9 @@ var sentences = map[string]string{
 	ceremony.ReasonWeakBinding:     "Your main key signed for this key in an old, weak way, so ritueel does not add it.",
 	ceremony.ReasonCertificateFull: "Your public key holds too many keys already, so ritueel adds none.",
 	ceremony.ReasonFoundFile:       "ritueel cannot use the copy that was found. Look for older copies again.",
+
+	string(history.TrustSetUnlisted): "The folder of your keys holds new public files that no record lists. When the end of a key stopped half way, finish that end first. " +
+		"Or this is an older copy of the folder: then use the newest one.",
 }
 
 // reasonsOf are the reason codes of a refusal of the engine.
@@ -755,7 +759,7 @@ func sentence(err error) string {
 		return cloudRealRefused
 	}
 	if errors.Is(err, errOtherKey) {
-		return "Another root key is due first now, and this run would end that one. No key is ended. End that key, then this one."
+		return "Another root key is due first now, and this run would end that one. No key is ended. End that key, then this one. " + endThisPlan
 	}
 	if errors.Is(err, errRealCard) {
 		return realRefused

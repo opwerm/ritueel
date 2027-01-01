@@ -44,7 +44,7 @@ func keyBundle(ctx context.Context, book Book, names []string) *theKey {
 				continue
 			}
 			cards := slices.Sorted(slices.Values([]string{f.Published, f.Standby}))
-			if names != nil && !slices.Equal(cards, want) {
+			if names != nil && !slices.Equal(cards, want) || names == nil && f.HalfEnded != nil { // that key hands out no secrets now
 				continue
 			}
 			// a card of this bundle, and not another card that got the same name
@@ -114,6 +114,9 @@ const (
 
 // handOver brings the secrets of both cards into the bundle of the root. What is there already is not made again, so it goes on after a stop.
 func (j *rootJob) handOver(ctx context.Context, l *Leader, key *Facts) error {
+	if err := l.stopFor(ctx, key.endFirst()); err != nil {
+		return err
+	}
 	// the files of the key were locked with this passphrase
 	if err := l.open(ctx, key); err != nil {
 		return err

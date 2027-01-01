@@ -302,6 +302,9 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 	if f.Open != "" {
 		return p.cannot(unfinished), nil
 	}
+	if f.HalfEnded != nil {
+		return p.cannot(f.endFirst()), nil
+	}
 	r, err := j.look(f)
 	if err != nil {
 		return p.cannot(sentence(err)), nil

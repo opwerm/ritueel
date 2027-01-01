@@ -3,12 +3,23 @@ package app
 import (
 	"fmt"
 	"slices"
+
+	"ritueel.id/ritueel/internal/ceremony"
 )
 
 // This file is what "Your keys" and "Cards" say of a bundle.
 
 // groupOf are the keys of one bundle. ok is false while it has no main keys on cards.
 func groupOf(f *Facts) (g KeyGroup, ok bool) {
+	g, ok = madeGroup(f)
+	if ok && f.HalfEnded != nil {
+		g.State, g.About = "The end of "+f.halfEndedKey()+" stopped half way.", f.endFirst()
+	}
+	return g, ok
+}
+
+// madeGroup is [groupOf] without an end that stopped half way.
+func madeGroup(f *Facts) (g KeyGroup, ok bool) {
 	if f.Root != nil && f.Root.Made {
 		return rootGroup(f), true
 	}
@@ -85,15 +96,41 @@ func (f *Facts) thing(name string) Thing {
 	return t
 }
 
+// endedKey says that the main key or the root key on the card was ended, "" when none was or when a key on it signs.
+func (f *Facts) endedKey(name string) string {
+	switch {
+	case f.rootKey(name) != nil:
+		return ""
+	case f.Ended[name] != "":
+		return "Its key is ended. Do not use it again."
+	case f.Company != nil && slices.ContainsFunc(f.Company.Retired, func(k ceremony.CompanyRetiredKey) bool { return k.Card == name }):
+		return "Its root key is ended. It signs nothing that counts any more."
+	}
+	return ""
+}
+
 // holds says what a known card holds, and whether it is finished.
 func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, good bool) {
 	state = "It holds no key yet."
+	half := "" // of a card with two keys: this is said also when the other key is in order
+	defer func() {
+		if half != "" {
+			state, good = half, false
+		}
+	}()
 	for _, f := range bundles {
 		name := f.nameOf(k.Serial)
 		if name == "" {
 			continue
 		}
+		if f.HalfEnded != nil && half == "" {
+			half = f.halfEndedCardState(name)
+		}
 		switch c := f.Cards[name]; {
+		case f.endedKey(name) != "":
+			if len(lines) == 0 {
+				state = f.endedKey(name)
+			}
 		case f.softwareHolds(name) != "":
 			lines, state, good = append(lines, f.softwareHolds(name)), upToDate, true
 		case f.Root != nil && f.Root.Made && slices.Contains(f.Root.Cards, name):

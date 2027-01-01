@@ -506,6 +506,19 @@ func cvChangesMeanwhile(t *testing.T, k *cvKit) {
 	}
 }
 
+// leftByRevoke is the end of a key that stopped in the bundle, as a caller that only reads finds it. It changes no file.
+func (w *cwW) leftByRevoke() *ceremony.StoppedRevoke {
+	w.t.Helper()
+	before := rvkFiles(w.t, w.dir)
+	bundle := pfOpen(w.t, w.dir)
+	defer func() { _ = (&fsx.Writer{FS: bundle}).Close() }()
+	_, _, left := ceremony.LeftByRevoke(context.Background(), bundle)
+	if !maps.Equal(before, rvkFiles(w.t, w.dir)) {
+		w.t.Error("a look at the bundle changed it")
+	}
+	return left
+}
+
 // After a stop at any write the same command ends the revocation, and a set that stands is not signed a second time.
 func cvStops(t *testing.T, k *cvKit) {
 	w := k.bundle(t)
@@ -533,6 +546,9 @@ func cvStops(t *testing.T, k *cvKit) {
 			set, record := strings.Contains(names, "trust/2-"), strings.Contains(names, "-revoke/record.json")
 			if record && !set {
 				t.Fatalf("a record with no set: %s", names)
+			}
+			if left := w.leftByRevoke(); (left != nil) != (set && !record) || left != nil && (left.Label != "A" || left.Reason != openpgp.Compromised) {
+				t.Errorf("read as %+v, with a set %v and a record %v", left, set, record)
 			}
 			at := w.born.AddDate(0, 2, 1)
 			_, err = w.revoke(cvIn{label: "A", at: at})
@@ -591,6 +607,9 @@ func cvAnotherSetStands(t *testing.T, k *cvKit) {
 	if msg := w.refusedWithNoTrace(cvIn{label: "A", at: w.born.AddDate(0, 2, 1)}, ceremony.ReasonSetStands); !strings.Contains(msg, "trust/2-") {
 		t.Error(msg)
 	}
+	if left := w.leftByRevoke(); left == nil || left.Label != "B" {
+		t.Errorf("read as %+v", left)
+	}
 	// a changed file in it is not taken either
 	names := crunNames(t, w.dir, "trust")
 	i := slices.IndexFunc(names, func(n string) bool { return strings.HasPrefix(n, "trust/2-") && strings.HasSuffix(n, "/keyring.gpg") })
@@ -606,6 +625,9 @@ func cvAnotherSetStands(t *testing.T, k *cvKit) {
 		t.Fatal(err)
 	}
 	w.refusedWithNoTrace(cvIn{label: "B", at: w.born.AddDate(0, 2, 1)}, ceremony.ReasonSetStands)
+	if left := w.leftByRevoke(); left != nil {
+		t.Errorf("a changed set is read as %+v", left)
+	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

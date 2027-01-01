@@ -124,8 +124,8 @@ type PickCard struct {
 }
 
 // Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, a day-to-day card
-// that this computer does not use yet, a root certificate that is not on the machines, the calendar file that is not saved, or a
-// public key whose page needs a look.
+// that this computer does not use yet, a root certificate that is not on the machines, the calendar file that is not saved, a
+// public key whose page needs a look, or an end of a key that stopped half way: see [leftEndStopped].
 type Left struct {
 	Kind      string `json:"kind"`
 	Card      string `json:"card,omitempty"`
