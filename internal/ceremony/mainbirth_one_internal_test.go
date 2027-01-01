@@ -206,32 +206,70 @@ func TestAOneKeyBirthAndATwoKeyBirthDoNotMix(t *testing.T) {
 		b.Keys[0].Role = string(wanted.RolePublished)
 		return b
 	}
-	if _, err := obRead(t, obDoc(t, two())); err != nil {
-		t.Fatalf("the plan of two keys: %v", err)
+	// pair is the birth of a new pair: the published key B certifies both, and the adopted key has no part in it (record 0035)
+	pair := func() *files.MainKeyBirthPlan {
+		b := two()
+		b.Adopted, b.Certifier = nil, obBirth().Certifier
+		return b
 	}
 	for name, c := range map[string]struct {
-		says string
-		edit func(*files.MainKeyBirthPlan)
+		birth   *files.MainKeyBirthPlan
+		version int64
 	}{
-		"two keys of one role": {"keys[2].role", func(b *files.MainKeyBirthPlan) { b.Keys[1].Role = string(wanted.RolePublished) }},
-		"a certifier":          {"certifier", func(b *files.MainKeyBirthPlan) { b.Certifier = obBirth().Certifier }},
-		"no adopted key":       {"adopted", func(b *files.MainKeyBirthPlan) { b.Adopted = nil }},
-		"three keys": {"member applies", func(b *files.MainKeyBirthPlan) {
-			third := second
-			third.Label, third.Card, third.Serial = "F", "root-e", "505"
-			third.SealedFile.Path = files.SealedCardPath("root-e", sealed)
-			b.Keys = append(b.Keys, third)
-		}},
+		"two keys":   {two(), files.FormatVersion},
+		"a new pair": {pair(), files.ExtendedVersion},
 	} {
-		b := two()
-		d := obDoc(t, obBirth()) // the rest of a plan; the birth is put in as it is
-		c.edit(b)
-		b.Writes, b.RevocationFiles, d.MainKeyBirth, d.Applies = []string{}, []string{}, b, nil
-		for _, k := range b.Keys {
-			d.Applies = append(d.Applies, Change{Change: files.ChangeMakeMainKey, Object: "openpgp/" + k.Label})
+		d := obDoc(t, c.birth)
+		d.Version = c.version
+		if _, err := obRead(t, d); err != nil {
+			t.Fatalf("the plan of %s in version %d: %v", name, c.version, err)
 		}
-		if _, err := obRead(t, d); err == nil || !strings.Contains(err.Error(), c.says) {
-			t.Errorf("%s: the refusal does not say %q: %v", name, c.says, err)
+	}
+	const (
+		tooOld = "the file holds a member of version 2"
+		tooNew = "version 1 can hold this file"
+	)
+	third := func(b *files.MainKeyBirthPlan) {
+		k := second
+		k.Label, k.Card, k.Serial = "F", "root-e", "505"
+		k.SealedFile.Path = files.SealedCardPath("root-e", sealed)
+		b.Keys = append(b.Keys, k)
+	}
+	certifier := func(b *files.MainKeyBirthPlan) { b.Certifier = obBirth().Certifier }
+	// A case says what the plan is refused for in version 1 and in version 2: only the version that can hold the birth gives the reason.
+	for name, c := range map[string]struct {
+		from           func() *files.MainKeyBirthPlan
+		edit           func(*files.MainKeyBirthPlan)
+		first, younger string
+	}{
+		"two keys of one role":           {two, func(b *files.MainKeyBirthPlan) { b.Keys[1].Role = string(wanted.RolePublished) }, "keys[2].role", tooNew},
+		"no adopted key":                 {two, func(b *files.MainKeyBirthPlan) { b.Adopted = nil }, "adopted", tooNew},
+		"three keys":                     {two, third, "member applies", tooNew},
+		"a certifier":                    {two, certifier, tooOld, "a birth of two keys that has a certifier replaces that key: it has no adopted key"},
+		"a new pair":                     {pair, func(*files.MainKeyBirthPlan) {}, tooOld, ""},
+		"a new pair and no earlier key":  {pair, func(b *files.MainKeyBirthPlan) { b.NoEarlierKey = true }, tooOld, "no_earlier_key"},
+		"a new pair of a software key":   {pair, func(b *files.MainKeyBirthPlan) { b.ForSoftware = true }, tooOld, "for_software"},
+		"a new pair and no overlap":      {pair, func(b *files.MainKeyBirthPlan) { b.OverlapUntil = "" }, tooOld, "the day the overlap ends"},
+		"a new pair of one role":         {pair, func(b *files.MainKeyBirthPlan) { b.Keys[0].Role = string(wanted.RoleStandby) }, tooOld, "keys[1].role"},
+		"a new pair on the card of B":    {pair, func(b *files.MainKeyBirthPlan) { b.Keys[1].Serial = b.Certifier.Serial }, tooOld, "keys[2].serial"},
+		"a new pair with the label of B": {pair, func(b *files.MainKeyBirthPlan) { b.Keys[1].Label = "B" }, tooOld, "main_key_birth"},
+		"one key of a new pair":          {pair, func(b *files.MainKeyBirthPlan) { b.Keys = b.Keys[1:] }, "overlap_until", tooNew},
+		"three keys and a certifier":     {pair, third, "member applies", tooNew},
+	} {
+		for version, says := range map[int64]string{files.FormatVersion: c.first, files.ExtendedVersion: c.younger} {
+			if says == "" {
+				continue // the good plan, which is read above
+			}
+			b := c.from()
+			d := obDoc(t, obBirth()) // the rest of a plan; the birth is put in as it is
+			c.edit(b)
+			b.Writes, b.RevocationFiles, d.MainKeyBirth, d.Applies, d.Version = []string{}, []string{}, b, nil, version
+			for _, k := range b.Keys {
+				d.Applies = append(d.Applies, Change{Change: files.ChangeMakeMainKey, Object: "openpgp/" + k.Label})
+			}
+			if _, err := obRead(t, d); err == nil || !strings.Contains(err.Error(), says) {
+				t.Errorf("%s in version %d: the refusal does not say %q: %v", name, version, says, err)
+			}
 		}
 	}
 	// an unknown member of the certifier

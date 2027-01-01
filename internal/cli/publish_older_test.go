@@ -153,6 +153,22 @@ func TestThePlanOfAReplacedKeyHasACommand(t *testing.T) {
 	}
 }
 
+// A test key is never sent, so the plan does not say that publish sends it afterwards.
+func TestThePlanOfATestKeySendsNothing(t *testing.T) {
+	p := pubNew(t)
+	p.b = severaltest.New(t)
+	p.b.Test = true
+	p.b.FirstBirth(nil)
+	p.settings(pubSettings)
+	day := p.b.BindCard("B", "sign", "daily", pubDay, true, severaltest.Born.Add(time.Hour))
+	p.w.At(publish.Ubuntu).Put(p.b.Certificate("B"))
+	out := p.want(cli.ExitOK, "publish", "--find-older", "--lost", day)
+	mkWant(t, out, "  ritueel revoke --lost "+day+"\n", "It talks to no server. This is a test key (TEST ONLY): it is never sent.")
+	if strings.Contains(out, "sends the new public key") {
+		t.Errorf("%s", out)
+	}
+}
+
 // Somebody else can use the main key that was brought along: the plan names the command that ends it, also in a bundle that holds this key alone.
 func TestAStolenKeyThatWasBroughtAlongHasACommand(t *testing.T) {
 	p := pubNew(t)

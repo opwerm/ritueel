@@ -20,7 +20,11 @@ import (
 // save is publish --save: the public key as text in a new file. It writes over nothing, and it writes nothing into the bundle,
 // where a file that no record lists would be a fault.
 func (p *publishing) save() (*Result, error) {
-	path, k := p.FlagString(flagSave), p.activeKey()
+	k, err := p.activeKey()
+	if err != nil {
+		return nil, err
+	}
+	path := p.FlagString(flagSave)
 	if err := p.newFile(path); err != nil {
 		return nil, err
 	}
@@ -161,6 +165,10 @@ func takeOffServer(c *Call) (*Result, error) {
 
 // addServer is publish --add-server: a server goes on the list only after it answered (record 0021, rule 8).
 func (p *publishing) addServer(ctx context.Context) (*Result, error) {
+	k, err := p.activeKey()
+	if err != nil {
+		return nil, err
+	}
 	l, err := serverList(p.Call)
 	if err != nil {
 		return nil, err
@@ -169,7 +177,7 @@ func (p *publishing) addServer(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, UsageError{Msg: "--add-server: " + err.Error()}
 	}
-	probe, cause := publish.Ask(ctx, p.Env.Network, p.add, p.activeKey())
+	probe, cause := publish.Ask(ctx, p.Env.Network, p.add, k)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -11,12 +11,15 @@ import (
 
 // The words that the command and the app both say. Every text of a server or of a copy is escaped before it is in them.
 
-// ActiveOf is the key in use, or the first one.
+// ActiveOf is the key in use, or the first one that others may have. It is nil when nothing is left but standby keys that the
+// person did not name.
 func ActiveOf(keys []*Key) *Key {
-	if i := slices.IndexFunc(keys, func(k *Key) bool { return k.Active }); i >= 0 {
-		return keys[i]
+	for _, takes := range []func(*Key) bool{func(k *Key) bool { return k.Active }, (*Key).IsSent} {
+		if i := slices.IndexFunc(keys, takes); i >= 0 {
+			return keys[i]
+		}
 	}
-	return keys[0]
+	return nil
 }
 
 // Names says what a person calls the day-to-day keys of a bundle: Cards maps a fingerprint to the name of its card, and

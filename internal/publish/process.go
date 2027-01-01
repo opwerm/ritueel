@@ -272,9 +272,14 @@ func (run Run) Send(ctx context.Context, order Order, keys []*Key) (Sent, error)
 	return out, nil
 }
 
-// Ask is [Ask] in the publish process.
+// Ask is [Ask] in the publish process, about the key of [ActiveOf]. The process gets that key alone: a task does not say which
+// key is a standby key.
 func (run Run) Ask(ctx context.Context, server string, keys []*Key) (Probe, error) {
-	a, err := run.do(ctx, task{Do: doAsk, Servers: []string{server}}, keys)
+	k := ActiveOf(keys)
+	if k == nil {
+		return "", errors.New("publish: there is no key to ask about")
+	}
+	a, err := run.do(ctx, task{Do: doAsk, Servers: []string{server}}, []*Key{k})
 	if err != nil {
 		return "", err
 	}

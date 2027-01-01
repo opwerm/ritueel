@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/publish/servertest"
@@ -248,6 +249,68 @@ func TestThePageNamesAStandbyKeyThatIsPublished(t *testing.T) {
 	id := strings.ToUpper(b.Fingerprint("C")[24:])
 	if s := p.GitHub.GPG.Standby; len(s) != 2 || s[0] != "Your standby key C is in the list." || !strings.Contains(s[1], "delete the entry with the key ID "+id) {
 		t.Errorf("GitHub: %q", s)
+	}
+}
+
+// When both new keys are lost, the file and the question to a new server are of the published key F, which is ended, and not of the standby key A, which
+// has the first label.
+func TestThePageTakesNoStandbyKeyInPlaceOfTheKeyInUse(t *testing.T) {
+	t.Parallel()
+	r, b := published(t, func(b *severaltest.Bundle) {
+		lost := severaltest.New(t)
+		lost.FirstBirth(nil)
+		lost.NewPair(severaltest.Pair{First: "D", Second: "A", By: "B"}) // A is the standby key that the next pair leaves behind
+		lost.RevokeKey("B", openpgp.Superseded)
+		lost.NewPair(severaltest.Pair{First: "F", Second: "G", By: "D"})
+		lost.RevokeKey("G", openpgp.Compromised)
+		lost.RevokeKey("F", openpgp.Compromised)
+		*b = *lost
+		card := filepath.Join(b.Dir, "want", "cards", "root-a.yaml")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(card), 0o700),
+			os.WriteFile(card, []byte("version: 1\nserial: \""+severaltest.Serial+"\"\nkind: root\napplications: [piv]\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r.world = servertest.New(onPGP, ubuntu, "keys.example.org")
+	r.start()
+	r.must(openPage)
+	r.until(pageShows(bothNone))
+	r.must(`{"do":"publish-take","id":"owner-1/main","kind":"file"}`)
+	p := r.until(func(p PublishFacts) bool { return p.Took != nil })
+	got, err := os.ReadFile(filepath.Join(r.documents, p.File))
+	sets, gerr := filepath.Glob(filepath.Join(b.Dir, "trust", "*", b.Fingerprint("F")+".asc")) // the folders are numbered
+	if err != nil || gerr != nil || len(sets) == 0 {
+		t.Fatalf("%v %v %q", err, gerr, sets)
+	}
+	if want, err := os.ReadFile(sets[len(sets)-1]); err != nil || !bytes.Equal(got, want) || p.Fingerprint != spaced(b.Fingerprint("F")) {
+		t.Errorf("the file is not the public key F: %v, %s", err, p.Fingerprint)
+	}
+	r.must(`{"do":"publish-add","id":"owner-1/main","address":"keys.example.org"}`)
+	r.until(pageShows(bothNone + ", keys.example.org none +"))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.IndexFunc(r.tasks, func(s string) bool { return strings.Contains(s, `"do":"ask"`) })
+	if i < 0 || strings.Count(r.tasks[i], `"label":`) != 1 || !strings.Contains(r.tasks[i], `"label":"F"`) {
+		t.Errorf("the question to the new server is not about F alone: %d", i)
+	}
+}
+
+// When a standby key is the only main key left, the page says so, and there is nothing to send or to save.
+func TestAStandbyKeyAloneIsNotForThePage(t *testing.T) {
+	t.Parallel()
+	var b publicBundle
+	if b.take([]*publish.Key{{Label: "C", Standby: true}}); len(b.keys) != 0 || b.refusal != refusalStandby {
+		t.Errorf("%+v", b)
+	}
+	if said := saveFault(noPublicKey(b.refusal)); said != refusalStandby {
+		t.Errorf("%q", said)
+	}
+	b = publicBundle{}
+	if b.take([]*publish.Key{{Label: "B", Own: &openpgp.ServedKey{}}, {Label: "C", Standby: true}}); len(b.keys) != 2 || b.refusal != "" {
+		t.Errorf("%+v", b)
+	}
+	if b.take(nil); len(b.keys) != 0 || b.refusal != refusalHistory {
+		t.Errorf("%+v", b)
 	}
 }
 

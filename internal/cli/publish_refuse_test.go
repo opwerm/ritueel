@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/publish"
 )
 
 // The refusals that no bundle of the other tests reaches.
@@ -35,6 +36,24 @@ func TestPublishRefusesACompanyAndATestKey(t *testing.T) {
 	}
 	if err := refuseToSend(&personalstate.State{}); err != nil {
 		t.Errorf("a settled bundle: %v", err)
+	}
+}
+
+// When a standby key is the only main key left, no file is written and no server is asked, and the words say why.
+func TestAStandbyKeyAloneIsNoPublicKeyForOthers(t *testing.T) {
+	p := &publishing{keys: []*publish.Key{{Label: "C", Standby: true}}}
+	_, saved := p.save()
+	_, added := p.addServer(t.Context())
+	for what, err := range map[string]error{"--save": saved, "--add-server": added} {
+		var r Refusal
+		if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ReasonNoPublicKey}) {
+			t.Fatalf("%s: %v", what, err)
+		}
+		for _, want := range []string{"is a standby key", "others do not need it before it takes over", "No file was written, and no server was asked", "ritueel keys publish --key LABEL --save FILE"} {
+			if !strings.Contains(r.Msg, want) {
+				t.Errorf("%s: no %q in: %s", what, want, r.Msg)
+			}
+		}
 	}
 }
 

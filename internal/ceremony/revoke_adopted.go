@@ -247,7 +247,11 @@ func (p *revocation) describeAdopted(out *Console, reason openpgp.Reason, now ti
 	out.Err("  gpg writes no new mail to key %s; people need your new public key", k.Label)
 	out.Err("  old mail is still opened by the keys that open it now: on your old cards, in your GnuPG or an exported file, or in a backup in the bundle. Keep them")
 	out.Err("  the key directory opens no old mail: it holds the main key and no key for mail")
-	out.Err("this command sends nothing: it writes the bundle only. ritueel keys publish sends the ended public key afterwards")
+	afterwards := ". ritueel keys publish sends the ended public key afterwards"
+	if p.st.Test {
+		afterwards = ""
+	}
+	out.Err("this command sends nothing: it writes the bundle only%s", afterwards)
 	if superseded {
 		for _, w := range SupersededAdoptedWarning {
 			out.Err("%s", w)
@@ -272,11 +276,12 @@ func (p *revocation) certifiedOthers() string {
 // nextStepsAdopted says what the person does after the end of the adopted key k. It is said after the record, and again
 // by a run for a key that is revoked already.
 func nextStepsAdopted(out *Console, st *personalstate.State, k personalstate.MainKey, now time.Time) {
-	out.Err("next steps, in this order:")
-	out.Err("1. run ritueel keys publish: it asks first, and then sends the ended public key of key %s to the servers of your list", k.Label)
-	out.Err("  is an older copy on another server? ritueel keys publish --find-older looks for it, and ritueel keys publish --add-server SERVER puts that server on your list before you send")
-	out.Err("  by hand it is the file %s/%s%s", st.SetDir, k.Fingerprint, personalset.ArmouredExt)
-	out.Err("2. run ritueel status, which shows what is due")
+	step := sayPublishStep(out, st, k)
+	if !st.Test {
+		out.Err("  is an older copy on another server? ritueel keys publish --find-older looks for it, and ritueel keys publish --add-server SERVER puts that server on your list before you send")
+		out.Err("  by hand it is the file %s/%s%s", st.SetDir, k.Fingerprint, personalset.ArmouredExt)
+	}
+	out.Err("%d. run ritueel status, which shows what is due", step)
 	due := st.DueUnderPublished(now)
 	if due == nil {
 		out.Err("no main key of this bundle is valid now: nothing can be signed, certified or made under any of them")
@@ -287,7 +292,7 @@ func nextStepsAdopted(out *Console, st *personalstate.State, k personalstate.Mai
 			out.Err("  it ended on %s: it needs a later end before it signs anything else", st.Published().End.UTC().Format(time.DateOnly))
 		}
 		if len(due.Capabilities) > 0 || due.Encryption {
-			out.Err("3. make what is due under key %s, which has no key for that work now, with ritueel apply", due.Label)
+			out.Err("%d. make what is due under key %s, which has no key for that work now, with ritueel apply", step+1, due.Label)
 			sayDue(out, due)
 		}
 		if due.Standby {

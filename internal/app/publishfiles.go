@@ -37,6 +37,7 @@ const (
 	refusalSettings = "It is not known whether the bundle names key servers of its own, because its settings cannot be read. No server is asked."
 	neverTest       = "This is a test key (TEST ONLY). A test key is never sent: nobody could take it back."
 	neverOpen       = "A ceremony of these keys is not finished, so the public key may change. Nothing is sent before it is finished."
+	refusalStandby  = "The only main key that is left here is a standby key. Others do not need it before it takes over, so there is no public key to send or to save."
 	refusalPractice = "You are practising. While you practise, ritueel publishes nothing and asks no server."
 )
 
@@ -55,8 +56,11 @@ func (s *Sitting) readPublic(ctx context.Context, dir string) (publicBundle, err
 		b.refusal = refusalHistory
 		return b, nil
 	}
-	if b.keys, err = statekeys.KeysOf(st.MainKeys, ""); err != nil || len(b.keys) == 0 {
-		b.refusal = refusalHistory
+	keys, err := statekeys.KeysOf(st.MainKeys, "")
+	if err != nil {
+		keys = nil
+	}
+	if b.take(keys); len(b.keys) == 0 {
 		return b, nil
 	}
 	b.names.Cards = st.SubkeyCards()
@@ -74,6 +78,18 @@ func (s *Sitting) readPublic(ctx context.Context, dir string) (publicBundle, err
 		b.never = neverOpen
 	}
 	return b, nil
+}
+
+// take takes the public keys for the page, and none when there is no key that others may have: then refusal says why.
+func (b *publicBundle) take(keys []*publish.Key) {
+	switch {
+	case len(keys) == 0:
+		b.keys, b.refusal = nil, refusalHistory
+	case publish.ActiveOf(keys) == nil:
+		b.keys, b.refusal = nil, refusalStandby
+	default:
+		b.keys = keys
+	}
 }
 
 // mainTile is the tile of the main key, whose page is "publish/<owner>/main".

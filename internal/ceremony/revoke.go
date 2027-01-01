@@ -732,6 +732,18 @@ func sayNextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personal
 	nextSteps(out, fsys, st, k, now)
 }
 
+// sayPublishStep begins the next steps after the end of the key k with the one that sends it, and returns the number of the step after
+// it. A test key is never sent, so it has no such step.
+func sayPublishStep(out *Console, st *personalstate.State, k personalstate.MainKey) int {
+	out.Err("next steps, in this order:")
+	if st.Test {
+		out.Err("this is a TEST key (TEST ONLY): publish nothing")
+		return 1
+	}
+	out.Err("1. run ritueel keys publish: it asks first, and then sends the ended public key of key %s to the servers of your list", k.Label)
+	return 2
+}
+
 // nextSteps says what the person does after the revocation of the born key k, in order. It is said after the record, and
 // again by a run for a key that is revoked already.
 func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalstate.MainKey, now time.Time) {
@@ -739,14 +751,15 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 	// the published key whose place a new pair took was never taken over by a standby
 	replaces := st.PublishedReplaces()
 	replaced := k.Role == personalstate.RoleFormer && replaces != nil && replaces.Label == k.Label
-	out.Err("next steps, in this order:")
-	out.Err("1. run ritueel keys publish: it asks first, and then sends the ended public key of key %s to the servers of your list", k.Label)
-	out.Err("  by hand these are the files, from %s:", st.SetDir)
-	out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
-	if due != nil {
-		out.Err("  %s%s (key %s, the published key)", published.Fingerprint, personalset.ArmouredExt, published.Label)
+	step := sayPublishStep(out, st, k)
+	if !st.Test {
+		out.Err("  by hand these are the files, from %s:", st.SetDir)
+		out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
+		if due != nil {
+			out.Err("  %s%s (key %s, the published key)", published.Fingerprint, personalset.ArmouredExt, published.Label)
+		}
 	}
-	out.Err("2. run ritueel status, which shows what is due")
+	out.Err("%d. run ritueel status, which shows what is due", step)
 	if due == nil {
 		out.Err("no key that was born on a card is published now: nothing can be bound under any of them")
 		out.Err("no new standby can be made: the published key would have to certify it")
@@ -756,9 +769,9 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 		if len(due.Capabilities) > 0 || due.Encryption || len(due.Delegations) > 0 {
 			takenOver := k.Role == personalstate.RoleFormer && !replaced
 			if takenOver {
-				out.Err("3. make the daily keys, the delegations and the encryption key under key %s, again where key %s had them", published.Label, k.Label)
+				out.Err("%d. make the daily keys, the delegations and the encryption key under key %s, again where key %s had them", step+1, published.Label, k.Label)
 			} else {
-				out.Err("3. make what is due under key %s", published.Label)
+				out.Err("%d. make what is due under key %s", step+1, published.Label)
 			}
 			sayDue(out, due)
 			if takenOver {
