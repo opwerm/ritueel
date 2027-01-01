@@ -67,6 +67,20 @@ func useOf(bundles []*Facts, k KnownCard) *Facts {
 	return nil
 }
 
+// noPublicKey is why there is no public key to save, in the words of the Publish page.
+type noPublicKey string
+
+func (e noPublicKey) Error() string { return "app: " + string(e) }
+
+// saveFault says to the person why the files are not saved.
+func saveFault(err error) string {
+	var e noPublicKey
+	if errors.As(err, &e) {
+		return string(e)
+	}
+	return "ritueel could not write them into your Documents folder. Look whether it is there, and then try again."
+}
+
 // saveUse writes the two files for the card with the name. The caller holds the lock.
 func (s *Sitting) saveUse(card string) error {
 	var of *Facts
@@ -86,7 +100,7 @@ func (s *Sitting) saveUse(card string) error {
 		return err
 	}
 	if len(public.keys) == 0 {
-		return errors.New("app: the public key cannot be read from the history")
+		return noPublicKey(public.refusal)
 	}
 	armoured, file := publish.ActiveOf(public.keys).Armour, s.keyFile(of.Dir)
 	text, err := useText(card, of.Address, file)
@@ -189,7 +203,7 @@ func useCard(card string, part int, answer *string) Work {
 					continue
 				}
 				l.s.cfg.Fault(err)
-				if err := l.Say(ctx, saveUseFailed, "ritueel could not write them into your Documents folder. Look whether it is there, and then try again."); err != nil {
+				if err := l.Say(ctx, saveUseFailed, saveFault(err)); err != nil {
 					return err
 				}
 			}

@@ -94,7 +94,7 @@ The first form, as built:
 - **What it writes.** The next trust set, then a [ceremony record](/reference/ceremony-record/). Nothing is published. It opens no card and no key file and asks for no passphrase and no PIN. Neither the file's name nor its content is printed or recorded.
 - **After a stop.** The trust set is written whole or not at all. Run the same command again: it writes the set, or takes the whole set that stands, and writes the record. A temporary folder that a cut write left in `trust/` is a notice of `check history` and stops nothing.
 - **A set that no record lists.** A run that is not the one that wrote it refuses (`set-stands`). Check first that this is the newest copy of the bundle. If the folder holds, byte for byte, what `revoke` of another key or reason writes, the refusal names that command: run it first. If not, the refusal says that it cannot tell what wrote the folder. The folder may be the only copy of newer certificates: keep it. Only when nothing else fits, move it out of the bundle.
-- **After the record.** The command prints the next steps: run `ritueel keys publish`, or publish the named `.asc` files by hand, then run `ritueel status`, then make the daily keys, delegations and encryption key under the published key. For the last of these, edit the root file, add a new day-to-day card and new delegations, and run `ritueel apply` ([the steps](/guides/lost-root-card/#a-persons-main-key)). A run for a key that is revoked already prints the same steps and refuses.
+- **After the record.** The command prints the next steps: run `ritueel keys publish`, or publish the named `.asc` files by hand, then run `ritueel status`, then make the daily keys, delegations and encryption key under the published key. For the last of these, edit the root file, add a new day-to-day card and new delegations, and run `ritueel apply` ([the steps](/guides/lost-root-card/#a-persons-main-key)). A run for a key that is revoked already prints the same steps and refuses. A test key is never sent, so its steps begin with `ritueel status`.
 - **Exit codes.** 0 done. 2 a usage error. 5 not confirmed. 3 a refusal, with nothing written: `history`, `attempt-open`, `not-personal`, `key-state`, `no-born-key`, `adopted-key`, `key-revoked`, `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`, `set-stands`, `bundle-changed` and `bundle-in-use`. 1 a failure; the line says what is written.
 
 #### End the main key that you brought along
@@ -700,7 +700,7 @@ The reasons of code 3:
 
 | Reason | Meaning |
 |---|---|
-| `not-personal`, `no-public-key` | The bundle is a company's, or has no public key yet. |
+| `not-personal`, `no-public-key` | The bundle is a company's, or has no public key yet. `no-public-key` also stops `--save` and `--add-server` when only a standby key is left that `--key` did not name. |
 | `bundle-state` | The history or the files of the bundle do not hold. |
 | `bundle-settings` | `ritueel.yaml` is not there or does not read. |
 | `unfinished-ceremony`, `test-key` | Only for a send: a ceremony is not settled, or the key is a test key. |

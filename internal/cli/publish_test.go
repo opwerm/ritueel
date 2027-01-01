@@ -679,13 +679,51 @@ func TestGitHubNeedsNoStandbyKey(t *testing.T) {
 		t.Errorf("there is nothing to do:\n%s", out)
 	}
 	was := p.b.Certificate("C")
-	p.b.Renew(severaltest.Renewal{By: "C", At: severaltest.Born.Add(24 * time.Hour), Self: true})
 	hub.Lists["ada"] = append(hub.Lists["ada"], was)
-	out = p.want(cli.ExitOK, "publish", "--github", "ada")
-	fp := p.b.Fingerprint("C")
-	mkWant(t, out, "The copy of your standby key C in the list is older:", "Others do not need a standby key. To take it off the list, delete the entry with the key ID "+strings.ToUpper(fp[24:]))
-	if strings.Contains(out, publish.GitHubNewKeyPage) {
-		t.Errorf("the person is told to add the standby key:\n%s", out)
+	off := "Others do not need a standby key. To take it off the list, delete the entry with the key ID " + strings.ToUpper(p.b.Fingerprint("C")[24:])
+	seen := func(words string) {
+		t.Helper()
+		out := p.want(cli.ExitOK, "publish", "--github", "ada")
+		mkWant(t, out, words, off, publish.GitHubKeysPage)
+		if strings.Contains(out, publish.GitHubNewKeyPage) || strings.Count(out, "To take it off the list") != 1 {
+			t.Errorf("what is to be done for the standby key:\n%s", out)
+		}
+	}
+	seen("The list has the newest copy of your standby key C.")
+	before := filepath.Join(t.TempDir(), "before")
+	if err := os.CopyFS(before, os.DirFS(p.b.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	p.b.Renew(severaltest.Renewal{By: "C", At: severaltest.Born.Add(24 * time.Hour), Self: true})
+	seen("The copy of your standby key C in the list is older:")
+	// an older bundle sees more in the list than it has
+	hub.Lists["ada"][2], p.b.Dir = p.b.Certificate("C"), before
+	seen("The copy of your standby key C in the list has something that your copy does not have:")
+}
+
+// When both new keys are lost, the published key is the ended one, and --save writes that. It writes the standby key A, which an earlier pair left
+// behind and which is the first label, only when the person names it.
+func TestWithBothNewKeysLostNoStandbyKeyIsSaved(t *testing.T) {
+	p := pubNew(t)
+	p.b, p.later = severaltest.New(t), 70*24*time.Hour
+	p.b.FirstBirth(nil)
+	p.settings(pubSettings)
+	p.b.NewPair(severaltest.Pair{First: "D", Second: "A", By: "B"})
+	p.b.RevokeKey("B", openpgp.Superseded)
+	p.b.NewPair(severaltest.Pair{First: "F", Second: "G", By: "D"})
+	p.b.RevokeKey("G", openpgp.Compromised)
+	p.b.RevokeKey("F", openpgp.Compromised)
+	for label, args := range map[string][]string{"F": nil, "A": {"--key", "A"}} {
+		path := filepath.Join(t.TempDir(), "key.asc")
+		mkWant(t, p.want(cli.ExitOK, append([]string{"publish", "--save", path}, args...)...), "Saved the public key "+label+" in ")
+		got, err := os.ReadFile(path)
+		sets, gerr := filepath.Glob(filepath.Join(p.b.Dir, "trust", "*", p.b.Fingerprint(label)+".asc")) // the folders are numbered
+		if err != nil || gerr != nil || len(sets) == 0 {
+			t.Fatalf("%v %v %q", err, gerr, sets)
+		}
+		if want, err := os.ReadFile(sets[len(sets)-1]); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("the file is not the public key %s of the newest trust set: %v", label, err)
+		}
 	}
 }
 

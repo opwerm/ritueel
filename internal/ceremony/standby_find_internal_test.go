@@ -344,11 +344,41 @@ func TestNewStandbyThatLivesStaysInTheRootFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found.Key.MainKeys = append(found.Key.MainKeys, personalstate.MainKey{Label: "D", Role: personalstate.RoleStandby, CardSerial: nsSerial})
+	// the published key C certified D, as it certifies each standby of its own
+	found.Key.MainKeys = append(found.Key.MainKeys, personalstate.MainKey{Label: "D", Role: personalstate.RoleStandby, CardSerial: nsSerial, VouchedBy: "C"})
 	err = takeoverRootError(found.Root, []*wanted.Card{card}, found.Key, []string{"B"})
 	pbHas(t, err.Error(), "keep key D with role: standby and card: root-3, and list no other key")
 	if strings.Contains(err.Error(), "new standby") {
 		t.Error(err)
+	}
+}
+
+// The same sentence in a bundle that holds the birth of D: the root file is the one from before the takeover, or it lists D and has B still as the published key.
+func TestAStandbyBornAfterATakeoverStaysInTheRootFile(t *testing.T) {
+	w := pbTakeover(t, nil)
+	w.b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Serial = nsSerial }
+	w.b.NewStandby(severaltest.Standby{Label: "D", By: "C"})
+	w.now = severaltest.Reborn.Add(time.Hour)
+	w.card("root-3", nsSerial, "root", "piv")
+	for name, write := range map[string]func(){
+		"the root file from before the takeover": func() { w.root(0) },
+		"D is listed beside key B":               func() { w.takenOver(0, pbEntryB+nsEntry) },
+	} {
+		write()
+		found, err := nsFind(t, w, nil)
+		if err == nil {
+			t.Errorf("%s: no refusal: applies %v", name, found.Applies)
+			continue
+		}
+		pbHas(t, err.Error(), "key B is revoked, and key C is the published key now", "keep key D with role: standby and card: root-3, and list no other key")
+		if strings.Contains(err.Error(), "new standby") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// the root file that the sentence asks for is taken, and nothing is to be born
+	w.takenOver(0, pbEntryCNow+nsEntry)
+	if found, err := nsFind(t, w, nil); err != nil || len(found.Applies) != 0 {
+		t.Errorf("the root file that the refusal asks for: %+v, %v", found, err)
 	}
 }
 

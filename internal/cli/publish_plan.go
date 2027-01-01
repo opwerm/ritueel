@@ -145,12 +145,12 @@ func (w publishWords) plan(p publish.Plan, ways planWays) string {
 	for _, f := range p.Open {
 		line("No answer yet about %s. It stays as it is.", w.withFingerprint(f.Fingerprint))
 	}
-	b.WriteString(nextCommands(ways, lostCard))
+	b.WriteString(w.nextCommands(ways, lostCard))
 	return b.String()
 }
 
 // nextCommands are the commands that carry out the plan, and what has none.
-func nextCommands(ways planWays, lostCard bool) string {
+func (w publishWords) nextCommands(ways planWays, lostCard bool) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, "  "+format+"\n", args...) }
 	commands := 0
@@ -170,7 +170,11 @@ func nextCommands(ways planWays, lostCard bool) string {
 		line("Run them one after the other: one run changes the keys of one main key.")
 	}
 	if commands > 0 {
-		line("It shows its plan and asks for one yes. It talks to no server. Then ritueel keys publish sends the new public key.")
+		then := "Then ritueel keys publish sends the new public key."
+		if w.test {
+			then = "This is a test key (TEST ONLY): it is never sent."
+		}
+		line("It shows its plan and asks for one yes. It talks to no server. %s", then)
 	}
 	if lostCard && commands > 0 {
 		line("Is the whole card lost? Then ritueel revoke --card CARD --reason compromised ends all its keys to sign and to sign in.")

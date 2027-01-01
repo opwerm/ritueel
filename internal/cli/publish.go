@@ -403,8 +403,14 @@ func (p *publishing) takeKeys() error {
 	return nil
 }
 
-// activeKey is the key in use, or the one of --key.
-func (p *publishing) activeKey() *publish.Key { return publish.ActiveOf(p.keys) }
+// activeKey is the key in use, or the one of --key. A standby key that nobody named does not take its place.
+func (p *publishing) activeKey() (*publish.Key, error) {
+	if k := publish.ActiveOf(p.keys); k != nil {
+		return k, nil
+	}
+	return nil, Refusal{Reasons: []string{ReasonNoPublicKey}, Msg: "the only main key that is left in this bundle is a standby key, and others do not need it before it takes over. " +
+		"No file was written, and no server was asked. ritueel keys publish --key LABEL --save FILE writes it on purpose"}
+}
 
 // readServers takes the list that applies, without the servers of --leave-out.
 func (p *publishing) readServers() error {
@@ -523,7 +529,7 @@ func (p *publishing) orders(seen []publish.ServerSeen) []publish.Order {
 	var out []publish.Order
 	for _, s := range seen {
 		keys := s.ToSend()
-		if active := p.activeKey(); p.FlagBool(flagNewMail) && s.Known() && s.WaitsForMail() && !slices.Contains(keys, active) {
+		if active := publish.ActiveOf(p.keys); active != nil && p.FlagBool(flagNewMail) && s.Known() && s.WaitsForMail() && !slices.Contains(keys, active) {
 			keys = append(keys, active)
 		}
 		if len(keys) > 0 {

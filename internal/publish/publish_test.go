@@ -1,6 +1,7 @@
 package publish_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os/exec"
@@ -317,6 +318,54 @@ func TestThePublicListOfAName(t *testing.T) {
 	}
 	if len(w.Sent()) != 0 {
 		t.Errorf("something was sent: %v", w.Sent())
+	}
+}
+
+// With no active key, a file and a question to a server are of a main key that others may have, never of a standby key that nobody named.
+func TestTheKeyInUseIsNeverAStandbyKeyThatNobodyNamed(t *testing.T) {
+	standby := func(label string) *publish.Key { return &publish.Key{Label: label, Standby: true} }
+	other, active := &publish.Key{Label: "B"}, &publish.Key{Label: "F", Active: true}
+	named := standby("C")
+	named.Named = true
+	for name, tc := range map[string]struct {
+		keys []*publish.Key
+		want *publish.Key
+	}{
+		"the active one":          {[]*publish.Key{standby("A"), other, active}, active},
+		"the first that is sent":  {[]*publish.Key{standby("A"), other}, other},
+		"a standby that is named": {[]*publish.Key{named}, named},
+		"standby keys alone":      {[]*publish.Key{standby("A"), standby("C")}, nil},
+		"no key":                  {nil, nil},
+	} {
+		if got := publish.ActiveOf(tc.keys); got != tc.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// The publish process is not told which key is a standby key, so the app gives it the one key that the question is about.
+func TestTheProcessAsksAboutNoStandbyKey(t *testing.T) {
+	standby, main := keyOf(t, "A", false, made(t, nil)), keyOf(t, "B", false, made(t, func(s *exporttest.Spec) { s.Variant = 1 }))
+	standby.Standby = true
+	w, queries := servertest.New(older), ""
+	w.At(older).Answer = func(r publish.Request) (*publish.Response, error) {
+		queries += strings.ToLower(r.Query)
+		return servertest.Text(404, "No results found"), nil
+	}
+	run := publish.Run(func(ctx context.Context, task []byte) ([]byte, error) {
+		var out bytes.Buffer
+		err := publish.Serve(ctx, w, bytes.NewReader(task), &out)
+		return out.Bytes(), err
+	})
+	if probe, err := run.Ask(t.Context(), older, []*publish.Key{standby, main}); probe != publish.ProbeNotThere || err != nil {
+		t.Errorf("%q, %v", probe, err)
+	}
+	if !strings.Contains(queries, main.Fingerprint) || strings.Contains(queries, standby.Fingerprint) {
+		t.Errorf("asked %s", queries)
+	}
+	before := len(w.Asked())
+	if probe, err := run.Ask(t.Context(), older, []*publish.Key{standby}); probe != "" || err == nil || len(w.Asked()) != before {
+		t.Errorf("with a standby key alone: %q, %v, asked %v", probe, err, w.Asked())
 	}
 }
 

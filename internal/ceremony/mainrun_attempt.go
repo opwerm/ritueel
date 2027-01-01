@@ -391,6 +391,10 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 			s.console.Err("keep the root card %s until then: with it you revoke the daily keys of the key %s when their card is lost", esc(c.Card), old)
 			next = fmt.Sprintf("next: %s; then publish the keys %s and %s together (ritueel keys publish), and make new daily keys and a new encryption key under %s, each in a ceremony of its own",
 				keepBundleWords, old, esc(published.Label), esc(published.Label))
+			if testKeyDone(done) {
+				next = fmt.Sprintf("next: %s; these are TEST keys (TEST ONLY): publish nothing; make new daily keys and a new encryption key under %s, each in a ceremony of its own",
+					keepBundleWords, esc(published.Label))
+			}
 		} else if a := s.birth.Adopted; a != nil {
 			adopted := esc(a.Label)
 			s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)

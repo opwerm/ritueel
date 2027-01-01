@@ -20,10 +20,12 @@ type publishWords struct {
 	cards      map[string]string
 	encryption string
 	now        time.Time
+	// test is true for a test key, which is never sent.
+	test bool
 }
 
 func (p *publishing) words() publishWords {
-	return publishWords{keys: p.keys, cards: p.cards, encryption: p.encryption, now: p.Env.Now()}
+	return publishWords{keys: p.keys, cards: p.cards, encryption: p.encryption, now: p.Env.Now(), test: p.state.Test}
 }
 
 // noServer is a run with no server to ask.
@@ -206,17 +208,19 @@ func (w publishWords) gitHub(g publish.GitHubSeen) string {
 			continue
 		case publish.StateSame:
 			line("The list has the newest copy of %s.", name)
-			continue
 		case publish.StateHasMore:
 			line("The copy of %s in the list has something that your copy does not have:", name)
 			w.differences(&b, s)
-			continue
+		default:
+			line("The copy of %s in the list is older:", name)
+			w.differences(&b, s)
 		}
-		line("The copy of %s in the list is older:", name)
-		w.differences(&b, s)
 		if !s.Key.IsSent() {
 			line("Others do not need a standby key. To take it off the list, delete the entry with the key ID %s:", keyID(s.Key))
 			line("  %s", publish.GitHubKeysPage)
+			continue
+		}
+		if s.State != publish.StateOlder {
 			continue
 		}
 		line("GitHub cannot change a key. Open your keys there, and delete the entry with the key ID %s:", keyID(s.Key))

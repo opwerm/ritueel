@@ -195,6 +195,39 @@ func TestRevokeOfABornKeyNamesKeysPublish(t *testing.T) {
 		b.Fingerprint("B")+".asc (key B, with its revocation)", b.Fingerprint("D")+".asc (key D, the published key)")
 }
 
+// A test key is never sent, so its end has no step that publishes it, neither of a born key nor of one that was brought along.
+func TestRevokeOfATestKeySendsNothing(t *testing.T) {
+	check := func(said string, words ...string) {
+		t.Helper()
+		for _, w := range append(words, "this is a TEST key (TEST ONLY): publish nothing", "1. run ritueel status") {
+			if !strings.Contains(said, w) {
+				t.Errorf("no %q in:\n%s", w, said)
+			}
+		}
+		for _, w := range []string{"keys publish", "by hand", "3. "} {
+			if strings.Contains(said, w) {
+				t.Errorf("%q in:\n%s", w, said)
+			}
+		}
+	}
+	born := severaltest.New(t)
+	born.Test = true
+	born.FirstBirth(nil)
+	r := rr2New(born, "B", openpgp.Compromised, raOver)
+	r.ends(t)
+	check(r.said.String(), "2. make the daily keys")
+
+	brought := severaltest.New(t)
+	brought.Test = true
+	brought.Adopt()
+	brought.Birth()
+	a := raNew(t, brought, openpgp.Compromised)
+	if _, err := a.run(t); err != nil {
+		t.Fatalf("%v\n%s", err, a.said)
+	}
+	check(a.said.String(), "this command sends nothing: it writes the bundle only", "2. make what is due under key B")
+}
+
 // The entry of B that stays beside that of D may give another day, with a reason.
 func TestRevokeOfAReplacedKeyOnTheDayOfTheRootFile(t *testing.T) {
 	entry := func(more string) string {

@@ -79,6 +79,8 @@ type Bundle struct {
 	NoRequests bool
 	// Overlap, when it is set, is the member overlap_until of the record of [Bundle.Birth].
 	Overlap string
+	// Test makes every main key a test key. It is set before the first ceremony.
+	Test bool
 }
 
 // New makes an empty bundle and is for several main keys.
@@ -180,7 +182,7 @@ func (b *Bundle) Adopt() {
 	}
 	root := &files.RootJSON{
 		Version: 1, Label: "A", Store: files.StoreSoftware, CreatedAt: Adopted.Format(time.RFC3339),
-		OpenPGPFingerprint: fp, OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339), Adopted: true, Revocations: revocations,
+		OpenPGPFingerprint: fp, OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339), Adopted: true, Revocations: revocations, Test: b.Test,
 	}
 	data, err := root.Canonical()
 	b.apply("adopt", "openpgp/A", map[string][]byte{"roots/A/root.json": must(b, data, err)}, func(r *files.Record) {
@@ -255,7 +257,7 @@ func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (
 			files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
 			files.ReasonSuperseded:  b.RevocationFile(label, openpgp.Superseded).SHA256(),
 		},
-		StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by, NoEarlierKey: by == "",
+		StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by, NoEarlierKey: by == "", Test: b.Test,
 	}
 	if by != "" {
 		root.Vouches = &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])}
@@ -597,7 +599,7 @@ func (b *Bundle) run(r run) {
 			root = "A"
 		}
 		if root != "" {
-			plan.Root = &files.PlanRoot{Label: root, Store: files.StoreSoftware, OpenPGP: b.Fingerprint(root), Copyable: true}
+			plan.Root = &files.PlanRoot{Label: root, Store: files.StoreSoftware, OpenPGP: b.Fingerprint(root), Test: b.Test, Copyable: true}
 			if root != "A" {
 				plan.Root.Store, plan.Root.Copyable = files.StorePIV, false
 			}
