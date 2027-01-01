@@ -30,6 +30,20 @@
 // sends the PUK and a new PIN, once, and only to such a card. The PUK is the one that the adoption sealed: the caller
 // opens the sealed file. It needs three tries of the PUK, so a wrong PUK is sent once and no later run sends another.
 //
+// # The PIN and the PUK by hand
+//
+// The person who holds a card tests and changes its PIN and its PUK (record 0037, rule 6), also of a card that ritueel
+// did not set up: [Card.TestPINByHand], [Card.ChangePINByHand], [Card.TestPUKByHand], [Card.ChangePUKByHand], each with
+// a job of its own and one open card. The value that the card judges is sent once, never on a last try, and a value that
+// the card refused is not sent again in the run ([PINMemory]). A PUK that ritueel keeps in a sealed file is not changed
+// by hand ([NotKept]). The management key and the keys are not touched.
+//
+// The text of a touched YubiKey has 44 characters, and no PIN or PUK of a card has more than 8, so the length refuses
+// it. A field of a caller must not cut a longer entry down to 8: the first 8 would then be sent.
+//
+// The driver does not say whether a card is of the FIPS series or a Bio Multi-protocol card, and these acts do not ask:
+// a caller that has to refuse such a card asks the card before it opens it here.
+//
 // # Outcomes
 //
 // Every call that can change the card returns an [Outcome]: changed, unchanged or unknown. Its error is an

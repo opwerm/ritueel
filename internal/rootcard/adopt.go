@@ -66,8 +66,13 @@ func (c *Card) noteKey(key []byte, err error) {
 	}
 }
 
-// pukTries holds the PUK to three tries, before anything is sent. It returns what the card says of itself.
+// pukTries holds the PUK to three tries, before anything is sent. It returns what the card says of itself. It also
+// keeps the calls of an adoption from a job by hand, whose rule would let their command through without the word and the
+// memory that the act asks for.
 func (c *Card) pukTries(ctx context.Context, op string) (yubikey.CardDescription, error) {
+	if c.o.Job >= JobTestPIN {
+		return yubikey.CardDescription{}, refused(op, ErrJob)
+	}
 	d, err := c.describe(ctx)
 	if err != nil {
 		return d, refused(op, err)
