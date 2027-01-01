@@ -127,17 +127,14 @@ func TestTheWholeGoalOfASoftwareKey(t *testing.T) {
 	r.clean()
 }
 
-// With the signing key in the cloud or in a file, only the main keys are made, and the plan says what is left.
+// With the signing key in a file, only the main keys are made, and the plan says what is left.
 func TestASoftwareKeyWithoutASigningCard(t *testing.T) {
 	t.Parallel()
-	r := softwareRig(t, softwareCloudWish)
-	p := preview(t, r.s, softwareCloudWish)
-	if !slices.Contains(p.NotBuilt, signLater) || len(p.Have) != 2 {
+	wish := strings.Replace(softwareCloudWish, `"signPlace":"cloud"`, `"signPlace":"file"`, 1)
+	r := softwareRig(t, wish)
+	p := preview(t, r.s, wish)
+	if !slices.Contains(p.NotBuilt, signNoFile) || len(p.Have) != 2 {
 		t.Fatalf("the preview %s", asJSON(t, p))
-	}
-	file := preview(t, r.s, strings.Replace(softwareCloudWish, `"signPlace":"cloud"`, `"signPlace":"file"`, 1))
-	if !slices.Contains(file.NotBuilt, signNoFile) {
-		t.Errorf("the preview %s", asJSON(t, file))
 	}
 	r.walk(finished)
 	v := r.walk(r.oneKeyMade)

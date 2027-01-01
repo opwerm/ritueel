@@ -372,6 +372,8 @@ All members are required. The three roles are different roles of the account. Yo
 
 **Rights of the roles.** The admin role needs two rights in its own IAM policy: `kms:CreateKey`, and `kms:TagResource` for the tags that are given in that call. Every other call of the ceremony is allowed by the [key policy](/reference/bundle/#the-key-policy-of-a-signing-key). The signing role and the deletion role need no right on the key in their own IAM policies.
 
+`ritueel app` and `ritueel keys make software` write this entry for you and run the same ceremony, for a software key on two root cards. "Add a signing key" on the page of a key does it later.
+
 `ritueel apply --admin-profile NAME` makes one key in one ceremony. `NAME` is the AWS profile of the admin role. Without the flag, the standard places of AWS give the session. The plan shows the account, the Region, the roles and the digest of the key policy. After your yes:
 
 1. AWS KMS makes the key, with a policy under which only the admin role signs.

@@ -34,6 +34,7 @@ import {
   type Held,
   type MadeKey,
 } from './changesKeys';
+import { signingKeySteps } from './aws';
 import { askPlaces } from './first';
 import { olderOf } from './publish';
 import { publishStep, setSent } from './publishState';
@@ -896,6 +897,50 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
   });
 }
 
+/* ---- a signing key in AWS KMS for a software key that is there ---- */
+
+function addSigningKey(world: World, key: MadeKey): Draft {
+  const [a = ''] = key.main;
+  const made = key.signs.find((s) => s.place === 'cloud');
+  const [name = ''] = made ? [made.name] : freeNames(world, 'sign', 1);
+  return {
+    id: 'signing-key',
+    title: 'Add a signing key',
+    way: 'software',
+    place: key.place,
+    lead: made
+      ? `${name} is made already. Nothing new is made: you see what your release workflow needs, and save the keyring file again.`
+      : 'After this your release workflow can sign with a key in AWS KMS, under your main key. Your main key stays as it is.',
+    warn: 'This was never run against the real AWS KMS.',
+    parts: made
+      ? [
+          { title: 'What the workflow needs', does: 'The key, the Region and the signing role, to copy by hand.' },
+          { title: 'Keyring file', does: 'Save the file that checks your releases. You publish it yourself.' },
+        ]
+      : [
+          {
+            title: 'Signing key',
+            does: `You say the account, the Region and three roles, and sign in with the admin role. AWS KMS makes the key, and ${a} signs for it with one touch. AWS asks about USD 1 a month for the key.`,
+            steps: signingKeySteps(0, a, thingOf(name, 'cloud', 'sign'), () => nameOf(key)),
+          },
+          {
+            title: 'Keyring file',
+            does: 'Save the file that checks your releases: it holds the new signing key now.',
+            steps: [{ step: { kind: 'keyring', part: 0, title: 'Save the file that checks your releases', needs: 'a place for a file' } }],
+          },
+        ],
+    ready: made ? 'nothing.' : `an AWS account with three roles, the sign-in to AWS, ${a} and its PIN.`,
+    who: [{ text: 'Nobody. You publish the new keyring file.' }],
+    guide: 'openpgp-sign-releases',
+    finish: made
+      ? undefined
+      : (w) => {
+          const at = keysOf(w).find((k) => sameKey(k, key));
+          if (at) setKey(w, at, { signs: [...at.signs, { name, place: 'cloud' }] });
+        },
+  };
+}
+
 /* ---- keys that were found on a key server ---- */
 
 const OLD_MAIL = 'An ended encryption key still opens old mail: keep the key, its backup and its card.';
@@ -977,11 +1022,13 @@ function draftOf(world: World, want: Exclude<ChangesWant, { goal: 'sign' }>): Dr
     return key && lostDayCard(world, key, name);
   }
   const [owner, tile = ''] = want.key.split('/');
-  const way: Way = /^(root|service)-/.test(tile) ? 'root' : tile.startsWith('software-') ? 'software' : 'gpg';
+  const way: Way = /^(root|service)-/.test(tile) ? 'root' : /^software(-|$)/.test(tile) ? 'software' : 'gpg';
   const own = keys.filter((k) => k.owner === owner);
   const key = own.find((k) => k.signs.some((s) => s.name === tile)) ?? own.find((k) => k.way === way);
   if (!key) return undefined;
   switch (want.goal) {
+    case 'signing-key':
+      return key.way === 'software' ? addSigningKey(world, key) : undefined;
     case 'found-keys':
       return foundKeys(world, key);
     case 'add-card':

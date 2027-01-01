@@ -117,6 +117,9 @@ type Left struct {
 	Renewed bool   `json:"renewed,omitempty"`
 	// Publish is the page of the key, for the line that says its files are still to be published.
 	Publish string `json:"publish,omitempty"`
+	// Region and Role are for the line of a signing key in AWS KMS, whose Key is the ARN of the key.
+	Region string `json:"region,omitempty"`
+	Role   string `json:"role,omitempty"`
 }
 
 // Just is what was done last.
@@ -348,6 +351,7 @@ type Now struct {
 	Root      *RootNow    `json:"root,omitempty"`
 	Keyring   *KeyringNow `json:"keyring,omitempty"`
 	Cloud     *CloudNow   `json:"cloud,omitempty"`
+	Signing   *SigningNow `json:"signing,omitempty"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.

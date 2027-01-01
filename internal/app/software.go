@@ -39,6 +39,8 @@ type SoftwareFacts struct {
 	End time.Time
 	// Ring is the keyring file of the newest set, as a path in the bundle.
 	Ring string
+	// KMS are the entries of signing_keys: the signing keys in AWS KMS.
+	KMS []SigningEntry
 }
 
 // SoftwareSigning is one signing key. Card is "" for a key in a cloud key service.
@@ -53,7 +55,7 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 	if err != nil {
 		return err
 	}
-	sw := &SoftwareFacts{Address: settings.ReleaseAddress}
+	sw := &SoftwareFacts{Address: settings.ReleaseAddress, KMS: signingEntries(fsys, settings)}
 	f.Software, f.Test = sw, root.Test
 	if settings.Name != starterName {
 		f.Name = settings.Name
@@ -155,6 +157,9 @@ func softwareGroup(f *Facts) KeyGroup {
 		About: "Valid until " + f.Until + ". You renew your keys every year."}
 	for _, k := range sw.Signing {
 		tile := KeyTile{ID: k.Name, Title: "Signing key in AWS KMS", Text: cloudSigner, Things: List[Thing]{{Name: k.Name, Kind: kindCloud, Role: roleSign}}}
+		if e, ok := f.cloudSigning(); ok && e.Name == k.Name {
+			tile.Text = cloudSigner + " It is " + k.Name + ", in " + e.Region + "."
+		}
 		if k.Card != "" {
 			tile = KeyTile{ID: k.Name, Title: k.Card, Named: true, Text: "Signs your releases.", Things: List[Thing]{f.signThing(k.Card)}}
 		}
@@ -214,6 +219,10 @@ func softwareSheets(f *Facts, owner string, at sight) (keys []KeyFacts, sheets m
 		facts := KeyFacts{ID: id, Kind: "sign", Way: waySoftware, Place: placeCards, Title: f.Name, Until: f.dayUntil(), RenewBy: renewBy(f.dayUntil())}
 		if k.Card == "" {
 			facts.Place, facts.Names, facts.Things = "cloud", List[string]{"AWS KMS"}, List[Thing]{{Name: k.Name, Kind: kindCloud, Role: roleSign}}
+			if i := slices.IndexFunc(sw.KMS, func(e SigningEntry) bool { return e.Name == k.Name }); i >= 0 {
+				e := sw.KMS[i]
+				facts.Cloud = &KeyCloud{Account: e.Account, Region: e.Region, Name: e.Name, Key: e.ARN, SigningRole: e.SigningRole}
+			}
 		} else {
 			facts.Names, facts.Things = List[string]{k.Card}, List[Thing]{f.signThing(k.Card)}
 			if c, ok := f.Cards[k.Card]; ok {

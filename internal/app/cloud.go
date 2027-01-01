@@ -26,6 +26,8 @@ import (
 type CloudConnect struct {
 	Admin    func(ctx context.Context, s cloudkms.Settings, profile string) (cloudkms.Admin, error)
 	Ceremony func(ctx context.Context, s cloudkms.Settings, profile string) (*cloudkms.Ceremony, error)
+	// SigningAdmin takes the session of the admin role of a signing key of a software key.
+	SigningAdmin func(ctx context.Context, s cloudkms.SigningSettings, profile string) (cloudkms.SigningAdmin, error)
 	// Pause waits between two tries of a check that did not run; nil is the clock.
 	Pause func(ctx context.Context, d time.Duration) error
 }
@@ -36,6 +38,9 @@ func (c CloudConnect) filled() CloudConnect {
 	}
 	if c.Ceremony == nil {
 		c.Ceremony = cloudkms.ConnectCeremony
+	}
+	if c.SigningAdmin == nil {
+		c.SigningAdmin = cloudkms.ConnectSigningAdmin
 	}
 	return c
 }
@@ -60,6 +65,9 @@ func (c CloudConnect) sessions(a cloudAccess) ceremony.CloudSessions {
 		},
 		Ceremony: func(ctx context.Context, s cloudkms.Settings) (*cloudkms.Ceremony, error) {
 			return c.Ceremony(ctx, s, a.ceremony)
+		},
+		SigningAdmin: func(ctx context.Context, s cloudkms.SigningSettings) (cloudkms.SigningAdmin, error) {
+			return c.SigningAdmin(ctx, s, a.admin)
 		},
 		Pause: c.Pause,
 	}
@@ -259,7 +267,7 @@ func (l *Leader) askSessions(ctx context.Context, s cloudkms.Settings, a cloudAc
 			profile, role = a.admin, "admin role"
 		}
 		if !profileName.MatchString(profile) {
-			return nil, "Type the name of the profile for the " + role + ". It has letters, digits, and . _ @ + -, and no space."
+			return nil, badProfile(role)
 		}
 		var who string
 		var err error
@@ -274,23 +282,33 @@ func (l *Leader) askSessions(ctx context.Context, s cloudkms.Settings, a cloudAc
 				who, err = c.Session(ctx)
 			}
 		}
-		var address *cloudkms.AddressError
-		switch {
-		case err == nil:
-			out = append(out, CloudSession{Key: key, Profile: profile, Who: who})
-		case errors.Is(err, cloudkms.ErrNoCredentials):
-			return nil, fmt.Sprintf(noSessionWords, profile)
-		case errors.As(err, &address):
-			return nil, "The settings of AWS on this computer send the calls to another address than AWS: " + address.Where +
-				". Take that setting away, and look again."
-		case signedOut(err):
-			return nil, fmt.Sprintf(wrongRoleWords, profile, role, s.Account)
-		default:
-			l.s.cfg.Fault(&Unworded{err})
-			return nil, noAnswerWords
+		if err != nil {
+			return nil, l.sessionProblem(err, profile, role, s.Account)
 		}
+		out = append(out, CloudSession{Key: key, Profile: profile, Who: who})
 	}
 	return out, ""
+}
+
+// badProfile is what a person reads about a name that is not the name of a profile.
+func badProfile(role string) string {
+	return "Type the name of the profile for the " + role + ". It has letters, digits, and . _ @ + -, and no space."
+}
+
+// sessionProblem is what a person reads about a session that could not be looked at.
+func (l *Leader) sessionProblem(err error, profile, role, account string) string {
+	var address *cloudkms.AddressError
+	switch {
+	case errors.Is(err, cloudkms.ErrNoCredentials):
+		return fmt.Sprintf(noSessionWords, profile)
+	case errors.As(err, &address):
+		return "The settings of AWS on this computer send the calls to another address than AWS: " + address.Where +
+			". Take that setting away, and look again."
+	case signedOut(err):
+		return fmt.Sprintf(wrongRoleWords, profile, role, account)
+	}
+	l.s.cfg.Fault(&Unworded{err})
+	return noAnswerWords
 }
 
 /* ---- the keys that a stop leaves ---- */
@@ -325,7 +343,30 @@ func cloudKeyLines(lines []string) []string {
 		}
 	}
 	if !slices.ContainsFunc(out, func(l string) bool { return strings.HasPrefix(l, "each key costs money") }) {
-		return nil // no key was asked for
+		return signingKeyLines(lines) // no key of a root was asked for
+	}
+	return out
+}
+
+// signingKeyLines picks from the words of a close what names the signing key of a software key in the account, and how its
+// holder ends a key that no ceremony will use. Nothing when AWS was not asked for the key.
+func signingKeyLines(lines []string) []string {
+	var out []string
+	within, asked := false, false
+	for _, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "the signing key was made:"), strings.HasPrefix(l, "the cloud key service was asked for the signing key"):
+			within, asked = true, true
+		case strings.HasPrefix(l, "look at the audit trail of the account first"), strings.HasPrefix(l, "then schedule its deletion"):
+			out = append(out, l)
+		}
+		if within {
+			out = append(out, l)
+			within = !strings.HasPrefix(l, "a key costs money") && !strings.Contains(l, " stands: the next apply binds")
+		}
+	}
+	if !asked {
+		return nil
 	}
 	return out
 }

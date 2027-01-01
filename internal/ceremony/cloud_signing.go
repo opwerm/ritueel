@@ -451,5 +451,23 @@ func (p *PlanOut) cloudKeyWords(s PlanSubkey) []string {
 		"subkey 1: the key policy that ritueel writes has the digest "+esc(k.PolicySHA256))
 }
 
+// FoundCloudKeyWords are the lines that the person confirms when the plan binds a signing key that a stopped ceremony left,
+// without the number of the subkey. Nothing for any other plan.
+func (p *PlanOut) FoundCloudKeyWords() []string {
+	if k := p.CloudKey(); k == nil || k.KeyARN == "" || p.Bindings == nil {
+		return nil
+	}
+	var lines []string
+	for _, s := range p.Bindings.Subkeys {
+		if s.Store != files.StoreAWSKMS {
+			continue
+		}
+		for _, line := range p.cloudKeyWords(s) {
+			lines = append(lines, strings.TrimPrefix(line, "subkey 1: "))
+		}
+	}
+	return lines
+}
+
 // AcceptedCloudKeyLimit is the limit of a signing key in the cloud key service, beside that of the root card.
 const AcceptedCloudKeyLimit = "The signing key is in an AWS account. Whoever controls that account can let another role sign with it."

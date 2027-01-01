@@ -499,6 +499,10 @@ func (w *walker) end(v app.View) Done {
 			w.c.say("Left to do: install %s on your machines: “%s”.", which, l.Root)
 			continue
 		}
+		if l.Kind == "release-workflow" {
+			w.c.say("Left to do: put these into your release workflow. Key: %s. Region: %s. Signing role: %s.", l.Key, l.Region, l.Role)
+			continue
+		}
 		if l.Kind == "calendar" {
 			w.c.say("Left to do: save your dates. ritueel files calendar writes them.")
 			continue

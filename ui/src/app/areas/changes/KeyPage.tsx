@@ -29,6 +29,8 @@ export function KeyPage({ rest }: { rest: string[] }) {
   const back = link.key(key.id);
   const old = key.kind === 'old' || key.kind === 'brought';
   if (page === 'renew' && key.kind === 'top') return <GoalPage want={{ goal: 'renew', key: key.id }} back={back} />;
+  // The signing key in AWS KMS of a software key belongs to the project, also on the sheet of the signing key.
+  if (page === 'signing-key' && key.way === 'software') return <GoalPage want={{ goal: 'signing-key', key: `${owner}/software` }} back={back} />;
   if (page === 'stolen' && (key.kind === 'sign' || key.kind === 'service')) return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'day' && old) return <DayForm key={key.id} facts={key} today={changes.today} todayText={changes.todayText} />;
   if (page === 'end' && old) return <GoalPage want={{ goal: 'end', key: key.id }} back={back} day={{ to: link.key(key.id, 'day'), chosen: !!key.end }} />;
@@ -106,7 +108,7 @@ const Print = ({ children }: { children: string }) => (
 const RENEWED: Record<Way, string> = { gpg: '. ritueel extends it when a renewal needs that', root: '. Each yearly renewal extends it', software: '. Each yearly renewal extends it' };
 const NEED: Record<Exclude<Place, 'cards'>, string> = { cloud: 'You need the sign-in to your cloud account.', file: 'You need your passphrase.' };
 
-function top(key: KeyFacts): Said {
+function top(key: KeyFacts, changes: ChangesView): Said {
   const { id, way, place, names, title, out } = key;
   const [a = '', b = ''] = names;
   const isRoot = way === 'root';
@@ -139,7 +141,12 @@ function top(key: KeyFacts): Said {
     ...(isRoot ? [['Root certificate', `${key.savedIn ? `saved in ${key.savedIn}.` : 'a file that you install yourself.'}${two ? ' It holds both root keys.' : ''} ritueel cannot see which machines have it`] satisfies [string, string]] : []),
   ];
 
+  // A software key without a signing key in AWS KMS can get one.
+  const owner = id.split('/')[0];
+  const addSigning = way === 'software' && !changes.keys.some((k) => k.kind === 'sign' && k.place === 'cloud' && k.id.startsWith(`${owner}/`));
+
   const doings: Doing[] = [
+    ...(addSigning ? [{ to: link.key(id, 'signing-key'), title: 'Add a signing key', text: 'A key in AWS KMS that your release workflow signs with. You need an AWS account with three roles, and one root card.' }] : []),
     ...(isRoot ? [{ to: link.sign(id), title: 'Sign an intermediate', text: 'So that a service can make its own certificates. Your root signs a request of the service.' }] : []),
     {
       to: link.key(id, 'renew'),
@@ -307,9 +314,22 @@ function sign(key: KeyFacts): Said {
       ],
       ['Lives', SIGN_AT[key.place]],
       ['Valid until', `${key.until}. Renewed together with your main key`],
+      ...(key.cloud?.key
+        ? ([
+            ['Name', key.cloud.name ?? name],
+            ['Region', key.cloud.region],
+            ['Key', <Print key="arn">{key.cloud.key}</Print>],
+            ['Signing role', <Print key="role">{key.cloud.signingRole ?? ''}</Print>],
+          ] satisfies [string, ReactNode][])
+        : []),
       ['Next', 'Nothing'],
     ],
-    doings: [{ to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'ritueel ends it and makes a new one in the same kind of place. Your main key stays.' }],
+    doings: [
+      ...(key.way === 'software' && key.place === 'cloud'
+        ? [{ to: link.key(key.id, 'signing-key'), title: 'What the release workflow needs', text: 'The key, the Region and the signing role, and the keyring file again. Nothing is made.' }]
+        : []),
+      { to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'ritueel ends it and makes a new one in the same kind of place. Your main key stays.' },
+    ],
     more: (
       <Quiet>
         A new signing key instead of this one, when nothing was stolen: not here yet.

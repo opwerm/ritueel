@@ -20,6 +20,8 @@ export type ChangesWant =
   | { goal: 'replace'; key: string; place: Place; account?: Account }
   | { goal: 'end'; key: string }
   | { goal: 'stolen'; key: string }
+  /** A signing key in AWS KMS for the software key `key`: or, when it is there, what the release workflow needs. */
+  | { goal: 'signing-key'; key: string }
   /** The public key takes and ends the day-to-day keys as the person said on the Publish page `key`. */
   | { goal: 'found-keys'; key: string }
   /** The root `key` signs an intermediate. `service`: one that has a certificate already, and gets a new one. */
@@ -186,7 +188,8 @@ export interface KeyFacts {
   /** The intermediate of a service. */
   service?: ServiceFacts;
   /** A certificate root in AWS KMS: where its key is. This stands on the person's own screen only. */
-  cloud?: { account: string; region: string; replicaRegion: string };
+  /** Of a signing key in AWS KMS it also says its name, its ARN and the role that signs with it. */
+  cloud?: { account: string; region: string; replicaRegion: string; name?: string; key?: string; signingRole?: string };
 }
 
 /** What ritueel knows about an intermediate. */

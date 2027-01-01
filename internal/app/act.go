@@ -42,9 +42,11 @@ const (
 
 	// The acts of the steps with a key in AWS KMS: see cloud.go.
 	actCloudSettings = "aws-settings"
-	actCloudProfiles = "aws-profiles"
-	actCloudYes      = "aws-yes"
-	actCloudOther    = "aws-other"
+	// actSigningSettings gives the account, the Region and the roles of a signing key: see signing_cloud.go.
+	actSigningSettings = "aws-signing-settings"
+	actCloudProfiles   = "aws-profiles"
+	actCloudYes        = "aws-yes"
+	actCloudOther      = "aws-other"
 
 	// The goals for keys that are there, started from the page of a key or of a card: see [ChangesWant].
 	actChange   = "change"
@@ -126,6 +128,7 @@ type act struct {
 	pub *publishWish
 	// settings are the account and the roles, and profiles the names of the profiles by the key of a role.
 	settings cloudkms.Settings
+	signing  cloudkms.SigningSettings
 	profiles map[string]string
 }
 
@@ -157,6 +160,19 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.settings = cloudkms.Settings{Account: in.Account, Region: in.Region, ReplicaRegion: in.ReplicaRegion, AdminRole: in.AdminRole,
 			CeremonyRole: in.CeremonyRole, BreakGlassRole: in.BreakGlassRole, DeletionRole: in.DeletionRole}
+		return a, err
+	case actSigningSettings:
+		var in struct {
+			Do           string `json:"do"`
+			Account      string `json:"account"`
+			Region       string `json:"region"`
+			AdminRole    string `json:"adminRole"`
+			SigningRole  string `json:"signingRole"`
+			DeletionRole string `json:"deletionRole"`
+		}
+		err := m.Read(&in)
+		a.signing = cloudkms.SigningSettings{Account: in.Account, Region: in.Region, AdminRole: in.AdminRole, SigningRole: in.SigningRole,
+			DeletionRole: in.DeletionRole}
 		return a, err
 	case actCloudProfiles:
 		var in struct {

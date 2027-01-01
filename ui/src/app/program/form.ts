@@ -35,6 +35,7 @@ const run = word<App.Run>({
   'sign-request': 1,
   'sign-key': 1,
   'bind-key': 1,
+  'cloud-key': 1,
   'end-day-keys': 1,
   'change-keys': 1,
   'end-card-key': 1,
@@ -114,6 +115,7 @@ const changesWant = kinds<Changes.ChangesWant, 'goal'>('goal', {
   replace: { key: text, place, account: maybe(account) },
   end: { key: text },
   stolen: { key: text },
+  'signing-key': { key: text },
   'found-keys': { key: text },
   sign:{ key: text, service: maybe(text) },
   practise: { way },
@@ -244,6 +246,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'account-yes': {},
   'account-other': {},
   'use-read': {},
+  'aws-signing-settings': { account: text, region: text, adminRole: text, signingRole: text, deletionRole: text },
   'aws-settings': { account: text, region: text, replicaRegion: text, adminRole: text, ceremonyRole: text, breakGlassRole: text, deletionRole: text },
   'aws-profiles': { admin: text, ceremony: text },
   'aws-yes': {},
@@ -373,6 +376,7 @@ const placeSteps = {
 const awsRole = word<Aws.AwsRole>({ admin: 1, ceremony: 1 });
 const awsSteps = {
   'aws-settings': base,
+  'aws-signing-settings': base,
   'aws-sign-in': { ...base, account: text, region: text, replicaRegion: text, roles: list(members<{ key: Aws.AwsRole; name: string; arn: string; does: string }>({ key: awsRole, name: text, arn: text, does: text })) },
   'aws-run': {
     ...base,
@@ -528,6 +532,7 @@ const now = members<App.Now>({
       problem: maybe(text),
     }),
   ),
+  signing: maybe(members<Aws.AwsSigning>({ account: text, region: text, adminRole: text, signingRole: text, deletionRole: text, problem: maybe(text) })),
   account: maybe(
     members<Places.CloudAccount>({
       name: text,
@@ -562,6 +567,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   calendar: { day: text, failed: maybe(flag) },
   'use-card': { card: text },
   'install-root': { root: text, renewed: maybe(flag) },
+  'release-workflow': { key: text, region: text, role: text },
   publish: {
     key: text,
     why: word<Publish.PublishLeft['why']>({ new: 1, changed: 1, servers: 1, silent: 1, nowhere: 1, github: 1, mail: 1 }),
@@ -604,7 +610,7 @@ const key = members<Changes.KeyFacts>({
   service: maybe(
     members<Changes.ServiceFacts>({ program: text, plain: maybe(members<NonNullable<Changes.ServiceFacts['plain']>>({ names: texts, ranges: maybe(texts), which: use })), shared: flag, soon: flag }),
   ),
-  cloud: maybe(members<NonNullable<Changes.KeyFacts['cloud']>>({ account: text, region: text, replicaRegion: text })),
+  cloud: maybe(members<NonNullable<Changes.KeyFacts['cloud']>>({ account: text, region: text, replicaRegion: text, name: maybe(text), key: maybe(text), signingRole: maybe(text) })),
 });
 
 const changes = members<Changes.ChangesView>({

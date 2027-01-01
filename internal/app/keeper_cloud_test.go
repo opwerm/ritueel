@@ -46,3 +46,16 @@ func TestARootInAWSGoesOnWithTheKeeperOfTheProgram(t *testing.T) {
 		return keeper, release
 	})
 }
+
+// The same for the signing key in AWS KMS of a software key: the plan file holds where the signing key lives.
+func TestASoftwareKeyWithASigningKeyInAWSGoesOnWithTheKeeperOfTheProgram(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	app.SoftwareCloudGoesOnWithKeeper(t, func(now func() time.Time) (app.Keeper, func()) {
+		keeper, release, err := (&appcmd.Computer{}).Goals().Keeper(home, "", now, func(err error) { t.Error(err) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keeper, release
+	})
+}
