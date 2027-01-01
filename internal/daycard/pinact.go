@@ -96,6 +96,10 @@ const (
 // A passphrase of a person is hit by chance only if it has no other character in those places. For random small letters
 // the chance is (16/26)^32, about 1 in 5 million, by the first half of the rule and (16/26)^44, about 1 in 2 thousand
 // million, by the second. Words of a language use a, o and s, which are not among the 16, far too often to be hit.
+//
+// One real entry is hit on purpose: a PIN that a program made for a YubiKey to type, such as the 38 letters of the maker's
+// tool for a static password. Such a PIN can be neither tested nor changed by these acts, and the page has to say so. The
+// person is not locked out: gpg and the maker's tool change it, and [Card.Unlock] sends it.
 func TypedByAYubiKey(entry apdu.Secret) (typed bool) {
 	entry.Use(func(b []byte) {
 		other := func(c byte) bool {
