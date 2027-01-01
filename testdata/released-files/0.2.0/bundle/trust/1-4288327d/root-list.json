@@ -1,0 +1,1 @@
+{"expires_at":"2027-12-20T10:00:00Z","roots":[{"label":"A","x509_spki_sha256":"8d436bdbaccfa77868ada0593c55b7e298f5f1233aec9b30cceae6a04c6411ee"},{"label":"B","x509_spki_sha256":"1874cbe2d999ceb08310794f08f161cc30a446477501f4f42523c77e38db8356"}],"sequence":1,"signed_at":"2026-11-20T10:00:00Z","version":1}

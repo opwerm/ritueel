@@ -1,0 +1,2 @@
+{"at":"2026-11-20T10:00:05Z","label":"A","place":"x509-root-a","public_key_sha256":"aa2529b6a00f5f0a73b37438b103ee0518bbfeb09387ef4c597242fdd52cf30b","purpose":"x509-root","store":"software"}
+{"at":"2026-11-20T10:00:06Z","label":"B","place":"x509-root-b","public_key_sha256":"a39c889a6586bf7a4d401fac4144cbbab1baabdeff1b3046545f98e870bfaa56","purpose":"x509-root","store":"software"}
