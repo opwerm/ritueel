@@ -327,6 +327,10 @@ func planCompanyRenewal(ctx context.Context, f *Found, env Env, judge func(t tim
 		return nil, err
 	}
 	r := f.company.renewal
+	out.otherCards = slices.Clone(r.others)
+	if sign != nil {
+		out.nameBefore = sign.nameBefore
+	}
 	list, err := rootlist.ParseList(r.list)
 	if err != nil {
 		return nil, ownErr(err, "the newest root list cannot be read")
@@ -569,6 +573,16 @@ func (p *PlanOut) companyRenewalWords() []string {
 	}
 	if p.Plan.RootReason != "" {
 		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
+	} else if len(p.otherCards) > 0 {
+		names := make([]string, len(p.otherCards))
+		for i, c := range p.otherCards {
+			names[i] = esc(c)
+		}
+		with := names[0]
+		if len(names) > 1 {
+			with = "CARD"
+		}
+		lines = append(lines, fmt.Sprintf("the root card %s can sign in its place: ritueel apply --with %s --reason TEXT, and the reason is recorded", strings.Join(names, " or "), with))
 	}
 	lines = append(lines, p.intermediateWords()...)
 	if in := p.Plan.Intermediate; in != nil && p.endDay != "" {

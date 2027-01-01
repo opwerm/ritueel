@@ -168,6 +168,8 @@ type Info struct {
 	// Object and At are what ends first and its end, for a renewal that is due. From is the day from which it is due,
 	// for a company's root only.
 	Object, At, From string
+	// By is the label of the root key, for the information that names one that signed.
+	By string
 	// KeyFile is true for the information of a renewal that the key file of the adopted key signs, and no root card.
 	KeyFile bool
 }

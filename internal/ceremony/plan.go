@@ -125,6 +125,11 @@ type PlanOut struct {
 	// history and ritueel.yaml, for the words of the plan, so a plan that was only read has none of them.
 	roots, inCRL int
 	endDay       string
+	// otherCards are the card files of the other root keys that could sign a renewal of a company's root in place of the
+	// one of the plan, and nameBefore is the subject of the certificate of before when an intermediate is renewed under
+	// another name. Both are for the words of the plan, as the members above.
+	otherCards []string
+	nameBefore string
 	// cloudKeys are the keys in the cloud key service, by fingerprint, of the signing keys that a plan with subkey_changes ends. They are of the
 	// history, for the words of the plan, so a plan that was only read has none.
 	cloudKeys map[string]string

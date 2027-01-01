@@ -79,6 +79,11 @@ const (
 // "roots/<label>".
 const InfoRootKeyNotMade = "root-key-not-made"
 
+// InfoIntermediateNotWanted: a root key is revoked as compromised, and a certificate that a root key which still signs gave
+// for a service whose wanted file is gone is valid still. Object is "delegations/<name>", At the end of the certificate and
+// By the label of the key that signed it.
+const InfoIntermediateNotWanted = "intermediate-not-wanted"
+
 // Company is what the bundle says of a company's root. State.Made is false before the birth.
 type Company struct {
 	State *ceremony.CompanyState
@@ -139,6 +144,7 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 		err = res.judgeCompanyEnds(state, now)
 		res.Company.Intermediates = wantedIntermediates(fsys, state.Intermediates)
 		res.judgeIntermediates(res.Company.Intermediates, state.SignedAt, now)
+		res.tellNotWanted(state, now)
 	} else {
 		_, cloud := settings.CloudRoot()
 		err = res.judgeUnborn(ctx, fsys, state, now, cloud)
@@ -182,6 +188,22 @@ func (r *Result) judgeIntermediates(list []ceremony.CompanyIntermediate, signedA
 		r.addEnd(KindIntermediate, NameIntermediateEnds, NameIntermediateEnded, object, "", i.End, now)
 		if len(r.Findings) > n {
 			r.Findings[n].Published = false
+		}
+	}
+}
+
+// tellNotWanted says of each service that is no longer wanted and still has a valid certificate of a root key that signs,
+// once a root key was revoked as compromised: nothing else says that a host goes on accepting it.
+func (r *Result) tellNotWanted(c *ceremony.CompanyState, now time.Time) {
+	if !slices.ContainsFunc(c.Revoked, func(k ceremony.CompanyRevokedKey) bool { return k.Reason == "compromised" }) ||
+		now.Before(c.SignedAt.Add(-ClockSkewTolerance)) {
+		return
+	}
+	for _, i := range c.Intermediates {
+		wantedStill := slices.ContainsFunc(r.Company.Intermediates, func(w ceremony.CompanyIntermediate) bool { return w.Delegation == i.Delegation })
+		if !wantedStill && !i.RevokedOnly && i.End.After(now) {
+			r.Info = append(r.Info, Info{Code: InfoIntermediateNotWanted, Object: jsonset.EscapeExact("delegations/" + i.Delegation),
+				At: i.End.UTC().Format(time.RFC3339), By: jsonset.EscapeExact(i.SignedBy)})
 		}
 	}
 }

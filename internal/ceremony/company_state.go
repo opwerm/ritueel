@@ -65,6 +65,8 @@ type CompanyIntermediate struct {
 	// RevokedOnly is true when only root keys that were revoked, or that ended, since signed that key. End is then of those
 	// certificates.
 	RevokedOnly bool
+	// SignedBy is the label of the root key whose certificate ends at End.
+	SignedBy string
 	// NoRequest is true when no new request stands in requests/ for the delegation (see [CompanyIntermediate.Missing]).
 	NoRequest bool
 }
@@ -86,9 +88,9 @@ func companyIntermediates(signed []pastIntermediate, active func(label string) b
 			live := active(q.label)
 			switch {
 			case live && one.RevokedOnly:
-				one.End, one.RevokedOnly = q.end, false
+				one.End, one.SignedBy, one.RevokedOnly = q.end, q.label, false
 			case live == !one.RevokedOnly && q.end.After(one.End):
-				one.End = q.end
+				one.End, one.SignedBy = q.end, q.label
 			}
 		}
 		out = append(out, one)

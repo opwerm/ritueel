@@ -251,6 +251,7 @@ func TestFwTheOtherRootSignsAgain(t *testing.T) {
 						f.later()
 					}
 					f.holds(certs)
+					f.unwanted(t, x.reason)
 					f.clean(7)
 					f.hostsCatchUp()
 					if got := f.findings(); !slices.Equal(got, []string{fwRevoked + "board1", "alert root-set A roots/A"}) {
@@ -273,6 +274,38 @@ func (f *fwW) holds2(b *fwBoard, again *x509.Certificate) {
 	}
 }
 
+// unwanted takes the wanted file of board2 out, whose certificate of key B is valid: status says that hosts go on
+// accepting it, when key A was stolen and not only replaced.
+func (f *fwW) unwanted(t *testing.T, reason openpgp.Reason) {
+	t.Helper()
+	const says = "the service board2, which you no longer want, still has a certificate of the root key B that is valid until "
+	c := f.copyOf(t)
+	if out := fwStatus(t, c, c.at); strings.Contains(out, "no longer want") {
+		t.Errorf("status with every wanted file:\n%s", out)
+	}
+	if err := os.Remove(filepath.Join(c.dir, "want", "delegations", "board2.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	out := fwStatus(t, c, c.at)
+	if got := strings.Contains(out, says); got != (reason == openpgp.Compromised) {
+		t.Errorf("status says %t of board2 that is not wanted:\n%s", got, out)
+	}
+	if strings.Contains(out, "the service board1, which you no longer want") {
+		t.Errorf("a certificate that only key A signed is said to be accepted:\n%s", out)
+	}
+	// once the certificate has ended there is nothing to say
+	if out := fwStatus(t, c, c.at.AddDate(6, 0, 0)); strings.Contains(out, "no longer want") {
+		t.Errorf("status years later:\n%s", out)
+	}
+}
+
+// fwStatus is what ritueel status prints, both streams.
+func fwStatus(t *testing.T, f *fwW, at time.Time) string {
+	t.Helper()
+	out := qwCLI(t, qwCall{now: at}, "--dir", f.dir, "status")
+	return out.stdout + out.stderr
+}
+
 // boardOneAndKeyC is the rest of the story: board1 is not signed again, and a key C is added.
 func (f *fwW) boardOneAndKeyC(t *testing.T) {
 	t.Helper()
@@ -280,9 +313,16 @@ func (f *fwW) boardOneAndKeyC(t *testing.T) {
 	const waits = "only a root key that signs no more signed the intermediate of the service board1"
 
 	// what a person sees while the wanted file of board1 stands
-	saSays(t, f.notes(), waits, "ask the service for a new request for the same key")
+	const leave = "if the service must not go on, take its file want/delegations/board1.yaml out"
+	saSays(t, f.notes(), waits, "ask the service for a new request for the same key", leave)
 	out := qwCLI(t, qwCall{now: f.at}, "--dir", f.dir, "status")
 	t.Logf("status (exit %d):\n%s%s", out.code, out.stdout, out.stderr)
+	saSays(t, out.stdout, leave, "alert: root-set: ")
+	short := qwCLI(t, qwCall{now: f.at}, "--dir", f.dir)
+	t.Logf("ritueel (exit %d):\n%s%s", short.code, short.stdout, short.stderr)
+	saSays(t, strings.Join(strings.Fields(short.stdout), " "), "take its file want/delegations/board1.yaml out.")
+	// and once the certificate has ended
+	saSays(t, fwStatus(t, f, f.at.AddDate(0, 14, 0)), "the intermediate of the service board1 ended on ", leave)
 	out = qwCLI(t, qwCall{now: f.at}, "--dir", f.dir, "apply", "--plan-only")
 	t.Logf("apply --plan-only (exit %d):\n%s%s", out.code, out.stdout, out.stderr)
 	if found, err := f.find(f.at, "", ""); err != nil || found.SignsIntermediate() || found.RenewsCompany() {
@@ -334,6 +374,14 @@ func (f *fwW) boardOneAndKeyC(t *testing.T) {
 	c = f.copyOf(t)
 	two := f.boards[1]
 	c.again("board2-other", requesttest.Of(t, "board2-other", two.request.Key, two.dns))
+	words := c.planWords(t)
+	saSays(t, words, "the key is the same and the name is new. Before, the subject was: CN=Example board2 CA",
+		"certificates which the service issued under the old name do not verify through the new certificate")
+	saNotSaid(t, words, "this renews an intermediate")
+	// a name that differs in the case of its letters alone is the same name to the contract
+	same := f.copyOf(t)
+	same.again("board2-case", requesttest.Of(t, "BOARD2", two.request.Key, two.dns))
+	saSays(t, same.planWords(t), "this renews an intermediate")
 	c.signBy("B")
 	other := c.certAt("requests/board2-other/board2-other.cert.pem")
 	err = fwPath(t, two.leaf, c.read(newestSetFile(t, c.dir, "ca-bundle.pem")), c.at.Add(time.Hour), other)
@@ -376,6 +424,9 @@ func (f *fwW) boardOneAndKeyC(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// the plan of a renewal that two root cards can sign names the other one
+		card := []string{"root-c", "root-b"}[i]
+		saSays(t, strings.Join(plan.Words(), "\n"), "the root card "+card+" can sign in its place: ritueel apply --with "+card+" --reason TEXT")
 		done, err := f.runPlan(plan, found, f.at, false, nil)
 		if err != nil {
 			t.Fatalf("%v\n%s", err, f.console.String())
@@ -394,6 +445,23 @@ func (f *fwW) boardOneAndKeyC(t *testing.T) {
 	if got := f.findings(); len(got) != 0 {
 		t.Errorf("status at the end: %q", got)
 	}
+}
+
+// planWords are the words of the plan of the next signature.
+func (f *fwW) planWords(t *testing.T) string {
+	t.Helper()
+	found, err := f.find(f.at, "", "")
+	if err != nil || !found.SignsIntermediate() {
+		t.Fatalf("nothing is signed: %v", err)
+	}
+	plan, err := ceremony.MakeCompanyIntermediatePlan(t.Context(), found, ceremony.ChangeInputs{}, cwEnv(f.at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := strings.Join(plan.Words(), "\n")
+	// one root key signs here, so no other card is named
+	saNotSaid(t, words, "can sign in its place")
+	return words
 }
 
 // hostsCatchUp holds what a host with the list of before the revocation (set 4) takes: not the newest list at once, but the
