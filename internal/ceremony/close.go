@@ -126,6 +126,9 @@ type CloseIn struct {
 	Reason   string
 	// Confirm is the confirmation of a script; the zero value asks the person at a terminal.
 	Confirm Confirm
+	// NoCloudKey is the member of the same name of the [StoppedError] of this attempt, from a caller that ran it and closes it in the same program: the
+	// journal alone cannot tell a refusal from an answer that was lost.
+	NoCloudKey bool
 }
 
 // CloseDone is what close wrote.
@@ -172,6 +175,9 @@ type closeFacts struct {
 	trustTemp standing
 	// born are the births of the plan of a change, with what the folder of each request shows ([readCloseBirths]).
 	born []closeBirth
+	// boundKeys are the keys in the cloud key service that the main key signed for, read for a plan that makes one, and noCloudKey is that of [CloseIn].
+	boundKeys  []string
+	noCloudKey bool
 	// sealed is what the look at sealed/cards/ found for a set-up ([standingSealed]), nil for any other plan.
 	sealed *sealedState
 	// backup is what the look at sealed/encryption/ found for a make ([standingBackup]), nil for any other plan.
@@ -252,6 +258,12 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		}
 	}
 	facts.born = readCloseBirths(fsys, facts)
+	facts.noCloudKey = in.NoCloudKey
+	if facts.plan.CloudSigningKey != nil {
+		if facts.boundKeys, err = BoundCloudKeys(fsys); err != nil {
+			return nil, err
+		}
+	}
 	facts.temp = lookAtTemporaryNames(fsys, name, facts.looksAt(facts.born)...)
 	switch {
 	case facts.temp.trustUnknown:

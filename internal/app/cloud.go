@@ -361,7 +361,7 @@ func signingKeyLines(lines []string) []string {
 		switch {
 		case strings.HasPrefix(l, "the signing key was made:"), strings.HasPrefix(l, "the cloud key service was asked for the signing key"):
 			within, asked = true, true
-		case strings.HasPrefix(l, "look at the audit trail of the account first"), strings.HasPrefix(l, "then schedule its deletion"):
+		case strings.HasPrefix(l, "look at the audit trail of the account first"), strings.Contains(l, " schedule its deletion with the role "):
 			out = append(out, l)
 		}
 		if within {

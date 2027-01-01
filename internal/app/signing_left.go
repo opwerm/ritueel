@@ -1,11 +1,15 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate"
 )
@@ -17,77 +21,169 @@ import (
 type SigningLeftover struct {
 	Ceremony, Name string
 	Plan           files.CloudSigningPlan
-	// ARN is "" when the journal has no name for the key, which may exist all the same.
-	ARN string
-	// Stands is true when the finished request of this key stands, so that the next run binds it and makes no other.
-	Stands bool
+	// ARN is "" when the journal has no name for the key, which may exist all the same. Created is then what tells it from
+	// every other key: the time of its run, which the key has in a tag.
+	ARN, Created string
+	// Not are the keys in the same place that a main key signed for. This one is none of them.
+	Not []string
+	// Finished is true when the finished request of this key stands. Stands is true when its entry in ritueel.yaml stands as
+	// it was too, so that the next run binds the key and makes no other.
+	Finished, Stands bool
+	// Beside is true when another signing key signs already: "Add a signing key" then goes on with no left key.
+	Beside bool
 }
 
 const (
 	leftSigningKey = "signing-key-left"
-	// The words of a Left line: what can be done with the key.
+	// The words of a Left line: what can be done with the key. signingEntry is a finished key whose entry in ritueel.yaml is
+	// gone or was changed: the next run goes on with it when the entry is put back. signingApply is one that stands beside
+	// a key that signs already: only ritueel apply goes on with it.
 	signingStands = "stands"
 	signingUnused = "unused"
+	signingEntry  = "entry"
+	signingApply  = "apply"
 	// refusedReason is the reason of the close of a run in which AWS made no key. Such a run leaves nothing.
-	refusedReason = "the run stopped: AWS refused to make the signing key"
+	refusedReason = "the run stopped: no signing key was made in AWS KMS"
 )
 
-// signingLeftovers are the keys that the history asked for and that are not bound. entries are those of ritueel.yaml, and
-// bound the names that the main key signed for.
-func signingLeftovers(fsys fsx.FS, bound []string, closed []personalstate.ClosedAttempt) []SigningLeftover {
-	ceremonies, err := fsx.ReadDir(fsys, "history")
+// signingHistory reads what the history says of the signing keys in AWS KMS: the names that AWS was asked for, the keys that
+// the main key signed for, and those that are left. What cannot be read is an error: a name that is not known would be given
+// twice, and a good key could be called left. Bound and KMS are read before.
+func (sw *SoftwareFacts) signingHistory(fsys fsx.FS, closed []personalstate.ClosedAttempt) error {
+	good, err := ceremony.BoundCloudKeys(fsys)
 	if err != nil {
-		return nil
+		return err
 	}
-	var out []SigningLeftover
-	for _, c := range ceremonies {
+	for _, name := range sw.Bound {
+		if arn, _, err := finishedKey(fsys, name); err == nil && arn != "" && !slices.Contains(good, arn) {
+			good = append(good, arn)
+		}
+	}
+	sw.Good = good
+	folders, err := fsx.ReadDir(fsys, "history")
+	if err != nil {
+		return err
+	}
+	for _, c := range folders {
+		if fsx.HasTempPrefix(c.Name()) {
+			continue
+		}
 		dir := "history/" + c.Name() + "/"
-		if _, err := fsx.ReadFile(fsys, dir+files.RecordFile); err == nil {
-			continue // the run ended well
+		raw, err := fsx.ReadFile(fsys, dir+files.PlanFile)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // a close, or a run that wrote no plan
+		}
+		if err != nil {
+			return err
+		}
+		plan, err := files.ReadPlan(raw)
+		if err != nil {
+			return err
+		}
+		sub, ok := plan.CloudSigningSubkey()
+		if !ok || plan.CloudSigningKey.KeyARN != "" {
+			continue // a plan that names its key makes none
+		}
+		sw.Last = plan.CloudSigningKey
+		lines, cut, err := fsx.ReadJournal(fsys, dir+files.BirthsFile)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && len(lines)+len(cut) == 0 {
+			continue // AWS was not asked
+		}
+		sw.Asked = append(sw.Asked, sub.Entry)
+		if _, none := fsx.ReadFile(fsys, dir+files.RecordFile); none == nil || err == nil && len(lines) == 0 {
+			continue // the run ended well, or it stopped while it wrote that it asks
 		}
 		if slices.ContainsFunc(closed, func(a personalstate.ClosedAttempt) bool {
 			return a.Ceremony == c.Name() && a.Reason == refusedReason
 		}) {
 			continue
 		}
-		raw, err := fsx.ReadFile(fsys, dir+files.PlanFile)
-		if err != nil {
-			continue
-		}
-		plan, err := files.ReadPlan(raw)
-		if err != nil || plan.CloudSigningKey == nil || plan.CloudSigningKey.KeyARN != "" {
-			continue // a plan that names its key makes none
-		}
-		sub, ok := plan.CloudSigningSubkey()
-		lines, _, err := fsx.ReadJournal(fsys, dir+files.BirthsFile)
-		if !ok || err != nil || len(lines) == 0 {
-			continue
-		}
-		left := SigningLeftover{Ceremony: c.Name(), Name: sub.Entry, Plan: *plan.CloudSigningKey}
+		left := SigningLeftover{Ceremony: c.Name(), Name: sub.Entry, Plan: *plan.CloudSigningKey, Created: plan.CeremonyTime}
 		for _, raw := range lines {
 			if l, err := files.ReadBirthLine(raw); err == nil && l.Step != files.StepAsked {
 				left.ARN = l.Place
 			}
 		}
-		if arn, _, err := finishedKey(fsys, sub.Entry); err == nil && arn == left.ARN {
-			if slices.Contains(bound, sub.Entry) {
-				continue // a later run bound this key
-			}
-			left.Stands = true
+		if left.ARN != "" && slices.Contains(good, left.ARN) {
+			continue // a later run bound this key
 		}
-		out = append(out, left)
+		if arn, _, err := finishedKey(fsys, sub.Entry); err == nil && left.ARN != "" && arn == left.ARN {
+			left.Finished, left.Stands = true, sw.hasEntry(left)
+		}
+		left.isNot(good)
+		sw.Left = append(sw.Left, left)
+	}
+	return nil
+}
+
+// hasEntry reports whether ritueel.yaml has the entry of the key as it was when the key was made: the engine binds no other.
+func (sw *SoftwareFacts) hasEntry(k SigningLeftover) bool {
+	return slices.ContainsFunc(sw.KMS, func(e SigningEntry) bool {
+		return e.Name == k.Name && e.Account == k.Plan.Account && e.Region == k.Plan.Region && e.AdminRole == k.Plan.AdminRole &&
+			e.SigningRole == k.Plan.SigningRole && e.DeletionRole == k.Plan.DeletionRole
+	})
+}
+
+// isNot notes the good keys in the place of this one.
+func (k *SigningLeftover) isNot(good []string) {
+	for _, arn := range good {
+		if strings.Contains(arn, ":kms:"+k.Plan.Region+":"+k.Plan.Account+":") && !slices.Contains(k.Not, arn) {
+			k.Not = append(k.Not, arn)
+		}
+	}
+}
+
+// tellApart holds the signing keys of all bundles beside each other, since several owners can use one account: no key that a
+// main key signed for is left, a key with no name is told from the good ones of all, and no name is given twice.
+func tellApart(bundles []*Facts) {
+	for _, f := range bundles {
+		if f.Software == nil {
+			continue
+		}
+		for _, of := range bundles {
+			if of == f || of.Software == nil {
+				continue
+			}
+			f.Software.Taken = append(append(f.Software.Taken, of.Software.Asked...), of.Software.Bound...)
+			f.Software.Left = slices.DeleteFunc(f.Software.Left, func(k SigningLeftover) bool {
+				return k.ARN != "" && slices.Contains(of.Software.Good, k.ARN)
+			})
+			for i := range f.Software.Left {
+				f.Software.Left[i].isNot(of.Software.Good)
+			}
+		}
+	}
+}
+
+// why is the word of the line for the key.
+func (k SigningLeftover) why() string {
+	switch {
+	case k.Stands && k.Beside:
+		return signingApply
+	case k.Stands:
+		return signingStands
+	case k.Finished && !k.Beside:
+		return signingEntry
+	}
+	return signingUnused
+}
+
+// place is where the key is.
+func (k SigningLeftover) place() string {
+	return "in the account " + k.Plan.Account + ", Region " + k.Plan.Region
+}
+
+// findWords say how a key whose name did not come back is found, and which keys it is not. Another key can have the same
+// description, and the tag is that of one key.
+func (k SigningLeftover) findWords() string {
+	out := fmt.Sprintf("It has the description “a signing key of ritueel: %s” and the tag %s with the value %s.", k.Name, cloudkms.TagOpenPGPCreated, k.Created)
+	if len(k.Not) > 0 {
+		out += " It is not " + k.notWords() + ", which a main key signed for."
 	}
 	return out
 }
 
-// keyWords name the key, or say how to find one whose name did not come back.
-func (k SigningLeftover) keyWords() string {
-	if k.ARN != "" {
-		return k.ARN
-	}
-	return fmt.Sprintf("a key whose name did not come back, in the account %s, Region %s, with the description “a signing key of ritueel: %s”",
-		k.Plan.Account, k.Plan.Region, k.Name)
-}
+func (k SigningLeftover) notWords() string { return strings.Join(k.Not, " or ") }
 
 // deleteWords say which role deletes a key, and how.
 func deleteWords(role string) string {
@@ -95,18 +191,29 @@ func deleteWords(role string) string {
 		"AWS console under KMS in that Region, or aws kms schedule-key-deletion."
 }
 
+// foundWords say what to do with a key whose name did not come back, once it is found, and when it is not.
+func (k SigningLeftover) foundWords() string {
+	return "When you find a key with both, ritueel does not use it, and it costs money until it is deleted. " + deleteWords(k.Plan.DeletionRole) +
+		" When no key has both, nothing is left."
+}
+
 // words say of a key that is left what it is and what can be done with it.
 func (k SigningLeftover) words() []string {
-	const costs = "It costs money until it is deleted."
-	if k.Stands {
-		return []string{"A key is left in your AWS account: " + k.keyWords() + ". " + costs,
-			"“Add a signing key” on the page of your key goes on with it. Or, when you do not want it: " + deleteWords(k.Plan.DeletionRole)}
-	}
-	first := "A key is left in your AWS account: "
 	if k.ARN == "" {
-		first = "A key may be left in your AWS account: "
+		return []string{"A run may have left a key " + k.place() + ". Its name did not come back. " + k.findWords(), k.foundWords()}
 	}
-	return []string{first + strings.TrimSuffix(k.keyWords(), ".") + ". ritueel cannot use it. " + costs, deleteWords(k.Plan.DeletionRole)}
+	first := "A run left a key in your AWS account: " + k.ARN + ". It costs money until it is deleted."
+	unwanted := " When you do not want it, delete it. " + deleteWords(k.Plan.DeletionRole)
+	switch k.why() {
+	case signingStands:
+		return []string{first, "“Add a signing key” on the page of your key goes on with it." + unwanted}
+	case signingApply:
+		return []string{first, "Another signing key signs already, so only ritueel apply goes on with this one." + unwanted}
+	case signingEntry:
+		return []string{first, "The entry " + k.Name + " of this key in ritueel.yaml is gone or was changed. Put it back as it was, and “Add a signing key” on the " +
+			"page of your key goes on with this key." + unwanted}
+	}
+	return []string{first + " ritueel does not use it.", deleteWords(k.Plan.DeletionRole)}
 }
 
 // unusedKeys are the keys that are left and that no run can go on with.
@@ -125,7 +232,16 @@ func (f *Facts) unusedKeys() (out []SigningLeftover) {
 // secondKeyWords are the lines that stand before a new key is made while an earlier one is left: never two keys silently.
 func (f *Facts) secondKeyWords() (out []string) {
 	for _, k := range f.unusedKeys() {
-		out = append(out, "An earlier run left "+k.keyWords()+". This run does not use it and makes a second key. "+deleteWords(k.Plan.DeletionRole))
+		switch {
+		case k.ARN == "":
+			out = append(out, "An earlier run may have left a key "+k.place()+". Its name did not come back. "+k.findWords()+
+				" This run does not use it, and makes a key with another name. "+k.foundWords())
+		case k.Finished:
+			out = append(out, "An earlier run left "+k.ARN+". The entry "+k.Name+" of this key in ritueel.yaml is gone or was changed, so this run does not use it "+
+				"and makes a second key. To use the first one, stop here and put the entry back as it was. When you do not want it, delete it. "+deleteWords(k.Plan.DeletionRole))
+		default:
+			out = append(out, "An earlier run left "+k.ARN+". This run does not use it and makes a second key. "+deleteWords(k.Plan.DeletionRole))
+		}
 	}
 	return out
 }
@@ -140,15 +256,24 @@ func (s *Sitting) signingLeft() (out []Left) {
 			continue
 		}
 		for _, k := range f.Software.Left {
-			why := signingUnused
-			if k.Stands {
-				why = signingStands
+			line := Left{Kind: leftSigningKey, Key: k.ARN, Region: k.Plan.Region, Account: k.Plan.Account, Role: k.Plan.DeletionRole, Name: k.Name, Why: k.why()}
+			if k.ARN == "" {
+				line.Created, line.Not = k.Created, k.notWords()
 			}
-			out = append(out, Left{Kind: leftSigningKey, Key: k.ARN, Region: k.Plan.Region, Account: k.Plan.Account, Role: k.Plan.DeletionRole,
-				Name: k.Name, Why: why})
+			out = append(out, line)
 		}
 	}
 	return out
+}
+
+// leftNow are the lines that the goals left, without what a release workflow needs of a key that is ended now. The caller
+// holds the lock.
+func (s *Sitting) leftNow() []Left {
+	return slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool {
+		return l.Kind == leftWorkflow && slices.ContainsFunc(s.bundles, func(f *Facts) bool {
+			return f.Software != nil && slices.Contains(f.Software.EndedKeys, l.Key)
+		})
+	})
 }
 
 // noteRefused keeps that AWS made no key in the run of the ceremony, until its close says it in the history.
@@ -161,14 +286,14 @@ func (s *Sitting) noteRefused(ceremony string) {
 	s.refused[ceremony] = true
 }
 
-// closeReason is the reason that the close of the open ceremony keeps in the history.
-func (s *Sitting) closeReason(open string) string {
+// closeReason is the reason that the close of the open ceremony keeps in the history, and whether AWS made no key in it.
+func (s *Sitting) closeReason(open string) (reason string, noKey bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.refused[open] {
-		return refusedReason
+		return refusedReason, true
 	}
-	return "the run stopped"
+	return "the run stopped", false
 }
 
 // withoutRefused takes the runs in which AWS made no key out of the facts.

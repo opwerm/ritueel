@@ -244,6 +244,7 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 		practice = s.practiceSummary(ctx)
 	}
 	nameOwners(owners)
+	tellApart(bundles)
 	s.update(func() {
 		if stale = s.dir != dir || s.practising != practising; !stale {
 			s.facts, s.owners, s.bundles, s.practice = f, owners, bundles, practice
@@ -338,7 +339,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(append(slices.Clone(s.left), s.publishLeft()...), s.signingLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(append(s.leftNow(), s.publishLeft()...), s.signingLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
 		Publish: s.publishFacts(), Practice: s.practice}
 	if s.goal != nil {
 		g := *s.goal

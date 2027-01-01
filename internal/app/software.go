@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -45,6 +46,12 @@ type SoftwareFacts struct {
 	Bound []string
 	// Left are the keys in AWS KMS that a run asked for and that are not bound.
 	Left []SigningLeftover
+	// Good are the ARNs of the keys in AWS KMS that the main key ever signed for, and EndedKeys those of them that are ended.
+	Good, EndedKeys []string
+	// Asked are the names that the history asked AWS for a key with, whatever came of it, and Taken the names of the signing
+	// keys of the other bundles. Last is where the last run was to make its key, nil when there was none.
+	Asked, Taken []string
+	Last         *files.CloudSigningPlan
 }
 
 // SoftwareSigning is one signing key. Card is "" for a key in a cloud key service.
@@ -121,7 +128,10 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 	for _, path := range bound {
 		name := strings.TrimPrefix(path, "delegations/")
 		sw.Bound = append(sw.Bound, name)
-		if _, print, err := finishedKey(fsys, name); err == nil && ended[print] {
+		if arn, print, err := finishedKey(fsys, name); err == nil && ended[print] {
+			if arn != "" {
+				sw.EndedKeys = append(sw.EndedKeys, arn)
+			}
 			continue // an ended key signs nothing
 		}
 		d, err := wanted.LoadDelegation(fsys, name, settings)
@@ -144,7 +154,13 @@ func (f *Facts) software(fsys fsx.FS, insp *history.Inspection, done *personalst
 	for i := range sw.KMS {
 		sw.KMS[i].Ended = ended[sw.KMS[i].Fingerprint]
 	}
-	sw.Left = signingLeftovers(fsys, sw.Bound, done.Closed)
+	if err := sw.signingHistory(fsys, done.Closed); err != nil {
+		return err
+	}
+	_, signs := f.cloudSigning()
+	for i := range sw.Left {
+		sw.Left[i].Beside = signs
+	}
 	for _, e := range done.BornBeside(f.labelOf(sw.Standby)) {
 		if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Label == e.Label }); i >= 0 {
 			f.bornFiles = append(f.bornFiles, st.MainKeys[i].Fingerprint+"."+e.Reason+".asc")

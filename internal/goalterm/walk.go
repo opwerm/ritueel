@@ -504,15 +504,7 @@ func (w *walker) end(v app.View) Done {
 			continue
 		}
 		if l.Kind == "signing-key-left" {
-			which := l.Key
-			if which == "" {
-				which = "a key whose name did not come back (account " + l.Account + ", description “a signing key of ritueel: " + l.Name + "”)"
-			}
-			way := "ritueel cannot use it."
-			if l.Why == "stands" {
-				way = "Add a signing key goes on with it."
-			}
-			w.c.say("Left to do: a key in AWS KMS, Region %s: %s. It costs money until it is deleted. %s The role %s can delete it.", l.Region, which, way, l.Role)
+			w.c.say("Left to do: %s", signingKeyLeft(l))
 			continue
 		}
 		if l.Kind == "calendar" {

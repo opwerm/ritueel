@@ -338,10 +338,15 @@ func (f *closeFacts) cloudSigningLines() []string {
 	switch {
 	case !k.asked:
 		lines = append(lines, "the journal does not say that the cloud key service was asked for the signing key, so this run made none")
+	case k.arn == "" && f.noCloudKey:
+		return append(lines, "the cloud key service made no signing key in this run: the run itself saw that before it stopped, so no key of it is left there")
 	case k.arn == "":
 		lines = append(lines,
 			"the cloud key service was asked for the signing key and no name of a key is in the journal, so a key may exist that is named nowhere here",
 			fmt.Sprintf("  look for it: in the %s, a key with the description \"a signing key of ritueel: %s\" and these tags: %s", esc(k.plan.KeyPlace()), esc(k.name), strings.Join(f.cloudSigningTags(k), ", ")))
+		if words := notTheseKeys(f.boundKeys); words != "" {
+			lines = append(lines, "  "+words)
+		}
 	default:
 		lines = append(lines, "the signing key was made: "+esc(k.arn))
 		if k.digest != "" {
@@ -380,12 +385,16 @@ func (f *closeFacts) cloudSigningTags(k *cloudKeyLeftover) []string {
 // cloudSigningWayOn says how the holder ends a key that no ceremony will use.
 func (f *closeFacts) cloudSigningWayOn() []string {
 	k := cloudKeyOf(f.plan, f.births)
-	if k == nil || !k.asked || len(f.born) != 1 || f.born[0].stands == standsYes {
+	if k == nil || !k.asked || len(f.born) != 1 || f.born[0].stands == standsYes || k.arn == "" && f.noCloudKey {
 		return nil
+	}
+	then := "then"
+	if k.arn == "" { // which key it is stands in the lines before
+		then = "then, only when a key with that description and all those tags stands,"
 	}
 	return []string{
 		"look at the audit trail of the account first: this ceremony had the signing key sign at most once, by the role " + jsonset.EscapeExact(k.plan.AdminRole),
-		fmt.Sprintf("then schedule its deletion with the role %s and a waiting period of 30 days", jsonset.EscapeExact(k.plan.DeletionRole)),
+		fmt.Sprintf("%s schedule its deletion with the role %s and a waiting period of 30 days", then, jsonset.EscapeExact(k.plan.DeletionRole)),
 	}
 }
 
