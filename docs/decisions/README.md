@@ -47,7 +47,7 @@ Every record has these parts, in this order:
 | [0004](0004-the-cloud-root.md) | Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted | Accepted; amended by 0019, 0032 |
 | [0005](0005-a-ceremony-and-where-it-runs.md) | A ceremony applies what is wanted and not applied yet, in one act; a key that cannot be copied may be used on the workstation | Accepted; amended by 0018, 0019, 0022, 0024 |
 | [0006](0006-bundle-history-and-trust-files.md) | A bundle is for one organisation or one person; a person writes only wanted files, its history is write-once and its trust files are numbered sets | Accepted; amended by 0018, 0020, 0024 |
-| [0007](0007-changing-and-losing-a-root.md) | A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back | Accepted; amended by 0019 |
+| [0007](0007-changing-and-losing-a-root.md) | A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back | Accepted; amended by 0019, 0036 |
 | [0008](0008-a-persons-own-key.md) | A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later | Accepted; amended by 0018, 0019, 0022, 0026, 0027 |
 | [0009](0009-release-keys-and-the-keyring.md) | Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages | Accepted; amended by 0019, 0031, 0032 |
 | [0010](0010-the-engine-the-process-and-the-page.md) | One engine with three faces, one process on one fixed port, and a page that cannot confirm anything | Accepted; amended by 0018, 0022, 0025 |
@@ -76,3 +76,4 @@ Every record has these parts, in this order:
 | [0033](0033-a-signed-intermediate-in-version-2-of-the-plan-and-the-record.md) | A signed intermediate is written in version 2 of the plan and the record, under fixed names | Accepted |
 | [0034](0034-three-sentences-of-records-0017-0020-and-0021-are-corrected.md) | Three sentences of records 0017, 0020 and 0021 are corrected | Accepted |
 | [0035](0035-a-person-replaces-their-main-keys-in-the-same-bundle.md) | A person replaces their main keys in the same bundle, one replacement at a time | Accepted |
+| [0036](0036-one-root-card-may-sign-every-year.md) | One root card may sign every year, and the other one is the spare | Accepted |
