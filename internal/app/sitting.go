@@ -659,9 +659,16 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	// before the plan is forgotten: an end that fails here is asked for again, and goes on
 	for _, g := range gone {
-		if err := g.take(); err != nil {
+		if err := g.take(ctx); err != nil {
+			_ = l.halt(ctx, err)
+			if look := s.look(ctx); look != nil { // the page then says what is there now
+				return look
+			}
 			return err
 		}
+	}
+	if ctx.Err() != nil { // the program is closed: its next start finds the plan
+		return ctx.Err()
 	}
 	if err := s.cfg.Keeper.DropPlan(); err != nil {
 		return err

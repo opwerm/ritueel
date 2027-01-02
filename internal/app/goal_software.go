@@ -398,10 +398,11 @@ func wantSigningCard(dir, name string, serial openpgpapp.Serial, test bool) erro
 		kind = wanted.CardRehearsal
 	}
 	return change(dir, func(w *fsx.Writer) error {
-		if err := put(w, dir, cardPath(name), cardText(serial, kind, "openpgp")); err != nil {
+		put := putOf(w, dir, name, serial)
+		if err := put(cardPath(name), cardText(serial, kind, "openpgp")); err != nil {
 			return err
 		}
-		return put(w, dir, delegationDir+"/"+delegationOf(signing, name)+".yaml", delegationText(capabilities[signing], name))
+		return put(delegationDir+"/"+delegationOf(signing, name)+".yaml", delegationText(capabilities[signing], name))
 	})
 }
 

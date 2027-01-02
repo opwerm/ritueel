@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -105,7 +107,19 @@ func (f *Facts) blank(fsys fsx.FS) {
 // goneCard is a card whose files go with the plan. entry is true when its line in the file of the main keys goes too.
 type goneCard struct {
 	dir, name string
+	serial    openpgpapp.Serial
 	entry     bool
+}
+
+// goneCard gives the card when the bundle proves that nothing was done for it, and every file that names it is as ritueel
+// wrote it.
+func (f *Facts) goneCard(name string) (goneCard, bool) {
+	c, there := f.Cards[name]
+	if !there || !c.Blank || f.Ended[name] != "" {
+		return goneCard{}, false
+	}
+	entry, ok := f.asWritten(name)
+	return goneCard{dir: f.Dir, name: name, serial: c.Serial, entry: entry}, ok
 }
 
 // goes are the cards of the plan whose files the end of it takes back. home are the facts of the bundle that names them, nil
@@ -119,12 +133,8 @@ func (s *Sitting) goes(job Job, f *Facts) (home *Facts, out []goneCard) {
 		return home, nil
 	}
 	for _, name := range madeCards(job, f) {
-		c, there := home.Cards[name]
-		if !there || !c.Blank || home.Ended[name] != "" || holdsKey(s.bundles, KnownCard{Serial: c.Serial}) {
-			continue
-		}
-		if entry, ok := home.asWritten(name); ok {
-			out = append(out, goneCard{dir: home.Dir, name: name, entry: entry})
+		if g, ok := home.goneCard(name); ok && !holdsKey(s.bundles, KnownCard{Serial: g.serial}) {
+			out = append(out, g)
 		}
 	}
 	return home, out
@@ -214,11 +224,28 @@ func (f *Facts) asWritten(name string) (entry, ok bool) {
 	}
 }
 
+// errOvertaken is a bundle that another program or a person changed after it was judged which files go with the plan.
+var errOvertaken = errors.New("app: the files of a card changed while the plan was ended")
+
+const overtakenWords = "The files of your keys changed just now, in another program or by hand. So ritueel did not end your plan. " +
+	"Read on its page what stays, and then end the plan again."
+
 // take removes the wanted files of the card. The card file is the last one, so a program that ends in the middle leaves files
-// that hold together, and the next end of the plan goes on.
-func (g goneCard) take() error {
+// that hold together: the next end of the plan goes on, and so does the plan, which writes the missing ones again. Everything
+// is judged again here, where no other program can change the bundle.
+func (g goneCard) take(ctx context.Context) error {
 	return change(g.dir, func(w *fsx.Writer) error {
+		f, err := readFacts(ctx, Book{}, g.dir)
+		if err != nil {
+			return err
+		}
+		if now, ok := f.goneCard(g.name); !ok || now != g {
+			return errOvertaken
+		}
 		if g.entry {
+			if err := w.Ready(); err != nil {
+				return err
+			}
 			if err := editRoot(w, g.dir, func(text string) (string, error) {
 				lines := namesCard(g.name).FindAllString(text, -1)
 				if len(lines) != 1 {
@@ -234,6 +261,9 @@ func (g goneCard) take() error {
 			gone = slices.Insert(gone, 0, delegationDir+"/"+delegationOf(what, g.name)+".yaml")
 		}
 		for _, rel := range gone {
+			if err := w.Ready(); err != nil {
+				return err
+			}
 			if err := os.Remove(filepath.Join(g.dir, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
 				continue
 			} else if err != nil {

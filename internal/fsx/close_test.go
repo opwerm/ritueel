@@ -91,6 +91,7 @@ func TestEveryCallAfterCloseReturnsErrWriterClosedOrErrClosed(t *testing.T) {
 		"Mkdir":         func() error { return w.Mkdir("b/d/m", 0o700) },
 		"CreateJournal": func() error { _, err := w.CreateJournal("b/d/j"); return err },
 		"TempName":      func() error { _, err := w.TempName(); return err },
+		"Ready":         func() error { return w.Ready() },
 		// the closed writer answers before the arguments are looked at
 		"WriteFile with an invalid path": func() error { return w.WriteFile("", nil, 0o600) },
 		"WriteFile with a bad mode":      func() error { return w.WriteFile("b/d/f", nil, fs.ModeDir) },

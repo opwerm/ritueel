@@ -197,6 +197,14 @@ func (w *Writer) begin() error {
 	return nil
 }
 
+// Ready is called before a change for which the writer has no operation, such as the removal of a wanted file. It returns what
+// every operation returns for a writer that has stopped or is closed, and [OnChange] hears it. It changes nothing.
+func (w *Writer) Ready() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.begin()
+}
+
 // checkSelf records the Writer that is in use at the first call and returns [ErrCopied] to a copy
 // of it that is used afterwards.
 func (w *Writer) checkSelf() error {

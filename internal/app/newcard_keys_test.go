@@ -3,11 +3,17 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/daycard"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -16,10 +22,12 @@ import (
 
 // What is on a card is looked at before anything is sent to it, also when a set-up that stopped goes on.
 
-// writes counts the commands that change a card, in both of its parts, and those that send a PIN to its GPG part.
+// writes counts the commands that change a card or carry a secret of it, in both of its parts. A Verify of the PIV part is not
+// among them: it is also how the count of the tries is read.
 func (r *rig) writes(name string) (n int) {
 	r.t.Helper()
-	for _, c := range []rootcardtest.Command{rootcardtest.ChangeReference, rootcardtest.SetManagementKey, rootcardtest.Authenticate, rootcardtest.GenerateKey} {
+	for _, c := range []rootcardtest.Command{rootcardtest.ChangeReference, rootcardtest.ResetRetryCounter, rootcardtest.SetManagementKey,
+		rootcardtest.Authenticate, rootcardtest.GenerateKey, rootcardtest.PutData, rootcardtest.DeleteKey} {
 		n += r.roots[serials[name]].Received(c)
 	}
 	for _, c := range r.days[serials[name]].model.Log() {
@@ -114,6 +122,153 @@ func TestAStoppedRootCardThatGotAKeyIsSentNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gotAKeyWhileItWasOut gives the card its key while it is out and the program runs, plugs it in and has the person try again. The
+// card gets no command that changes it and none with a PIN or a key of it, and the person reads why.
+func (r *rig) gotAKeyWhileItWasOut(name string, use func(r *rig, name string), says string) {
+	r.t.Helper()
+	r.wait(func(v View) bool { return v.Goal != nil && v.Goal.Open && v.Goal.Now.Phase == PhaseMissed })
+	r.unplug(name)
+	use(r, name)
+	before := r.writes(name)
+	defer func() { // also when the words do not come
+		if after := r.writes(name); after != before {
+			r.t.Errorf("after “Try again” the card got %d commands with a secret or a change", after-before)
+		}
+	}()
+	r.plug(name)
+	r.hears(says + nothingChanged + " Then go on with this plan: it asks for a card again.")
+}
+
+// The set-up of a day-to-day card stops because the card was pulled out. It gets a key, and the person presses “Try again”.
+func TestADayCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		use  func(r *rig, name string)
+		says string
+	}{"a GPG key": {aGPGKey, cardHoldsGPG}, "a PIV key": {aPIVKey, cardHoldsKeys}} {
+		for at, ins := range map[string]byte{"at its PIN": 0x20, "at the change of its Admin PIN": 0x24} {
+			t.Run(name+", pulled out "+at, func(t *testing.T) {
+				t.Parallel()
+				r := made(t)
+				r.wish(r.addCard())
+				var pulled atomic.Bool
+				day := r.days[serials["day-b"]]
+				day.before = func(sent byte) { // of the set-up: its file is locked before the first change
+					if sent == ins && !pulled.Load() && len(r.glob("sealed/cards/day-b-*")) > 0 {
+						day.there = false
+						pulled.Store(true)
+					}
+				}
+				r.walk(func(View) bool { return pulled.Load() })
+				r.gotAKeyWhileItWasOut("day-b", tc.use, tc.says)
+			})
+		}
+	}
+}
+
+// The same for a root card, which is pulled out at its touch or before it gets its management key.
+func TestARootCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		use  func(r *rig, name string)
+		says string
+		pull func(r *rig)
+	}{
+		"a GPG key, pulled out at its touch": {aGPGKey, cardHoldsGPG, func(r *rig) {
+			r.walk(at("new-card", PhaseTouch, func(n Now) bool { return n.Waits != nil }))
+			r.roots[serials["root-a"]].PullBefore(rootcardtest.Point{})
+			r.unplug("root-a")
+		}},
+		"a GPG key, pulled out before its management key": {aGPGKey, cardHoldsGPG, beforeItsManagementKey},
+		"a PIV key, pulled out before its management key": {aPIVKey, cardHoldsKeys, beforeItsManagementKey},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.start()
+			tc.pull(r)
+			r.gotAKeyWhileItWasOut("root-a", tc.use, tc.says)
+		})
+	}
+}
+
+// A run opens its card again after it asked the person something. Each time the card is looked at right before that, and a card
+// that got a key is not opened for the run.
+func TestACardThatIsReadiedIsLookedAtEachTimeItIsOpened(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		use  func(r *rig, name string)
+		says string
+	}{"a GPG key": {aGPGKey, cardHoldsGPG}, "a PIV key": {aPIVKey, cardHoldsKeys}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			s := r.start()
+			opened := 0
+			ways := (&Leader{s: s}).keylessOnly(next.Cards{
+				Day: func(context.Context, openpgpapp.Serial) (daycard.Session, error) { opened++; return nil, nil },
+				Root: func(context.Context, uint32, int) (ceremony.RootCard, error) {
+					opened++
+					return nil, nil
+				},
+			})
+			serial := serials["root-a"]
+			r.plug("root-a")
+			both := func() (day, root error) {
+				_, day = ways.Day(t.Context(), openpgpapp.Serial(serial))
+				_, root = ways.Root(t.Context(), serial, 2)
+				return day, root
+			}
+			if day, root := both(); day != nil || root != nil || opened != 2 {
+				t.Fatalf("an empty card: %v, %v, opened %d times", day, root, opened)
+			}
+			r.unplug("root-a")
+			tc.use(r, "root-a")
+			r.plug("root-a")
+			if day, root := both(); day == nil || root == nil || opened != 2 || sentence(day) != tc.says || sentence(root) != tc.says {
+				t.Errorf("a card with a key: %v, %v, opened %d times", day, root, opened)
+			}
+		})
+	}
+}
+
+// The set-up of a root card goes on, and asks the person something before it opens the card once more. The card gets a key just then.
+func TestARootCardThatGotAKeyDuringAQuestionIsSentNothing(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.start()
+	beforeItsManagementKey(r)
+	r.unplug("root-a")
+	var before atomic.Int64
+	var once sync.Once
+	r.person.mu.Lock()
+	r.person.instead = func(title string) (string, error, bool) {
+		if title == "Make the root card root-a ready" {
+			once.Do(func() {
+				r.unplug("root-a")
+				aGPGKey(r, "root-a")
+				r.plug("root-a")
+				before.Store(int64(r.writes("root-a")))
+			})
+		}
+		return "", nil, false
+	}
+	r.person.mu.Unlock()
+	r.plug("root-a")
+	r.walk(func(v View) bool {
+		return before.Load() > 0 && v.Goal != nil && (v.Goal.Now.Phase == PhaseMissed || v.Goal.Steps[v.Goal.At].base().Kind != "new-card")
+	})
+	if got := int64(r.writes("root-a")) - before.Load(); got != 0 {
+		t.Errorf("the card got %d commands with a secret or a change", got)
+	}
+	r.hears(cardHoldsGPG + nothingChanged)
+}
+
+func beforeItsManagementKey(r *rig) {
+	r.roots[serials["root-a"]].PullBefore(rootcardtest.Point{Command: rootcardtest.SetManagementKey})
+	r.walk(at("new-card", PhaseMissed))
 }
 
 // For practice a part that the step does not need can have a PIN of an earlier practice. The part of the step is not to be set

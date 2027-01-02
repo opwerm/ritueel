@@ -228,10 +228,11 @@ func (j *rootJob) adoptCard(i int, name string) Work {
 			return err
 		}
 		// it can have been put to use since it got its PIN, and the adoption sees one part of it only
-		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, " Or end this plan, and start the goal again with other cards."); err != nil {
+		const after = " Or end this plan, and start the goal again with other cards."
+		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, after); err != nil {
 			return err
 		}
-		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true})
+		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true, After: after})
 	}}
 }
 

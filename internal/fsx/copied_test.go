@@ -38,6 +38,7 @@ func TestACopyOfAUsedWriterIsRefusedForEveryMethod(t *testing.T) {
 		"Mkdir":         func() error { return c.Mkdir("b/d/m", 0o700) },
 		"CreateJournal": func() error { j2, err := c.CreateJournal("b/d/j2"); _ = j2; return err },
 		"TempName":      func() error { _, err := c.TempName(); return err },
+		"Ready":         func() error { return c.Ready() },
 		"Close":         func() error { return c.Close() },
 		// the argument is not looked at first
 		"WriteFile with an invalid path": func() error { return c.WriteFile("", nil, 0o600) },
