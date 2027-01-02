@@ -115,8 +115,9 @@ type Facts struct {
 	Cards map[string]CardFacts
 	// Published and Standby are the names of the cards with the main keys, "" while there are none.
 	Published, Standby string
-	// standbyMade is when the standby key was made.
-	standbyMade time.Time
+	// former are the cards whose main key was the published one until it was ended and another took its place, with how many day-to-day
+	// cards that key had.
+	former map[string]int
 	// Company is a made certificate root of a bundle of a root or of a company, on two cards or in a cloud key service, as the
 	// renewal judges it. It is nil for a person's bundle and while no root is made.
 	Company *ceremony.CompanyState
@@ -179,6 +180,9 @@ type CardFacts struct {
 	Ready, Keys, Loaded bool
 	// Lost is true when the keys of the card were ended.
 	Lost bool
+	// Day is true when the card file asks for the part of a day-to-day card, and Over when the keys on it were made under a main key
+	// that was ended since, while another took its place: no new key goes on such a card.
+	Day, Over bool
 	// Blank is true when the journal proves that the card got no key and no secret of ritueel: see [Facts.blank].
 	Blank bool
 }
@@ -195,7 +199,7 @@ func (f *Facts) MainKeys() bool { return f.Published != "" }
 // readFacts reads the bundle folder dir. A folder that is not there is a bundle that was not started, and a bundle that cannot be
 // read or whose history is not clean is an error.
 func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
-	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}, Ended: map[string]string{}, Dir: dir, Prints: map[string]string{}}
+	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}, Ended: map[string]string{}, former: map[string]int{}, Dir: dir, Prints: map[string]string{}}
 	if dir == "" {
 		return f, nil
 	}
@@ -402,7 +406,7 @@ func (f *Facts) cards(fsys fsx.FS) error {
 		if err != nil {
 			return err
 		}
-		f.Cards[name] = CardFacts{Serial: serial, Kind: c.Kind}
+		f.Cards[name] = CardFacts{Serial: serial, Kind: c.Kind, Day: slices.Contains(c.Applications, wanted.AppOpenPGP)}
 	}
 	return nil
 }
@@ -432,6 +436,9 @@ func (f *Facts) keys(st *personalstate.State) {
 		f.Prints[name] = k.Fingerprint
 		if k.Revoked {
 			f.Ended[name] = k.Label
+			if k.Role == personalstate.RoleFormer {
+				f.former[name] = f.over(st, k.Delegations)
+			}
 			if k.Role != personalstate.RolePublished {
 				continue
 			}
@@ -456,10 +463,24 @@ func (f *Facts) keys(st *personalstate.State) {
 			}
 		case personalstate.RoleStandby:
 			if live := st.LiveStandby(); live != nil && live.Label == k.Label { // not the one behind a key that a new pair replaced
-				f.Standby, f.standbyMade = name, k.MadeAt
+				f.Standby = name
 			}
 		}
 	}
+}
+
+// over marks the day-to-day cards of a former key, by its delegations, and returns how many of them were not lost before.
+func (f *Facts) over(st *personalstate.State, delegations []string) (n int) {
+	for name, c := range f.Cards {
+		if slices.Contains(delegations, "delegations/"+delegationOf(signing, name)) {
+			c.Over = true
+			f.Cards[name] = c
+			if !st.LostCard(c.Serial.String()) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // BroughtKey is the main key that the person had before and brought along, once a key of the bundle took its place.

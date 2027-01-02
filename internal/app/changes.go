@@ -251,7 +251,7 @@ type WouldEnd struct {
 }
 
 // bothSheets is the sheet of a card that holds keys of two bundles: its loss takes all of them. Either can be nil. A sheet without a key,
-// of a key that ended, says nothing while the other has one.
+// of a key that ended, says nothing while the other has one. A key that both name, from two copies of one folder, is there once.
 func bothSheets(a, b *CardSheet) *CardSheet {
 	switch {
 	case a == nil || len(a.Keys) == 0 && b != nil:
@@ -259,14 +259,17 @@ func bothSheets(a, b *CardSheet) *CardSheet {
 	case b == nil || len(b.Keys) == 0:
 		return a
 	}
+	more := slices.DeleteFunc(slices.Clone(b.Keys), func(k KeyLink) bool {
+		return slices.ContainsFunc(a.Keys, func(had KeyLink) bool { return had.ID == k.ID })
+	})
 	out := *a
-	out.Keys = slices.Concat(a.Keys, b.Keys)
+	out.Keys = slices.Concat(a.Keys, more)
 	switch {
 	case a.Lost == nil:
 		out.Lost = b.Lost
 	case b.Lost != nil:
 		lost := *a.Lost
-		lost.Keys += b.Lost.Keys
+		lost.Keys += b.Lost.Keys - (len(b.Keys) - len(more))
 		out.Lost = &lost
 	}
 	return &out
@@ -335,7 +338,7 @@ func (s *Sitting) changesView() *ChangesView {
 			v.Keys = append(v.Keys, old)
 		}
 		for name, c := range f.Cards {
-			if c.Lost {
+			if c.Lost && ours(name) {
 				sheets[name] = &CardSheet{ID: at.cardID(c), Gone: &Gone{Why: "lost", Day: ""}}
 			}
 		}
@@ -343,7 +346,9 @@ func (s *Sitting) changesView() *ChangesView {
 			id := owner + "/" + name
 			v.Keys = append(v.Keys, KeyFacts{ID: id, Kind: "day", Way: wayGPG, Place: placeCards, Names: List[string]{name}, Things: List[Thing]{f.thing(name)},
 				Until: f.dayUntil(), RenewBy: renewBy(f.dayUntil())})
-			sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
+			if ours(name) {
+				sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
+			}
 		}
 	}
 	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" {

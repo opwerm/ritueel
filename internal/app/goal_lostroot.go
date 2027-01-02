@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,6 +130,13 @@ func (j *lostRootJob) see(s sight) {
 			j.gpg = f
 		}
 	}
+	// An earlier plan, or the command line, ended the published key: its place is taken, and the day-to-day cards are still to be made. The
+	// new standby key is made after them, so once it is there nothing of them is left to do.
+	if j.gpg != nil && len(j.days) == 0 && j.gpg.Standby == "" {
+		if _, was := j.gpg.former[j.card]; was {
+			j.days = j.gpg.daysAfter(j.card)
+		}
+	}
 	if j.gpg != nil && j.newRoot == "" && j.gpgDone(j.gpg) {
 		// an earlier plan made the GPG key whole: a card that it is on takes the new root key too
 		for _, name := range j.gpg.mainCards() {
@@ -155,6 +163,29 @@ func (j *lostRootJob) see(s sight) {
 			j.newKey = freeRootName(j.root, j.newRoot)
 		}
 	}
+}
+
+// daysAfter are the day-to-day cards for the key that took the place of the one on the card: first those that have their keys, then
+// those that the wanted files name already, and then new ones, until there are as many as the key that ended had.
+func (f *Facts) daysAfter(card string) []string {
+	var made, begun []string
+	for _, name := range slices.Sorted(maps.Keys(f.Cards)) {
+		switch c := f.Cards[name]; {
+		case !c.Day || c.Lost || c.Over:
+		case c.Keys:
+			made = append(made, name)
+		default:
+			begun = append(begun, name)
+		}
+	}
+	days := slices.Concat(made, begun)
+	want := min(mostDays, max(1, f.former[card]))
+	for _, name := range f.Book.free("day", want+len(f.Cards)) {
+		if _, taken := f.Cards[name]; !taken && len(days) < want {
+			days = append(days, name)
+		}
+	}
+	return days[:min(mostDays, len(days))]
 }
 
 func (j *lostRootJob) find(s sight) (*Facts, error) {
@@ -204,17 +235,10 @@ func (j *lostRootJob) gpgDone(f *Facts) bool {
 	})
 }
 
-// endedBefore says whether the root key on the lost card was ended before this goal came to it, while the GPG main key on the card still
-// signed. The goal ends the root key after it made the new standby key, so the records tell the two apart, also after a restart.
-func (j *lostRootJob) endedBefore() bool {
-	if j.gpg == nil || !j.rootEnded() {
-		return false
-	}
-	return !j.gpgDone(j.gpg) || slices.ContainsFunc(j.root.Company.Revoked, func(k ceremony.CompanyRevokedKey) bool {
-		// the folder of a ceremony starts with its time
-		return k.Card == j.card && k.Ceremony < j.gpg.standbyMade.UTC().Format("20060102T150405Z")
-	})
-}
+// endedBefore says whether the root key on the lost card was ended before this goal came to it. It is asked while the goal works in the
+// folder of the GPG key. This goal ends the root key only after its plan names the folder of the root, see [lostRootJob.endRoot], so an end
+// that is on record here is not its own, also after a restart.
+func (j *lostRootJob) endedBefore() bool { return j.gpg != nil && j.rootEnded() }
 
 // finishesRoot says whether the end of the root key on the lost card stopped half way, so that this goal finishes it. The other keys
 // signed already then.
@@ -256,16 +280,21 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 			ready = append(ready, endFiles)
 		}
 		survivor := j.survivor(g)
-		if survivor == "" {
+		if survivor == "" || g.Ended[survivor] != "" {
 			return p.cannot("There is no standby key that could take over. ritueel does not do this yet."), nil
 		}
 		ready = append(ready, survivor+" and its PIN", "your passphrase for ritueel")
 		if j.publishedLost() {
 			p.Lead = fmt.Sprintf("%s holds your published main key. The key on %s takes its place.", j.card, survivor)
-			rows = append(rows, ChangeRow{Title: "New day-to-day cards",
-				Does: fmt.Sprintf("You need %s. About %d touches. The old cards are never written again: ritueel does not write over a card that has keys, "+
-					"and they still open the mail that was sent to you before.", countCards(len(j.days), "new card"), dayTouches*len(j.days)+encryptionTouches)})
-			ready = append(ready, countCards(len(j.days), "new card")+" for day to day")
+			if g.Ended[j.card] != "" {
+				p.Lead = fmt.Sprintf("The published main key on %s is ended already. The key on %s takes its place.", j.card, survivor)
+			}
+			if need, touches := j.daysNeed(g); need != "" {
+				rows = append(rows, ChangeRow{Title: "New day-to-day cards",
+					Does: fmt.Sprintf("You need %s. %s. The old cards are never written again: ritueel does not write over a card that has keys, "+
+						"and they still open the mail that was sent to you before.", need, touches)})
+				ready = append(ready, need+" for day to day")
+			}
 		} else {
 			p.Lead = fmt.Sprintf("%s holds your standby main key. Your published key on %s and your day-to-day cards stay.", j.card, survivor)
 		}
@@ -373,6 +402,38 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 }
 
 const lostCardGuide = "lost-root-card"
+
+// daysNeed says which cards the day-to-day part still needs, and about how many touches: an earlier plan can have made some of them. It is
+// "" when all of them are finished.
+func (j *lostRootJob) daysNeed(f *Facts) (need, touches string) {
+	if f.Ended[j.card] == "" { // nothing of the new cards is made yet, and the key for the mail is that of the key that ends
+		return countCards(len(j.days), "new card"), "About " + touchesText(dayTouches*len(j.days)+encryptionTouches)
+	}
+	fresh, n, known := 0, 0, []string{}
+	mail := encrypts(f.Dir)
+	for _, name := range j.days {
+		c := f.Cards[name]
+		if !c.Keys {
+			n += dayTouches
+		}
+		switch {
+		case !c.Ready:
+			fresh++
+		case !c.Keys || mail && !c.Loaded:
+			known = append(known, name)
+		}
+	}
+	if mail && !f.Encrypted {
+		n += encryptionTouches
+	}
+	if fresh > 0 {
+		known = slices.Insert(known, 0, countCards(fresh, "new card"))
+	}
+	if n == 0 {
+		return strings.Join(known, " and "), "No touch"
+	}
+	return strings.Join(known, " and "), "About " + touchesText(n)
+}
 
 func countCards(n int, what string) string {
 	if n == 1 {
@@ -802,10 +863,11 @@ func (l *Leader) sayPublish(ctx context.Context, lead string, who ...string) err
 
 // endRoot ends the root key on the lost card, with the other root card.
 func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
-	if err := j.keep(l); err != nil {
+	// The plan is kept after the turn to the folder of the root, and before the end: see [lostRootJob.endedBefore].
+	if err := l.into(ctx, j.root.Dir); err != nil {
 		return err
 	}
-	if err := l.into(ctx, j.root.Dir); err != nil {
+	if err := j.keep(l); err != nil {
 		return err
 	}
 	if err := l.settle(ctx, ""); err != nil {
