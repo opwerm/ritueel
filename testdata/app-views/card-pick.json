@@ -1,0 +1,264 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tester (TEST ONLY)",
+      "groups": []
+    }
+  ],
+  "cards": [
+    {
+      "name": "",
+      "kind": "card",
+      "role": "new",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [],
+      "state": "ritueel does not know this card.",
+      "good": false,
+      "number": "0101"
+    },
+    {
+      "name": "",
+      "kind": "card",
+      "role": "new",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [],
+      "state": "ritueel does not know this card.",
+      "good": false,
+      "number": "0202"
+    },
+    {
+      "name": "",
+      "kind": "card",
+      "role": "new",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [],
+      "state": "ritueel does not know this card.",
+      "good": false,
+      "number": "0303"
+    },
+    {
+      "name": "",
+      "kind": "card",
+      "role": "new",
+      "id": "card-4",
+      "plugged": true,
+      "holds": [],
+      "state": "ritueel does not know this card.",
+      "good": false,
+      "number": "0404"
+    },
+    {
+      "name": "",
+      "kind": "card",
+      "role": "new",
+      "id": "card-5",
+      "plugged": true,
+      "holds": [],
+      "state": "ritueel does not know this card.",
+      "good": false,
+      "number": "0909"
+    }
+  ],
+  "left": [],
+  "goal": {
+    "id": "first-gpg",
+    "title": "Make my GPG key",
+    "way": "gpg",
+    "place": "cards",
+    "parts": [
+      "Prepare",
+      "Root cards",
+      "Day-to-day card",
+      "Publish",
+      "Put away"
+    ],
+    "steps": [
+      {
+        "kind": "old-key",
+        "part": 0,
+        "title": "Open your old key",
+        "needs": "the passphrase of your old key"
+      },
+      {
+        "kind": "passphrase",
+        "part": 0,
+        "title": "Choose one passphrase",
+        "needs": "paper and a pen"
+      },
+      {
+        "kind": "end-places",
+        "part": 0,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "yes",
+        "part": 0,
+        "title": "Take your old key into ritueel",
+        "needs": "the name, typed",
+        "covers": [
+          "Take your old key into ritueel"
+        ]
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-a ready",
+        "needs": "a new card and 1 touch",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-b ready",
+        "needs": "a new card and 1 touch",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the two main keys",
+        "needs": "root-a and root-b, about 13 touches, 5 minutes",
+        "run": "main-keys",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": true,
+        "touches": 13,
+        "sure": [
+          "Two new main keys are made, one on each card.",
+          "Your old key signs for both, so that others can trust them."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "new-card",
+        "part": 2,
+        "title": "Make day-a ready",
+        "needs": "a new card",
+        "card": "day-a",
+        "role": "day",
+        "colour": "rose",
+        "nth": 3
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Make the keys of day-a",
+        "needs": "day-a and root-a, about 4 touches, 3 minutes",
+        "run": "day-keys",
+        "card": "day-a",
+        "cards": [
+          "day-a",
+          "root-a"
+        ],
+        "only": false,
+        "touches": 4,
+        "sure": [
+          "day-a makes two keys, to sign and to log in.",
+          "Your main key on root-a signs for them."
+        ]
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Make the key for your mail",
+        "needs": "root-a, 1 touch",
+        "run": "day-keys",
+        "card": "day-a",
+        "cards": [
+          "root-a"
+        ],
+        "only": false,
+        "touches": 1,
+        "sure": [
+          "ritueel makes one key that opens mail, and locks a copy of it with your passphrase.",
+          "Your main key on root-a signs for it."
+        ]
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Put the key for your mail on day-a",
+        "needs": "day-a, no touches",
+        "run": "day-keys",
+        "card": "day-a",
+        "cards": [
+          "day-a"
+        ],
+        "only": false,
+        "touches": 0
+      },
+      {
+        "kind": "publish",
+        "part": 3,
+        "title": "Publish your new keys",
+        "needs": "your yes. This cannot be taken back",
+        "id": "",
+        "which": "first",
+        "main": "root-a",
+        "names": [
+          "root-a",
+          "day-a"
+        ],
+        "oldSigns": true
+      },
+      {
+        "kind": "use-card",
+        "part": 3,
+        "title": "Use day-a on this computer",
+        "needs": "your computer",
+        "card": "day-a"
+      },
+      {
+        "kind": "root-away",
+        "part": 4,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-b"
+        ]
+      }
+    ],
+    "at": 4,
+    "open": true,
+    "now": {
+      "phase": "pick",
+      "pick": [
+        {
+          "id": "card-1"
+        },
+        {
+          "id": "card-2"
+        },
+        {
+          "id": "card-3"
+        },
+        {
+          "id": "card-4"
+        },
+        {
+          "id": "card-5"
+        }
+      ]
+    }
+  }
+}

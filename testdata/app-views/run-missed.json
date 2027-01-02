@@ -16,18 +16,20 @@
       "plugged": true,
       "holds": [],
       "state": "It holds no key yet.",
-      "good": false
+      "good": false,
+      "number": "0101"
     },
     {
       "name": "root-b",
       "kind": "card",
       "role": "root",
       "colour": "gold",
-      "id": "card-4",
+      "id": "card-2",
       "plugged": true,
       "holds": [],
       "state": "It holds no key yet.",
-      "good": false
+      "good": false,
+      "number": "0202"
     }
   ],
   "left": [],

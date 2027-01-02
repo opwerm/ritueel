@@ -47,7 +47,8 @@
         "Your published main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0101"
     },
     {
       "name": "root-b",
@@ -60,7 +61,8 @@
         "Your standby main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0202"
     },
     {
       "name": "day-a",
@@ -71,7 +73,8 @@
       "plugged": true,
       "holds": [],
       "state": "It holds no key yet.",
-      "good": false
+      "good": false,
+      "number": "0303"
     }
   ],
   "left": [],
@@ -268,11 +271,10 @@
     "end": {
       "stays": [
         "Your main keys are made, and they stay.",
-        "ritueel has not seen your public key, as it is now, on a key server. The page of your key says where it is, and you publish it there.",
-        "Ending the plan takes day-a off the list of cards of ritueel. To use it again, empty it first. A YubiKey is emptied with its program ykman, by “ykman openpgp reset”: it erases every key in that part for ever.",
-        "Do it only with a card that is used for no other key. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is."
+        "The files of your keys still wait for a step. Until then this window does not add a card or renew. The command ritueel apply, with the folder of your keys as --dir, does it. If day-a is not to get a key, or ritueel refuses that card, take this out of the folder of your keys: want/cards/day-a.yaml, want/delegations/sign-day-a.yaml, want/delegations/login-day-a.yaml.",
+        "ritueel has not seen your public key, as it is now, on a key server. The page of your key says where it is, and you publish it there."
       ],
-      "later": "This window does not offer this goal again. Put root-a and root-b in two different places, and look that the files that can end a key are in both of your places. “Add a day-to-day card” makes your day-to-day card."
+      "later": "This window does not offer this goal again. Put root-a and root-b in two different places, and look that the files that can end a key are in both of your places."
     }
   },
   "changes": {
