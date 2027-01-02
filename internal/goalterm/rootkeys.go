@@ -46,6 +46,11 @@ func End(ctx context.Context, s Setup) (Done, error) {
 		}
 		if cards[i] != "" {
 			w.rootOnly = true
+			for _, l := range v.Left {
+				if l.Kind == leftEndStopped && l.Key == keys[i] && l.On == cards[i] {
+					return w.finishEnd(ctx, l)
+				}
+			}
 			return w.change(ctx, app.ChangesWant{Goal: "end", Key: keys[i], Card: cards[i]})
 		}
 		why, err := w.pick("Why does it end?", []string{"another key took its place, in good order", "it is lost or stolen"})
@@ -58,6 +63,30 @@ func End(ctx context.Context, s Setup) (Done, error) {
 		}
 		return w.change(ctx, app.ChangesWant{Goal: goal, Key: keys[i]})
 	})
+}
+
+// leftEndStopped is the line of "Left to do" about an end that stopped half way.
+const leftEndStopped = "end-stopped"
+
+// finishEnd finishes the end of a root key that stopped half way. When its files do not say why the key ends, the person says it,
+// because the record keeps that for ever.
+func (w *walker) finishEnd(ctx context.Context, l app.Left) error {
+	why := l.Why
+	if l.Either {
+		i, err := w.pick("The end of this key stopped half way, and its files do not say why it ends. The record keeps what you say for ever. Why does it end?",
+			[]string{"it is lost or stolen: somebody else may have it", "it was only replaced: nothing was wrong with it"})
+		if err != nil {
+			return err
+		}
+		if i == 1 {
+			why = "end"
+		}
+	}
+	if why == "lost" {
+		return w.change(ctx, app.ChangesWant{Goal: goalLostRoot, Card: l.On})
+	}
+	w.yesOnly = true
+	return w.change(ctx, app.ChangesWant{Goal: why, Key: l.Key, Card: l.On})
 }
 
 // rootKeyChoice is a root key as the person picks it: by its card.

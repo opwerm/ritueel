@@ -13,12 +13,16 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/keyend"
 	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/window"
 )
 
 // This file is the goal "end a root key" in good order: a key that was replaced goes off the root list when the overlap is
 // over (record 0007, rules 5, 8, 11 and 12). Every root key signs, the one that ends too. What still holds the key is the
 // engine's answer, and the plan says all of it before anything is asked. A lost or stolen key is ended by another goal.
+//
+// The same goal finishes an end of a root key that stopped half way, and nothing else then: see halfended.go. The person says whether
+// the key was replaced, or is lost or stolen.
 
 type endRootGoal struct{}
 
@@ -37,22 +41,26 @@ func (endRootGoal) Listed() guide.GoalID { return guide.GoalEnd }
 // Read implements [Goal].
 func (endRootGoal) Read(wish window.Message) (Job, error) {
 	w, ok := readChange(wish)
-	if !ok || w.Goal != wantEnd {
+	if !ok || w.Goal != wantEnd && w.Goal != wantStolen {
 		return nil, nil
 	}
 	owner, ok := strings.CutSuffix(w.Key, rootKeyEnd)
 	if !ok || owner == "" {
 		return nil, nil
 	}
-	return &endRootJob{owner: owner, id: w.Card}, nil
+	return &endRootJob{owner: owner, id: w.Card, stolen: w.Goal == wantStolen}, nil
 }
 
-// Resume implements [Goal]. Roots are the card of the key that ends and a card of a key that stays.
+// wantReplaced is what the plan of a finish keeps for a key that another key replaced. For one that is lost or stolen it is [wantStolen].
+const wantReplaced = "replaced"
+
+// Resume implements [Goal]. Roots are the card of the key that ends and a card of a key that stays. Days say why the key ends when
+// the goal finishes an end that stopped half way.
 func (endRootGoal) Resume(p Plan) (Job, error) {
 	if len(p.Roots) != 2 {
 		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
 	}
-	return &endRootJob{card: p.Roots[0]}, nil
+	return &endRootJob{card: p.Roots[0], finish: len(p.Days) > 0, stolen: slices.Contains(p.Days, wantStolen)}, nil
 }
 
 // endRootJob is the goal with the key that ends.
@@ -60,11 +68,24 @@ type endRootJob struct {
 	owner, id string
 	// card is the card of the key that ends.
 	card string
+	// stolen is true for a key that is lost or stolen, which this goal ends only to finish. finish is true in a plan that finishes an end
+	// that stopped half way, also after that end is on record.
+	stolen, finish bool
+	// mainKey is true when the card holds a GPG main key that signs too. This goal never ends it.
+	mainKey bool
+}
+
+// reason is why the key ends.
+func (j *endRootJob) reason() openpgp.Reason {
+	if j.stolen {
+		return openpgp.Compromised
+	}
+	return openpgp.Superseded
 }
 
 func (j *endRootJob) find(s sight) (*Facts, error) {
 	for _, f := range s.bundles {
-		if f.Company == nil || f.Root == nil || s.owner(f.Dir) != j.owner {
+		if f.Company == nil || f.Root == nil && f.halfEndedRoot() == nil || s.owner(f.Dir) != j.owner {
 			continue
 		}
 		if j.card == "" && j.id != "" {
@@ -76,6 +97,9 @@ func (j *endRootJob) find(s sight) (*Facts, error) {
 			if j.card == "" {
 				return nil, window.ErrNotNow
 			}
+		}
+		if j.finishes(f) {
+			j.mainKey = holdsMainKey(s.bundles, f.Cards[j.card].Serial)
 		}
 		return f, nil
 	}
@@ -168,8 +192,14 @@ func (j *endRootJob) choose(f *Facts) {
 func (j *endRootJob) Preview(f *Facts) (any, error) {
 	p := ChangesPreview{Guide: &Link{Page: "guide", Slug: endGuide, Place: placeCards}, Lead: "End a root key that was replaced.",
 		Who: List[Who]{{Text: "Your machines need the new files of your root."}}}
+	if j.finishes(f) {
+		return j.finishPreview(f, p), nil
+	}
 	if f.Company == nil || f.Root == nil || f.Root.Cloud {
 		return p.cannot("This folder holds no certificate root on two cards."), nil
+	}
+	if j.stolen && f.HalfEnded == nil {
+		return p.cannot("A lost or stolen root key is ended from the page of its card."), nil
 	}
 	j.choose(f)
 	if j.card == "" {
@@ -265,6 +295,9 @@ func (j *endRootJob) touches(f *Facts) (cards []string, touches []int) {
 
 // Outline implements [Job].
 func (j *endRootJob) Outline(f *Facts) Outline {
+	if j.finish || j.finishes(f) {
+		return j.finishOutline()
+	}
 	j.choose(f)
 	out := Outline{Title: "End the root key on " + j.card, Way: wayRoot, Place: placeCards, Parts: []string{"End", "Put away"}, Later: true}
 	cards := []string{j.card}
@@ -304,7 +337,7 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 		obstacles, _, err := j.holds(f)
 		switch {
 		case f.HalfEnded != nil:
-			why = f.endFirst()
+			why = f.endFirst() + " " + endPlanFirst
 		case err != nil:
 			why = sentence(err)
 		case len(obstacles) > 0:
@@ -343,6 +376,9 @@ func (j *endRootJob) end(ctx context.Context, l *Leader, step *TouchStep, stay s
 }
 
 func (j *endRootJob) ending(f *Facts) ending {
+	if j.finishes(f) {
+		return ending{stays: []string{"No record says yet that the root key on " + j.card + " is ended. " + halfDone}, later: "To finish it later, take the line under “Left to do”."}
+	}
 	if f.Company != nil && f.rootKey(j.card) != nil {
 		return ending{stays: []string{"No key is ended. The root key on " + j.card + " still signs."},
 			later: "To end it later, start this again from the page of your root."}

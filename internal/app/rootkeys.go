@@ -176,12 +176,15 @@ func endReplacements(c *ceremony.CompanyState, entries []string) (changed bool) 
 	for i, e := range entries {
 		own, _, _ := strings.Cut(strings.TrimPrefix(e, rootEntry), ",")
 		rest, replaced := withoutReplaces(e)
-		if replaced != "" && (signsNoMore(c, strings.Trim(own, `"'`)) || signsNoMore(c, replaced)) {
+		if replaced != "" && (signsNoMore(c, unquoted(own)) || signsNoMore(c, replaced)) {
 			entries[i], changed = rest, true
 		}
 	}
 	return changed
 }
+
+// unquoted is a name or a value of an entry without the spaces and the quotes around it.
+func unquoted(text string) string { return strings.Trim(strings.TrimSpace(text), `"'`) }
 
 // withoutReplaces is an entry of root_keys without its members replaces and overlap_until, in whatever order they stand, and
 // the label that it replaces, "" when it names none. Every other byte stays as it is.
@@ -192,9 +195,9 @@ func withoutReplaces(entry string) (rest, replaced string) {
 	}
 	members = slices.DeleteFunc(members, func(m string) bool {
 		name, value, _ := strings.Cut(m, ":")
-		switch strings.TrimSpace(name) {
+		switch unquoted(name) {
 		case "replaces":
-			replaced = strings.Trim(strings.TrimSpace(value), `"'`)
+			replaced = unquoted(value)
 			return true
 		case "overlap_until":
 			return true
@@ -270,6 +273,22 @@ func tidyReplacements(f *Facts) error {
 		}
 		return put(w, f.Dir, wanted.SettingsPath, text)
 	})
+}
+
+// tidyAfterEnd takes what ritueel.yaml says of the root key of the label out of it, once that key ended. The end is on record by
+// then, so a file that cannot be changed stops nothing: it is told, and the person still hears what to publish.
+func (l *Leader) tidyAfterEnd(label string) {
+	f := l.Facts()
+	// a replacement of that key that was asked for and not made has nothing to replace any more
+	if k := pendingRootKey(f); k != nil && k.Replaces == label {
+		if err := dropRootKey(f, k.Label); err != nil {
+			l.s.cfg.Fault(err)
+		}
+	}
+	// and when the key was itself the new one, its entry replaces nothing any more
+	if err := tidyReplacements(f); err != nil {
+		l.s.cfg.Fault(err)
+	}
 }
 
 // openReplacement is the sentence for a folder in which another replacement is not over yet: both its keys sign. "" when
@@ -408,7 +427,7 @@ func (a rootAdd) handOver(part int, colour string) Work {
 		if err != nil {
 			return err
 		}
-		if err := l.stopFor(ctx, key.endFirst()); err != nil {
+		if err := l.stopFor(ctx, key.endFirst(), endPlanFirst); err != nil {
 			return err
 		}
 		card, ok := key.Cards[name]
@@ -474,7 +493,7 @@ func (a rootAdd) check(ctx context.Context, l *Leader) error {
 	case f.Company == nil || f.Root == nil || f.Root.Cloud:
 		why = "This folder holds no certificate root on two cards."
 	case f.HalfEnded != nil:
-		why = f.endFirst()
+		return l.stopFor(ctx, f.endFirst(), endPlanFirst)
 	case !canWriteRootKeys(f.Dir):
 		why = handEditedKeys
 	case f.rootKey(a.name) == nil:

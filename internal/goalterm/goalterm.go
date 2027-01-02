@@ -482,6 +482,8 @@ type walker struct {
 	practising bool
 	// rootOnly is true for the loss of a root card that holds no main key: there is no public key to publish.
 	rootOnly bool
+	// yesOnly is true for the finish of an end that stopped half-way: it signs nothing, and asks only for the typed yes.
+	yesOnly bool
 	// service is the name of the service whose request is signed.
 	service string
 	// root is true while the goal is about a certificate root, which is published in another way than a GPG key, and software

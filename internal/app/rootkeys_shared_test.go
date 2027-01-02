@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/wanted"
@@ -138,10 +139,15 @@ func TestTheNewRootKeyOnASharedCardAfterARestart(t *testing.T) {
 func TestARootKeyOnASharedCardIsReplaced(t *testing.T) {
 	t.Parallel()
 	r := rootOn(t, true)
+	from := len(r.person.secrets)
 	r.wish(r.rootWishOf("replace", "root-a"))
 	r.goesOn()
 	if f := r.rootFacts(); len(f.Company.Keys) != 3 || f.rootKey("root-c") == nil {
 		t.Errorf("the root keys: %+v; said %q", f.Company.Keys, r.person.said)
+	}
+	// the passphrase is that of another folder than the one that the goal works in, so the question names it
+	if asked := r.person.secrets[from:]; len(asked) == 0 || !strings.HasSuffix(asked[0], "It is the passphrase of this folder: "+r.gpgFacts().Dir) {
+		t.Errorf("the questions for the passphrase: %q", asked)
 	}
 	r.readsAndRests()
 }
@@ -277,12 +283,22 @@ func TestAnEntryWithoutItsReplacement(t *testing.T) {
 		`  - {label: C, card: c, retire_reason: 'it''s old, overlap_until: no', retire_on: 2027-12-01}`: {`  - {label: C, card: c, retire_reason: 'it''s old, overlap_until: no', retire_on: 2027-12-01}`, ""},
 		`  - {label: C, card: c, retire_reason: it's old, replaces: A}`:                                 {`  - {label: C, card: c, retire_reason: it's old}`, "A"},
 		`  - {label: C, card: c, retire_reason: "a \" , replaces: B"}`:                                  {`  - {label: C, card: c, retire_reason: "a \" , replaces: B"}`, ""},
+		`  - {label: C, card: c, "replaces": A, 'overlap_until': "2027-12-01"}`:                         {`  - {label: C, card: c}`, "A"},
+		`  - {label: C, card: c, "replaces" : "A" , overlap_until: 2027-12-01}`:                         {`  - {label: C, card: c}`, "A"},
 		`  - {label: C, card: c}`:             {`  - {label: C, card: c}`, ""},
 		`  - {label: C, card: c, replaces: A`: {`  - {label: C, card: c, replaces: A`, ""},
 	} {
 		rest, replaced := withoutReplaces(entry)
 		if rest != want[0] || replaced != want[1] {
 			t.Errorf("%s\n gives %s, %q", entry, rest, replaced)
+		}
+	}
+	// the key C ended, however its label is written
+	c := &ceremony.CompanyState{Keys: []ceremony.CompanyStateKey{{Label: "A"}, {Label: "B"}}, Revoked: []ceremony.CompanyRevokedKey{{Label: "C"}}}
+	for _, label := range []string{`C`, `"C"`, `"C" `, `'C'`, `C `} {
+		entries := []string{`  - {label: ` + label + `, card: c, replaces: A, overlap_until: "2027-12-01"}`}
+		if want := `  - {label: ` + label + `, card: c}`; !endReplacements(c, entries) || entries[0] != want {
+			t.Errorf("the entry of %s is left as %s", label, entries[0])
 		}
 	}
 }
@@ -329,32 +345,74 @@ func stepTitle(v View) string { return v.Goal.Steps[v.Goal.At].base().Title }
 
 // Each goal about a root key, for a root on its own cards and for one on the cards of the GPG key. The program ends and starts
 // again at every step, so nothing that an earlier step kept in memory is there: a passphrase, a place, a file. RITUEEL_SLOW_TESTS=1
-// ends it in every phase of every step too, and once more with one end alone at each step.
-func TestTheGoalsOfRootKeysWithARestartAtEveryStep(t *testing.T) {
+// ends it in every phase of every step too, and once more with one end alone at each step. Each goal is a test of its own, and the long
+// ones are two, so that a run in parts can share them out.
+
+func TestTheGoalsOfRootKeysWithARestartLostOwnCards(t *testing.T) {
+	restartAtEveryStep(t, false, "lost", firstHalf)
+}
+
+func TestTheGoalsOfRootKeysWithARestartLostOwnCardsSecondHalf(t *testing.T) {
+	restartAtEveryStep(t, false, "lost", secondHalf)
+}
+
+func TestTheGoalsOfRootKeysWithARestartLostSharedCards(t *testing.T) {
+	restartAtEveryStep(t, true, "lost", firstHalf)
+}
+
+func TestTheGoalsOfRootKeysWithARestartLostSharedCardsSecondHalf(t *testing.T) {
+	restartAtEveryStep(t, true, "lost", secondHalf)
+}
+
+func TestTheGoalsOfRootKeysWithARestartReplaceOwnCards(t *testing.T) {
+	restartAtEveryStep(t, false, "replace", whole)
+}
+
+func TestTheGoalsOfRootKeysWithARestartReplaceSharedCards(t *testing.T) {
+	restartAtEveryStep(t, true, "replace", whole)
+}
+
+func TestTheGoalsOfRootKeysWithARestartEndOwnCards(t *testing.T) {
+	restartAtEveryStep(t, false, "end", whole)
+}
+
+func TestTheGoalsOfRootKeysWithARestartEndSharedCards(t *testing.T) {
+	restartAtEveryStep(t, true, "end", whole)
+}
+
+// The parts of [restartAtEveryStep]. The second half is slow work alone.
+const (
+	whole = iota
+	firstHalf
+	secondHalf
+)
+
+func restartAtEveryStep(t *testing.T, shared bool, goal string, part int) {
+	t.Helper()
 	t.Parallel()
-	for _, shared := range []bool{false, true} {
-		for _, goal := range []string{"lost", "replace", "end"} {
-			name := goal + ", own cards"
-			if shared {
-				name = goal + ", cards of the key"
+	if part == secondHalf && !slow {
+		t.Skip("RITUEEL_SLOW_TESTS=1 runs it")
+	}
+	at := rootGoalWithRestarts(t, shared, goal, stepTitle) // its steps are those that the single ends stop at
+	if !slow {
+		return
+	}
+	if part != secondHalf {
+		rootGoalWithRestarts(t, shared, goal, func(v View) string { return stepTitle(v) + ": " + string(v.Goal.Now.Phase) })
+	}
+	switch half := len(at) / 2; part {
+	case firstHalf:
+		at = at[:half]
+	case secondHalf:
+		at = at[half:]
+	}
+	for _, one := range at {
+		rootGoalWithRestarts(t, shared, goal, func(v View) string {
+			if stepTitle(v) == one {
+				return one
 			}
-			t.Run(name, func(t *testing.T) {
-				t.Parallel()
-				at := rootGoalWithRestarts(t, shared, goal, stepTitle)
-				if !slow {
-					return
-				}
-				rootGoalWithRestarts(t, shared, goal, func(v View) string { return stepTitle(v) + ": " + string(v.Goal.Now.Phase) })
-				for _, one := range at {
-					rootGoalWithRestarts(t, shared, goal, func(v View) string {
-						if stepTitle(v) == one {
-							return one
-						}
-						return ""
-					})
-				}
-			})
-		}
+			return ""
+		})
 	}
 }
 
@@ -442,7 +500,7 @@ func rootGoalWithRestarts(t *testing.T, shared bool, goal string, stops func(Vie
 // The reason why a goal refuses an end is for the same key and the same reason only.
 func TestOnlyTheSameEndFinishesAnEnd(t *testing.T) {
 	t.Parallel()
-	f := halfEndedRoot()
+	f := halfEndedRoot(openpgp.Compromised)
 	if why := f.otherEndFirst("A", openpgp.Compromised); why != "" {
 		t.Errorf("the same end is refused: %q", why)
 	}

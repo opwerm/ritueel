@@ -203,9 +203,12 @@ func (w *walker) change(ctx context.Context, want app.ChangesWant) error {
 	for _, who := range p.Who {
 		w.c.say("%s", who.Text)
 	}
-	if want.Goal == goalLostRoot {
-		w.c.say("Before a key is ended, you type the first eight characters that ritueel names. " + "Each plan that signs is shown before it runs.")
-	} else {
+	switch {
+	case w.yesOnly:
+		w.c.say("Before the end is finished, you type the first eight characters that ritueel names. Nothing is signed.")
+	case want.Goal == goalLostRoot:
+		w.c.say("Before a key is ended, you type the first eight characters that ritueel names. Each plan that signs is shown before it runs.")
+	default:
 		w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
 	}
 	switch {

@@ -114,7 +114,7 @@ const (
 
 // handOver brings the secrets of both cards into the bundle of the root. What is there already is not made again, so it goes on after a stop.
 func (j *rootJob) handOver(ctx context.Context, l *Leader, key *Facts) error {
-	if err := l.stopFor(ctx, key.endFirst()); err != nil {
+	if err := l.stopFor(ctx, key.endFirst(), endPlanFirst); err != nil {
 		return err
 	}
 	// the files of the key were locked with this passphrase

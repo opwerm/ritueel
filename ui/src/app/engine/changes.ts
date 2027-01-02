@@ -20,7 +20,8 @@ export type ChangesWant =
   /** `card`: for a certificate root, the root card of the key that is replaced or that ends. */
   | { goal: 'replace'; key: string; place: Place; account?: Account; card?: string }
   | { goal: 'end'; key: string; card?: string }
-  | { goal: 'stolen'; key: string }
+  /** `card`: for a certificate root, the root card of the key whose end stopped half way. Only then a root key ends here. */
+  | { goal: 'stolen'; key: string; card?: string }
   /** A signing key in AWS KMS for the software key `key`: or, when it is there, what the release workflow needs. */
   | { goal: 'signing-key'; key: string }
   /** The public key takes and ends the day-to-day keys as the person said on the Publish page `key`. */
@@ -136,9 +137,10 @@ export type ChangesLeft =
   /** A key was ended, and its files are not published yet. `key`: a GPG key or a certificate root. `publish`: the id of the Publish page of a GPG key. */
   | { kind: 'publish-ended'; key: 'gpg' | 'root'; publish?: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
-  /** The end of a key stopped half way. `why`: the page that finishes it, of the card (`lost`) or of the key (`end`, `stolen`), with its id in `key`.
-   *  `elsewhere`: this window cannot finish it. `card`: the name of the card of the key. */
-  | { kind: 'end-stopped'; why: 'lost' | 'end' | 'stolen' | 'elsewhere'; key?: string; card?: string; owner?: string }
+  /** The end of a key stopped half way. `why`: the page that finishes it, of the card (`lost`) or of the key (`end`, `stolen`). `elsewhere`:
+   *  this window cannot finish it. `key`: the id of the key. `card`: the name of its card, and `on` the id of that card. `either`: the files do
+   *  not say why the key ends. Then `why` is the page for a key that is lost or stolen, and the page `end` of the key is the other one. */
+  | { kind: 'end-stopped'; why: 'lost' | 'end' | 'stolen' | 'elsewhere'; key?: string; card?: string; on?: string; either?: boolean; owner?: string }
   /** The certificate of a service ends in the next weeks. */
   | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
 

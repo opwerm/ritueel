@@ -8,7 +8,7 @@
           "way": "root",
           "name": "",
           "state": "The end of the key on root-a stopped half way.",
-          "about": "The end of the key on root-a stopped half way: its new files are in the folder of your keys, and no record lists them. Finish that end first, from the page of root-a: “It is lost or stolen”. If another copy of this folder is newer, use that one instead.",
+          "about": "The end of the key on root-a stopped half way: its new files are in the folder of your keys, and no record lists them. Finish that end first, under “Left to do” or with the command ritueel keys end. Its files do not say why it ends, so you say it there. Lost or stolen: the record says for ever that somebody else may have the key. Only replaced: the record says for ever that another key took its place, and that nothing was wrong with it. If another copy of this folder is newer, use that one instead.",
           "tiles": [
             {
               "id": "root",
@@ -67,8 +67,10 @@
     {
       "kind": "end-stopped",
       "card": "root-a",
-      "key": "card-2",
-      "why": "lost"
+      "key": "owner-1/root-main",
+      "why": "lost",
+      "on": "card-2",
+      "either": true
     }
   ],
   "changes": {

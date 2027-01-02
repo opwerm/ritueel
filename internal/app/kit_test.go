@@ -964,6 +964,8 @@ type person0 struct {
 	chosen []question.Choice
 	// pins are the pages that asked for PINs.
 	pins []question.PINs
+	// secrets are the lines of the questions for a secret that is there already.
+	secrets []string
 }
 
 type noWindow struct{}
@@ -1012,6 +1014,9 @@ func (p *person0) answer(ctx context.Context, title, right string) ([]byte, erro
 
 func (p *person0) Secret(ctx context.Context, q question.Secret) ([]byte, error) {
 	p.can(q.Title, func(ctx context.Context) error { _, err := p.desk.Secret(ctx, q); return err })
+	p.mu.Lock()
+	p.secrets = append(p.secrets, strings.Join(q.Lines, " "))
+	p.mu.Unlock()
 	right, ok := map[string]string{"Open your old key": exportPass, "Type your passphrase for ritueel": ownersPass, "Open the locked file of your old key": keyPass}[q.Title]
 	if !ok {
 		p.r.t.Errorf("a question that nobody expects: %q", q.Title)

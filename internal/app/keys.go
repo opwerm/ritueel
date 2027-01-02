@@ -111,7 +111,7 @@ func (f *Facts) endedKey(name string) string {
 
 // holds says what a known card holds, and whether it is finished.
 func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, good bool) {
-	state = "It holds no key yet."
+	state = holdsNothing
 	half := "" // of a card with two keys: this is said also when the other key is in order
 	defer func() {
 		if half != "" {
@@ -150,4 +150,9 @@ func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, goo
 	return lines, state, good
 }
 
-const upToDate = "Up to date."
+const (
+	upToDate     = "Up to date."
+	holdsNothing = "It holds no key yet."
+	// folderUnread is said in place of holdsNothing while a folder of the list cannot be read.
+	folderUnread = "ritueel cannot read a folder of your keys, so it cannot say what this card holds. Do not empty this card."
+)

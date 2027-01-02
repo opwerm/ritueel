@@ -598,12 +598,22 @@ func (w *walker) left(all []app.Left) {
 			w.c.say("Left to do: save your dates. ritueel files calendar writes them.")
 			continue
 		}
-		if l.Kind == "end-stopped" {
-			key := "your old GPG key"
+		if l.Kind == leftEndStopped {
+			key, by := "your old GPG key", "ritueel keys end finishes it."
 			if l.Card != "" {
 				key = "the key on " + l.Card
 			}
-			w.c.say("Left to do: the end of %s stopped half way. Finish that end before any other work with these keys.", key)
+			if l.Key == "" {
+				by = "ritueel cards lost " + l.Card + " finishes it."
+			}
+			if l.Why == "elsewhere" {
+				by = "The command ritueel revoke finishes it."
+			}
+			w.c.say("Left to do: the end of %s stopped half way. Finish that end before any other work with these keys. %s", key, by)
+			continue
+		}
+		if l.Kind == "publish-ended" {
+			w.c.say("Left to do: publish the new files. Until others have them, they still trust the key that ended.")
 			continue
 		}
 		if l.Card == "" {

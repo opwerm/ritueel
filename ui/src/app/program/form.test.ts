@@ -73,6 +73,7 @@ describe('what the program sends', () => {
         { goal: 'replace', key, place: 'cloud', account: 'other' },
         { goal: 'end', key },
         { goal: 'stolen', key },
+        { goal: 'stolen', key, card },
         { goal: 'sign', key },
         { goal: 'practise', way: 'gpg' },
       ];

@@ -80,6 +80,7 @@ type Sitting struct {
 	changed chan struct{} // closed and replaced at each change of the state
 	facts   *Facts        // the bundle of the goal
 	bundles []*Facts      // that one and every other
+	unread  bool          // a folder of the list could not be read, so nobody knows what its cards hold
 	owners  List[Owner]
 	goal    *GoalView
 	left    List[Left]
@@ -215,6 +216,7 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	owners := List[Owner]{}
 	bundles := []*Facts{f}
 	dirs := []string{dir}
+	unread := false
 	for _, o := range book.Owners {
 		groups := List[KeyGroup]{}
 		for _, bundle := range o.Bundles {
@@ -222,6 +224,7 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 			if bundle != dir {
 				if of, err = s.read(ctx, book, bundle); err != nil {
 					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
+					unread = true
 					continue
 				}
 				bundles, dirs = append(bundles, of), append(dirs, bundle)
@@ -247,7 +250,7 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	tellApart(bundles)
 	s.update(func() {
 		if stale = s.dir != dir || s.practising != practising; !stale {
-			s.facts, s.owners, s.bundles, s.practice = f, owners, bundles, practice
+			s.facts, s.owners, s.bundles, s.practice, s.unread = f, owners, bundles, practice, unread
 			if idle {
 				s.order = pages
 			}
@@ -564,13 +567,6 @@ const (
 	leftPublishEnded = "publish-ended"
 )
 
-// bundlesNow are the facts of every bundle, as the last look read them.
-func (s *Sitting) bundlesNow() []*Facts {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.bundles
-}
-
 // begin leads the goal on a goroutine of its own. The caller holds the lock.
 func (s *Sitting) begin() {
 	ctx, cancel := context.WithCancelCause(s.life)
@@ -686,7 +682,12 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	practised := s.practising
-	left := withLines(slices.Clone(s.left), words.left)
+	left := slices.Clone(s.left)
+	if lost, is := s.job.(*lostRootJob); is && (lost.rootEnded() || lost.gpg != nil && lost.gpg.Ended[lost.card] != "") {
+		// a lost card whose key ended has no place any more, also when the plan stops half way
+		left = slices.DeleteFunc(left, func(old Left) bool { return old.Kind == leftCardPlace && old.Card == lost.card })
+	}
+	left = withLines(left, words.left)
 	dated := made && s.goal.ID != signID && !practised
 	s.mu.Unlock()
 	if dated {
@@ -870,6 +871,9 @@ func (s *Sitting) cardList() List[Card] {
 		}
 		c.Look, c.Note = s.facts.Book.Looks[k.Serial].Name, s.facts.Book.Looks[k.Serial].Note
 		c.Holds, c.State, c.Good = holds(s.bundles, k)
+		if s.unread && c.State == holdsNothing {
+			c.State = folderUnread
+		}
 		if of := useOf(s.bundles, k); of != nil {
 			c.Use = &CardUse{Address: of.Address, File: s.keyFile(of.Dir), Saved: s.saved[k.Name]}
 		}

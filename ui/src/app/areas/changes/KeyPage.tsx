@@ -34,7 +34,8 @@ export function KeyPage({ rest }: { rest: string[] }) {
   if (page === 'signing-key' && key.way === 'software') return <GoalPage want={{ goal: 'signing-key', key: `${owner}/software` }} back={back} />;
   // A certificate root: one more key on a new card beside the one on `card`, and later the end of the replaced one.
   if (page === 'replace' && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: 'replace', key: key.id, place: 'cards', card: more[0] ?? '' }} back={back} />;
-  if (page === 'end' && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: 'end', key: key.id }} back={back} />;
+  // The card is named when the end of its key stopped half way, and this finishes it: as replaced, or as lost or stolen.
+  if ((page === 'end' || page === 'stolen') && key.way === 'root' && key.kind === 'top') return <GoalPage want={{ goal: page, key: key.id, card: more[0] }} back={back} />;
   if (page === 'stolen' && (key.kind === 'sign' || key.kind === 'service')) return <GoalPage want={{ goal: 'stolen', key: key.id }} back={back} />;
   if (page === 'day' && old) return <DayForm key={key.id} facts={key} today={changes.today} todayText={changes.todayText} />;
   if (page === 'end' && old) {
