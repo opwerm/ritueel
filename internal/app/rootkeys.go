@@ -114,12 +114,18 @@ func freeRootName(f *Facts, taken ...string) string {
 	return ""
 }
 
+// hadRootKey reports whether a record holds a root key on the card, whether the key still signs, was revoked or was retired.
+func (f *Facts) hadRootKey(name string) bool {
+	return f.rootKey(name) != nil || f.Ended[name] != "" ||
+		f.Company != nil && slices.ContainsFunc(f.Company.Retired, func(k ceremony.CompanyRetiredKey) bool { return k.Card == name })
+}
+
 // begunRoot reports whether the card got its PIN and its name for a root key that is not made: its plan ended before that. The
 // folder of the root still names it, and no other key is on it.
 func (f *Facts) begunRoot(name string) bool {
 	c, here := f.Cards[name]
 	k, known := f.Book.card(c.Serial)
-	if !here || !known || k.Name != name || f.Company == nil || f.rootKey(name) != nil || f.Ended[name] != "" {
+	if !here || !known || k.Name != name || f.Company == nil || f.hadRootKey(name) {
 		return false
 	}
 	text, err := fromBundle(f.Dir, cardPath(name))
@@ -519,7 +525,7 @@ func (a rootAdd) otherWork(f *Facts) string {
 		return sentence(err)
 	case kind == next.RootCardAdoption:
 		for name, c := range f.Cards { // another card that waits for its set-up comes first, and this goal does not do that
-			if name != a.name && !c.Ready && f.rootKey(name) == nil && f.Ended[name] == "" {
+			if name != a.name && !c.Ready && !f.hadRootKey(name) {
 				return otherStepFirst
 			}
 		}
@@ -578,6 +584,8 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 	name := a.name
 	colour := colourOf(RoleRoot, 0)
 	add := func(w Work) { out.Steps = append(out.Steps, w) }
+	// said of a card that holds a key by now. The next goal would take the same card again while its file is there.
+	after := " Or end this plan, and start the goal again with another card. If " + cardPath(name) + " is still in the folder of your keys then, take it out first."
 	// the card of a key that the person keeps is there and set up: only its secrets go to the root
 	newCard := Work{View: newCardStep(part, 1, name, RoleRoot, colour, "a new card"),
 		Done: func(f *Facts) bool {
@@ -601,6 +609,12 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 			}
 			// a card that has its PIN already, from a plan before this one, gets its entry only
 			if l.Facts().begunRoot(name) {
+				if err := l.back(ctx, name); err != nil {
+					return err
+				}
+				if err := l.keyless(ctx, l.Facts().Cards[name].Serial, after); err != nil {
+					return err
+				}
 				return addRootKey(l.Facts(), name, a.replaces, day, a.drop)
 			}
 			return l.NewCard(ctx, NewCard{Name: name, Role: RoleRoot, Colour: colour, Later: true, Want: func(serial openpgpapp.Serial) error {
@@ -623,10 +637,10 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 			return err
 		}
 		// it can have been put to use since it got its PIN, and the adoption sees one part of it only
-		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, " Or end this plan, and start the goal again with another card."); err != nil {
+		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, after); err != nil {
 			return err
 		}
-		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true})
+		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true, After: after})
 	}}
 	if a.from != "" {
 		add(a.handOver(part, colour))

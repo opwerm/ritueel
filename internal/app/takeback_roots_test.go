@@ -297,6 +297,70 @@ func TestEndingALostCardOfBothKindsBeforeTheNewRootKey(t *testing.T) {
 	}
 }
 
+// The set-up of the new root card stops, and the card gets a key while it is out. After “Try again” it gets no command that changes
+// it and none with a secret, and the person reads what to do.
+func TestANewRootCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
+	t.Parallel()
+	for name, goal := range newKeyGoals {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goal(t)
+			r := g.rig
+			r.wish(g.wish())
+			r.walk(atCard("root-c", PhasePlug))
+			r.roots[serials["root-c"]].PullBefore(rootcardtest.Point{Command: rootcardtest.SetManagementKey})
+			r.walk(atCard("root-c", PhaseMissed))
+			r.unplug("root-c")
+			aGPGKey(r, "root-c")
+			before := r.writes("root-c")
+			r.plug("root-c")
+			r.hears(cardHoldsGPG + nothingChanged + " Or end this plan, and start the goal again with another card.")
+			if after := r.writes("root-c"); after != before {
+				t.Errorf("the card got %d commands with a secret or a change", after-before)
+			}
+		})
+	}
+}
+
+// The card is set up, its plan is ended, and it gets a key of somebody else. The next start does not use it, and the way that the page
+// names leads to another card.
+func TestASetUpRootCardThatGotAKeyBetweenTwoPlansIsNotUsed(t *testing.T) {
+	t.Parallel()
+	for name, goal := range newKeyGoals {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := goal(t)
+			r := g.rig
+			r.wish(g.wish())
+			r.walk(atStep("Choose two places for files"))
+			r.endNow()
+			r.unplug("root-c")
+			aGPGKey(r, "root-c")
+			before := r.writes("root-c")
+			r.wish(g.wish())
+			r.hears(cardHoldsGPG + nothingChanged + " Or end this plan, and start the goal again with another card. If " + cardPath("root-c"))
+			r.endStopped()
+			if after := r.writes("root-c"); after != before || r.asksFor("root-c") {
+				t.Errorf("the card got %d commands with a secret or a change, and asked for %v", after-before, r.asksFor("root-c"))
+			}
+			r.s.goals.Wait() // the end of the plan still reads the folder
+			if err := os.Remove(filepath.Join(r.bundle(), cardPath("root-c"))); err != nil {
+				t.Fatal(err)
+			}
+			r.unplug("root-c")
+			r.newRootCard("root-d")
+			r.person.mu.Lock()
+			r.person.said = nil
+			r.person.mu.Unlock()
+			r.wish(g.wish())
+			r.walk(r.over())
+			if f := r.factsNow(); len(f.Company.Keys) != g.keys || f.rootKey("root-d") == nil || r.waiting() != next.Nothing {
+				t.Errorf("due %v, the root keys: %+v; said %q", r.waiting(), f.Company.Keys, r.person.said)
+			}
+		})
+	}
+}
+
 // Two new cards are in the computer: the person picks the one for the new root key, and the other one gets nothing.
 func TestTheCardOfANewRootKeyIsPicked(t *testing.T) {
 	t.Parallel()
