@@ -618,9 +618,10 @@ func (w *walk) unknownHomes() {
 	}
 }
 
-// oldMail refuses for an ended encryption key that a place of this card shows: it opens old mail, whatever a card file
-// says. It refuses too for one that the records put on a card that may hide it, unless the card file of the same folder
-// says [No]: one owner's card file says nothing of another's. The part that hides the key then still gets no normal yes.
+// oldMail refuses for an ended encryption key, or another ended key that can decrypt mail, that a place of this card
+// shows: it opens old mail, whatever a card file says. It refuses too for one that the records put on a card that may
+// hide it, unless the card file of the same folder says [No]: one owner's card file says nothing of another's. The part
+// that hides the key then still gets no normal yes.
 func (w *walk) oldMail() {
 	var here []int
 	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
@@ -628,7 +629,7 @@ func (w *walk) oldMail() {
 	}
 	for i, r := range w.records {
 		shown := slices.Contains(here, i)
-		if r.Role != RoleEncryption || r.State != KeyEnded || r.test() || !shown && (!w.hidden || !r.names(w.serial)) {
+		if r.Role != RoleEncryption && !r.OpensMail || r.State != KeyEnded || r.test() || !shown && (!w.hidden || !r.names(w.serial)) {
 			continue
 		}
 		if shown || !slices.ContainsFunc(w.in.Folders[r.folder].Cards, func(c CardRecord) bool {

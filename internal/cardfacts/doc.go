@@ -48,6 +48,7 @@
 //	main key that was taken over     roots/<L>/root.json, the certificate              RoleMainKey, NoCard
 //	  published, standby, former     the newest completed certificate is not revoked   KeyInUse
 //	  ended                          the newest completed certificate is revoked       KeyEnded
+//	  can decrypt mail itself        RSA, with a flag for encryption or without flags  OpensMail
 //	signing or sign-in subkey        requests of the completed records                 RoleSigning, RoleAuthentication
 //	  on a card                      evidence, journal of births, copy of card file    that card, PartOpenPGP, Yes
 //	  in the cloud                   store aws-kms                                     NoCard

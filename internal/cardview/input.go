@@ -114,6 +114,10 @@ type Home struct {
 type Key struct {
 	Role  Role
 	State KeyState
+	// OpensMail is true for a key of another role than [RoleEncryption] that can decrypt mail too, or of which that is not
+	// known: an RSA main key from before ritueel. When it ended, a card is judged by it as by an ended encryption key, and
+	// by its own role besides.
+	OpensMail bool
 	// RecordTest is true when the completed record says that it is a test key, WantedTest when the wanted file says
 	// so. Only both together make a test key.
 	RecordTest, WantedTest bool

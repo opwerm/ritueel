@@ -47,7 +47,8 @@
 //   - [Key.RecordTest] and [Key.WantedTest] come from two different files, never from one value.
 //   - [CardRecord.OldMail] is worked out by record 0008, rule 26, and is never a fixed [No]. Every card file of every
 //     folder is given, server and rehearsal cards too. [No] frees no card that shows an ended encryption key.
-//   - An ended subkey whose record does not say what it is for is given as [RoleEncryption].
+//   - An ended subkey whose record does not say what it is for is given as [RoleEncryption]. A main key that can decrypt
+//     mail itself, or that does not say that it cannot, has [Key.OpensMail] true.
 //   - [Input.CardName] is looked up by the serial number without leading zeros. Two entries for one card are a fault.
 //
 // About the plans:

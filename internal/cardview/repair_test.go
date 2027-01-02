@@ -141,6 +141,13 @@ func TestTheOldMailOfACard(t *testing.T) {
 	hold(&in, "decryption", point)
 	folder(&in, ended(func(k *Key) { k.RecordTest, k.WantedTest = true, true }))
 	want(t, "a test key", Of(in).OpenPGP, NormalYes)
+
+	in = empty()
+	hold(&in, "decryption", point)
+	folder(&in, ended(func(k *Key) { k.Role = RoleMainKey }))
+	want(t, "an ended main key that opens no mail", Of(in).OpenPGP, NormalYes)
+	in.Folders[0].Keys[0].OpensMail = true
+	everyPartIs(t, "an ended main key that opens old mail", in, ReasonOldMail)
 }
 
 func TestAKeyInUseThatNeedsMoreThanTheRecord(t *testing.T) {

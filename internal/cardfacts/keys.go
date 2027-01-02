@@ -9,11 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
+
 	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -31,6 +34,51 @@ type standing struct {
 	live  map[string]bool
 	since map[string]time.Time
 	lost  func(serial string) bool
+	// mail are the labels of the main keys that can decrypt mail themselves.
+	mail map[string]bool
+}
+
+// mainKeys takes the main keys of a person or of a software project.
+func (s *standing) mainKeys(list []personalstate.MainKey) {
+	s.mail = map[string]bool{}
+	for _, k := range list {
+		s.ended[k.Label], s.live[k.Label], s.mail[k.Label] = k.Revoked, !k.Revoked, decrypts(k.OwnCertificate)
+	}
+}
+
+// decrypts reports whether the main key of the certificate can have opened mail: an RSA key whose own signatures give it
+// a flag for encryption, or one without flags, which other programs take for every purpose. An older signature counts too.
+// A certificate that cannot be read is taken for that of such a key. ritueel makes no RSA key.
+func decrypts(certificate []byte) bool {
+	held, err := openpgp.ParseHeldDigest(files.Digest(certificate))
+	if err != nil {
+		return true
+	}
+	k, err := openpgp.ReadForeignCertificate(certificate, held)
+	if err != nil {
+		return true
+	}
+	if a := packet.PublicKeyAlgorithm(k.Primary.Algorithm.ID); a == packet.PubKeyAlgoECDSA || a == packet.PubKeyAlgoEdDSA {
+		return false // keys of these kinds only sign
+	}
+	const encrypt = packet.KeyFlagEncryptCommunications | packet.KeyFlagEncryptStorage
+	said := false
+	for _, s := range k.KeySignatures {
+		if s.KeyFlags&encrypt != 0 {
+			return true
+		}
+		said = said || s.KeyFlags != 0
+	}
+	for _, u := range k.UserIDs {
+		for _, s := range u.Signatures {
+			certification := s.Type >= uint8(packet.SigTypeGenericCert) && s.Type <= uint8(packet.SigTypePositiveCert)
+			if s.KeyFlags&encrypt != 0 || certification && s.KeyFlags == 0 {
+				return true
+			}
+			said = said || s.KeyFlags != 0
+		}
+	}
+	return !said
 }
 
 // keys gives every key of the folder, in the order of the table in the documentation of the package.
@@ -115,9 +163,7 @@ func (b *bundle) person(facts *personalstate.Facts, now *standing) *personalstat
 		b.fault("the main keys cannot be read: %v", err)
 		return nil
 	}
-	for _, k := range st.MainKeys {
-		now.ended[k.Label], now.live[k.Label] = k.Revoked, !k.Revoked
-	}
+	now.mainKeys(st.MainKeys)
 	now.lost = st.LostCard
 	b.ends(now)
 	return st
@@ -229,7 +275,7 @@ func (b *bundle) giveRoots(now standing) {
 				b.fault("no file holds the public key of the main key %s", r.Label)
 			}
 			x := k
-			x.Role = cardview.RoleMainKey
+			x.Role, x.OpensMail = cardview.RoleMainKey, now.mail[r.Label]
 			b.give(x, p)
 			b.attested(r, slots, 1, p.sum)
 		}
