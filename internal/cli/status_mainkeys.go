@@ -45,12 +45,16 @@ func mainKeyRefs(r *status.Result, res *Result) {
 }
 
 // writeMainKeys writes the lines of each main key. cloud are the keys in AWS KMS of its signing keys, by fingerprint.
-func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, cloud map[string]string, test bool) {
+func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, cloud, cards map[string]string, test bool) {
 	for _, k := range keys {
 		where := "software key in a key file"
 		if k.CardSerial != "" {
 			// the attestation of the card is not verified here
-			where = fmt.Sprintf("key on the root card %s, row %d, as the bundle says", jsonset.Escape(k.CardSerial), k.Row)
+			card := "a root card without a name"
+			if name := cards[k.CardSerial]; name != "" {
+				card = "the root card " + jsonset.Escape(name)
+			}
+			where = fmt.Sprintf("key on %s, row %d, as the bundle says", card, k.Row)
 		}
 		role := string(k.Role)
 		switch {

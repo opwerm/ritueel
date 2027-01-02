@@ -93,7 +93,7 @@ func TestThePlanOfOneKeyThatACardMakes(t *testing.T) {
 	}
 	cbHas(t, p,
 		"subkey 1: a new key that the card day makes, for the delegation daily, capability sign, made "+at+", ends "+s.Ends,
-		"subkey 1: ECDSA P-384, in the signature slot of the card with the serial "+cbSerial,
+		"subkey 1: ECDSA P-384, in the signature slot of the card day",
 		"subkey 1: touch on: the card asks for a touch at each use",
 		"subkey 1: the signature slot must be empty; a run refuses a card that holds a key there",
 		"signatures: 2; 2 of them cover a key that a card makes, so they are derived and have no digest yet; the others are fixed now",
@@ -121,7 +121,7 @@ func TestThePlanOfTwoKeysOnOneCard(t *testing.T) {
 		p.CardBirths[1].Purpose != "openpgp-authenticate" || p.Plan.Touches != 1 || len(p.BindSignatures) != 4 {
 		t.Errorf("births %+v, signatures %+v, touches %d", p.CardBirths, p.BindSignatures, p.Plan.Touches)
 	}
-	cbHas(t, p, "subkey 1: touch off: the card asks for no touch", "subkey 2: ECDSA P-384, in the authentication slot of the card with the serial "+cbSerial)
+	cbHas(t, p, "subkey 1: touch off: the card asks for no touch", "subkey 2: ECDSA P-384, in the authentication slot of the card day")
 	w.cbWant("daily", "sign", "cached", "day", cbSerial)
 	p, _ = w.mustPlan()
 	if p.Plan.Touches != 2 {

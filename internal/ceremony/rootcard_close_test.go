@@ -114,7 +114,7 @@ func TestRootCardCloseAfterAStop(t *testing.T) {
 	t.Run("before the sealed file", func(t *testing.T) {
 		w := rcNew(t)
 		words := w.rcCloses(w.rcStopped(nil, nil, 1), nil)
-		rcSays(t, "the close", words, "the adoption of the root card root-a, serial 101, generation 1: a new PUK and a new management key",
+		rcSays(t, "the close", words, "the adoption of the root card root-a, generation 1: a new PUK and a new management key",
 			"no sealed file of this adoption stands", "the card has its old PUK and management key", "it makes a new plan", "did not look at the card")
 		rcRestoreFirst(t, words)
 		p, _ := w.rcPlan()

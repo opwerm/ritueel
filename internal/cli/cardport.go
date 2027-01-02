@@ -61,15 +61,14 @@ func cardOpening(port string, list CardPorts, open CardOpener, name func() strin
 				chosen + ", such as scdaemon of GnuPG or a PC/SC service; to let go of it, run `gpgconf --kill scdaemon` " +
 				"or end that service, then run this command again (ritueel does not do that for you)"}
 		case errors.Is(err, openpgpapp.ErrWrongSerial):
-			// The error of the layer holds both serial numbers, so none of its text is taken over.
-			wanted := "the card"
+			wanted := "the card that this ceremony is for"
 			if name != nil {
 				if n := name(); n != "" {
-					wanted += " " + jsonset.EscapeExact(n)
+					wanted = "the card " + jsonset.EscapeExact(n)
 				}
 			}
 			return nil, Refusal{Reasons: []string{reasonCardUnknown}, Msg: "the card at USB port " + chosen +
-				" is not the card that this ceremony is for. Put in " + wanted + ", serial " + jsonset.EscapeExact(serial.String()) +
+				" is not the card that this ceremony is for. Put in " + wanted +
 				". The card at the port was only asked which card it is: no PIN of it was asked, and none was sent to it"}
 		case err != nil:
 			return nil, fmt.Errorf("the card at USB port %s could not be opened: %w", chosen, err)

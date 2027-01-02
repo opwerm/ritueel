@@ -82,7 +82,7 @@ func TestAMainKeyBirthThroughTheCommandDeletesTheKeysOfAStoppedBirth(t *testing.
 	}
 
 	// the answer is made from the digest of the one key that was not written down, as a person reads it
-	found := regexp.MustCompile(`serial 202, slot 83, public key SHA-256 ([0-9a-f]{64}),`).FindStringSubmatch(said)
+	found := regexp.MustCompile(`card root-b, slot 83, public key SHA-256 ([0-9a-f]{64}),`).FindStringSubmatch(said)
 	if found == nil {
 		t.Fatalf("no digest in %q", said)
 	}
@@ -98,8 +98,8 @@ func TestAMainKeyBirthThroughTheCommandDeletesTheKeysOfAStoppedBirth(t *testing.
 		t.Fatalf("no question for the delete: %q", term.written)
 	}
 	for _, want := range []string{
-		"key B, on the root card root-a, serial 101, slot 83, public key SHA-256:\n",
-		"key C, on the root card root-b, serial 202, slot 83, public key SHA-256:\n",
+		"key B, on the root card root-a, slot 83, public key SHA-256:\n",
+		"key C, on the root card root-b, slot 83, public key SHA-256:\n",
 		"The delete cannot be undone.", "Anything else stops and no card is changed",
 	} {
 		if !strings.Contains(question, want) {

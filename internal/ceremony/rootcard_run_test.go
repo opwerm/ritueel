@@ -359,7 +359,7 @@ func TestRootCardRunRefusesACardBeforeAnyChange(t *testing.T) {
 	}{
 		"another serial": {card: rootcardtest.Options{Serial: 999}, reason: ceremony.ReasonCardUnknown, words: "plug it in"},
 		"a factory PIN":  {card: rootcardtest.Options{PIN: "123456"}, reason: ceremony.ReasonPINDefault, words: "set your own PIN"},
-		"no card":        {prepare: func(w *rrW) { w.otp.absent = true }, words: "serial 101, could not be read: plug it in"},
+		"no card":        {prepare: func(w *rrW) { w.otp.absent = true }, words: "the root card root-a could not be read: plug it in"},
 		"two tries of the PUK": {card: rootcardtest.Options{PUK: rrOwn}, reason: ceremony.ReasonPINTriesLow, words: "gives the tries back",
 			prepare: func(w *rrW) {
 				_, _ = w.card.Open(rootcard.JobAdopt).ChangePUK(context.Background(), []byte("wrongPUK"), []byte("Zz9yXw8v"))

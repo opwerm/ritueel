@@ -94,7 +94,7 @@ func refuseLostCard(past companyPast, card *wanted.Card, row int64) error {
 		if k.Serial != card.SerialKey() || past.isActive(k.Label) {
 			continue
 		}
-		held := fmt.Sprintf("the card %s, serial %s, held the root key %s", jsonset.EscapeExact(card.Name), jsonset.EscapeExact(k.Serial), k.Label)
+		held := fmt.Sprintf("the card %s held the root key %s", jsonset.EscapeExact(card.Name), k.Label)
 		switch {
 		case isRevoked(past, k):
 			return refused(ReasonCardUnknown, "%s, which is revoked. Such a card gets no new root key, also when it was found again: "+

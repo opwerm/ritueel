@@ -210,10 +210,10 @@ func TestAMainKeyBirthThroughTheCommandRuns(t *testing.T) {
 		t.Errorf("%d revocation files, %d entries, %v", len(ents), term.asked, err)
 	}
 	for _, want := range []string{
-		"The passphrase of the key file A, your main key of today", "The passphrase of the sealed file of the root card root-a, serial 101",
-		"The passphrase of the sealed file of the root card root-b, serial 202", "The PIN of the root card root-a, serial 101",
-		"The PIN of the root card root-b, serial 202", "The PIN of each root card of this birth is asked and checked before any key is made", "ends the run and is not asked again",
-		"key B, on the root card root-a, serial 101: ", "key C, on the root card root-b, serial 202: ", "Nothing has been signed yet",
+		"The passphrase of the key file A, your main key of today", "The passphrase of the sealed file of the root card root-a",
+		"The passphrase of the sealed file of the root card root-b", "The PIN of the root card root-a",
+		"The PIN of the root card root-b", "The PIN of each root card of this birth is asked and checked before any key is made", "ends the run and is not asked again",
+		"key B, on the root card root-a: ", "key C, on the root card root-b: ", "Nothing has been signed yet",
 		"Any other answer stops the run", "(it is not shown)",
 	} {
 		if !strings.Contains(term.written, want) {
@@ -283,14 +283,14 @@ func TestAMainKeyBirthThroughTheCommandWaitsForTheCards(t *testing.T) {
 		asks   string
 		refuse string
 	}{
-		"none": {nil, 202, false, "Put in the root card root-a, serial 101.\nPut in the root card root-b, serial 202.\nPress Enter when it is done: ",
+		"none": {nil, 202, false, "Put in the root card root-a.\nPut in the root card root-b.\nPress Enter when it is done: ",
 			"were not found: no card is connected"},
-		"one": {[]string{"1-2"}, 202, true, "Put in the root card root-b, serial 202.\nPress Enter when it is done: ",
-			"the root card root-b, serial 202, was not found: the root card root-a, serial 101, is there"},
+		"one": {[]string{"1-2"}, 202, true, "Put in the root card root-b.\nPress Enter when it is done: ",
+			"the root card root-b was not found: the root card root-a is there"},
 		"three": {[]string{"1-1", "1-2", "1-3"}, 202, false, "3 cards are connected. Leave the root cards root-a and root-b, and take out every other card.\n",
 			"3 cards are connected, at USB ports 1-1, 1-2, 1-3"},
 		"another card": {[]string{"1-1", "1-2"}, 303, true, "Take out the card that is neither root-a nor root-b: it takes no part in this birth.\n" +
-			"Put in the root card root-b, serial 202.\n", "a card that no card file of this bundle names is there and takes no part"},
+			"Put in the root card root-b.\n", "a card that no card file of this bundle names is there and takes no part"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m.cardsPlugged, m.ports["1-1"] = c.ports, c.first
@@ -319,7 +319,7 @@ func TestAMainKeyBirthThroughTheCommandWaitsForTheCards(t *testing.T) {
 			return list()
 		}
 	}, m.flags()...)
-	if r.code != ExitOK || term.asked != 7 || !strings.HasPrefix(term.written, "Put in the root card root-b, serial 202.\n") {
+	if r.code != ExitOK || term.asked != 7 || !strings.HasPrefix(term.written, "Put in the root card root-b.\n") {
 		t.Errorf("(%d, %q), %d entries, %q", int(r.code), r.stderr, term.asked, term.written)
 	}
 }
@@ -349,7 +349,7 @@ func TestAMainKeyBirthThroughTheCommandSearchesTheCard(t *testing.T) {
 	_, err := search(ctx, nil, map[string]error{"1-1": usbreader.ErrBusy, "1-2": other})
 	var held *ceremony.BackendError
 	if !errors.As(err, &held) || !slices.Equal(held.Reasons, []string{reasonCardHeld}) ||
-		!strings.HasPrefix(held.Msg, "the root card with serial number 101 was not found") ||
+		!strings.HasPrefix(held.Msg, "a root card of this ceremony was not found") ||
 		!strings.Contains(held.Msg, "USB port 1-1: another program may hold the card there") || strings.Contains(held.Msg, "1-2") {
 		t.Errorf("a busy port: %v", err)
 	}
@@ -363,7 +363,7 @@ func TestAMainKeyBirthThroughTheCommandSearchesTheCard(t *testing.T) {
 	_, err = search(ctx, nil, map[string]error{"1-1": other, "1-2": broken})
 	var refused *ceremony.RefusedError
 	if !errors.As(err, &refused) || !slices.Equal(refused.Reasons, []string{reasonCardUnknown}) ||
-		!strings.HasPrefix(refused.Msg, "the root card with serial number 101 was not found") ||
+		!strings.HasPrefix(refused.Msg, "a root card of this ceremony was not found") ||
 		!strings.Contains(refused.Msg, "USB port 1-2: the device gave no answer") {
 		t.Errorf("another open error: %v", err)
 	}

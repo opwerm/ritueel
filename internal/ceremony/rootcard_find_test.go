@@ -166,7 +166,7 @@ func TestRootCardsAreAdoptedOneByOneByName(t *testing.T) {
 	}
 	words := strings.Join(p.Words(), "\n")
 	for _, line := range []string{
-		"adopts the root card root-a, serial 101", "row 2 for this bundle", "a new random PUK and a new random management key",
+		"adopts the root card root-a", "row 2 for this bundle", "a new random PUK and a new random management key",
 		"does not change the PIN, the attestation key in slot f9, FIDO or the key slots", "give this file a passphrase of its own",
 		"the only copy of the PUK and of the management key", "a stop before the sealed file leaves the card as it was",
 		"run ritueel close; then ritueel apply finishes with the same file", "writes sealed/cards/root-a-*.age", "leaves out cards/root-b", "plan digest " + p.SHA256,

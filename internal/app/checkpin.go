@@ -58,7 +58,7 @@ func (l *Leader) checkRootPIN(ctx context.Context, card, serial string) error {
 // again, when it is not nil, judges the card once more after the answer: see [ceremony.PINCheckIn].
 func (l *Leader) askRootPIN(ctx context.Context, card, serial, first string, wrong bool, again func(context.Context) error) error {
 	_, err := ceremony.CheckRootPIN(ctx, ceremony.PINCheckIn{Card: card, Serial: serial, Row: wanted.FirstBundleRow,
-		Open: l.s.cfg.Readers.RootCheck, NoSerial: true, Again: again, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
+		Open: l.s.cfg.Readers.RootCheck, Again: again, Ask: func(ctx context.Context, words []string, tries int) ([]byte, error) {
 			if first != "" {
 				words[0] = first
 			}

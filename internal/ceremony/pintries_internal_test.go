@@ -16,17 +16,13 @@ func TestTheWayToTheTriesOfAPIN(t *testing.T) {
 	}
 }
 
-// The advice to empty a card names one card: by its serial number on the command line, and in the app, which shows none, as
-// the only one that is plugged in.
+// The advice to empty a card names one card, as the only one that is plugged in.
 func TestTheAdviceToEmptyACardNamesOneCard(t *testing.T) {
 	st := rootcard.State{Serial: 12345678, PUK: rootcard.Secret{Factory: rootcard.Yes}}
 	for _, left := range []int{0, 1} {
-		line, app := pinCheckRemains("root-a", left, st, false), pinCheckRemains("root-a", left, st, true)
-		if !strings.Contains(line, "ykman --device 12345678 piv reset") || !strings.Contains(line, ResetErases) {
-			t.Errorf("command line: %s", line)
-		}
-		if strings.Contains(app, "12345678") || !strings.Contains(app, "so that only root-a is plugged in") || !strings.Contains(app, ResetErases) {
-			t.Errorf("app: %s", app)
+		said := pinCheckRemains("root-a", left, st)
+		if strings.Contains(said, "12345678") || !strings.Contains(said, "so that only root-a is plugged in") || !strings.Contains(said, ResetErases) {
+			t.Errorf("with %d tries: %s", left, said)
 		}
 	}
 }

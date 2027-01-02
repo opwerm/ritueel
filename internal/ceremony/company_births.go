@@ -223,7 +223,7 @@ func (s *companyPrep) openBirthCard(i int, purpose, nothing string) (CompanyBirt
 	}
 	var card CompanyBirthCard
 	if err := guardCard(func() (e error) { card, e = open(s.ctx, serial, int(k.Row), purpose); return e }); err != nil {
-		return nil, ownErr(err, "the root card %s, serial %s, could not be opened for its %s: %s%s", name, jsonset.EscapeExact(k.Serial), companyKind(purpose), causeText(err), end)
+		return nil, ownErr(err, "the root card %s could not be opened for its %s: %s%s", name, companyKind(purpose), causeText(err), end)
 	}
 	if isNilValue(card) {
 		return nil, ownf("the root card %s was not opened%s", name, end)
@@ -240,7 +240,7 @@ func (s *companyPrep) lookAt(i int, purpose string) (st rootcard.State, err erro
 	defer func() { _ = guardCard(card.Close) }()
 	k := s.birth.Keys[i]
 	if err := guardCard(func() (e error) { st, e = card.Look(s.ctx); return e }); err != nil {
-		return st, ownErr(err, "the root card %s, serial %s, could not be read: %s", jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), causeText(err))
+		return st, ownErr(err, "the root card %s could not be read: %s", jsonset.EscapeExact(k.Card), causeText(err))
 	}
 	if strconv.FormatUint(uint64(st.Serial), 10) != k.Serial {
 		return st, ownf("the card that was opened for %s is not the card of the plan", jsonset.EscapeExact(k.Card))
@@ -430,8 +430,8 @@ func (m *companyMaking) card(i int, births []PlanBirth) error {
 		return err
 	}
 	if slot := changedSlot(proof.state.Slots, st.Slots, nil); slot != "" {
-		return ownf("slot %s of the root card %s, serial %s, is not as it was when the card was proven; nothing was written on this card",
-			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+		return ownf("slot %s of the root card %s is not as it was when the card was proven; nothing was written on this card",
+			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card))
 	}
 	m.step = StepCompanyDelete
 	var emptied []string
@@ -465,14 +465,14 @@ func (m *companyMaking) card(i int, births []PlanBirth) error {
 		}
 	}
 	if slot := changedSlot(proof.state.Slots, after.Slots, append(born, emptied...)); slot != "" {
-		return ownf("slot %s of the root card %s, serial %s, changed during the births, and no birth of the plan is in it",
-			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+		return ownf("slot %s of the root card %s changed during the births, and no birth of the plan is in it",
+			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card))
 	}
 	for _, key := range m.made.Keys[first:] {
 		at := slices.IndexFunc(after.Slots, func(x rootcard.SlotState) bool { return x.Slot == key.Slot })
 		if at < 0 || after.Slots[at].Key != rootcard.Yes || !bytes.Equal(after.Slots[at].SPKI, key.SPKI) || after.Slots[at].Certificate != rootcard.Placeholder {
-			return ownf("slot %s of the root card %s, serial %s, does not hold the key that was made in it, with the certificate that marks it",
-				jsonset.EscapeExact(key.Slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+			return ownf("slot %s of the root card %s does not hold the key that was made in it, with the certificate that marks it",
+				jsonset.EscapeExact(key.Slot), jsonset.EscapeExact(k.Card))
 		}
 	}
 	return nil
@@ -511,8 +511,8 @@ func (m *companyMaking) delete(i int, purpose string, t slotTarget) error {
 			m.say(x.Card, x.Serial, "to delete the key that the stopped birth left in slot "+jsonset.EscapeExact(t.Slot))
 		}}
 	if err := d.deleteSlot(m.ctx, t, card, doomed, m.in.Doomed.named, m.proofs[i].managementKey); err != nil {
-		return ownErr(err, "the delete of the key in slot %s of the root card %s, serial %s, stopped: %s",
-			jsonset.EscapeExact(t.Slot), jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Serial), causeText(err))
+		return ownErr(err, "the delete of the key in slot %s of the root card %s stopped: %s",
+			jsonset.EscapeExact(t.Slot), jsonset.EscapeExact(t.Card), causeText(err))
 	}
 	return nil
 }
@@ -521,7 +521,7 @@ func (m *companyMaking) delete(i int, purpose string, t slotTarget) error {
 // proof and its line. While the card is asked to change something, the result says that the change may have happened.
 func (m *companyMaking) bear(i int, purpose, slot string) error {
 	k, proof := m.birth.Keys[i], m.proofs[i]
-	where := "slot " + jsonset.EscapeExact(slot) + " of the card " + jsonset.EscapeExact(k.Card) + ", serial " + jsonset.EscapeExact(k.Serial)
+	where := "slot " + jsonset.EscapeExact(slot) + " of the card " + jsonset.EscapeExact(k.Card)
 	failed := func(what string, err error) error {
 		return ownErr(err, "%s of the label %s in %s: %s: %s", companyKind(purpose), jsonset.EscapeExact(k.Label), where, what, causeText(err))
 	}

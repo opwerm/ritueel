@@ -73,7 +73,7 @@ var (
 		{"standby", regexp.MustCompile(`(?m)^due under key [A-Z]: a new standby key$`)},
 		{"former", regexp.MustCompile(`(?m)^critical: root former-key-revoked:`)},
 		{"standby-due", regexp.MustCompile(`(?m)^alert: root standby-due:`)},
-		{"unloaded", regexp.MustCompile(`(?m)^card \w+, serial \d+, has no load`)},
+		{"unloaded", regexp.MustCompile(`(?m)^card \w+ has no load`)},
 		{"nothing", regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(nothingDueLine) + `$`)},
 	}
 )

@@ -85,7 +85,7 @@ func (s *companyRun) cardWords() string {
 				jsonset.EscapeExact(d.Slot), jsonset.EscapeExact(d.Card)))
 		}
 		for _, k := range m.Keys {
-			at := "slot " + jsonset.EscapeExact(k.Slot) + " of the card " + jsonset.EscapeExact(k.Card) + ", serial " + jsonset.EscapeExact(k.Serial)
+			at := "slot " + jsonset.EscapeExact(k.Slot) + " of the card " + jsonset.EscapeExact(k.Card)
 			what := "the " + companyKind(k.Purpose) + " of the label " + jsonset.EscapeExact(k.Label)
 			switch k.Stands {
 			case CompanyKeyExists:

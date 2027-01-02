@@ -195,7 +195,7 @@ const restoreFirstWords = "if the stopped run said that the sealed file stands, 
 // setupLines are the lines of close for the stopped run of a set-up: what the closing record lists, and what the card holds.
 func (f *closeFacts) setupLines() []string {
 	s := f.plan.CardSetup
-	lines := []string{fmt.Sprintf("the attempt is of the set-up of the card %s, serial %s, generation %d: a new Admin PIN", jsonset.EscapeExact(s.Card), jsonset.EscapeExact(s.Serial), s.Generation)}
+	lines := []string{fmt.Sprintf("the attempt is of the set-up of the card %s, generation %d: a new Admin PIN", jsonset.EscapeExact(s.Card), s.Generation)}
 	file := f.sealed.file
 	if file == nil {
 		return append(lines, "no sealed file of this set-up stands in sealed/cards/, so the closing record lists none",
@@ -242,8 +242,8 @@ func (f *closeFacts) setupWayOn(way *closeWay) []string {
 // rootCardLines are the lines of close for the stopped run of an adoption of a root card: what the closing record lists, and what the card holds.
 func (f *closeFacts) rootCardLines() []string {
 	a := f.plan.CardAdoption
-	lines := []string{fmt.Sprintf("the attempt is of the adoption of the root card %s, serial %s, generation %d: a new PUK and a new management key",
-		jsonset.EscapeExact(a.Card), jsonset.EscapeExact(a.Serial), a.Generation)}
+	lines := []string{fmt.Sprintf("the attempt is of the adoption of the root card %s, generation %d: a new PUK and a new management key",
+		jsonset.EscapeExact(a.Card), a.Generation)}
 	file := f.sealed.file
 	if file == nil {
 		return append(lines, "no sealed file of this adoption stands in sealed/cards/, so the closing record lists none",

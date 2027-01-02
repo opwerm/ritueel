@@ -330,7 +330,7 @@ func cvBothCardsLost(t *testing.T, k *cvKit) {
 	// neither card is there: the other one cannot sign
 	delete(w.plugged, "101")
 	delete(w.plugged, "202")
-	if msg := w.refusedWithNoTrace(cvIn{label: "A"}, ceremony.ReasonRootAbsent); !strings.Contains(msg, "root-b, serial 202") {
+	if msg := w.refusedWithNoTrace(cvIn{label: "A"}, ceremony.ReasonRootAbsent); !strings.Contains(msg, "the root card root-b") {
 		t.Error(msg)
 	}
 	says()

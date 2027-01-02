@@ -23,15 +23,15 @@ func planHalfBorn(facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
 	for _, h := range facts.HalfBorn {
 		if c := b.Certifier; c != nil && c.Serial == h.Serial {
 			// the card of the certifier signs and changes nothing, so no step of the plan could delete the key
-			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s of the published key, serial %s, slot %s, and no step of this birth changes that card: %s planned",
-				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(c.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot), noNewKeys(b))
+			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s of the published key, slot %s, and no step of this birth changes that card: %s planned",
+				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(c.Card), jsonset.EscapeExact(h.Slot), noNewKeys(b))
 		}
 		i := slices.IndexFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial && k.Slot == h.Slot })
 		if i < 0 {
 			if slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial }) {
-				return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and the root file asks for no new key there: "+
+				return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, slot %s, and the root file asks for no new key there: "+
 					"name the same root cards in the root file, so that the next birth deletes that key first",
-					jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+					jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Slot))
 			}
 			b.LeftBehind = append(b.LeftBehind, files.LeftBehindKey{Ceremony: h.Ceremony, Label: h.Label, Card: h.Card,
 				Serial: h.Serial, Slot: h.Slot, PublicKeySHA256: h.PublicKeySHA256})

@@ -158,7 +158,7 @@ const otherSetFilesWords = "every other file of the trust set is copied unchange
 // rootCardSignsWords names the signer of a plan under the published key.
 func rootCardSignsWords(label string, s *files.RootSigner) string {
 	esc := jsonset.EscapeExact
-	return fmt.Sprintf("root card %s signs with the published key %s: serial %s, PIV slot %s; the key cannot be copied", esc(s.Card), esc(label), esc(s.Serial), esc(s.Slot))
+	return fmt.Sprintf("root card %s signs with the published key %s: PIV slot %s; the key cannot be copied", esc(s.Card), esc(label), esc(s.Slot))
 }
 
 // rootTouchWords says how many touches the signatures of the published key ask for. A back signature is made by the new key on the day-to-day card.

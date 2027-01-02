@@ -383,7 +383,7 @@ func (p *PlanOut) companyRetireWords() []string {
 	}
 	lines = append(lines, "every root key signs the new list, the one that ends too, so that each host that holds the old list takes the new one:")
 	for i, s := range r.Signers {
-		pin := fmt.Sprintf("  %d. the root card %s, serial %s, row %d, with its PIN", i+1, esc(s.Card), esc(s.CardSerial), s.Row)
+		pin := fmt.Sprintf("  %d. the root card %s, row %d, with its PIN", i+1, esc(s.Card), s.Row)
 		if slices.Contains(crls, s.Label) {
 			pin += ": it signs its next revocation list too"
 		}

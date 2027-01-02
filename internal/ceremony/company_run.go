@@ -568,13 +568,13 @@ func (s *companyRun) checkSigned(ctx context.Context, i int) error {
 		except = append(except, m.Slot)
 		at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Slot == m.Slot })
 		if at < 0 || !bytes.Equal(st.Slots[at].SPKI, m.SPKI) {
-			return ownf("slot %s of the root card %s, serial %s, does not hold the key that was made in it",
-				jsonset.EscapeExact(m.Slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+			return ownf("slot %s of the root card %s does not hold the key that was made in it",
+				jsonset.EscapeExact(m.Slot), jsonset.EscapeExact(k.Card))
 		}
 	}
 	if slot := changedSlot(s.prep.proofs[i].state.Slots, st.Slots, except); slot != "" {
-		return ownf("slot %s of the root card %s, serial %s, changed during the signatures",
-			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+		return ownf("slot %s of the root card %s changed during the signatures",
+			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card))
 	}
 	return nil
 }
@@ -620,7 +620,7 @@ func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer,
 	}
 	var card MainKeySignCard
 	if err := guardCard(func() (e error) { card, e = open(ctx, serial, int(k.Row), key.Purpose); return e }); err != nil {
-		return nil, ownErr(err, "the root card %s, serial %s, did not open for its signatures: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+		return nil, ownErr(err, "the root card %s did not open for its signatures: %s", name, causeText(err))
 	}
 	if isNilValue(card) {
 		return nil, ownf("the root card %s did not open for its signatures", name)

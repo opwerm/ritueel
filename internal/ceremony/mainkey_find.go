@@ -299,8 +299,8 @@ func standbyCertifier(found *Found, cardFiles []*wanted.Card, sealed map[string]
 	j := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == found.publishedCard })
 	s, slots := sealed[p.CardSerial].Current, files.RootCardSlots(p.Row)
 	if j < 0 || cardFiles[j].SerialKey() != p.CardSerial || s == nil || s.Card != found.publishedCard || s.Row != p.Row || slots == nil {
-		return nil, nil, refused(ReasonBirthNotDue, "the published key %s is on the card with serial %s, row %d, and the card file %s and the adoption of that card do not say the same: write the card file of the adoption in the root file",
-			p.Label, jsonset.EscapeExact(p.CardSerial), p.Row, name)
+		return nil, nil, refused(ReasonBirthNotDue, "the published key %s is on the card %s, row %d, and the card file %s and the adoption of that card do not say the same: write the card file of the adoption in the root file",
+			p.Label, name, p.Row, name)
 	}
 	if err := otherRowsRefusal(cardFiles[j], p.Row); err != nil {
 		return nil, nil, err

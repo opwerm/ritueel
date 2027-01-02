@@ -12,7 +12,7 @@ import (
 // stopped birth ([Source.BirthDelete]).
 
 const (
-	companyHandOverQuestion = "The hand-over passphrase of the answer for the root card %s, serial %s (it is not shown).\n" +
+	companyHandOverQuestion = "The hand-over passphrase of the answer for the root card %s (it is not shown).\n" +
 		"It was chosen in the bundle that adopted the card, when that bundle answered. The file is %s: "
 	companyHandOverAgain = "That passphrase did not open the file. "
 	companySealedNew     = "A new passphrase for the sealed file of the root card %s in this bundle (it is not shown).\n" +
@@ -21,8 +21,8 @@ const (
 	companySoftware    = "A new passphrase for the file of the backup recovery pair in software (it is not shown).\n" +
 		"The file goes to the folder of --revocation-dir. Write this passphrase on paper, never in the password manager that holds the file.\n" +
 		"It must differ from every other passphrase of this run. At least %d characters: "
-	companySwapHeld    = "Take out the root card %s, serial %s, and put in the root card %s, serial %s.\n"
-	companySwapNone    = "Put in the root card %s, serial %s.\n"
+	companySwapHeld    = "Take out the root card %s, and put in the root card %s.\n"
+	companySwapNone    = "Put in the root card %s.\n"
 	companySwapDone    = "Press Enter when it is done: "
 	companyYesQuestion = "These are the new keys:\n%s" +
 		"Nothing has been signed yet.\n" +
@@ -30,7 +30,7 @@ const (
 		"Any other answer stops the run, and these keys are not used.\n%s" +
 		"Type yes (it is not shown): "
 	companyYesPapers      = "The papers that you wrote in this run are then of no use: destroy them.\n"
-	companyYesKey         = "  key %s, on the root card %s, serial %s, slot %s: %s\n%s"
+	companyYesKey         = "  key %s, on the root card %s, slot %s: %s\n%s"
 	companyYesFingerprint = "    fingerprint %s\n"
 	companyYesPin         = "    public key SHA-256 %s\n"
 )
@@ -40,8 +40,8 @@ const (
 type CompanyKey struct{ Label, Card, Serial, Slot, Kind, Fingerprint, Pin string }
 
 // CompanyHandOverPassphrase asks for the hand-over passphrase of the answer at path, once. again is true after one that did not open it.
-func (s *Source) CompanyHandOverPassphrase(ctx context.Context, card, serial, path string, again bool) ([]byte, error) {
-	question := fmt.Sprintf(companyHandOverQuestion, card, serial, path)
+func (s *Source) CompanyHandOverPassphrase(ctx context.Context, card, _, path string, again bool) ([]byte, error) {
+	question := fmt.Sprintf(companyHandOverQuestion, card, path)
 	if again {
 		question = companyHandOverAgain + question
 	}
@@ -78,10 +78,10 @@ func (s *Source) PairPassphrase(ctx context.Context) ([]byte, error) {
 
 // CompanySwap says which card to take out and which to put in, and returns after Enter. held is empty when no card of the birth was found. What
 // is typed before Enter is not looked at.
-func (s *Source) CompanySwap(ctx context.Context, card, serial, held, heldSerial string) error {
-	question := fmt.Sprintf(companySwapNone, card, serial)
+func (s *Source) CompanySwap(ctx context.Context, card, _, held, _ string) error {
+	question := fmt.Sprintf(companySwapNone, card)
 	if held != "" {
-		question = fmt.Sprintf(companySwapHeld, held, heldSerial, card, serial)
+		question = fmt.Sprintf(companySwapHeld, held, card)
 	}
 	line, err := s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, question+companySwapDone) })
 	clear(line)
@@ -98,7 +98,7 @@ func (s *Source) CompanyYes(ctx context.Context, keys []CompanyKey, papers bool)
 			fmt.Fprintf(&id, companyYesFingerprint, k.Fingerprint)
 		}
 		fmt.Fprintf(&id, companyYesPin, k.Pin)
-		fmt.Fprintf(&list, companyYesKey, k.Label, k.Card, k.Serial, k.Slot, k.Kind, id.String())
+		fmt.Fprintf(&list, companyYesKey, k.Label, k.Card, k.Slot, k.Kind, id.String())
 	}
 	sheets := ""
 	if papers {

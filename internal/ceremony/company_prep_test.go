@@ -619,7 +619,7 @@ func TestCompanyPrepAsksForTheCardThatIsMissing(t *testing.T) {
 	t.Run("the swap is not done", func(t *testing.T) {
 		w := cpNew(t, cpOptions{})
 		w.swapDoes = func(ceremony.CompanySwap) error { return nil }
-		cpRefuses(t, w, sentA, "the root card root-b, serial 202, was not found", "the root card root-a, serial 101, is there",
+		cpRefuses(t, w, sentA, "the root card root-b was not found", "the root card root-a is there",
 			"no key was made or deleted on a root card")
 		if len(w.swaps) != 3 {
 			t.Errorf("%d swaps", len(w.swaps))
@@ -629,7 +629,7 @@ func TestCompanyPrepAsksForTheCardThatIsMissing(t *testing.T) {
 		w := cpNew(t, cpOptions{})
 		w.plugged = map[string]bool{}
 		w.swapDoes = func(ceremony.CompanySwap) error { return nil }
-		cpRefuses(t, w, nil, "root-a, serial 101, was not found: no root card of this birth was found")
+		cpRefuses(t, w, nil, "root-a was not found: no root card of this birth was found")
 	})
 	t.Run("the second card only at the start", func(t *testing.T) {
 		w := cpNew(t, cpOptions{})

@@ -149,7 +149,7 @@ func TestLoTheWayBackAfterALostRootCard(t *testing.T) {
 			}
 			l.edit("ritueel.yaml", "card: root-c, replaces: A, overlap_until: \"2030-01-31\"}", "card: root-a}")
 			if _, err := l.find(l.at, "", ""); !slices.Equal(ciReasons(err), []string{ceremony.ReasonCardUnknown}) ||
-				!strings.Contains(err.Error(), "the card root-a, serial 101, held the root key A, which is revoked") {
+				!strings.Contains(err.Error(), "the card root-a held the root key A, which is revoked") {
 				t.Errorf("a new key on the lost card: %v", err)
 			}
 			l.edit("ritueel.yaml", "card: root-a}", "card: root-c}")

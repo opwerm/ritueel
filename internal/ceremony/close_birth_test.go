@@ -125,7 +125,7 @@ func TestTheMainKeyCloseAfterAStopAtTheCards(t *testing.T) {
 		words []string
 	}{
 		"before the first key": {func(m *mrW) { m.cards[0].PullBefore(rootcardtest.Point{Command: rootcardtest.GenerateKey}) },
-			[]string{"the key B may exist on the card root-a, serial 101, slot 83: public key not read", "the key C may exist on the card root-b"}},
+			[]string{"the key B may exist on the card root-a, slot 83: public key not read", "the key C may exist on the card root-b"}},
 		"after the second key was made": {func(m *mrW) { m.cards[1].PullAfter(rootcardtest.Point{Command: rootcardtest.GenerateKey}) },
 			[]string{"the key B was made on the card root-a", "the key C may exist on the card root-b", "lists 0 of the"}},
 		"no at the fingerprints": {func(m *mrW) { m.answer = "no" },

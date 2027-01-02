@@ -12,7 +12,7 @@ import (
 // last the plan digest. The words are Proposed.
 func (p *PlanOut) rootCardWords() []string {
 	a, esc := p.CardAdoption, jsonset.EscapeExact
-	card, serial := esc(a.Card), esc(a.Serial)
+	card := esc(a.Card)
 	slots := make([]string, len(a.Needs.EmptySlots))
 	for i, name := range a.Needs.EmptySlots {
 		slots[i] = esc(name)
@@ -21,9 +21,9 @@ func (p *PlanOut) rootCardWords() []string {
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 	}
 	if f := a.Finishes; f == nil {
-		lines = append(lines, fmt.Sprintf("adopts the root card %s, serial %s: generation %d of its secrets, row %d for this bundle", card, serial, a.Generation, a.Row))
+		lines = append(lines, fmt.Sprintf("adopts the root card %s: generation %d of its secrets, row %d for this bundle", card, a.Generation, a.Row))
 	} else {
-		lines = append(lines, fmt.Sprintf("finishes the stopped adoption of the root card %s, serial %s: generation %d, row %d", card, serial, a.Generation, a.Row))
+		lines = append(lines, fmt.Sprintf("finishes the stopped adoption of the root card %s: generation %d, row %d", card, a.Generation, a.Row))
 	}
 	lines = append(lines,
 		"changes on the card: a new random PUK and a new random management key, which needs a touch",

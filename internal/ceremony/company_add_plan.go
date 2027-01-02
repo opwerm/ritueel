@@ -450,10 +450,10 @@ func (p *PlanOut) companyAddWords() []string {
 		"apply runs it at a terminal, with --revocation-dir",
 		"have ready:")
 	for _, s := range a.Signers {
-		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(s.Card), esc(s.CardSerial), s.Row))
+		lines = append(lines, fmt.Sprintf("  the root card %s, row %d, with its PIN", esc(s.Card), s.Row))
 	}
 	lines = append(lines,
-		fmt.Sprintf("  the new root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
+		fmt.Sprintf("  the new root card %s, row %d, with its PIN", esc(k.Card), k.Row),
 		companySecretsLine(k))
 	paper := ""
 	if k.Slots.BackupRecovery != "" {
@@ -532,8 +532,8 @@ func (p *PlanOut) companyAddWords() []string {
 		"a ceremony that stopped is never resumed: close it, and plan the new key again with another label; the keys that are there sign as before")
 	lines = append(lines, companyHalfBornWords(k)...)
 	for _, l := range a.LeftBehind {
-		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped ceremony history/%s may have left on the card %s, serial %s, slot %s",
-			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot)),
+		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped ceremony history/%s may have left on the card %s, slot %s",
+			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Slot)),
 			"  this ceremony makes no key there; do not reset that card: it may hold other root keys")
 	}
 	lines = append(lines, "writes into the bundle:")

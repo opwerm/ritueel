@@ -141,11 +141,11 @@ func TestACardThatAnotherProgramHolds(t *testing.T) {
 	}
 }
 
-// The wanted card is named by its name and serial number; the serial number of the card that was found is not printed.
+// The wanted card is named by its name; no serial number is printed.
 func TestAnotherCardIsRefusedWithNoSerialNumberOfItsOwn(t *testing.T) {
 	f := newFakeCards("1-2")
 	s, err := cardOpening("", f.list, f.open, func() string { return "day-a" })(context.Background(), otherSerial)
-	want := "the card at USB port 1-2 is not the card that this ceremony is for. Put in the card day-a, serial " + otherSerial.String() +
+	want := "the card at USB port 1-2 is not the card that this ceremony is for. Put in the card day-a" +
 		". The card at the port was only asked which card it is: no PIN of it was asked, and none was sent to it"
 	var refused Refusal
 	if s != nil || !errors.As(err, &refused) || err.Error() != want || !slices.Equal(refused.Reasons, []string{"card-unknown"}) {

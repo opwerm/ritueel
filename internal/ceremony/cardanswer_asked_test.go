@@ -67,7 +67,7 @@ func TestCardAnswerAdoptsNoCardThatItsFileDoesNotFit(t *testing.T) {
 		file func(w *cgW)
 		says []string
 	}{
-		"no card file": {func(*cgW) {}, []string{"adopted no root card of that serial", "write its card file in want/cards here, without other_rows"}},
+		"no card file": {func(*cgW) {}, []string{"asks for a card without a name", "write its card file in want/cards here, without other_rows"}},
 		"the card of another bundle": {func(w *cgW) { w.rcCard("root-c", "303", "other_rows: [2]\n") },
 			[]string{"want/cards/root-c.yaml", "another bundle adopted it"}},
 		"a rehearsal card": {func(w *cgW) {
@@ -81,7 +81,7 @@ func TestCardAnswerAdoptsNoCardThatItsFileDoesNotFit(t *testing.T) {
 			w := caNew(t)
 			c.file(w)
 			w.caAsk("303")
-			w.rcRefused(name, nil, append(c.says, "asks for the root card of serial 303")...)
+			w.rcRefused(name, nil, append(c.says, "has not adopted it as a root card")...)
 			if _, err := w.find(); !ceremonyHas(err, ceremony.ReasonCardUnknown) {
 				t.Errorf("the code: %v", err)
 			}

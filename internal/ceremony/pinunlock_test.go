@@ -453,7 +453,7 @@ func TestUnlockRootPINWithoutTheCard(t *testing.T) {
 	_, p := ulAdopted(t)
 	p.unplugged = true
 	out, err := p.unlock()
-	p.refused(out, err, ceremony.ReasonCardUnknown, "was not found", "serial 101")
+	p.refused(out, err, ceremony.ReasonCardUnknown, "was not found", "the root card root-a")
 }
 
 // The card is pulled at every question, before and after each command that carries a secret, and while the keys are read

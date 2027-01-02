@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
-	"strings"
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
@@ -45,6 +44,9 @@ type CardRevocation struct {
 	// By is the main key that bound them and revokes them. The published key, and during the overlap the one that a new pair
 	// replaces, signs on its root card, By.CardSerial in the row By.Row; the adopted key signs with its key file.
 	By personalstate.MainKey
+
+	// name and signerCard are the names of the lost card and of the root card, "" for a card without one.
+	name, signerCard string
 
 	key     *openpgp.ForeignKey
 	present MainSetIn
@@ -136,27 +138,28 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 	if err != nil {
 		return nil, err
 	}
-	out := &CardRevocation{Serial: serial, Reason: reason, At: at.UTC().Truncate(time.Second), state: st}
+	out := &CardRevocation{Serial: serial, Reason: reason, At: at.UTC().Truncate(time.Second), state: st, name: cardWordsName(fsys, serial, card)}
 	out.Subkeys, err = st.CardSubkeys(fsys, serial, out.At)
 	switch {
 	case errors.Is(err, personalstate.ErrNoSuchCard):
 		return nil, noSuchCard(card)
 	case errors.Is(err, personalstate.ErrRootCard):
-		return nil, refused(ReasonRootCardRevoke, "the card with serial %s is a root card: a lost root card is revoked by its key, with ritueel revoke KEY", serial)
+		return nil, refused(ReasonRootCardRevoke, "%s is a root card: a lost root card is revoked by its key, with ritueel revoke KEY", lostCard(out.name))
 	case errors.Is(err, personalstate.ErrNothingToRevoke):
-		return nil, nothingToRevoke(st, serial)
+		return nil, nothingToRevoke(st, out.name)
 	case err != nil:
 		return nil, err
 	}
 	under := out.Subkeys[0].Under
 	if slices.ContainsFunc(out.Subkeys, func(s personalstate.CardSubkey) bool { return s.Under != under }) {
-		return nil, refused(ReasonNothingToRevoke, "the card with serial %s holds live subkeys of more than one main key, which no ceremony writes: run ritueel status and read what it says", serial)
+		return nil, refused(ReasonNothingToRevoke, "%s holds live subkeys of more than one main key, which no ceremony writes: run ritueel status and read what it says", lostCard(out.name))
 	}
 	i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Fingerprint == under })
 	if i < 0 {
 		return nil, fmt.Errorf("the main key of the subkeys is not a key of the bundle")
 	}
 	out.By = st.MainKeys[i]
+	out.signerCard = cardWordsName(fsys, out.By.CardSerial, "")
 	// An adopted key that ended or is revoked has no live subkey, so it never gets here.
 	if !changesDayKeys(&out.By) {
 		return nil, refused(ReasonNothingToRevoke, "key %s bound the subkeys and is neither the published key, nor the adopted one, nor one that a new pair of main keys replaces", out.By.Label)
@@ -206,30 +209,65 @@ func lostSerial(fsys fsx.FS, st *personalstate.State, card string) (string, erro
 	case 1:
 		return serials[0], nil
 	}
-	return "", refused(ReasonCardName, "%s stands for more than one card, the serials %s: name the lost card by its serial", jsonset.EscapeExact(card), strings.Join(serials, ", "))
+	return "", refused(ReasonCardName, "%s stands for more than one card: name the lost card by its serial, which `ritueel cards --output json` shows", jsonset.EscapeExact(card))
 }
 
 func noSuchCard(card string) error {
-	return refused(ReasonNoSuchCard, "no ceremony of the history wrote a card %s: give the name of its card file or its serial", jsonset.EscapeExact(card))
+	named := "a card " + jsonset.EscapeExact(card)
+	if wanted.SerialKey(card) != "" {
+		named = "the card that you named"
+	}
+	return refused(ReasonNoSuchCard, "no ceremony of the history wrote %s: give the name of its card file or its serial", named)
+}
+
+// cardWordsName is the name by which words say the card with the serial, or "" when it has none. arg is what the person
+// named the card by.
+func cardWordsName(fsys fsx.FS, serial, arg string) string {
+	if name, err := rootCardName(fsys, serial); err == nil {
+		return jsonset.EscapeExact(name)
+	}
+	if key := wanted.SerialKey(arg); key == "" && wanted.ValidName(arg) == nil {
+		return jsonset.EscapeExact(arg)
+	}
+	return ""
+}
+
+// lostCard says the card that the person named, which has no name when it was given by its serial number.
+func lostCard(name string) string {
+	if name == "" {
+		return "the card that you named"
+	}
+	return theCard(name)
+}
+
+// theCard says a card by its name in a sentence.
+func theCard(name string) string {
+	if name == "" {
+		return "a card without a name"
+	}
+	return "the card " + name
 }
 
 // nothingToRevoke refuses a card with no live subkey, and after a takeover says what is due.
-func nothingToRevoke(st *personalstate.State, serial string) error {
+func nothingToRevoke(st *personalstate.State, card string) error {
 	after := ""
 	if i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Revoked && len(k.Delegations) > 0 }); i >= 0 {
 		after = fmt.Sprintf("; subkeys under the revoked key %s have nothing left to revoke: what is due is new subkeys under the published key, on a new card with new delegations, and ritueel apply", st.MainKeys[i].Label)
 	}
-	return refused(ReasonNothingToRevoke, "no subkey of the card with serial %s is left to revoke: each is revoked, ended, or under a revoked key%s", serial, after)
+	return refused(ReasonNothingToRevoke, "no subkey of %s is left to revoke: each is revoked, ended, or under a revoked key%s", lostCard(card), after)
 }
 
 // Words are the lines that a person reads before the confirmation.
 func (c *CardRevocation) Words() []string {
-	signer := fmt.Sprintf("key %s signs on its root card, serial %s", c.By.Label, c.By.CardSerial)
+	signer := fmt.Sprintf("key %s signs on its root card", c.By.Label)
+	if c.signerCard != "" {
+		signer = fmt.Sprintf("key %s signs on the root card %s", c.By.Label, c.signerCard)
+	}
 	if c.UnderAdopted() {
 		signer = fmt.Sprintf("the adopted key %s signs with its key file", c.By.Label)
 	}
 	out := []string{
-		fmt.Sprintf("revoke the subkeys of the card with serial %s, as %s; %s", c.Serial, c.Reason.Text, signer),
+		fmt.Sprintf("revoke the subkeys of %s, as %s; %s", lostCard(c.name), c.Reason.Text, signer),
 	}
 	for _, s := range c.Subkeys {
 		out = append(out, fmt.Sprintf("  %s, delegation %s: subkey %s", s.Capability, jsonset.EscapeExact(s.Delegation), s.Fingerprint))

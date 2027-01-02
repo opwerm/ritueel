@@ -349,7 +349,7 @@ func (s *mainRun) birthCard(ctx context.Context, i int) (c MainKeyBirthCard, err
 	switch {
 	case s.after && (err != nil || isNilValue(c)):
 		// a birth that the published key certifies opens the cards of the new keys after the attempt
-		return nil, ownErr(err, "the root card %s, serial %s, did not open for the birth: %s", jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), causeText(err))
+		return nil, ownErr(err, "the root card %s did not open for the birth: %s", jsonset.EscapeExact(k.Card), causeText(err))
 	case err != nil:
 		return nil, s.cardRefusal(k, err)
 	case isNilValue(c):
@@ -373,7 +373,7 @@ func (s *mainRun) signCard(ctx context.Context, i int) (c MainKeySignCard, err e
 	switch {
 	case s.after && err != nil:
 		// the words of a refusal before the attempt are not true any more
-		return nil, ownErr(err, "the root card %s, serial %s, did not open for its signatures: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+		return nil, ownErr(err, "the root card %s did not open for its signatures: %s", name, causeText(err))
 	case s.after && isNilValue(c):
 		return nil, ownf("the root card %s did not open for its signatures", name)
 	case err != nil:
@@ -400,10 +400,10 @@ func (s *mainRun) cardRefusal(k files.MainKeyPlan, err error) error {
 
 // rootCardRefusal is the error of the root card of the name that could not be opened or read. nothing says what the
 // run left untouched.
-func rootCardRefusal(name, serial string, err error, nothing string) error {
+func rootCardRefusal(name, _ string, err error, nothing string) error {
 	switch {
 	case errors.Is(err, rootcard.ErrNoCard), errors.Is(err, rootcard.ErrWrongCard), errors.Is(err, openpgpapp.ErrWrongSerial):
-		return refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: plug it in and run apply again", name, jsonset.EscapeExact(serial))
+		return refused(ReasonCardUnknown, "the root card %s was not found: plug it in and run apply again", name)
 	case errors.Is(err, rootcard.ErrFactory):
 		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the root card " + name + " has the factory PIN, the factory PUK or the factory management key: " +
 			"a card of a bundle has none, so set your own PIN with ykman and adopt the card; " + nothing}

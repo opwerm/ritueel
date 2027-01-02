@@ -65,7 +65,7 @@ func TestTheStarterOfACertificateRootPlansItsOwnCards(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "want", "cards", card+".yaml"), "version: 1\nserial: \""+serial+"\"\nkind: root\napplications: [piv]\n")
 	}
 	r := apRun(t, apClock, "--dir", dir, "apply", "--plan-only")
-	if r.code != ExitOK || !strings.Contains(r.stdout+r.stderr, "adopts the root card root-a, serial 1000001") {
+	if r.code != ExitOK || !strings.Contains(r.stdout+r.stderr, "adopts the root card root-a") {
 		t.Errorf("plan: %d %s %s", r.code, r.stdout, r.stderr)
 	}
 	s := apRun(t, apClock, "--dir", dir, "status")

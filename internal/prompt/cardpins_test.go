@@ -13,7 +13,7 @@ const (
 	cardUser  = "zq7xw4"
 	cardAdmin = "vk3jhn9p"
 
-	userQuestion = "The user PIN of the day-to-day card day-a, serial 7, in its OpenPGP application (it is not shown).\nA wrong PIN spends a try: "
+	userQuestion = "The user PIN of the day-to-day card day-a, in its OpenPGP application (it is not shown).\nA wrong PIN spends a try: "
 )
 
 // noPIN fails the test when a secret is held, a buffer is not cleared, or the entry reached a text.
@@ -43,7 +43,7 @@ func TestTheCardUserPINSaysThatItIsNotTheRootCards(t *testing.T) {
 	}
 	pin.Wipe()
 	said := strings.Join(term.written(), "")
-	if !strings.Contains(said, "day-to-day card day-a, serial 7,") || !strings.Contains(said, "This is not the PIN of the root card.\n") {
+	if !strings.Contains(said, "day-to-day card day-a,") || !strings.Contains(said, "This is not the PIN of the root card.\n") {
 		t.Errorf("the question is %q", said)
 	}
 }

@@ -159,7 +159,7 @@ func TestRevokeKeysTheLifeOfAPublishedKeyThatEndsTwoKeys(t *testing.T) {
 	if h := l.m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
 		t.Fatalf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
-	lcStatus(l, []string{"card with serial " + crSerial + ": a subkey of it is revoked, another one is still valid"}, "its subkeys are revoked", "which is not revoked")
+	lcStatus(l, []string{"card day: a subkey of it is revoked, another one is still valid"}, "its subkeys are revoked", "which is not revoked")
 	revoked := lcRevoked(c, "B")
 	if len(revoked) != 2 || !revoked[sign] || !revoked[enc] {
 		t.Fatalf("revoked subkeys of B: %v", revoked)

@@ -13,7 +13,7 @@ func TestTheRootSignPINQuestionSaysWhatItIsFor(t *testing.T) {
 		t.Fatalf("%v, %d reads", err, term.reads)
 	}
 	asked := strings.Join(term.written(), "")
-	for _, w := range []string{"root card root-a, serial 101", "not shown", "before anything is written", "not asked again", "three tries"} {
+	for _, w := range []string{"root card root-a", "not shown", "before anything is written", "not asked again", "three tries"} {
 		if !strings.Contains(asked, w) {
 			t.Errorf("the question misses %q: %q", w, asked)
 		}

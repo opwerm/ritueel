@@ -109,7 +109,7 @@ func managementBySerial(list CardPorts, open ManagementOpener) func(context.Cont
 		if len(unread) == 0 {
 			return nil, openpgpapp.ErrWrongSerial
 		}
-		msg := "the root card with serial number " + serial.String() + " was not found; not every port could be read. " + strings.Join(unread, ". ") +
+		msg := "a root card of this ceremony was not found; not every port could be read. " + strings.Join(unread, ". ") +
 			". Then run this command again; nothing was written"
 		var said error = &ceremony.RefusedError{Reasons: []string{reasonCardUnknown}, Msg: msg}
 		if held {

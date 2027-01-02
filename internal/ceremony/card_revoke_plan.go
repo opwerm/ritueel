@@ -239,6 +239,7 @@ func planRevocation(ctx context.Context, fsys fsx.FS, c *CardRevocation, env Env
 	if err != nil {
 		return nil, ownErr(err, "the plan that was made is refused by its own reader")
 	}
+	out.lostCard = c.name
 	if c.named != nil {
 		out.cloudKeys = c.named.cloudKeys
 	}
@@ -283,7 +284,7 @@ func rootCardName(fsys fsx.FS, serial string) (string, error) {
 			return name, nil
 		}
 	}
-	return "", refused(ReasonNothingToRevoke, "no card file has the serial %s of the root card of the key that revokes: write it again as it was", serial)
+	return "", refused(ReasonNothingToRevoke, "no card file names the root card of the key that revokes: write that card file again as it was")
 }
 
 // op is the operation of the plan: each revocation in the order of the plan, its line in the journal before the next
@@ -424,7 +425,7 @@ func (p *PlanOut) rootSignerWords() string {
 	if r.Fingerprint != r.Published {
 		whose = "the key that your new main keys replace, key"
 	}
-	return fmt.Sprintf("%s %s signs on the root card %s, serial %s, with %s", whose, esc(r.Label), esc(r.RootCard.Card), esc(r.RootCard.Serial), plural(p.Plan.Touches, "touch", "touches"))
+	return fmt.Sprintf("%s %s signs on the root card %s, with %s", whose, esc(r.Label), esc(r.RootCard.Card), plural(p.Plan.Touches, "touch", "touches"))
 }
 
 // words are the lines of the plan that a person reads before the confirmation.
@@ -436,7 +437,7 @@ func (p *PlanOut) revocationWords() []string {
 	}
 	out := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("revokes the subkeys of the card with serial %s, as %s; %s", esc(r.Card), esc(r.Reason), signer),
+		fmt.Sprintf("revokes the subkeys of %s, as %s; %s", lostCard(p.lostCard), esc(r.Reason), signer),
 	}
 	for _, s := range r.Subkeys {
 		out = append(out, fmt.Sprintf("  %s, delegation %s: subkey %s", esc(s.Capability), esc(s.Delegation), groupedFingerprint(s.Fingerprint)))

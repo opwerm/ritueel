@@ -152,19 +152,19 @@ func mrCardCases() map[string]mrCards {
 		"no card": {
 			set:  func(m *mrW) { m.usb.cards = nil },
 			mend: func(m *mrW) { m.usb.cards = []string{"101", "202"} },
-			says: []string{"the root card root-a, serial 101, and the root card root-b, serial 202, are wanted: no card is connected"},
+			says: []string{"the root card root-a and the root card root-b are wanted: no card is connected"},
 			ask:  missing("101", "202"), kind: "card-unknown",
 		},
 		"a missing card": {
 			set:  func(m *mrW) { m.usb.unplug("202") },
 			mend: func(m *mrW) { m.usb.plug("202") },
-			says: []string{"the root card root-b, serial 202, is wanted: the root card root-a, serial 101, is there"},
+			says: []string{"the root card root-b is wanted: the root card root-a is there"},
 			ask:  missing("202"), kind: "card-unknown",
 		},
 		"a wrong card": {
 			set:  func(m *mrW) { m.usb.cards = []string{"101", "987654"} },
 			mend: func(m *mrW) { m.usb.cards = []string{"101", "202"} },
-			says: []string{"the root card root-b, serial 202, is wanted: the root card root-a, serial 101, is there; a card that no card file of this bundle names is there and takes no part"},
+			says: []string{"the root card root-b is wanted: the root card root-a is there; a card that no card file of this bundle names is there and takes no part"},
 			ask: func(ask ceremony.MainKeyCards) bool {
 				return missing("202")(ask) && ask.Unknown && len(ask.TakeOut) == 0
 			}, kind: "card-unknown",
@@ -181,7 +181,7 @@ func mrCardCases() map[string]mrCards {
 		"a card held by another program": {
 			set:  func(m *mrW) { m.usb.held = []string{"202"} },
 			mend: func(m *mrW) { m.usb.held = nil },
-			says: []string{"the root card root-b, serial 202, is wanted: the root card root-a, serial 101, is there; not every port could be read. " +
+			says: []string{"the root card root-b is wanted: the root card root-a is there; not every port could be read. " +
 				"USB port 3-2: another program may hold the card there"},
 			ask: func(ask ceremony.MainKeyCards) bool {
 				return missing("202")(ask) && !ask.Unknown && strings.Contains(ask.Unread, "USB port 3-2")
@@ -265,7 +265,7 @@ func TestTheMainKeyCardsNameAWrongCardByItsFile(t *testing.T) {
 		!slices.Equal(s.changes[0].Missing, []ceremony.MainKeyCardName{{Card: "root-c", Serial: "303"}}) {
 		t.Errorf("%+v", s.changes)
 	}
-	s.transcriptHas(p, "the root card root-c, serial 303, is wanted: the root card root-b, serial 202, is there; the card root-a is there and takes no part")
+	s.transcriptHas(p, "the root card root-c is wanted: the root card root-b is there; the card root-a is there and takes no part")
 	if len(done.Roots) != 1 {
 		t.Errorf("roots %+v", done.Roots)
 	}
@@ -297,12 +297,12 @@ func TestTheMainKeyCardsTakenOutAfterTheProof(t *testing.T) {
 		if m.calledTimes("B:prove") != 1 || m.calledTimes("C:prove") != 1 {
 			t.Error("a management key was proven again")
 		}
-		m.transcriptHas(p, "the root card root-a, serial 101, is wanted: the root card root-b, serial 202, is there")
+		m.transcriptHas(p, "the root card root-a is wanted: the root card root-b is there")
 	})
 	t.Run("and not put back", func(t *testing.T) {
 		m := start(t)
 		p, found := m.mkyPlan()
-		m.refused(p, found, "the root card root-a, serial 101, was not found: the root card root-b, serial 202, is there")
+		m.refused(p, found, "the root card root-a was not found: the root card root-b is there")
 		if m.calledTimes("C:unlock") != 0 {
 			t.Error("the PIN was sent while a card was missing")
 		}
@@ -323,7 +323,7 @@ func TestTheMainKeyCardsTakenOutAfterTheProof(t *testing.T) {
 			return nil
 		}
 		p, found := m.mkyPlan()
-		m.refused(p, found, "slot 83 of the root card root-a, serial 101, is not as it was before the plan was shown: run apply again")
+		m.refused(p, found, "slot 83 of the root card root-a is not as it was before the plan was shown: run apply again")
 	})
 }
 
@@ -397,7 +397,7 @@ func TestTheMainKeyCardsOfAStandby(t *testing.T) {
 				continue
 			}
 			p, found := s.mkyPlan()
-			s.refused(p, found, "the root card root-b, serial 202, was not found: the root card root-c, serial 303, is there")
+			s.refused(p, found, "the root card root-b was not found: the root card root-c is there")
 			if s.calledTimes("C:unlock") != 0 {
 				t.Error("the PIN was sent while its card was missing")
 			}
@@ -407,7 +407,7 @@ func TestTheMainKeyCardsOfAStandby(t *testing.T) {
 		s := msrNew(t, "B")
 		s.usb = &mrUSB{cards: []string{"303"}}
 		p, found := s.mkyPlan()
-		s.refused(p, found, "the root card root-b, serial 202, was not found: the root card root-c, serial 303, is there")
+		s.refused(p, found, "the root card root-b was not found: the root card root-c is there")
 		if len(s.changes) != 3 {
 			t.Errorf("%d questions", len(s.changes))
 		}

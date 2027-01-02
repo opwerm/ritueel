@@ -558,7 +558,7 @@ func (p *PlanOut) companyRenewalWords() []string {
 	}
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("%s with the key %s%s, on the root card %s, serial %s, row %d", does, esc(root.Label), test, esc(r.Card), esc(r.CardSerial), r.Row),
+		fmt.Sprintf("%s with the key %s%s, on the root card %s, row %d", does, esc(root.Label), test, esc(r.Card), r.Row),
 	}
 	leave, copied := "the other root card is not needed: leave it where it is kept", "the other root is copied byte for byte from "
 	if p.roots > 2 || r.VouchesFor != "" {

@@ -19,10 +19,10 @@ func loadTouchWords(touch string) string {
 // needs and what is asked; what the ceremony does not do; what it leaves out; the files; and last the plan digest.
 func (p *PlanOut) loadWords() []string {
 	l, esc := p.CardLoad, jsonset.EscapeExact
-	card, serial := esc(l.Card), esc(l.Serial)
+	card := esc(l.Card)
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("loads the encryption key on the card %s, serial %s: the key of its decryption slot", card, serial),
+		fmt.Sprintf("loads the encryption key on the card %s: the key of its decryption slot", card),
 		fmt.Sprintf("the key is the encryption subkey %s, generation %d", esc(l.Key.Fingerprint), l.Key.Generation),
 		fmt.Sprintf("its private half is in the backup %s, digest %s", esc(l.Key.Sealed.Path), esc(prefixOf(l.Key.Sealed.SHA256))),
 		"the touch setting of the decryption key is set to " + loadTouchWords(l.Touch),

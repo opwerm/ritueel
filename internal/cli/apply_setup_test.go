@@ -61,7 +61,7 @@ func stPlan(c *acCase, k *crCard) (path, digest string) {
 	if p.code != ExitOK {
 		c.t.Fatalf("the plan: (%d, %q)", int(p.code), p.stderr)
 	}
-	for _, want := range []string{"sets up the card day, serial " + crSerial, "press Enter alone if the card has the factory PIN", "leaves out"} {
+	for _, want := range []string{"sets up the card day", "press Enter alone if the card has the factory PIN", "leaves out"} {
 		if !strings.Contains(p.stderr, want) {
 			c.t.Errorf("the plan does not say %q:\n%s", want, p.stderr)
 		}

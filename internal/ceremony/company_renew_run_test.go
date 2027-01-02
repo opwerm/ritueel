@@ -169,7 +169,7 @@ func TestCwTheRenewalIsDueFourMonthsBeforeTheFirstEnd(t *testing.T) {
 	before := w.files()
 	plan, found := w.plan(due, "", "")
 	words := strings.Join(plan.Words(), "\n")
-	for _, want := range []string{"on the root card root-a, serial 101", "the other root card is not needed", "signatures: 3, each with one touch"} {
+	for _, want := range []string{"on the root card root-a", "the other root card is not needed", "signatures: 3, each with one touch"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the words lack %q:\n%s", want, words)
 		}
@@ -203,7 +203,7 @@ func TestCwAnotherCardNeedsAReason(t *testing.T) {
 	}
 	plan, _ := w.plan(now, "root-b", "root-a is at the other place")
 	words := strings.Join(plan.Words(), "\n")
-	if !strings.Contains(words, "on the root card root-b, serial 202") || !strings.Contains(words, "root-a is at the other place") {
+	if !strings.Contains(words, "on the root card root-b") || !strings.Contains(words, "root-a is at the other place") {
 		t.Errorf("%s", words)
 	}
 	if _, err := w.renew(now, "root-b", "root-a is at the other place"); err != nil {

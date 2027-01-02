@@ -25,7 +25,7 @@ type MainKeyCardName struct{ Card, Serial string }
 
 // words names the card in a sentence.
 func (c MainKeyCardName) words() string {
-	return "the root card " + jsonset.EscapeExact(c.Card) + ", serial " + jsonset.EscapeExact(c.Serial)
+	return "the root card " + jsonset.EscapeExact(c.Card)
 }
 
 // MainKeyCards is what is wrong with the connected cards before a birth goes on. Either Connected is set, or Missing is not empty.
@@ -99,7 +99,7 @@ func (s *mainRun) cardsAway() (*cardsAway, error) {
 			return nil, ownErr(err, "the serial number of the card %s is not one of a card; %s", jsonset.EscapeExact(c.Card), mainRunNothing)
 		}
 		if _, err = managementInfoOf(s.ctx, in.Management, serial); err == nil {
-			there = append(there, c.words()+", is there")
+			there = append(there, c.words()+" is there")
 			continue
 		}
 		gone, unread := cardIsAway(err)
@@ -142,9 +142,12 @@ func (s *mainRun) cardsAway() (*cardsAway, error) {
 	if len(missing) > 1 {
 		is, was = "are", "were"
 	}
-	names := strings.Join(missing, ", and ")
-	away.wanted = names + ", " + is + " wanted: " + found
-	away.gone = names + ", " + was + " not found: " + found
+	names := missing[len(missing)-1]
+	if n := len(missing) - 1; n > 0 {
+		names = strings.Join(missing[:n], ", ") + " and " + names
+	}
+	away.wanted = names + " " + is + " wanted: " + found
+	away.gone = names + " " + was + " not found: " + found
 	return away, nil
 }
 
@@ -178,8 +181,8 @@ func (s *mainRun) openSeen(i int) (MainKeyBirthCard, error) {
 	if err = guardCard(func() (e error) { st, e = card.Look(s.ctx); return e }); err != nil {
 		err = s.cardRefusal(k, err)
 	} else if slot := changedSlot(s.seen[i], st.Slots, nil); slot != "" {
-		err = ownf("slot %s of the root card %s, serial %s, is not as it was before the plan was shown: run apply again; %s",
-			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), mainRunNothing)
+		err = ownf("slot %s of the root card %s is not as it was before the plan was shown: run apply again; %s",
+			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), mainRunNothing)
 	}
 	if err != nil {
 		_ = guardCard(card.Close)

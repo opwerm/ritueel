@@ -31,20 +31,20 @@ func TestBirthCardsSaysWhatToPutInAndWhatToTakeOut(t *testing.T) {
 		change BirthCardChange
 		want   string
 	}{
-		"one missing": {BirthCardChange{All: both, Missing: both[1:]}, "Put in the root card root-b, serial 202.\n"},
+		"one missing": {BirthCardChange{All: both, Missing: both[1:]}, "Put in the root card root-b.\n"},
 		"a fourth card beside three": {BirthCardChange{All: three, Connected: 4},
 			"4 cards are connected. Leave the root cards root-0, root-a and root-b, and take out every other card.\n" +
 				"A YubiKey can type characters when it is touched. They would go into a question that has one try, such as the one for a PIN.\n"},
 		"a card with no name beside three": {BirthCardChange{All: three, Missing: both[1:], Unknown: true},
-			"Take out the card that is none of root-0, root-a, root-b: it takes no part in this birth.\nPut in the root card root-b, serial 202.\n"},
+			"Take out the card that is none of root-0, root-a, root-b: it takes no part in this birth.\nPut in the root card root-b.\n"},
 		"both missing": {BirthCardChange{All: both, Missing: both},
-			"Put in the root card root-a, serial 101.\nPut in the root card root-b, serial 202.\n"},
+			"Put in the root card root-a.\nPut in the root card root-b.\n"},
 		"a wrong card": {BirthCardChange{All: both, Missing: both[1:], TakeOut: []string{"day-a"}},
-			"Take out the card day-a: it takes no part in this birth.\nPut in the root card root-b, serial 202.\n"},
+			"Take out the card day-a: it takes no part in this birth.\nPut in the root card root-b.\n"},
 		"a card with no name": {BirthCardChange{All: both, Missing: both[1:], Unknown: true},
-			"Take out the card that is neither root-a nor root-b: it takes no part in this birth.\nPut in the root card root-b, serial 202.\n"},
+			"Take out the card that is neither root-a nor root-b: it takes no part in this birth.\nPut in the root card root-b.\n"},
 		"a port that was not read": {BirthCardChange{All: both, Missing: both[1:], Unread: "USB port 1-3: busy"},
-			"Put in the root card root-b, serial 202.\nNot every USB port could be read. USB port 1-3: busy.\n"},
+			"Put in the root card root-b.\nNot every USB port could be read. USB port 1-3: busy.\n"},
 		"a third card": {BirthCardChange{All: both, Connected: 3},
 			"3 cards are connected. Leave the root cards root-a and root-b, and take out every other card.\n" +
 				"A YubiKey can type characters when it is touched. They would go into a question that has one try, such as the one for a PIN.\n"},

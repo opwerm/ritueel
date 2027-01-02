@@ -519,7 +519,7 @@ func (m *mainMaker) look(ctx context.Context) error {
 		at := slices.IndexFunc(s.Slots, func(t rootcard.SlotState) bool { return t.Slot == p.Slot })
 		switch {
 		case strconv.FormatUint(uint64(s.Serial), 10) != p.Serial:
-			return ownf("the card given for %s is not the card of the plan, serial %s", p.Card, p.Serial)
+			return ownf("the card given for %s is not the card of the plan", p.Card)
 		case s.PIN.Factory != rootcard.No || s.PIN.TriesLeft < files.MainKeyPINTries:
 			return ownf("the root card %s needs a PIN of your own with %d tries left", p.Card, files.MainKeyPINTries)
 		case s.ManagementKeyFactory != rootcard.No:

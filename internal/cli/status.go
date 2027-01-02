@@ -190,14 +190,18 @@ func writeLost(b *strings.Builder, cards []status.Lost) {
 		if l.Live {
 			revoked = "a subkey of it is revoked, another one is still valid"
 		}
-		fmt.Fprintf(b, "card with serial %s: %s, and ritueel writes nothing more to it; a new card needs a new card file and new delegation names\n", jsonset.Escape(l.Serial), revoked)
+		named := "a card without a name"
+		if l.Card != "" {
+			named = "card " + jsonset.Escape(l.Card)
+		}
+		fmt.Fprintf(b, "%s: %s, and ritueel writes nothing more to it; a new card needs a new card file and new delegation names\n", named, revoked)
 		if l.HoldsKey {
 			b.WriteString("  it was loaded with the current encryption key, which is not revoked: raise encryption_generation in the root file to make a new one\n")
 		}
 		if l.Card == "" {
 			continue
 		}
-		fmt.Fprintf(b, "  the card file %s still has its serial: keep it or take it out; apply does not use it\n", jsonset.Escape(l.Card))
+		fmt.Fprintf(b, "  the card file %s still names it: keep it or take it out; apply does not use it\n", jsonset.Escape(l.Card))
 		if len(l.Delegations) > 0 {
 			fmt.Fprintf(b, "  these delegations still name it, and nothing is made for them: %s; take them out, and write new ones for the new card\n", jsonset.Escape(strings.Join(l.Delegations, ", ")))
 		}
@@ -211,7 +215,7 @@ func statusText(r *status.Result) string {
 	writeCompany(&b, r.Company)
 	if k := r.Key; k != nil {
 		if len(r.MainKeys) > 0 {
-			writeMainKeys(&b, r.MainKeys, r.CloudKeys, k.Test)
+			writeMainKeys(&b, r.MainKeys, r.CloudKeys, r.CardNames, k.Test)
 		} else {
 			fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
 			if k.Test {
@@ -282,7 +286,7 @@ func statusText(r *status.Result) string {
 		if w.Two {
 			next = "two sealed files wait, so the card may have either PIN: raise admin_pin_generation in its card file"
 		}
-		fmt.Fprintf(&b, "set-up of the card %s, serial %s, waits to be finished: %s\n", jsonset.Escape(w.Card), jsonset.Escape(w.Serial), next)
+		fmt.Fprintf(&b, "set-up of the card %s waits to be finished: %s\n", jsonset.Escape(w.Card), next)
 	}
 	for i, c := range r.Cards {
 		if i == maxClosedLines {
@@ -293,7 +297,7 @@ func statusText(r *status.Result) string {
 		if c.Waits {
 			says = "has no load of the current encryption key on this set-up recorded"
 		}
-		fmt.Fprintf(&b, "card %s, serial %s, %s\n", jsonset.Escape(c.Card), jsonset.Escape(c.Serial), says)
+		fmt.Fprintf(&b, "card %s %s\n", jsonset.Escape(c.Card), says)
 	}
 	writeLost(&b, r.Lost)
 	if r.Software {

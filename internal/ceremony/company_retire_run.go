@@ -241,7 +241,7 @@ func (s *companyRetireRun) proveCard(k *files.CompanyRetireSigner) error {
 // trust set. It sends nothing secret. The firmware is not held to policy.min_firmware: an old card may be the reason why its
 // key ends, and the key was born on this card.
 func (s *companyRetireRun) open(ctx context.Context, k *files.CompanyRetireSigner) error {
-	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.CardSerial)
+	name := jsonset.EscapeExact(k.Card)
 	_, number, err := serialOfCompanyCard(files.CompanyKeyPlan{Card: k.Card, Serial: k.CardSerial}, s.left())
 	if err != nil {
 		return err
@@ -264,7 +264,7 @@ func (s *companyRetireRun) open(ctx context.Context, k *files.CompanyRetireSigne
 	})
 	switch {
 	case st.Serial != number:
-		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card; %s", name, serial, s.left())
+		return refused(ReasonCardUnknown, "the card that was opened for the root card %s is not that card; %s", name, s.left())
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.spki[k.Label]):
 		return refused(ReasonCardUnknown, "the slot of the X.509 root key in row %d of the root card %s does not hold the key of the newest trust set; %s", k.Row, name, s.left())
 	case st.PIN.TriesLeft == 0:
@@ -292,7 +292,7 @@ func (s *companyRetireRun) bring(ctx context.Context, k *files.CompanyRetireSign
 		if !cardAway(err) || s.input.Swap == nil || n >= maxPassphraseTries {
 			return nil, s.cardRefusal(k, err)
 		}
-		s.console.Err("the root card %s, serial %s, is wanted: it was not found", jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.CardSerial))
+		s.console.Err("the root card %s is wanted: it was not found", jsonset.EscapeExact(k.Card))
 		if err := guardPrompt(func() error { return s.input.Swap(ctx, CompanySwap{Card: k.Card, Serial: k.CardSerial}) }); err != nil {
 			return nil, s.answered("the swap of the root cards", err)
 		}
@@ -309,9 +309,9 @@ func cardAway(err error) bool {
 func (s *companyRetireRun) cardRefusal(k *files.CompanyRetireSigner, err error) error {
 	name := jsonset.EscapeExact(k.Card)
 	if cardAway(err) {
-		return refused(ReasonRootAbsent, "the root card %s, serial %s, of the key %s was not found: every root key of the company signs the root list that ends one, "+
+		return refused(ReasonRootAbsent, "the root card %s of the key %s was not found: every root key of the company signs the root list that ends one, "+
 			"the one that ends too; plug it in and run apply again; if it is lost, revoke its key with ritueel revoke; %s",
-			name, jsonset.EscapeExact(k.CardSerial), jsonset.EscapeExact(k.Label), s.left())
+			name, jsonset.EscapeExact(k.Label), s.left())
 	}
 	return rootCardRefusal(name, k.CardSerial, err, s.left())
 }
@@ -347,8 +347,8 @@ func (s *companyRetireRun) sayTouch(k *files.CompanyRetireSigner) {
 		return
 	}
 	s.tell.sign()
-	s.console.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for the %s by the key %s",
-		x.N, s.plan.Touches, jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.CardSerial), jsonset.EscapeExact(x.Kind), jsonset.EscapeExact(k.Label))
+	s.console.Err("touch %d of %d: touch the root card %s when it blinks, for the %s by the key %s",
+		x.N, s.plan.Touches, jsonset.EscapeExact(k.Card), jsonset.EscapeExact(x.Kind), jsonset.EscapeExact(k.Label))
 	s.tell.waits()
 }
 
