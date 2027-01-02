@@ -105,7 +105,7 @@ func TestAzACertificateRootAfterAStoppedAdding(t *testing.T) {
 	now := co.now.AddDate(0, 3, 0)
 	w.noTouch = 3
 	_, err = w.add(now, nil)
-	saSays(t, w.stopped(err, before), "stopped at sign", "the root keys A and B lost nothing", "a label is never used again", "serial 303")
+	saSays(t, w.stopped(err, before), "stopped at sign", "the root keys A and B lost nothing", "a label is never used again", "of the card root-c")
 	w.lostNothing(before, keys)
 	w.noSecrets(err)
 	now = now.Add(time.Hour)

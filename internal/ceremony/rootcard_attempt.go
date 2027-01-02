@@ -272,7 +272,7 @@ func (s *rootCardRun) cardStep(state *secretState, before string, do func() (roo
 // proveKey checks the new management key on the card, with a touch.
 func (s *rootCardRun) proveKey() error {
 	s.tell.begin(LineCheckManagementKey, s.a.Card)
-	s.console.Err("next: touch the card now, when it blinks, to check the new management key")
+	s.console.Err("next: touch the card now when it blinks, to check the new management key")
 	if err := s.checkConsole(); err != nil {
 		return err
 	}
@@ -657,8 +657,8 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress, err error) 
 			"; that run asks for the PUK that the card had before the stopped adoption, and tries the new one first; if it says that the card has " +
 			"too few tries left, do what it says"
 	case w.ownPUK:
-		return "with the maker's tool, change the PUK that the card has to itself (ykman --device " + jsonset.EscapeExact(s.a.Serial) +
-			" piv access change-puk), which gives the tries back; if the " +
+		return "with the maker's tool, change the PUK that the card has to itself " +
+			"(ykman piv access change-puk with only this card plugged in), which gives the tries back; if the " +
 			"card refuses it, stop: one try is left, and a wrong PUK then blocks the PUK for good: send one more only if you are certain that the " +
 			"card has it; then " + finish + ", and type that PUK, not Enter"
 	case w.puk == secretKept && w.trySpent:

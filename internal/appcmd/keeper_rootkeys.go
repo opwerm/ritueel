@@ -42,6 +42,32 @@ func broughtPlanOf(a guide.Answers) (app.Plan, bool) {
 	return p, true
 }
 
+// The plan of a new pair of main keys of a GPG key names the card of the present published key, the two new root cards and the
+// new day-to-day card. The last day of the overlap, once it is given, stands in the member of what was lost, which such a plan
+// has no other use for.
+const goalNewPair = "new-pair"
+
+func pairAnswers(p app.Plan, a *guide.Answers) {
+	// a list of answers has two root cards: the card of the present standby is not one of the plan, and has a name beside the other
+	a.Goal, a.NewPlace = guide.GoalReplace, guide.PlaceCards
+	a.Names = guide.Names{Root: []string{p.Roots[0], p.Roots[0] + "-standby"}, NewPair: p.Roots[1:], NewDaily: p.Days[:1]}
+	if len(p.Days) > 1 {
+		a.Lost = p.Days[1]
+	}
+}
+
+func pairPlanOf(a guide.Answers) (app.Plan, bool) {
+	n := a.Names
+	if a.Goal != guide.GoalReplace || a.Key != guide.KeyGPG || a.Place != guide.PlaceCards || len(n.Root) != 2 || len(n.NewPair) != 2 || len(n.NewDaily) != 1 {
+		return app.Plan{}, false
+	}
+	p := app.Plan{Goal: goalNewPair, Roots: []string{n.Root[0], n.NewPair[0], n.NewPair[1]}, Days: []string{n.NewDaily[0]}}
+	if a.Lost != "" {
+		p.Days = append(p.Days, a.Lost)
+	}
+	return p, true
+}
+
 // rootKeyAnswers are the answers of such a plan.
 func rootKeyAnswers(p app.Plan, a *guide.Answers) {
 	a.Goal, a.Key = guide.GoalEnd, guide.KeyRoot

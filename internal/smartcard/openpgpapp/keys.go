@@ -134,6 +134,11 @@ func (s *Session) publicKey(p1 byte, slot Slot, algorithm Algorithm) (PublicKey,
 	if err != nil {
 		return PublicKey{}, err
 	}
+	return parsePublicKey(b, algorithm)
+}
+
+// parsePublicKey reads the object 7F49 of a key of one of the algorithms that the layer knows.
+func parsePublicKey(b []byte, algorithm Algorithm) (PublicKey, error) {
 	const what = "the public key"
 	root, err := tlv.ParseOne(b)
 	if err != nil {

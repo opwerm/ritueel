@@ -47,8 +47,7 @@ func TestCheckPINOfAHalfReadyCard(t *testing.T) {
 			}
 			// a card with both secrets of its own may be a card in use: nobody is told to empty it
 			halfReady := what != "cut after the management key"
-			reset := "ykman --device " + severaltest.Serial + " piv reset"
-			if strings.Contains(text, reset) != halfReady || strings.Contains(text, "leaves GPG keys and passkeys") != halfReady ||
+			if strings.Contains(text, severaltest.Serial) || strings.Contains(text, "ykman piv reset") != halfReady || strings.Contains(text, "leaves GPG keys and passkeys") != halfReady ||
 				strings.Contains(text, "Its keys are still on it") == halfReady {
 				t.Errorf("the words: %s", text)
 			}

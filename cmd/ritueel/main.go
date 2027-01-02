@@ -46,6 +46,7 @@ func main() {
 		Term:             os.Getenv("TERM"),
 		App:              computer,
 		Goals:            computer.Goals(),
+		Cards:            cli.CardHands{Plugs: usbreader.Plugs, Identify: usbreader.Identify, DayHand: computer.Readers.DayHand},
 	}
 	// without a home folder every command that is given --dir still works
 	if home, err := os.UserHomeDir(); err == nil {

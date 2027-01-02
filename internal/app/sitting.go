@@ -9,9 +9,14 @@ import (
 	"sync"
 	"time"
 
+	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/daycard"
+	"ritueel.id/ritueel/internal/folderoff"
 	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/smartcard/usbreader"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -64,6 +69,10 @@ type Config struct {
 	Fault func(error)
 	// Practice keeps the keys of "Practise with test cards", apart from those of Keeper. nil is a front that does not offer it.
 	Practice Keeper
+	// Home and Settings are the folders of the program that the page of a card reads, for the stopped plans: see
+	// [cardreset.Options]. CardOptions, when it is not nil, changes what the page of a card is read with, for a test.
+	Home, Settings string
+	CardOptions    func(cardreset.Options) cardreset.Options
 }
 
 // errStopped is the end of a goal because the person stopped it.
@@ -99,6 +108,21 @@ type Sitting struct {
 	// opened is the folder with keys that lies elsewhere and was chosen, and refusedFolder why one was not taken. See openkeys.go.
 	opened        *openedFolder
 	refusedFolder string
+	// off is the page of a folder that can be taken off the list, offFacts what was read for it, and offered is true while a
+	// folder of the list is not there or was not read. See folderoff.go.
+	off      *FolderOff
+	offFacts *folderoff.Facts
+	offered  bool
+	// cardPage is the page of one card, cardSeen what was read for it, and cardAsk an emptying that waits for its yes.
+	// The two memories keep no PIN: a digest only, so that the same wrong PIN is not sent twice. See cardpage.go.
+	cardPage *CardPage
+	cardSeen *cardSeen
+	cardAsk  *cardAsk
+	// emptying is true while a card is emptied, and lateWords is how one ended after the window was closed.
+	emptying      bool
+	lateWords     string
+	dayPINMemory  *daycard.PINMemory
+	rootPINMemory *rootcard.PINMemory
 	// job is the goal that is started, and lead ends it while it is led.
 	kind   Goal
 	job    Job
@@ -111,6 +135,10 @@ type Sitting struct {
 	life   context.Context
 	// seen hears each state, for a test: a page can miss one that is short. The lock is held.
 	seen func(View)
+	// blinking is the blink that runs, blinkView what the page says of it, and blinkFor how long it waits for a touch.
+	blinking  *blinkRun
+	blinkView *BlinkView
+	blinkFor  time.Duration
 	// pages are the Publish pages by their ids, order those of "Your keys", stepPage that of the step of now, and work what
 	// asks a server.
 	pages    map[string]*pubPage
@@ -139,7 +167,8 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 	if cfg.Fault == nil {
 		cfg.Fault = func(error) {}
 	}
-	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{}}
+	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{},
+		dayPINMemory: new(daycard.PINMemory), rootPINMemory: new(rootcard.PINMemory), blinkFor: 30 * time.Second}
 	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
 	book, err := cfg.Keeper.Read()
 	if err != nil {
@@ -162,6 +191,11 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 		s.dir = book.Plan.Dir
 	}
 	if err := s.look(ctx); err != nil {
+		if s.job != nil && s.dir != "" {
+			if _, unread := readFacts(ctx, book, s.dir); unread != nil {
+				return nil, &FolderError{Dir: s.dir, Err: err}
+			}
+		}
 		return nil, err
 	}
 	if s.job != nil {
@@ -182,8 +216,12 @@ func (s *Sitting) Watch(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var read sync.WaitGroup
 	read.Go(func() { s.cards.read(ctx) })
-	err := s.cfg.Readers.Watch(ctx, s.cards.told)
+	err := s.cfg.Readers.Watch(ctx, func(c usbreader.Change) {
+		s.cancelBlink() // a card that came is read, and one that left blinks no more
+		s.cards.told(c)
+	})
 	cancel()
+	s.cancelBlink()
 	read.Wait()
 	return err
 }
@@ -203,11 +241,18 @@ func (s *Sitting) look(ctx context.Context) error {
 func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	// the list that is read and the folder are those of one moment: practising changes both
 	s.mu.Lock()
-	keeper, practising, dir, idle := s.cfg.Keeper, s.practising, s.dir, s.job == nil
+	keeper, own, practising, dir, idle := s.cfg.Keeper, s.ownKeeper(), s.practising, s.dir, s.job == nil
 	s.mu.Unlock()
 	book, err := keeper.Read()
 	if err != nil {
 		return false, err
+	}
+	if practising { // the marks are in the person's own list. Without them here, unmarked still refuses the card.
+		real, err := own.Read()
+		if err != nil {
+			s.cfg.Fault(err)
+		}
+		book.NeverEmpty = real.NeverEmpty
 	}
 	f, err := s.read(ctx, book, dir)
 	if err != nil {
@@ -246,11 +291,13 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	if !practising {
 		practice = s.practiceSummary(ctx)
 	}
+	_, forgets := keeper.(forgetter)
+	offered := forgets && !practising && idle && folderNotRead(book, dirs)
 	nameOwners(owners)
 	tellApart(bundles)
 	s.update(func() {
 		if stale = s.dir != dir || s.practising != practising; !stale {
-			s.facts, s.owners, s.bundles, s.practice, s.unread = f, owners, bundles, practice, unread
+			s.facts, s.owners, s.bundles, s.practice, s.unread, s.offered = f, owners, bundles, practice, unread, offered
 			if idle {
 				s.order = pages
 			}
@@ -343,7 +390,8 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
 	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Concat(s.stoppedEnds(), s.leftNow(), s.publishLeft(), s.signingLeft()), Just: s.just, Choose: s.choose, Changes: s.changesView(),
-		Publish: s.publishFacts(), Practice: s.practice}
+		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage, Blink: s.blinkView,
+		NoBlink: s.cfg.Readers.Touch != nil && s.blinkOff()}
 	if s.goal != nil {
 		g := *s.goal
 		if p := s.pages[s.stepPage]; p != nil && p.published() {
@@ -415,12 +463,33 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		return err
 	}
 	switch a.word {
+	case actBlinkPick:
+		s.startBlink(blinkPick, "")
+		return nil
+	case actBlinkCard:
+		s.startBlink(blinkCard, a.card)
+		return nil
+	case actBlinkAll:
+		s.startBlink(blinkAll, "")
+		return nil
+	case actBlinkStop:
+		s.stopBlink()
+		return nil
+	}
+	s.stopBlink() // it has ended before any act begins
+	switch a.word {
 	case actLink:
 		return s.link(a.to)
 	case actSaveCalendar:
 		return s.saveCalendar(ctx)
 	}
+	if handled, err := s.folderOffAct(ctx, a); handled {
+		return err
+	}
 	if handled, err := s.openAct(ctx, a); handled {
+		return err
+	}
+	if handled, err := s.cardAct(a); handled {
 		return err
 	}
 	s.mu.Lock()
@@ -446,7 +515,7 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	case a.word == actStop && s.lead != nil:
 		s.lead(errStopped)
 		return nil
-	case (a.word == actStart || a.word == actChange) && s.job == nil:
+	case (a.word == actStart || a.word == actChange) && s.job == nil && s.lead == nil:
 		kind, job, err := readWish(a.want)
 		if err != nil {
 			return err
@@ -565,6 +634,9 @@ const (
 	// leftPublishEnded says that the files after the end of a key are not published yet. Key is the way of the key, and Publish the
 	// page of a GPG key, when there is one.
 	leftPublishEnded = "publish-ended"
+	// leftEndReplaced is the end of the main keys that a new pair replaced: Card is the card of the old published key, Key and
+	// Name the labels of that key and of its standby, and Day the last day of the overlap.
+	leftEndReplaced = "end-replaced"
 )
 
 // begin leads the goal on a goroutine of its own. The caller holds the lock.
@@ -660,6 +732,15 @@ func (l *Leader) drop(ctx context.Context) error {
 			if look := s.look(ctx); look != nil { // the page then says what is there now
 				return look
 			}
+			return err
+		}
+	}
+	if r, ok := s.job.(restorer); ok && ctx.Err() == nil {
+		if err := s.look(ctx); err != nil {
+			return err
+		}
+		if err := r.restore(l.Facts()); err != nil {
+			_ = l.halt(ctx, err)
 			return err
 		}
 	}

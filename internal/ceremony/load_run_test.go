@@ -166,7 +166,7 @@ func TestALoadKeyRunLoadsTheCard(t *testing.T) {
 	}
 	said := w.console.String()
 	for _, word := range []string{
-		"loads the encryption key on the card " + suCardFile + ", serial " + suSerial, k.Fingerprint, "a touch for every decryption",
+		"loads the encryption key on the card " + suCardFile, k.Fingerprint, "a touch for every decryption",
 		"main key and your key file are not used", "left as it is",
 	} {
 		if !strings.Contains(said, word) {

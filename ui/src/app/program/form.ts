@@ -4,6 +4,7 @@
 //
 // A View is JSON without null: a member that is not set is left out, and an empty list is a list.
 import type * as Aws from '../engine/aws';
+import type * as Cards from '../engine/cards';
 import type * as Changes from '../engine/changes';
 import type * as Choice from '../engine/choose';
 import type { TouchLine } from '../engine/lines';
@@ -49,6 +50,28 @@ const run = word<App.Run>({
   'renew-root': 1,
   'add-root-key': 1,
   'end-root-key': 1,
+});
+
+const cardPinName = word<Cards.CardPinName>({ piv: 1, puk: 1, management: 1, gpg: 1, 'gpg-admin': 1 });
+const cardEmptying = word<Cards.CardEmptying>({ empty: 1, 'gpg-on': 1 });
+const cardLine = members<Cards.CardLine>({ text, warn: maybe(flag) });
+const cardPage = members<Cards.CardPage>({
+  id: text,
+  name: text,
+  number: maybe(text),
+  busy: maybe(word<NonNullable<Cards.CardPage['busy']>>({ reading: 1, working: 1, emptying: 1 })),
+  why: list(text),
+  about: list(members<Cards.CardRow>({ name: text, text })),
+  parts: list(members<Cards.CardPart>({ name: text, lines: list(cardLine), summary: maybe(text), why: list(text), act: maybe(cardEmptying) })),
+  pins: list(members<Cards.CardPinRow>({ pin: cardPinName, name: text, text, test: maybe(flag), change: maybe(flag) })),
+  marked: maybe(flag),
+  markable: maybe(flag),
+  nameable: maybe(flag),
+  markLost: maybe(text),
+  waiting: maybe(text),
+  ask: list(cardLine),
+  askAct: maybe(cardEmptying),
+  said: maybe(members<Cards.CardSaid>({ words: text, why: list(text), warn: maybe(flag) })),
 });
 
 /* ---- cards and keys ---- */
@@ -235,6 +258,20 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'login-off': { card: text },
   'open-folder': {},
   'open-keys': {},
+  'folder-off-look': { path: text },
+  'folder-off': { path: text },
+  'blink-pick': {},
+  'blink-card': { card: text },
+  'blink-all': {},
+  'blink-stop': {},
+  'card-page': { card: text },
+  'card-name': { card: text, name: text },
+  'card-mark': { card: text },
+  'card-unmark': { card: text },
+  'card-pin': { card: text, pin: cardPinName, change: flag },
+  'card-empty': { card: text },
+  'card-gpg-on': { card: text },
+  'card-empty-yes': { card: text },
   'root-name': { name: text },
   'root-certificate-place': {},
   'root-certificate-save': {},
@@ -377,7 +414,7 @@ const changeSteps = {
   'card-back': { ...base, card: text, apartFrom: maybe(text), useNotSaved: maybe(text) },
   'end-key': { ...base, card: text, sure: texts },
   'old-cards': { ...base, cards: texts },
-  'overlap-day': { ...base, card: text },
+  'overlap-day': { ...base, card: text, gpg: maybe(flag) },
   'by-itself': { ...base, thing, lead: text, done: text, after: text, working: text, ready: text },
 };
 const placeSteps = {
@@ -607,6 +644,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'no-day-card': { key: text },
   'old-login': { card: text },
   'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }), publish: maybe(text) },
+  'end-replaced': { card: text, key: text, name: maybe(text), day: text },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
   'end-stopped': {
     why: word<Extract<Changes.ChangesLeft, { kind: 'end-stopped' }>['why']>({ lost: 1, end: 1, stolen: 1, elsewhere: 1 }),
@@ -668,7 +706,8 @@ const changes = members<Changes.ChangesView>({
     }),
   ),
   nextDay: thing,
-  folders: list(members<Changes.ChangesView['folders'][number]>({ owner: text, path: text })),
+  folders: list(members<Changes.ChangesView['folders'][number]>({ owner: text, path: text, off: maybe(flag) })),
+  off: maybe(members<NonNullable<Changes.ChangesView['off']>>({ owner: text, path: text, lines: texts, why: maybe(text), done: maybe(texts) })),
   settings: text,
   backups: texts,
   done: list(members<Changes.ChangesView['done'][number]>({ day: text, text })),
@@ -746,4 +785,7 @@ export const view: Check<App.View> = members<App.View>({
   publish: maybe(list(facts)),
   choose: maybe(chooseView),
   practice: maybe(members<App.PracticeView>({ folders: texts, cards: texts })),
+  cardPage: maybe(cardPage),
+  blink: maybe(members<Cards.BlinkView>({ of: word<Cards.BlinkView['of']>({ pick: 1, card: 1, all: 1 }), on: maybe(flag), waits: texts, found: maybe(text), lines: texts })),
+  noBlink: maybe(flag),
 });

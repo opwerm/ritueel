@@ -12,21 +12,21 @@ import (
 // last the plan digest. The words are Proposed.
 func (p *PlanOut) setupWords() []string {
 	s, esc := p.CardSetup, jsonset.EscapeExact
-	card, serial := esc(s.Card), esc(s.Serial)
+	card := esc(s.Card)
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 	}
 	tries, asked := daycard.MinTries, "the Admin PIN that the card has now"
 	if f := s.Finishes; f == nil {
 		lines = append(lines,
-			fmt.Sprintf("sets up the card %s, serial %s: a new Admin PIN of its OpenPGP application, generation %d", card, serial, s.Generation),
-			fmt.Sprintf("sets a random Admin PIN on the card %s; it is sealed in the bundle first; you will not know it", serial),
+			fmt.Sprintf("sets up the card %s: a new Admin PIN of its OpenPGP application, generation %d", card, s.Generation),
+			fmt.Sprintf("sets a random Admin PIN on the card %s; it is sealed in the bundle first; you will not know it", card),
 			"you type the passphrase of the sealed file twice, at the terminal; "+setupPassphraseWords(s.Published),
 			"the sealed file is written and opened with that passphrase before the card is changed")
 	} else {
 		tries, asked = daycard.FinishTries, "the Admin PIN that the card had before the stopped set-up"
 		lines = append(lines,
-			fmt.Sprintf("finishes the stopped set-up of the card %s, serial %s: its Admin PIN of generation %d", card, serial, s.Generation),
+			fmt.Sprintf("finishes the stopped set-up of the card %s: its Admin PIN of generation %d", card, s.Generation),
 			"the stopped run may have set its new PIN; this run sets that same PIN, and you will not know it",
 			fmt.Sprintf("the PIN is in the sealed file %s, digest %s", esc(f.Path), esc(prefixOf(f.SHA256))),
 			"that file opens with the passphrase that you typed for it in the stopped run")

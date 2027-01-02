@@ -264,7 +264,7 @@ func TestCompanyHalfBornKeysAreDeletedFirst(t *testing.T) {
 		t.Errorf("%+v", b)
 	}
 	words := strings.Join(append(companyHalfBornWords(a), companyHalfBornWords(z)...), "\n")
-	for _, want := range []string{"slot 86, public key not read", "slot 89", "serial 202, slot 87", "a confirmation of its own"} {
+	for _, want := range []string{"slot 86, public key not read", "slot 89", "slot 87", "a confirmation of its own"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("no %q in %s", want, words)
 		}

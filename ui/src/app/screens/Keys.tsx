@@ -34,11 +34,12 @@ function Practice({ folders, cards }: PracticeView) {
       <H2 className="mb-[.15em] text-[1.375rem] font-medium">Practice.</H2>
       <p className="mb-2">These are test keys of a practice run. They are not your keys.</p>
       <p className="mb-2">
-        Cards you practised with: <Mono>{cards.join(', ')}</Mono>. A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that
-        part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is.
+        Cards you practised with: <Mono>{cards.join(', ')}</Mono>. ritueel empties the GPG part of a card itself: on the page of the card, or with “ritueel cards reset NAME gpg”. What ritueel does not empty, such as the PIV part, is emptied with the program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that
+        part for ever. Do it with a spare card only. Before a reset with ykman, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is.
       </p>
       <p>
-        When you do not need the files, delete their {folders.length > 1 ? 'folders' : 'folder'}:{' '}
+        When you do not need the files, first take {folders.length > 1 ? 'each folder' : 'the folder'} off ritueel’s list, with “ritueel files forget FOLDER” in a terminal. Then delete{' '}
+        {folders.length > 1 ? 'the folders' : 'the folder'}:{' '}
         {folders.map((folder) => (
           <Mono key={folder}>{folder}</Mono>
         ))}
@@ -48,7 +49,10 @@ function Practice({ folders, cards }: PracticeView) {
 }
 
 function FirstDay() {
-  const ended = useView().just?.ended;
+  const { just, changes } = useView();
+  const ended = just?.ended;
+  // A folder that is not there shows no key, and the page of the files is the way to take it off the list.
+  const listed = changes?.folders.some((folder) => folder.off);
   return (
     <section className="grid items-center gap-10 sm:grid-cols-[minmax(0,1fr)_300px]">
       <div>
@@ -72,6 +76,11 @@ function FirstDay() {
         <Quiet>
           <TextLink to={to.area('practise')}>Practise with test cards</TextLink>
         </Quiet>
+        {listed && (
+          <Quiet>
+            <TextLink to={to.area('files')}>Folders on your list</TextLink>
+          </Quiet>
+        )}
       </div>
       <div className="-rotate-7 max-sm:hidden">
         <Art thing={{ name: '', kind: 'card', role: 'new' }} />

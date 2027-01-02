@@ -55,8 +55,11 @@ A card:
 | `colour` | `blue`, `gold`, `rose`, `teal`, `slate`, `olive` or `plum`. Absent when it has none. |
 | `look` | The name of the cover on the card, as you picked it. Absent when you said none. |
 | `note` | Your own words about the card. Absent when you said none. |
+| `never_empty` | `true` when you marked the card "Never empty this card". Absent when you did not. Any other value, `false` too, is a fault. |
 
 `look` and `note` are each 1 to 30 characters that can be seen, with single spaces inside and no six digits in a row. A character that prints as nothing, such as U+3164 or U+2800, is refused. What is wrong with a card of the list is said by its place in the list, such as "card 2 of the list", and never by its serial number. They help you to tell your cards apart and prove nothing ([record 0038](../decisions/0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md)). You say them when a new card is set up, or with `ritueel cards look NAME`. A card can have them without a name. They do not come back when the list is built again.
+
+`never_empty` belongs to the serial number, so a card without a name can have it ([record 0042](../decisions/0042-a-person-marks-a-card-that-is-never-emptied.md)). ritueel empties no part of such a card, and does not take it as a new card, because a set-up changes its PINs. All else works as before. To take the mark away you type the name of the card, or its role when it has no name. Another name, another look or a new practice leaves the mark. When the list cannot be read, ritueel empties no card.
 
 ## When something is wrong
 
@@ -64,7 +67,27 @@ A card:
 - **The list is missing or damaged.** The commands show what they find in the default place, say so, and change nothing. A folder in another place is not found this way: name it with `--dir`.
 - **A later version of ritueel wrote it.** It is not damaged, and an older version never writes over it.
 
-`ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back.
+`ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back. The marks "Never empty this card" do not come back either: ritueel says so once, and you set them again.
+
+## Taking a folder off the list
+
+`ritueel files forget DIR`, and "Take this folder off the list" at the foot of "Files and settings" in `ritueel app`, remove one folder from the list. **No file of the folder is deleted.** The names, looks and notes of cards stay, because the cards still exist. An owner stays in the list, also with no folder.
+
+**What it costs.** ritueel empties no card that a folder of the list needs ([record 0037](../decisions/0037-a-card-is-emptied-by-a-goal-of-its-own.md), rules 8 and 9). For a folder that is off the list, ritueel no longer knows its keys and no longer warns about them. ritueel can then empty these cards, after a longer yes. That deletes the keys for ever. Take a folder off only when you know that its keys are not needed, or when they can never be ended.
+
+**Before the yes** you see the owner, the folder, the names of its cards and how many keys in use it holds (test keys are not counted). A folder that is not there or cannot be read can be taken off too. Of a folder that cannot be read whole, ritueel says why, and what it could read: "at least" so many keys, and a ceremony that is not closed. The yes is the name of the owner. At a terminal you type it after the words. In the app you type it on the question page. For a name that cannot be typed safely, both ask for the words `take it off`.
+
+**An unfinished plan** of a folder that is not there or cannot be read ends with it, because nobody can go on with it. ritueel says so before the yes. A plan that cannot be read is not deleted: ritueel names the file `plan.json`, which you move away by hand first. A plan of another folder stays.
+
+**When it is refused.** While a plan that you did not finish, or a ceremony that stopped and is not closed, belongs to a folder that can be read: go on with it or end it first. Also while the plan of the owner cannot be read, and when the list changed since you saw the facts.
+
+**A folder in the default place** is still read before a card is emptied, also after it is off the list. To end that too, move the folder out of the default place.
+
+**A folder of a practice** is on the list of practising. `ritueel files forget` looks there too. Take it off before you delete it.
+
+**When the app does not start** because the folder of an unfinished plan is damaged, it names the `ritueel files forget` command for that folder.
+
+**To add a folder again**, use "Use my keys on another computer" in `ritueel app`.
 
 ## The unfinished plan
 

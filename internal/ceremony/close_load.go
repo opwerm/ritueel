@@ -17,7 +17,7 @@ func (f *closeFacts) loads() bool { return f.plan.CardLoad != nil }
 func (f *closeFacts) loadLines() []string {
 	l, esc := f.plan.CardLoad, jsonset.EscapeExact
 	lines := []string{
-		fmt.Sprintf("the stopped ceremony loads the encryption key %s on the card %s, serial %s", esc(l.Key.Fingerprint), esc(l.Card), esc(l.Serial)),
+		fmt.Sprintf("the stopped ceremony loads the encryption key %s on the card %s", esc(l.Key.Fingerprint), esc(l.Card)),
 		"the card may hold that key, the key that it held, or none, and the touch setting of its decryption slot may have changed",
 		"the closing record lists no file: a load writes none",
 	}

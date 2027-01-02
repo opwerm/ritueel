@@ -309,8 +309,8 @@ func (r *RootSigner) Open(ctx context.Context) (crypto.Signer, error) {
 	}
 	inner, at, err := r.open(ctx)
 	if err != nil {
-		return nil, r.stop(at, fmt.Sprintf("the root card %s, serial %s, did not open for its signatures: %s",
-			jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), causeText(err)), err)
+		return nil, r.stop(at, fmt.Sprintf("the root card %s did not open for its signatures: %s",
+			jsonset.EscapeExact(r.in.Card), causeText(err)), err)
 	}
 	r.opened++
 	return &rootSigner{r: r, open: r.opened, inner: inner}, nil
@@ -364,8 +364,8 @@ func (r *RootSigner) touch() {
 		r.in.Touched()
 		return
 	}
-	r.in.Say("touch %d of %d: touch the root card %s, serial %s, when it blinks, to sign %s", r.touches, r.in.Touches,
-		jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), jsonset.Escape(r.armed))
+	r.in.Say("touch %d of %d: touch the root card %s when it blinks, to sign %s", r.touches, r.in.Touches,
+		jsonset.EscapeExact(r.in.Card), jsonset.Escape(r.armed))
 	r.in.tell.waits()
 }
 

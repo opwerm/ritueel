@@ -175,8 +175,8 @@ func (r *run) confirmSlotDeletes(keys []MainKeyHalfBorn, prompt deletePrompt) er
 		if !k.Recorded {
 			known = "which the stopped birth history/" + esc(k.Ceremony) + " did not record"
 		}
-		r.console.Err("  the key %s on the card %s, serial %s, slot %s, public key SHA-256 %s, %s: its key is lost for good",
-			esc(k.Label), esc(k.Card), esc(k.Serial), esc(k.Slot), k.PublicKeySHA256, known)
+		r.console.Err("  the key %s on the card %s, slot %s, public key SHA-256 %s, %s: its key is lost for good",
+			esc(k.Label), esc(k.Card), esc(k.Slot), k.PublicKeySHA256, known)
 	}
 	want := DeleteAnswer(keys)
 	if err := r.checkConsole(); err != nil {

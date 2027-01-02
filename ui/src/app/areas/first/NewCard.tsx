@@ -26,7 +26,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
       <>
         <H1>{`Plug in ${NTH[step.nth - 1] ?? 'another'} new card.`}</H1>
         <Lead>
-          {`It becomes ${name}. Use an empty card. If it holds keys, ritueel stops and changes nothing. A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that part for ever. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is. The guide “Prepare a root card” in the files of ritueel shows a reset and its check.${cards.some((c) => c.name) ? ' Your other cards can stay plugged in.' : ''}`}
+          {`It becomes ${name}. Use an empty card. If it holds keys, ritueel stops and changes nothing. ritueel empties the GPG part of a card itself: on the page of the card, or with “ritueel cards reset NAME gpg”. What ritueel does not empty, such as the PIV part, is emptied with the program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that part for ever. Before a reset with ykman, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is. The guide “Prepare a root card” in the files of ritueel shows a reset and its check.${cards.some((c) => c.name) ? ' Your other cards can stay plugged in.' : ''}`}
         </Lead>
         {now.stop?.why === 'unplugged' && <Note>The card was unplugged. Plug it in again.</Note>}
       </>

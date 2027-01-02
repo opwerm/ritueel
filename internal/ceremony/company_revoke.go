@@ -688,7 +688,7 @@ func (s *revokeSigners) open(ctx context.Context, k files.CompanyKeyPlan) error 
 	at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Row == int(k.Row) && x.Column == port.PurposeX509Root })
 	switch {
 	case uint64(st.Serial) != n:
-		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card", name, jsonset.EscapeExact(k.Serial))
+		return refused(ReasonCardUnknown, "the card that was opened for the root card %s is not that card", name)
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.p.draft.SignerSPKI(k.Label)):
 		return refused(ReasonCardUnknown, "the slot of the X.509 root key in row %d of the root card %s does not hold the key of the newest trust set", k.Row, name)
 	case st.PIN.TriesLeft == 0:
@@ -701,7 +701,7 @@ func (s *revokeSigners) open(ctx context.Context, k files.CompanyKeyPlan) error 
 
 // bring opens the card of the key. When two or more cards sign, a card that is not there is asked for, maxPassphraseTries times at most.
 func (s *revokeSigners) bring(ctx context.Context, k files.CompanyKeyPlan, open func() (RootSignCard, error)) (RootSignCard, error) {
-	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
+	name := jsonset.EscapeExact(k.Card)
 	for n := 0; ; n++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -714,7 +714,7 @@ func (s *revokeSigners) bring(ctx context.Context, k files.CompanyKeyPlan, open 
 		if !away || len(s.p.stay) < 2 || s.in.Swap == nil || n >= maxPassphraseTries {
 			return nil, s.cardRefusal(k, err)
 		}
-		s.in.Env.Out.Err("the root card %s, serial %s, is wanted: it was not found", name, serial)
+		s.in.Env.Out.Err("the root card %s is wanted: it was not found", name)
 		if err := guardPrompt(func() error { return s.in.Swap(ctx, CompanySwap{Card: k.Card, Serial: k.Serial}) }); err != nil {
 			return nil, (&run{ctx: ctx}).answered("the swap of the root cards", err)
 		}
@@ -723,19 +723,19 @@ func (s *revokeSigners) bring(ctx context.Context, k files.CompanyKeyPlan, open 
 
 // cardRefusal is the refusal of the card that must sign. One that is not there may be lost too, so its words say what is left then.
 func (s *revokeSigners) cardRefusal(k files.CompanyKeyPlan, err error) error {
-	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
+	name := jsonset.EscapeExact(k.Card)
 	if away := errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard); away && len(s.p.stay) > 1 {
-		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
+		s.in.Env.Out.Err("if the root card %s is lost too:", name)
 		left := slices.DeleteFunc(slices.Clone(s.p.stay), func(x files.CompanyKeyPlan) bool { return x.Label == k.Label })
 		twoKeysLost(s.in.Env.Out, s.p.key.Label, k.Label, left, func(label string) string { return files.Digest(s.p.draft.SignerSPKI(label)) }, s.p.past.made.CertificateOnly)
-		return refused(ReasonRootAbsent, "the root card %s, serial %s, of the key %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
+		return refused(ReasonRootAbsent, "the root card %s of the key %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
 			"every key that stays signs the list, and nothing was written; if this card is lost too, this version cannot take two keys off the list, "+
-			"and what is left to do by hand is said above", name, serial, k.Label)
+			"and what is left to do by hand is said above", name, k.Label)
 	} else if away {
-		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
+		s.in.Env.Out.Err("if the root card %s is lost too:", name)
 		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly, false)
-		return refused(ReasonRootAbsent, "the root card %s, serial %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
-			"if it is lost too, no key can sign, and what is left to do by hand is said above", name, serial)
+		return refused(ReasonRootAbsent, "the root card %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
+			"if it is lost too, no key can sign, and what is left to do by hand is said above", name)
 	}
 	return revokeWords(rootCardRefusal(name, k.Serial, err, companyRevokeNothing))
 }
@@ -824,7 +824,7 @@ func (s *revokeSigners) sign(ctx context.Context, d revocationDraft) ([]CompanyF
 				signer, e = s.card.Signer(ctx, d.SignerSPKI(label), func() {
 					if m < len(touches) { // the draft asks for no signature more
 						n++
-						s.in.Env.Out.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for %s", n, all, name, jsonset.EscapeExact(k.Serial), touches[m])
+						s.in.Env.Out.Err("touch %d of %d: touch the root card %s when it blinks, for %s", n, all, name, touches[m])
 					}
 					m++
 				})

@@ -138,22 +138,43 @@ func (f *Facts) dayCards() (out []string) {
 	return out
 }
 
+// oldDayCards are the day-to-day cards with keys under the main key that a new pair replaced, in the order of their names.
+func (f *Facts) oldDayCards() (out []string) {
+	for name, c := range f.Cards {
+		if c.Old && !c.Keys {
+			out = append(out, name)
+		}
+	}
+	slices.SortFunc(out, strings.Compare)
+	return out
+}
+
+// oldStandby is the card of the standby of the main key that a new pair replaced, "" for none.
+func (f *Facts) oldStandby() string {
+	if f.Pair == nil || f.Pair.Standby == "" {
+		return ""
+	}
+	return f.Labels[f.Pair.Standby]
+}
+
 /* ---- the sheets ---- */
 
 // ChangesView are the facts that the sheets of the keys and of the cards are written from.
 type ChangesView struct {
-	Today     CalendarDay     `json:"today"`
-	TodayText string          `json:"todayText"`
-	Keys      List[KeyFacts]  `json:"keys"`
-	Cards     List[CardSheet] `json:"cards"`
-	NextDay   Thing           `json:"nextDay"`
-	Folders   List[Who]       `json:"folders"`
-	Settings  string          `json:"settings"`
-	Backups   List[string]    `json:"backups"`
-	Done      List[Who]       `json:"done"`
+	Today     CalendarDay        `json:"today"`
+	TodayText string             `json:"todayText"`
+	Keys      List[KeyFacts]     `json:"keys"`
+	Cards     List[CardSheet]    `json:"cards"`
+	NextDay   Thing              `json:"nextDay"`
+	Folders   List[ListedFolder] `json:"folders"`
+	Settings  string             `json:"settings"`
+	Backups   List[string]       `json:"backups"`
+	Done      List[Who]          `json:"done"`
 	// Found is the folder that "Use my keys on another computer" looks at, and Refused why one was not taken.
 	Found   *FoundKeys `json:"found,omitempty"`
 	Refused string     `json:"refused,omitempty"`
+	// Off is the folder that "Take this folder off the list" is about.
+	Off *FolderOff `json:"off,omitempty"`
 }
 
 // CalendarDay is a day in the calendar. The month counts from 1.
@@ -218,8 +239,11 @@ type KeyCard struct {
 	Others List[string] `json:"others"`
 }
 
-// ChangedPlace is a place where a new key can be made. This version has none.
-type ChangedPlace struct{}
+// ChangedPlace is a place where a new key can be made. This version has one: root cards, for the main keys of a GPG key.
+type ChangedPlace struct {
+	Place string `json:"place"`
+	Thing Thing  `json:"thing"`
+}
 
 // CardSheet are the facts of one card.
 type CardSheet struct {
@@ -327,6 +351,10 @@ func (s *Sitting) changesView() *ChangesView {
 				sheets[name] = bothSheets(sheet, sheets[name])
 			}
 		}
+		// a new pair of main keys, when no other replacement goes on
+		if f.Pair == nil && (f.Brought == nil || f.Brought.Ended) && f.Ended[f.Published] == "" {
+			main.Places = List[ChangedPlace]{{Place: placeCards, Thing: Thing{Name: freeRootName(f), Kind: KindCard, Role: RoleRoot, Colour: colourOf(RoleRoot, 0)}}}
+		}
 		v.Keys = append(v.Keys, main)
 		if b := f.Brought; b != nil && !b.Ended {
 			old := KeyFacts{ID: owner + broughtKeyID, Kind: broughtTile, Way: wayGPG, Place: fromFile, Names: List[string]{"old key"},
@@ -350,8 +378,16 @@ func (s *Sitting) changesView() *ChangesView {
 				sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
 			}
 		}
+		// A report of a loss says what to type: the window does not end the keys of these cards itself.
+		for _, name := range f.oldDayCards() {
+			id := owner + "/" + name
+			v.Keys = append(v.Keys, KeyFacts{ID: id, Kind: "day", Way: wayGPG, Place: placeCards, Names: List[string]{name}, Things: List[Thing]{f.thing(name)}})
+			if ours(name) {
+				sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys under your old main key, on " + name}}, Lost: &WouldEnd{Keys: 1}}
+			}
+		}
 	}
-	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" {
+	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" && s.off == nil && !s.offered {
 		return nil
 	}
 	// in the order of the list of cards, so that the state is the same each time
@@ -369,6 +405,7 @@ func (s *Sitting) changesView() *ChangesView {
 		v.Found = &found
 	}
 	v.Refused = s.refusedFolder
+	v.Folders, v.Off = s.listedFolders(), s.off
 	return v
 }
 

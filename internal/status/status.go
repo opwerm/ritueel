@@ -259,6 +259,8 @@ type Result struct {
 	Cards []CardKey
 	// Lost are the cards whose subkeys were revoked, in the order of their serials. They are facts.
 	Lost []Lost
+	// CardNames are the names of the card files by serial number, for words that name a card.
+	CardNames map[string]string
 	// Findings are the findings, highest level first.
 	Findings []Finding
 	// Info are the information lines, in a fixed order.
@@ -346,6 +348,7 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 			res.CloudKeys[fingerprint] = place.KeyARN
 		}
 	}
+	res.CardNames = cardNames(fsys)
 	res.nameLost(fsys)
 	res.liveOnLost(fsys, in.State, now)
 	if err := res.judgeRenewal(ctx, fsys, in.State, now.UTC()); err != nil {
@@ -353,6 +356,21 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	}
 	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(b.Level.rank(), a.Level.rank()) })
 	return res, nil
+}
+
+// cardNames reads the names of the card files by serial number. A file that cannot be read names nothing.
+func cardNames(fsys fsx.FS) map[string]string {
+	names, err := wanted.ListCardNames(fsys)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		if card, err := wanted.LoadCard(fsys, name); err == nil {
+			out[card.SerialKey()] = name
+		}
+	}
+	return out
 }
 
 // maxSetupsLooked is the most open attempts whose plans are read to say that they are set-ups of cards.

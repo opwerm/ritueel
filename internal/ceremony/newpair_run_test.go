@@ -263,7 +263,7 @@ func TestTheBirthOfANewPair(t *testing.T) {
 	}
 	words := strings.Join(p.Words(), "\n")
 	for _, s := range []string{
-		"they replace your published key B", "the three root cards are plugged in at the same time", "the root card root-a, serial 101, and its PIN",
+		"they replace your published key B", "the three root cards are plugged in at the same time", "the root card root-a and its PIN",
 		"card root-a: 2, for signatures only; nothing on it is changed", "card root-d: 7, of them 3 to set up the key", "card root-e: 6, of them 3 to set up the key",
 		"the key B is ended only after that day, and only when signing, sign-in and encryption work under the new key", "the overlap ends on " + npUntil,
 	} {

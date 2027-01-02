@@ -417,7 +417,7 @@ func TestCompanyBirthInARowAfterAClosedOne(t *testing.T) {
 				return
 			}
 			if len(left) != 6 || next.CompanyBirth.Keys[0].Row != 4 || next.CompanyBirth.Keys[0].HalfBorn != nil || next.CompanyBirth.Keys[1].HalfBorn != nil ||
-				!strings.Contains(all, said) || !strings.Contains(all, "not deleted: slot 86 of the card root-b, serial 202") || strings.Contains(all, "at most") {
+				!strings.Contains(all, said) || !strings.Contains(all, "not deleted: slot 86 of the card root-b") || strings.Contains(all, "at most") {
 				t.Errorf("%+v %s", left, all)
 			}
 		})
@@ -639,9 +639,9 @@ THIS IS A TEST ROOT (TEST ONLY): its names, certificates and armoured files say 
 signed into the certificates and keys: the company's name Example and the release address release@example.org
 apply runs it at a terminal, with --revocation-dir
 have ready:
-  the root card root-a, serial 101, row 3, with its PIN
+  the root card root-a, row 3, with its PIN
   its answer requests/card-secrets-root-a/card-secrets-root-a.card-secrets.age and the hand-over passphrase of that answer
-  the root card root-b, serial 202, row 3, with its PIN
+  the root card root-b, row 3, with its PIN
   its answer requests/card-secrets-root-b/card-secrets-root-b.card-secrets.age and the hand-over passphrase of that answer
   two sheets of paper for each recovery key and a pen, and about 10 minutes for each key: you write each paper by hand, two copies, and type both back
   a place for each copy: one copy of each paper goes to each of the two places where the cards are kept
@@ -649,7 +649,7 @@ have ready:
   a passphrase for the file of the backup recovery pair in software, not used elsewhere in this run: write it on paper, never in the password manager that holds the file
   an empty folder outside the bundle for --revocation-dir
 the factory PIN is never sent; the answer files are deleted by hand after the birth
-key A: card root-a, serial 101, row 3
+key A: card root-a, row 3
   certificate name: Example Root A (TEST ONLY)
   user ID: Example Release Root A (TEST ONLY) <release@example.org>
   made at 2026-11-26T12:00:00Z, which fixes the fingerprint; the certificate and the primary end 2029-11-26T12:00:00Z
@@ -659,7 +659,7 @@ key A: card root-a, serial 101, row 3
   the card needs 3 tries left of its PIN, a PIN that you set, the slots of row 3 empty, and firmware 5.7.4 or later
   OTP, the one-time password application, must be off on the card
   the PUK of the answer is proven on the card; a wrong PUK costs one of its tries
-key B: card root-b, serial 202, row 3
+key B: card root-b, row 3
   certificate name: Example Root B (TEST ONLY)
   user ID: Example Release Root B (TEST ONLY) <release@example.org>
   made at 2026-11-26T12:00:00Z, which fixes the fingerprint; the certificate and the primary end 2029-11-26T12:00:00Z

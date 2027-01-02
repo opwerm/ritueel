@@ -86,7 +86,7 @@ func TestAMainKeyStandbyBirthThroughTheCommandRuns(t *testing.T) {
 	}
 	for _, want := range []string{
 		"The passphrase of the key file A, your adopted main key", "It is used to certify the new standby key",
-		"This is the new standby key:", "key D, on the root card root-c, serial 303: ",
+		"This is the new standby key:", "key D, on the root card root-c: ",
 	} {
 		if !strings.Contains(term.written, want) {
 			t.Errorf("the terminal does not say %q: %q", want, term.written)

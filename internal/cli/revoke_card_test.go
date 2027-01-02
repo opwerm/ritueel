@@ -264,7 +264,7 @@ func TestRevokeCardTheLifeOfALostDayCardOfThePublishedKey(t *testing.T) {
 	if r.code != ExitOK {
 		t.Fatalf("revoke: (%d, %q)", int(r.code), r.stderr)
 	}
-	for _, want := range []string{"revokes the subkeys of the card with serial " + crSerial, "the encryption subkey is not revoked",
+	for _, want := range []string{"revokes the subkeys of the card day", "the encryption subkey is not revoked",
 		"touch 1 of 2: touch the root card", "touch 2 of 2", "publish the changed certificate", "make the new card with new delegations"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("revoke does not say %q:\n%s", want, r.stderr)
@@ -274,9 +274,9 @@ func TestRevokeCardTheLifeOfALostDayCardOfThePublishedKey(t *testing.T) {
 		t.Error("the PIN is in the output")
 	}
 	l.after("the revocation", "sign auth", "nothing to apply")
-	lcStatus(l, []string{"card with serial " + crSerial + ": its subkeys are revoked", "raise encryption_generation",
-		"the card file day still has its serial", "these delegations still name it, and nothing is made for them: auth-b, sign-b"},
-		"card day, serial")
+	lcStatus(l, []string{"card day: its subkeys are revoked", "raise encryption_generation",
+		"the card file day still names it", "these delegations still name it, and nothing is made for them: auth-b, sign-b"},
+		"card day has ")
 	revoked := lcRevoked(c, "B")
 	if len(revoked) != 2 {
 		t.Fatalf("revoked subkeys of B: %v", revoked)
@@ -340,7 +340,7 @@ func TestRevokeCardTheLifeOfALostDayCardOfThePublishedKey(t *testing.T) {
 	l.after("the new encryption key", "unloaded", "loads the encryption key on the card "+toCard)
 	l.run(true, ekPass, stPass)
 	l.after("the load of the new key", "nothing", "nothing to apply")
-	lcStatus(l, []string{"card with serial " + crSerial + ": its subkeys are revoked"}, "raise encryption_generation", "these delegations")
+	lcStatus(l, []string{"card day: its subkeys are revoked"}, "raise encryption_generation", "these delegations")
 	lcGnuPG(c, "B", revoked)
 }
 
@@ -376,7 +376,7 @@ func TestRevokeCardTheLifeOfALostCardOfTheAdoptedKey(t *testing.T) {
 	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
 		t.Fatalf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
-	if s := m.k.do(nil, nil, "status"); !strings.Contains(s.stdout, "card with serial "+crSerial+": its subkeys are revoked") {
+	if s := m.k.do(nil, nil, "status"); !strings.Contains(s.stdout, "card day: its subkeys are revoked") {
 		t.Errorf("status:\n%s", s.stdout)
 	}
 	revoked := lcRevoked(c, "A")

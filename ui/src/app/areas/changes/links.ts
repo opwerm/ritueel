@@ -17,6 +17,7 @@ export const link = {
   add: (owner: string, way: Way, ...page: string[]) => to.area('add', owner, way, ...page),
   files: to.area('files'),
   open: to.area('open'),
+  folderOff: to.area('folder-off'),
   practise: (way: Way) => to.area('practise', way),
   /** The root signs an intermediate, or again for a service that has a certificate. `id` is a key of the owner of the root. */
   sign: (id: string, service?: string) => to.area('sign', cut(id)[0], 'root', ...(service === undefined ? [] : [service])),

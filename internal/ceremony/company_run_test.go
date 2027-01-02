@@ -409,7 +409,7 @@ func (w *crunW) stoppedWords(err error) string {
 	}
 	for _, at := range w.held() {
 		serial, slot, _ := strings.Cut(at, "/")
-		if !strings.Contains(words, "slot "+slot+" of the card root-") || !strings.Contains(words, "serial "+serial) {
+		if !strings.Contains(words, "slot "+slot+" of the card "+map[string]string{"101": "root-a", "202": "root-b"}[serial]) {
 			w.t.Errorf("%s holds a key and is not named: %s", at, words)
 		}
 	}
@@ -487,7 +487,7 @@ func TestCompanyRunSaysWhatStandsAfterAStop(t *testing.T) {
 					}
 				}
 			}
-		}, []string{"stopped at sign", "slot 88 of the root card root-b, serial 202, changed during the signatures", "11 signatures were made",
+		}, []string{"stopped at sign", "slot 88 of the root card root-b changed during the signatures", "11 signatures were made",
 			"no revocation file and no removal authorisation was written: those that were signed are lost with this run"}},
 		"the first placeholder": {call("202/86 placeholder"), []string{"stopped at birth", "close the attempt with ritueel close "}},
 		"a key":                 {call("101/87 make"), []string{"may exist in slot 87 of the card root-a", "; then make a new plan"}},
@@ -506,7 +506,7 @@ func TestCompanyRunSaysWhatStandsAfterAStop(t *testing.T) {
 					}
 				}
 			}
-		}, []string{"stopped at sign", "slot 88 of the root card root-a, serial 101, changed during the signatures", "5 signatures were made"}},
+		}, []string{"stopped at sign", "slot 88 of the root card root-a changed during the signatures", "5 signatures were made"}},
 		"the folder outside is gone": {func(w *crunW) {
 			w.before = func(c string) error {
 				if c == "101/89 agree" {

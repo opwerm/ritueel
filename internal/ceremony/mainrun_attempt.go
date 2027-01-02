@@ -205,8 +205,8 @@ func (s *mainRun) sayTouch(t MainKeyTouch) {
 		}
 		what = fmt.Sprintf("for signature %d: %s of %s by the key %s", t.N, kind, jsonset.EscapeExact(t.Subject), jsonset.EscapeExact(t.Label))
 	}
-	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.plan.Touches-int64(s.skipped),
-		jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Serial), what)
+	s.console.Err("touch %d of %d: touch the card %s when it blinks, %s", s.touches, s.plan.Touches-int64(s.skipped),
+		jsonset.EscapeExact(t.Card), what)
 	s.tell.waits()
 }
 

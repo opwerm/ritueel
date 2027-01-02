@@ -33,7 +33,7 @@ func TestACompanyRootThroughTheCommandIsRenewed(t *testing.T) {
 		}
 	}
 	if r := k.do(nil, "apply", "--plan-only", "--with", "root-b", "--reason", "root-a is away"); r.code != ExitOK ||
-		!strings.Contains(r.stderr, "on the root card root-b, serial 202") || !strings.Contains(r.stderr, "root-a is away") {
+		!strings.Contains(r.stderr, "on the root card root-b") || !strings.Contains(r.stderr, "root-a is away") {
 		t.Errorf("--with: (%d, %q)", int(r.code), r.stderr)
 	}
 

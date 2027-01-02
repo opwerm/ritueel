@@ -23,7 +23,24 @@ const (
 	driverPath  = "atoom.id/key/yubikey"
 	// appDir is the app, which opens a root card for its PIN and for no work with a key.
 	appDir = "internal/app"
+	// viewDir judges what was read of a card. It knows the form of a reading and opens no card.
+	viewDir = "internal/cardview"
+	// readerDir reads the PIV part of a card for the page of a card, the test of a PIN and the emptying of a part.
+	readerDir = "internal/pivread"
+	// resetDir empties a part of a card. It gets what is in the PIV part from readerDir and never opens a root card.
+	resetDir = "internal/cardreset"
 )
+
+// opening are the only names of this package that the code of readerDir may use. JobTestPIN is the one job whose rule allows
+// reads alone. That no try of a PIN is sent there is held by the interface that it keeps an open card in.
+var opening = []string{"Open", "Options", "JobTestPIN", "State", "ErrNoCard", "ErrFirmware"}
+
+// readings are the only names of this package that the code and the tests of viewDir may use: the types of a reading and
+// their constants. None of them opens a card, sends a command or names a job.
+var readings = []string{
+	"State", "SlotState", "Secret", "Answer", "NotReported", "Yes", "No",
+	"Certificate", "NoCertificate", "Placeholder", "OtherCertificate",
+}
 
 // simulated are the packages that hold a card or a maker that is not one.
 var simulated = []string{
@@ -31,9 +48,10 @@ var simulated = []string{
 }
 
 // findings returns what one source file does that this package forbids: an import of this package by a program
-// that is neither a ceremony nor the app, a job of the app with a root card that is not its PIN, an import of the driver outside of this package and its test support, a simulated card or
-// maker in a program, a call of ForTest in a program, and a start of the driver on the devices of the machine in a
-// test or in the test support.
+// that is neither a ceremony nor the app nor cardview nor pivread, a name in cardview that is not one of a reading, a name in
+// pivread that is not needed to open a card for reads, a job of the app with a root card that is not its PIN, an import of
+// the driver outside of this package and its test support, a simulated card or maker in a program, a call of ForTest in a
+// program, and a start of the driver on the devices of the machine in a test or in the test support.
 func findings(t *testing.T, path, src string) []string {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
@@ -52,7 +70,7 @@ func findings(t *testing.T, path, src string) []string {
 			t.Fatal(err)
 		}
 		switch {
-		case p == cardPath && program && dir != "internal/ceremony" && dir != appDir:
+		case p == cardPath && program && dir != "internal/ceremony" && dir != appDir && dir != viewDir && dir != readerDir:
 			out = append(out, "import "+p)
 		case (p == driverPath || strings.HasPrefix(p, driverPath+"/")) && dir != cardDir && !support:
 			out = append(out, "import "+p)
@@ -74,6 +92,10 @@ func findings(t *testing.T, path, src string) []string {
 			x, ok := s.X.(*ast.Ident)
 			switch {
 			case !ok:
+			case dir == viewDir && x.Name == names[cardPath] && !slices.Contains(readings, s.Sel.Name):
+				out = append(out, x.Name+"."+s.Sel.Name)
+			case program && dir == readerDir && x.Name == names[cardPath] && !slices.Contains(opening, s.Sel.Name):
+				out = append(out, x.Name+"."+s.Sel.Name)
 			case (test || support) && x.Name == names[driverPath] && s.Sel.Name == "New":
 				out = append(out, x.Name+".New")
 			case program && x.Name == names[cardPath] && s.Sel.Name == "ForTest":
@@ -166,6 +188,8 @@ func TestTheTestSupportPanicsInAProgram(t *testing.T) {
 	for _, tc := range []struct{ dir, file, function string }{
 		{cardDir, "fortest.go", "ForTest"},
 		{supportDir, "guard.go", "init"},
+		{readerDir, "fortest.go", "ForTest"},
+		{resetDir, "fortest.go", "ForTest"},
 	} {
 		f, err := parser.ParseFile(token.NewFileSet(), tc.file, testrepo.Read(t, tc.dir, tc.file), 0)
 		if err != nil {
@@ -207,6 +231,23 @@ func TestTheScanFinds(t *testing.T) {
 		"a ceremony":             {"internal/ceremony/x.go", "package ceremony\n" + card, 0},
 		"the app sets a PIN":     {appDir + "/x.go", "package app\n" + card + "\nvar _ = rootcard.JobSetPIN", 0},
 		"another job of the app": {appDir + "/x.go", "package app\n" + card + "\nvar _ = rootcard.JobAdopt", 1},
+		"the view of a reading": {viewDir + "/x.go", "package cardview\n" + card +
+			"\nfunc f(s rootcard.State) bool { return s.Slots[0].Key == rootcard.Yes && s.Slots[0].Certificate == rootcard.Placeholder }", 0},
+		"the view opens a card":       {viewDir + "/x.go", "package cardview\n" + card + "\nvar _, _ = rootcard.Open(nil, o)", 1},
+		"the view has a card":         {viewDir + "/x.go", "package cardview\n" + card + "\nfunc f(c *rootcard.Card) { c.Close() }", 1},
+		"the view names a job":        {viewDir + "/x.go", "package cardview\n" + card + "\nvar _ = rootcard.JobTestPIN", 1},
+		"the view under another name": {viewDir + "/x.go", "package cardview\nimport r \"" + cardPath + "\"\nvar _ = r.Options{}", 1},
+		"the view with a dot import":  {viewDir + "/x.go", "package cardview\nimport . \"" + cardPath + "\"", 1},
+		"a test of the view":          {viewDir + "/x_test.go", "package cardview\n" + card + "\nvar _, _ = rootcard.Open(nil, o)", 1},
+		"a folder below the view":     {viewDir + "/sub/x.go", "package sub\n" + card, 1},
+		"the package of the reset":    {resetDir + "/x.go", "package cardreset\n" + card, 1},
+		"the reader opens a card": {readerDir + "/x.go", "package pivread\n" + card +
+			"\nfunc f() (rootcard.State, error) { c, err := rootcard.Open(nil, rootcard.Options{Job: rootcard.JobTestPIN}); return rootcard.State{}, err }", 0},
+		"the reader has another job":  {readerDir + "/x.go", "package pivread\n" + card + "\nvar _ = rootcard.JobChangePIN", 1},
+		"the reader has a whole card": {readerDir + "/x.go", "package pivread\n" + card + "\nfunc f(c *rootcard.Card) { c.Close() }", 1},
+		"the reader has a memory":     {readerDir + "/x.go", "package pivread\n" + card + "\nvar _ rootcard.PINMemory", 1},
+		"a folder below the reader":   {readerDir + "/sub/x.go", "package sub\n" + card, 1},
+
 		"a test":                 {"internal/cli/x_test.go", "package cli\n" + card, 0},
 		"the driver elsewhere":   {"internal/ceremony/x.go", "package ceremony\n" + driver, 1},
 		"the driver here":        {cardDir + "/x.go", "package rootcard\n" + driver + "\nvar _ = yubikey.New", 0},

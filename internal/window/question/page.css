@@ -78,6 +78,7 @@ strong { font-weight: 600; }
 section { max-width: 62ch; margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 2px solid var(--rule); background: var(--paper); }
 ol { margin: 0; padding-left: 1.5em; }
 li { margin: 0 0 0.35em; overflow-wrap: anywhere; }
+li.warn { color: var(--crit); font-weight: 600; }
 
 dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1.25rem; max-width: 62ch; margin: 0 0 1.25rem; }
 dt { color: var(--dim); grid-column: 1; }

@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import type { Left, LeftKind, Run, StepKind } from '../engine/types';
 import type { Area, RunWords, StepProps, TouchStep } from './area';
 import { aws } from './aws';
+import { cards } from './cards';
 import { changes } from './changes';
 import { first } from './first';
 import { places } from './places';
@@ -10,7 +11,7 @@ import { publish } from './publish';
 import { root } from './root';
 import { use } from './use';
 
-export const AREAS: Record<string, Area> = { first, publish, changes, root, places, use, aws };
+export const AREAS: Record<string, Area> = { first, publish, changes, root, places, use, aws, cards };
 const all = Object.values(AREAS);
 
 /** The page of a step, or nothing when it is not built yet. */

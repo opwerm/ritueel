@@ -149,12 +149,12 @@ func TestCloseCompanyBirthStoppedAtTheCards(t *testing.T) {
 		words []string
 	}{
 		"the first placeholder": {ccCall("202/86 placeholder"), []string{
-			"the X.509 root key of the label B may exist in slot 86 of the card root-b, serial 202",
+			"the X.509 root key of the label B may exist in slot 86 of the card root-b",
 			"its PIN was not changed", "the closing record lists sealed/cards/root-a-", "writes into the folder of --revocation-dir only after every signature",
 			"the labels in root_keys of ritueel.yaml can stay as they are", "keep them until a birth has its record"}},
 		"a key": {ccCall("101/87 make"), []string{
 			"the OpenPGP primary key of the label A may exist in slot 87 of the card root-a",
-			"the X.509 root key of the label B exists in slot 86 of the card root-b, serial 202: public key SHA-256 "}},
+			"the X.509 root key of the label B exists in slot 86 of the card root-b: public key SHA-256 "}},
 		"the recovery proof": {ccCall("101/89 agree"), []string{
 			"the backup recovery key of the label A exists in slot 89 of the card root-a", ", not proven to agree", ", proven to agree"}},
 	} {

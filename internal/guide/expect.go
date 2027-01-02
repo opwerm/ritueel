@@ -713,6 +713,24 @@ func (l *list) replaceRootKey() {
 	}))
 }
 
+// replaceMainKeys is a new pair of main keys of a GPG key on cards: the new keys are born on two new root cards while the present
+// published key signs for them on its own card, a new day-to-day card gets its keys under the new published key, and after the
+// day of the overlap the old pair is ended with the revocation files that were saved when it was made.
+func (l *list) replaceMainKeys() {
+	a := l.a
+	pub, standby, old := a.Names.NewPair[0], a.Names.NewPair[1], a.Names.Root[0]
+	ready := l.you(KindWriteWanted, "", l.you(KindPrepareCards, ""))
+	adopted := []string{l.adoptRootCard(pub, ready), l.adoptRootCard(standby, ready)}
+	made := l.add(Step{
+		Kind: KindMakeMainKeys, At: AtCard, Change: files.ChangeMakeMainKey, Card: pub, After: adopted,
+		Cards: l.only(old, pub, standby), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
+	})
+	day, s := a.Names.NewDaily[0], signer{card: pub}
+	keys := l.dailyKeys(day, s, l.you(KindKeepRevocationFiles, "", made))
+	loaded := l.loadMailKey(day, l.mailKey(s, keys))
+	l.finish(false, l.add(Step{Kind: KindEndOldKey, At: AtFile, Change: files.ChangeRevokeMainKey, After: []string{loaded}, Command: "ritueel revoke"}))
+}
+
 // endRootKey is the end of a root key that was replaced, after its overlap: every root card signs the list without it.
 func (l *list) endRootKey() {
 	l.finish(false, l.add(Step{

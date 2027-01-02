@@ -96,9 +96,11 @@ export function OverlapDay({ step }: StepProps<'overlap-day'>) {
   if (!today) return null;
   return (
     <>
-      <H1>{`Until which day should ${label(step.card)} sign too?`}</H1>
+      <H1>{step.gpg ? `Until which day should your old key on ${label(step.card)} stay valid?` : `Until which day should ${label(step.card)} sign too?`}</H1>
       <Lead>
-        {`Until that day both root keys sign. Every machine that trusts your root needs the new root certificate before it ends. Only you know how long that takes, so ritueel proposes no day.`}
+        {step.gpg
+          ? 'Until that day your old and your new key are both valid, so others have time to move to the new one. Only you know how long that takes, so ritueel proposes no day.'
+          : 'Until that day both root keys sign. Every machine that trusts your root needs the new root certificate before it ends. Only you know how long that takes, so ritueel proposes no day.'}
       </Lead>
       <form
         ref={form}

@@ -91,7 +91,7 @@ func TestAnApplyUnderThePublishedKeyThroughTheCommandRuns(t *testing.T) {
 		t.Errorf("%d entries at the terminal: %q", term.asked, term.written)
 	}
 	at := 0
-	for _, want := range []string{"The PIN of the root card root-a, serial 101", "Passphrase of the sealed file sealed/cards/day-", "PIN"} {
+	for _, want := range []string{"The PIN of the root card root-a", "Passphrase of the sealed file sealed/cards/day-", "PIN"} {
 		i := strings.Index(term.written[at:], want)
 		if i < 0 {
 			t.Fatalf("the terminal does not ask for %q in this order: %q", want, term.written)

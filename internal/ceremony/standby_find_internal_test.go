@@ -126,10 +126,10 @@ func TestNewStandbyAfterATakeover(t *testing.T) {
 	}
 	words := strings.Join(p.Words(), "\n")
 	pbHas(t, words,
-		"makes one new standby main key, D, on the root card root-3, serial "+nsSerial,
+		"makes one new standby main key, D, on the root card root-3",
 		"your published key C ("+w.b.Fingerprint("C")+") certifies it on its root card root-2",
 		"your adopted key A ("+w.b.Fingerprint("A")+") certifies it too, from its key file", "the key A itself ends at "+b.Adopted.Ends,
-		"the root card root-3, serial "+nsSerial+", its PIN and its sealed file",
+		"the root card root-3, its PIN and its sealed file",
 		"the key file of A and its passphrase", "you are asked for, in this order:\n  the passphrase of the sealed file of the root card root-3\n  the PIN of the root card ",
 		"signatures: 5;", "  1: primary-self-signature of D/user-id-1 by key D", "  4: openpgp-vouch of D/user-id-1 by key C",
 		"  5: openpgp-vouch of D/user-id-1 by key A", "touches: 7;", "card root-3: 6, of them 3 to set up the key", "and 3 for signatures",

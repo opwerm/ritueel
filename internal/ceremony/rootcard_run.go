@@ -317,8 +317,8 @@ func (s *rootCardRun) openRootError(err error) error {
 	name := jsonset.EscapeExact(s.a.Card)
 	switch {
 	case errors.Is(err, rootcard.ErrNoCard), errors.Is(err, rootcard.ErrWrongCard):
-		return refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: plug it in and run apply again; %s",
-			name, jsonset.EscapeExact(s.a.Serial), rootCardKept)
+		return refused(ReasonCardUnknown, "the root card %s was not found: plug it in and run apply again; %s",
+			name, rootCardKept)
 	case errors.Is(err, rootcard.ErrFirmware):
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s; %s%s", name, files.RootCardFirmware, rootCardKept, anotherCard)
 	case errors.Is(err, rootcard.ErrFactory):
@@ -347,15 +347,15 @@ func (s *rootCardRun) openCard() error {
 
 // checkCard is everything of the card that can refuse without a change. It reads only and sends no secret. The card stays open.
 func (s *rootCardRun) checkCard() error {
-	s.console.Err("this apply needs the root card %s, serial %s, plugged in; it stays in until the run says that it is done",
-		jsonset.EscapeExact(s.a.Card), jsonset.EscapeExact(s.a.Serial))
+	s.console.Err("this apply needs the root card %s plugged in; it stays in until the run says that it is done",
+		jsonset.EscapeExact(s.a.Card))
 	info, err := s.managementInfo(s.ctx)
 	switch {
 	case errors.Is(err, openpgpapp.ErrWrongSerial):
 		return s.openRootError(rootcard.ErrWrongCard)
 	case err != nil:
-		return cardError(fmt.Errorf("the root card %s, serial %s, could not be read: plug it in and run apply again; it needs firmware %s or newer; %s: %w",
-			jsonset.EscapeExact(s.a.Card), jsonset.EscapeExact(s.a.Serial), files.RootCardFirmware, rootCardKept, err))
+		return cardError(fmt.Errorf("the root card %s could not be read: plug it in and run apply again; it needs firmware %s or newer; %s: %w",
+			jsonset.EscapeExact(s.a.Card), files.RootCardFirmware, rootCardKept, err))
 	}
 	if otpOn(info) && (info.Locked || info.ResetBlocked != 0) {
 		return &BackendError{Msg: "the card does not let its one-time password application (OTP) be switched off, because it is locked or must be reset; " + rootCardNothing}
@@ -406,14 +406,12 @@ func (s *rootCardRun) pukTriesLow(left int) string {
 	start += "after a stopped adoption the card may have the new PUK, which " + path + " holds, or the one that it had before, and ritueel does not know which; "
 	switch {
 	case left >= 2:
-		return start + "with the maker's tool, change the PUK to itself (ykman --device " + jsonset.EscapeExact(s.a.Serial) +
-			" piv access change-puk), which gives the tries back: first with the PUK " +
+		return start + "with the maker's tool, change the PUK to itself (ykman piv access change-puk with only this card plugged in), which gives the tries back: first with the PUK " +
 			"of before; if the card refuses that, one try is left, and a wrong PUK then blocks the PUK for good: send one more only if you are " +
 			"certain that the card has it; `age -d " + path + "` shows the new one, the value of puk, after its passphrase: it shows the new PUK and " +
 			"management key on your screen, so do not send them to a file or a log; then run apply again; " + rootCardNothing
 	case left == 1:
-		return start + "only one try is left, and a wrong PUK blocks the PUK for good: send one, with ykman --device " +
-			jsonset.EscapeExact(s.a.Serial) + " piv access change-puk, only if you are " +
+		return start + "only one try is left, and a wrong PUK blocks the PUK for good: send one, with ykman piv access change-puk and only this card plugged in, only if you are " +
 			"certain that the card has it; `age -d " + path + "` shows the new one; " + rootCardNothing
 	}
 	return start + "the card does not say that a try is left: send no PUK to it, and keep " + path + " and its passphrase; " + rootCardNothing

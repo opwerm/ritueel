@@ -16,10 +16,31 @@ const (
 	noKeyToEnd     = "ritueel keys end works on a replaced root key and on the old GPG key that you brought along. You have neither."
 )
 
-// Replace leads a person to a new root key beside the present ones.
+// Replace leads a person to a new root key beside the present ones, or to a new pair of main keys of a GPG key.
 func Replace(ctx context.Context, s Setup) (Done, error) {
 	return lead(ctx, s, wayChange, func(ctx context.Context, w *walker, v app.View) error {
-		return w.rootKey(ctx, v, "replace", "Which root key does the new one replace?")
+		keys := gpgKeys(v)
+		if len(keys) == 0 {
+			return w.rootKey(ctx, v, "replace", "Which root key does the new one replace?")
+		}
+		var names []string
+		for _, k := range keys {
+			names = append(names, "the main keys of the GPG key with the cards "+strings.Join(k.Names, " and ")+", both at once")
+		}
+		roots := rootKeys(v)
+		for _, k := range roots {
+			names = append(names, k.name)
+		}
+		i, err := w.pick("What do you want to replace?", names)
+		if err != nil {
+			return err
+		}
+		if i < len(keys) {
+			return w.change(ctx, app.ChangesWant{Goal: "replace", Key: keys[i].ID, Place: "cards"})
+		}
+		k := roots[i-len(keys)]
+		w.rootOnly = true
+		return w.change(ctx, app.ChangesWant{Goal: "replace", Key: k.key, Card: k.card, Place: "cards"})
 	})
 }
 
@@ -124,7 +145,11 @@ func (w *walker) rootKey(ctx context.Context, v app.View, goal, question string)
 
 // overlapDay asks the last day on which the old root key signs beside the new one. There is no usual day.
 func (w *walker) overlapDay(ctx context.Context, step *app.OverlapDayStep) error {
-	w.c.say("Until which day shall the old root key on %s sign too? Your slowest machine must have the new files by then.", w.labels(ctx, []string{step.Card})[0])
+	if step.Gpg {
+		w.c.say("Until which day shall your old key on %s be valid beside the new one? Only you know who has to move to the new one, and how long that takes.", w.labels(ctx, []string{step.Card})[0])
+	} else {
+		w.c.say("Until which day shall the old root key on %s sign too? Your slowest machine must have the new files by then.", w.labels(ctx, []string{step.Card})[0])
+	}
 	for range tries {
 		w.c.say("Type the day as year-month-day, for example 2028-03-01, or type stop.")
 		line, err := w.c.line()

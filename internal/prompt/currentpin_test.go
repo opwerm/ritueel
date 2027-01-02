@@ -18,7 +18,7 @@ func TestTheCurrentAdminPINIsTypedOrAnEmptyAnswer(t *testing.T) {
 		if err != nil || empty != tc.empty || value(pin) != tc.typed || term.reads != 1 || term.restores != 1 {
 			t.Errorf("%d characters: %v, empty %v, %d reads", len(tc.typed), err, empty, term.reads)
 		}
-		if want := "H,W" + fmt.Sprintf(currentAdminQuestion, "day-a", "7") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
+		if want := "H,W" + fmt.Sprintf(currentAdminQuestion, "day-a") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
 			t.Errorf("the calls were %q", term.log)
 		}
 		if !pmZero(term.handed) {
@@ -44,7 +44,7 @@ func TestTheAdminPINBeforeASetUp(t *testing.T) {
 		if !errors.Is(err, tc.want) || empty != tc.empty || value(pin) != typed || term.restores != 1 || !pmZero(term.handed) {
 			t.Errorf("%d characters: %v, empty %v", len(tc.typed), err, empty)
 		}
-		if want := "H,W" + fmt.Sprintf(beforeSetUpQuestion, "day-a", "7") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
+		if want := "H,W" + fmt.Sprintf(beforeSetUpQuestion, "day-a") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
 			t.Errorf("the calls were %q", term.log)
 		}
 		pin.Wipe()

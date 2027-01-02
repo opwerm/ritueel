@@ -450,6 +450,19 @@ With one try left, ritueel sends no PIN to the card any more. If you are sure of
 
 The exit codes are those of the other card commands: 0 the card took the PIN; 2 no such root card, or no terminal; 3 the card was not found; 4 a wrong PIN, too few tries or a factory PIN; 1 another fault.
 
+## One card: show, test, change, empty
+
+*Built, and tried on simulated cards only.* A card has a page in `ritueel app` (Cards, a card, "See what is on it"), and the same acts at a terminal: [`ritueel cards show`, `test`, `change`, `reset`, `name` and `keep`](/reference/cli/#commands). Both give the same facts and ask the same yes.
+
+- A typed PIN is sent once, and none to a card with one try or none. A value that the card says is the factory one is changed, not tested.
+- The PUK and the GPG admin PIN of a card for which a folder keeps them in a locked file are not typed.
+- Only the GPG part can be emptied. The yes is the name of the card and, when ritueel does not know a key on it, a second line. A card that holds a key in use, a card that a stopped plan names and a marked card are refused.
+- "Never empty this card" is a mark in your list. To take it away you type the name of the card.
+
+## Make a card blink
+
+*Only the blinking itself was tried on real cards.* `ritueel app` makes a card blink over its passkey part, so that part must be on over USB and your user must be allowed to open the card's `/dev/hidraw*` node, which a Linux desktop with the usual udev rules for security keys gives to the person at the screen. A card that cannot blink is picked with a click in the list.
+
 ## A locked PIN of a root card
 
 *Built, and tried with made-up cards only.* After three wrong PINs a root card is locked: it takes no PIN, also not the right one. **What is unchanged:** the keys are still on the card, and nothing was signed. `ritueel cards unlock CARD` at a terminal gives the card a new PIN with the PUK that the adoption sealed ([record 0003](../decisions/0003-root-cards.md), rules 21 and 23). ritueel never shows the PUK.

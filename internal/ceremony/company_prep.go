@@ -135,10 +135,10 @@ type companyPrep struct {
 }
 
 // say announces a touch of the card, with its number in the whole birth.
-func (s *companyPrep) say(card, serial, what string) {
+func (s *companyPrep) say(card, _, what string) {
 	s.touches++
-	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.touchesInAll,
-		jsonset.EscapeExact(card), jsonset.EscapeExact(serial), what)
+	s.console.Err("touch %d of %d: touch the card %s when it blinks, %s", s.touches, s.touchesInAll,
+		jsonset.EscapeExact(card), what)
 }
 
 // stands is the look at the context and at the console before a change, a PIN or a touch.
@@ -371,7 +371,7 @@ func (s *companyPrep) bring(ctx context.Context, k files.CompanyKeyPlan, nothing
 		away, unread := cardIsAway(err)
 		switch {
 		case !away && nothing == "":
-			return nil, ownErr(err, "the root card %s, serial %s, could not be read: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+			return nil, ownErr(err, "the root card %s could not be read: %s", name, causeText(err))
 		case !away:
 			return nil, rootCardRefusal(name, k.Serial, err, nothing)
 		}
@@ -383,14 +383,14 @@ func (s *companyPrep) bring(ctx context.Context, k files.CompanyKeyPlan, nothing
 		for _, other := range slices.Concat(s.birth.Keys, s.others) {
 			if other.Serial != k.Serial && cardThere(ctx, s.input.Management, other.Serial) {
 				ask.HeldCard, ask.HeldSerial = other.Card, other.Serial
-				there = "the root card " + jsonset.EscapeExact(other.Card) + ", serial " + jsonset.EscapeExact(other.Serial) + ", is there"
+				there = "the root card " + jsonset.EscapeExact(other.Card) + " is there"
 				break
 			}
 		}
 		if unread != nil {
 			there += "; not every port could be read. " + unread.Ports
 		}
-		card := fmt.Sprintf("the root card %s, serial %s, ", name, jsonset.EscapeExact(k.Serial))
+		card := fmt.Sprintf("the root card %s ", name)
 		return &cardsAway{wanted: card + "is wanted: " + there, gone: card + "was not found: " + there,
 			ask: func() error { return s.input.Prompts.SwapCard(ctx, ask) }}, nil
 	})
@@ -484,8 +484,8 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 	}
 	s.touches++
 	s.tell.begin(LineCheckManagementKey, k.Card)
-	s.console.Err("touch %d of %s%d: touch the root card %s, serial %s, when it blinks, to check its management key",
-		s.touches, most, s.touchesInAll, name, jsonset.EscapeExact(k.Serial))
+	s.console.Err("touch %d of %s%d: touch the root card %s when it blinks, to check its management key",
+		s.touches, most, s.touchesInAll, name)
 	if err := s.checkConsole(); err != nil {
 		return nil, err
 	}
@@ -542,7 +542,7 @@ func checkCompanyCard(k files.CompanyKeyPlan, serial uint32, st rootcard.State) 
 			"%s", name, tries, wayToPINTries(name, st.PIN.TriesLeft))
 	case st.PUK.TriesLeft < tries:
 		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PUK left, and ritueel sends a PUK only then: "+
-			"use the PUK once with the maker's tool (ykman --device %d piv access change-puk, the PUK to itself), which gives the tries back", name, tries, serial)
+			"use the PUK once with the maker's tool (ykman piv access change-puk with only this card plugged in, the PUK to itself), which gives the tries back", name, tries)
 	case st.PIN.Factory != rootcard.No:
 		return backend(ReasonPINDefault, "the root card %s has the factory PIN, or does not say: set your own PIN with ykman first", name)
 	case st.PUK.Factory != rootcard.No || st.ManagementKeyFactory != rootcard.No:
@@ -586,7 +586,7 @@ func checkCompanySlots(k files.CompanyKeyPlan, st rootcard.State) error {
 }
 
 // companyPUKRefusal is the error of a PUK that the card did not take or was not given.
-func companyPUKRefusal(name, serial, source, wayOut string, state rootcard.PUKState, err error) error {
+func companyPUKRefusal(name, _, source, wayOut string, state rootcard.PUKState, err error) error {
 	var refusal *rootcard.Error
 	switch {
 	case errors.As(err, &refusal) && (refusal.TryMayBeSpent || errors.Is(err, rootcard.ErrTriesLow)):
@@ -594,8 +594,8 @@ func companyPUKRefusal(name, serial, source, wayOut string, state rootcard.PUKSt
 		if refusal.TriesLeft >= 0 {
 			left = "tries of its PUK left: " + strconv.Itoa(refusal.TriesLeft)
 		}
-		back := "a right use of the PUK with the maker's tool (ykman --device " + jsonset.EscapeExact(serial) +
-			" piv access change-puk, the PUK to itself) gives the tries back"
+		back := "a right use of the PUK with the maker's tool (ykman piv access change-puk with only this card plugged in, " +
+			"the PUK to itself) gives the tries back"
 		var reasons []string
 		var said string
 		switch {

@@ -258,6 +258,12 @@ export function createTryEngine(): TryEngine {
   }
 
   function touch(id: string): void {
+    // A touch on a card that blinks in the list of a step is the click on it.
+    const blink = world.areas.cards.blink;
+    if (blink?.on && blink.of === 'pick' && blink.waits.includes(id)) {
+      delete world.areas.cards.blink;
+      return act({ do: 'pick', card: id });
+    }
     const made = current();
     const now = world.goal?.now;
     if (!made || !now?.waits) return;

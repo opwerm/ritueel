@@ -61,6 +61,8 @@ type Card struct {
 	Colour string `json:"colour,omitempty"`
 	Look   string `json:"look,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// NeverEmpty is the mark of record 0042: see [List.NeverEmpty].
+	NeverEmpty bool `json:"never_empty,omitempty"`
 }
 
 // maxWords is the most characters of the look of a card, and of the note about it.
@@ -116,6 +118,9 @@ func parse(data []byte) (*List, error) {
 	var f file
 	if err := strictjson.Unmarshal(data, &f, strictjson.Options{MaxBytes: maxFileSize}); err != nil {
 		return nil, &Damaged{Why: "it is not a list that ritueel wrote", Err: err}
+	}
+	if err := checkMarks(data); err != nil {
+		return nil, &Damaged{Why: err.Error(), Err: err}
 	}
 	l := &List{Owners: f.Owners, Cards: f.Cards, seen: digest(data)}
 	if err := l.check(); err != nil {

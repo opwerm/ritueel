@@ -43,7 +43,7 @@ func madeGroup(f *Facts) (g KeyGroup, ok bool) {
 	}
 	var days []string
 	for name, c := range f.Cards {
-		if c.Keys {
+		if c.Keys || c.Old {
 			days = append(days, name)
 		}
 	}
@@ -52,6 +52,9 @@ func madeGroup(f *Facts) (g KeyGroup, ok bool) {
 		text := "Signs and logs in for you."
 		if f.Cards[name].Loaded {
 			text = "Signs, logs in and opens encrypted mail for you."
+		}
+		if c := f.Cards[name]; c.Old && !c.Keys {
+			text = "Its keys are under your old main key. They work until it ends."
 		}
 		g.Tiles = append(g.Tiles, KeyTile{ID: name, Title: name, Named: true, Text: text, Things: List[Thing]{f.thing(name)}})
 	}
@@ -139,10 +142,16 @@ func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, goo
 			lines, state, good = append(lines, "Your published main key"), upToDate, true
 		case name == f.Standby:
 			lines, state, good = append(lines, "Your standby main key"), upToDate, true
+		case f.Pair != nil && name == f.Pair.Card:
+			lines, state, good = append(lines, "Your old published main key. Keep it until you end that key."), upToDate, true
+		case name != "" && name == f.oldStandby():
+			lines, state, good = append(lines, "The standby of your old main key. It stays until you end it."), upToDate, true
 		case c.Lost:
 			state = "Its keys are ended. Do not use it again."
 		case c.Over:
 			state = "The main key over its keys is ended, so they sign nothing that counts any more. Keep it for the mail that was sent to you before."
+		case c.Old && !c.Keys:
+			lines, state, good = append(lines, "Your keys under your old main key. They work until it ends."), upToDate, true
 		case c.Loaded:
 			lines, state, good = append(lines, "Your keys to sign, to log in and to open mail"), upToDate, true
 		case c.Keys:

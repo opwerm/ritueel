@@ -250,7 +250,7 @@ func TestTheMainKeyStandbyRunStopsAtTheCardOfTheBirth(t *testing.T) {
 		}
 	}
 	p, _, err := s.bear()
-	if err == nil || !strings.Contains(err.Error(), "the root card root-c, serial 303, did not open for the birth") {
+	if err == nil || !strings.Contains(err.Error(), "the root card root-c did not open for the birth") {
 		t.Fatalf("err %v", err)
 	}
 	s.ride = func(in *ceremony.RunIn) { in.MainKeys = s.input() }

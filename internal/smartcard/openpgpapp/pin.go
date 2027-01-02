@@ -112,11 +112,22 @@ func (s *Session) changePIN(admin bool, old, replacement apdu.Secret, o PINOptio
 		return err
 	}
 	if _, err := s.send(apdu.Command{INS: 0x20, P2: p2}.WithSecretData(old)); err != nil {
-		return pinError(err, "the "+name+" was not changed, and a try may have been spent")
+		return &notSentError{pinError(err, "the "+name+" was not changed, and a try may have been spent")}
 	}
 	_, err := s.send(apdu.Command{INS: 0x24, P2: p2}.WithSecretPair(old, replacement))
 	return pinError(err, "the "+name+" may or may not have been changed, and a try may have been spent")
 }
+
+// ErrChangeNotSent marks an error of a change of a PIN that came from the verification of the old one: the command
+// that changes the PIN was not sent. It is needed because a lost fetch of the rest of an answer does not say which
+// command the answer was of.
+var ErrChangeNotSent = errors.New("openpgpapp: the change of the PIN was not sent")
+
+// notSentError is an error that is also [ErrChangeNotSent]. Its text is that of the error.
+type notSentError struct{ err error }
+
+func (e *notSentError) Error() string   { return e.err.Error() }
+func (e *notSentError) Unwrap() []error { return []error{e.err, ErrChangeNotSent} }
 
 // readyPIN is everything that is checked before a PIN is sent: the lengths of the secrets, the form that the
 // card wants and the tries that are left.

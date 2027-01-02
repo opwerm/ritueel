@@ -59,8 +59,8 @@ func checkPairRoot(root *wanted.Root, cards []*wanted.Card, key *personalstate.S
 	}
 	i := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.SerialKey() == p.CardSerial })
 	if i < 0 {
-		return refuse("the published key %s certifies the new pair on its root card, serial %s, and no card file in %s has that serial: keep the card file of that card",
-			p.Label, jsonset.EscapeExact(p.CardSerial), wanted.CardsDir)
+		return refuse("the published key %s certifies the new pair on its root card, and no card file in %s names that card: keep the card file of that card",
+			p.Label, wanted.CardsDir)
 	}
 	return cards[i].Name, nil
 }

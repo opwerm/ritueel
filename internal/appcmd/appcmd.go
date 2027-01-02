@@ -77,7 +77,8 @@ type Setup struct {
 	Env    ceremony.Env
 	Change ceremony.ChangeInputs
 	Now    func() time.Time
-	// Terminal gets what a person at the terminal should read. No path, serial number or secret is written to it.
+	// Terminal gets what a person at the terminal should read. No path, serial number or secret is written to it, but for the
+	// end of an emptying that went on after the window was closed, which can name a card file.
 	Terminal io.Writer
 	// Online is true in a program that was built with the network.
 	Online bool
@@ -144,7 +145,7 @@ func Run(ctx context.Context, s Setup) error {
 		return err
 	}
 	sitting, err := app.New(ctx, app.Config{
-		Publish: send, Lists: s.Settings,
+		Publish: send, Lists: s.Settings, Home: s.Home, Settings: s.Settings,
 		Window: ask, Keeper: &keeper{store: store, now: s.Now, fault: fault}, Practice: practice, Places: finder{Disks: c.Disks}, Readers: c.Readers,
 		Change: change, Now: s.Now, Env: s.Env, Fault: fault,
 		Link: func(l app.Link) error {
@@ -160,6 +161,12 @@ func Run(ctx context.Context, s Setup) error {
 	})
 	if errors.Is(err, owners.ErrNewer) {
 		return owners.ErrNewer
+	}
+	var unread *app.FolderError
+	if errors.As(err, &unread) {
+		if hint := forgetHint(ctx, store, practice.store, unread.Dir); hint != nil {
+			return hint
+		}
 	}
 	if err != nil {
 		return errRead
@@ -186,9 +193,25 @@ func Run(ctx context.Context, s Setup) error {
 	}
 	closed.Store(true)
 	cancel()
-	sitting.Settle()
+	settle(sitting, s.Terminal)
 	<-watched
 	return win.Close()
+}
+
+// settle lets what runs end after the window was closed. An emptying cannot be stopped: the terminal says so while it goes
+// on, and then how it ended. Those words are the person's own and can name a card file.
+func settle(sitting interface {
+	Emptying() bool
+	Settle()
+	LateWords() string
+}, terminal io.Writer) {
+	if sitting.Emptying() {
+		_, _ = fmt.Fprintln(terminal, "ritueel: a card is still being emptied. Do not take it out and do not stop ritueel. It says here how that ends.")
+	}
+	sitting.Settle()
+	if words := sitting.LateWords(); words != "" {
+		_, _ = fmt.Fprintln(terminal, "ritueel: the emptying of the card has ended. "+words)
+	}
 }
 
 // faultLine says that something went wrong, without the text of the error: that can hold a path or a serial number. An error that
@@ -222,6 +245,8 @@ func faultWords(err error) string {
 	var backend *ceremony.BackendError
 	var unworded *app.Unworded
 	switch {
+	case errors.Is(err, errBuiltAgain):
+		return errBuiltAgain.Error()
 	case errors.As(err, &unworded):
 		return "a step did not finish: " + jsonset.Escape(unworded.Error())
 	case errors.As(err, &refused) && len(refused.Reasons) > 0:

@@ -127,6 +127,112 @@ func TestTheKeeperKeepsHowACardLooks(t *testing.T) {
 	}
 }
 
+// The mark "Never empty this card" reaches the app by the serial number, and no writer of the app takes it away.
+func TestTheKeeperLeavesTheMarkOfACard(t *testing.T) {
+	t.Parallel()
+	k := newKeeper(t, t.TempDir())
+	for _, serial := range []string{"20000101", "20000202"} { // the second one never gets a name
+		if err := k.store.MarkNeverEmpty(serial); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marks := func(what string) {
+		t.Helper()
+		b := read(t, k)
+		if !reflect.DeepEqual(b.NeverEmpty, map[openpgpapp.Serial]bool{20000101: true, 20000202: true}) || b.BuiltAgain {
+			t.Errorf("%s: %+v", what, b)
+		}
+	}
+	marks("after the marks")
+	for what, write := range map[string]func() error{
+		"a name": func() error {
+			return k.KeepCard(app.KnownCard{Serial: 20000101, Name: "root-a", Colour: "blue", Role: app.RoleRoot})
+		},
+		"the name moved": func() error {
+			return k.KeepCard(app.KnownCard{Serial: 20000303, Name: "root-a", Colour: "blue", Role: app.RoleRoot})
+		},
+		"a look":            func() error { return k.KeepLook(20000101, app.Look{Name: "Red"}) },
+		"no look":           func() error { return k.KeepLook(20000101, app.Look{}) },
+		"the name is taken": func() error { return k.ForgetCard(20000101) },
+		"every name":        k.ForgetCards,
+	} {
+		if err := write(); err != nil {
+			t.Fatal(err)
+		}
+		marks(what)
+	}
+}
+
+// A list that was built again has lost its marks, and the person hears it once, with what to do. Who never had a list hears
+// nothing, and practising has a list of its own without marks.
+func TestAListThatWasBuiltAgainSaysThatTheMarksAreGone(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		list     string
+		owner    bool
+		practice bool
+		says     bool
+	}{
+		"damaged":                {list: "{", says: true},
+		"not there":              {owner: true, says: true},
+		"never there":            {},
+		"good":                   {list: `{"cards":[{"never_empty":true,"serial":"20000101"}],"owners":[],"version":1}`},
+		"damaged, for practice":  {list: "{", practice: true},
+		"a mark that is no mark": {list: `{"cards":[{"never_empty":false,"serial":"20000101"}],"owners":[],"version":1}`, says: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := newKeeper(t, t.TempDir())
+			if tc.practice {
+				practice, err := owners.OpenPractice(t.TempDir(), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				k.store, k.practice = practice, true
+			}
+			var said []string
+			k.fault = func(err error) { said = append(said, faultLine(err)) }
+			if tc.owner {
+				bundle := filepath.Join(k.store.DataPath(), "ada", "gpg")
+				if err := os.MkdirAll(bundle, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(bundle, "ritueel.yaml"), []byte("version: 1\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.list != "" {
+				if err := os.MkdirAll(filepath.Dir(k.store.ListPath()), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(k.store.ListPath(), []byte(tc.list), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 {
+				if b := read(t, k); b.BuiltAgain != tc.says {
+					t.Errorf("the book says %v", b.BuiltAgain)
+				}
+			}
+			// also after the new list was written
+			if err := k.KeepLook(20000202, app.Look{Name: "Red"}); err != nil {
+				t.Fatal(err)
+			}
+			if b := read(t, k); b.BuiltAgain != tc.says {
+				t.Errorf("the book says %v after a write", b.BuiltAgain)
+			}
+			var want []string
+			if tc.says {
+				want = []string{"the list of your owners was not there or damaged, so ritueel built it again from your folders. " +
+					"If you marked a card “Never empty this card”, that mark is gone: set it again"}
+			}
+			if !slices.Equal(said, want) {
+				t.Errorf("said %q", said)
+			}
+		})
+	}
+}
+
 func TestTheKeeperKeepsThePlanOfACertificateRoot(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -265,6 +371,29 @@ func TestAListOfALaterVersionIsLeftAlone(t *testing.T) {
 	}
 	if _, err := newKeeper(t, home).Read(); !errors.Is(err, owners.ErrNewer) {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestANameFromTheCardPageGivesNoRole(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	if err := k.NameCard(20000101, "travel"); err != nil {
+		t.Fatal(err)
+	}
+	// a name that is taken, and a second name for the same card
+	for serial, name := range map[openpgpapp.Serial]string{20000303: "travel", 20000101: "other"} {
+		if err := k.NameCard(serial, name); !errors.Is(err, app.ErrNameTaken) {
+			t.Errorf("%d %s: %v", serial, name, err)
+		}
+	}
+	want := []app.KnownCard{{Serial: 20000101, Name: "travel", Role: app.RoleNew}}
+	got := read(t, newKeeper(t, home)).Cards
+	for i := range got {
+		got[i].Colour = ""
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("cards %+v", got)
 	}
 }
 

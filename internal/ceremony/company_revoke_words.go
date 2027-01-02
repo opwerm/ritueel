@@ -84,7 +84,7 @@ func keysOnCards(keys []files.CompanyKeyPlan) string {
 func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	k, gpg := p.key, !p.past.made.CertificateOnly
 	esc := jsonset.EscapeExact
-	out.Err("revoke root key %s of this company, on the root card %s, serial %s, as %s", k.Label, esc(k.Card), esc(k.Serial), reason.Text)
+	out.Err("revoke root key %s of this company, on the root card %s, as %s", k.Label, esc(k.Card), reason.Text)
 	out.Err("  its X.509 pin is %s", p.keyRoot.X509SPKISHA256)
 	if gpg {
 		out.Err("  its OpenPGP fingerprint is %s", p.keyRoot.OpenPGPFingerprint)
@@ -110,7 +110,7 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 		if len(p.draft.Touches(l)) > 1 {
 			what, touches = "its next CRL and the new root list", "two touches"
 		}
-		out.Err("the root card %s, serial %s, signs %s with key %s: its PIN once and %s; the card %s is not needed", esc(s.Card), esc(s.Serial), what, l, touches, esc(k.Card))
+		out.Err("the root card %s signs %s with key %s: its PIN once and %s; the card %s is not needed", esc(s.Card), what, l, touches, esc(k.Card))
 	}
 	for _, l := range labels {
 		if n := p.draft.revoked(l); n > 0 {

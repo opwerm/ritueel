@@ -79,6 +79,8 @@ type Env struct {
 	// App is what the word app needs of the computer: the window, the readers, the disks and the normal browser. Only the
 	// program itself sets it, and a test sets a made-up one. Nil means that this program cannot open a window.
 	App *appcmd.Computer
+	// Cards is how the commands on one card reach it. The zero value means that this program cannot reach a card for them.
+	Cards CardHands
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
 	// the USB devices of the machine, which refuses a test binary.
 	RootSignOpener RootSignOpener

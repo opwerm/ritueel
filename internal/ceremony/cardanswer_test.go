@@ -163,7 +163,7 @@ func TestCardAnswerOfAnAdoptedCardOpensOnTheOtherSide(t *testing.T) {
 		t.Fatalf("run: %v, %d asks", err, who.asks)
 	}
 	words := strings.Join(p.Words(), "\n")
-	for _, line := range []string{"the root card root-a, serial 101", "for the card file name their-card, generation 3", "writes " + caAnswer,
+	for _, line := range []string{"the root card root-a", "for the card file name their-card, generation 3", "writes " + caAnswer,
 		"no card is used", "the PUK and the management key", "does not prove who made it", "only a request that you expect",
 		"only to the person who asked you", "SHA-256 digest " + files.Digest(w.read(caRequest)), "do not commit"} {
 		if !strings.Contains(words, line) {

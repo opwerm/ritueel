@@ -542,6 +542,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
               },
             ]
           : [
+              ...(way === 'gpg' && !oldSoft ? [{ step: { kind: 'overlap-day' as const, part: 0, title: 'Choose the last day of the overlap', needs: 'a day', card: old, gpg: true } }] : []),
               newCard(a, 'root'),
               newCard(b, 'root'),
               touch({ run: 'new-main-keys', title: `Make the two new ${words}`, needs: `${a} and ${b}, about 20 touches, 5 minutes`, lines: pairLines([a, b], way), only: true }),

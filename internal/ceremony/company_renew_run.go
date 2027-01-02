@@ -258,7 +258,7 @@ func (s *companyRenewRun) openChecked(ctx context.Context, purpose string) error
 	at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Row == int(s.due.row) && x.Column == purpose })
 	switch {
 	case st.Serial != s.serial:
-		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card; %s", name, jsonset.EscapeExact(serial), s.left())
+		return refused(ReasonCardUnknown, "the card that was opened for the root card %s is not that card; %s", name, s.left())
 	case ferr != nil || olderThan(v, s.due.minFirmware):
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for; %s", name, s.left())
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, s.spki[purpose]):
@@ -359,8 +359,8 @@ func (s *companyRenewRun) sayTouch() {
 		return
 	}
 	s.tell.sign()
-	s.console.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for the %s by the key %s",
-		x.N, s.plan.Touches, jsonset.EscapeExact(s.due.card), jsonset.EscapeExact(s.due.serial), jsonset.EscapeExact(x.Kind), jsonset.EscapeExact(s.due.label))
+	s.console.Err("touch %d of %d: touch the root card %s when it blinks, for the %s by the key %s",
+		x.N, s.plan.Touches, jsonset.EscapeExact(s.due.card), jsonset.EscapeExact(x.Kind), jsonset.EscapeExact(s.due.label))
 	s.tell.waits()
 }
 

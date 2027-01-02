@@ -136,6 +136,8 @@ type PlanOut struct {
 	// cloudMadeBy is the closed ceremony that made the signing key in the cloud key service that this plan binds, as the history says. It is for the words
 	// of the plan too, so a plan that was only read has none; a run makes a saved plan again and has it.
 	cloudMadeBy string
+	// lostCard is the name of the card whose subkeys a plan with card_revocation revokes, for the words of the plan.
+	lostCard string
 	// Signatures are the signatures of the ceremony, in the order of n.
 	Signatures []PlanSignature
 	// Adoption is the member adoption of the plan of an adoption, and AdoptSignatures its signatures, in the

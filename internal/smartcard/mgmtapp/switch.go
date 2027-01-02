@@ -84,7 +84,7 @@ func configuration(i Info, want openpgpapp.Serial) (data []byte, restart bool, e
 	nfc := i.HasNFC && i.NFC.Enabled&AppOTP != 0
 	switch {
 	case i.Serial != want:
-		return nil, false, fmt.Errorf("%w: it is %s, not %s", openpgpapp.ErrWrongSerial, i.Serial, want)
+		return nil, false, openpgpapp.ErrWrongSerial
 	case older(i.Firmware, MinFirmware):
 		return nil, false, fmt.Errorf("%w: it is %d.%d.%d", ErrOldFirmware, i.Firmware[0], i.Firmware[1], i.Firmware[2])
 	case i.Locked:
@@ -121,7 +121,7 @@ func older(a, b [3]byte) bool {
 // [openpgpapp.ErrWrongSerial]; anything else is [ErrNotAsWritten].
 func CheckOTPOff(before, after Info) error {
 	if before.Serial != after.Serial {
-		return fmt.Errorf("%w: it is %s, not %s", openpgpapp.ErrWrongSerial, after.Serial, before.Serial)
+		return openpgpapp.ErrWrongSerial
 	}
 	want := before
 	want.USB.Enabled &^= AppOTP

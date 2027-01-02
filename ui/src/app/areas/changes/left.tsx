@@ -124,6 +124,22 @@ export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
   </TaskBox>
 );
 
+/** The main keys that a new pair replaced are ended after the last day of the overlap, with the command: this window does not end them. */
+export const EndReplacedLine = ({ left: { card, key, name, day } }: LeftOf<'end-replaced'>) => (
+  <TaskBox button={null}>
+    <T>{`After ${day}, end your old main keys. Keep ${card} until then.`}</T>
+    {[key, ...(name ? [name] : [])].map((label) => (
+      <span className="block" key={label}>
+        <Mono>{`ritueel --dir DIR revoke ${label} --reason superseded --material FILE`}</Mono>
+      </span>
+    ))}
+    <span className="block">
+      <Mono>ritueel --dir DIR keys publish</Mono>
+    </span>
+    <T>DIR is the folder of your keys, and FILE the “superseded” file of that key.</T>
+  </TaskBox>
+);
+
 /** The end of a key that stopped half way comes before all other work with these keys. Only the same end finishes it, on its own page.
  *  When the files do not say why the key ends, the person says it here: each of the two pages keeps its reason for ever. */
 export function StoppedLine({ left: { why, key, card, on = '', either, owner } }: LeftOf<'end-stopped'>) {

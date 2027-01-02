@@ -12,6 +12,9 @@ import (
 // What "End this plan" leaves behind, goal by goal. The page shows the steps by itself; these are the sentences that the titles of
 // the steps cannot say: what is true of the keys and the cards afterwards, and how the rest is done later.
 
+// restorer is a [Job] that puts a wanted file back once the files of the cards that got nothing are gone.
+type restorer interface{ restore(f *Facts) error }
+
 // ending is what one goal leaves when its plan is ended now.
 type ending struct {
 	// stays are sentences about what is there afterwards. later replaces the usual words about a new plan, when it is set.
@@ -66,6 +69,9 @@ func madeCards(job Job, f *Facts) []string {
 		return names
 	case *replaceRootJob:
 		return []string{j.name}
+	case *newPairJob:
+		j.settle(f)
+		return []string{j.pub, j.standby, j.day}
 	}
 	return nil
 }
@@ -74,7 +80,7 @@ func madeCards(job Job, f *Facts) []string {
 func holdsKey(bundles []*Facts, k KnownCard) bool {
 	return slices.ContainsFunc(bundles, func(f *Facts) bool {
 		for name, c := range f.Cards {
-			if c.Serial == k.Serial && (c.Keys || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil || f.softwareHolds(name) != "") {
+			if c.Serial == k.Serial && (c.Keys || c.Old || f.Pair != nil && name == f.Pair.Card || name != "" && name == f.oldStandby() || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil || f.softwareHolds(name) != "") {
 				return true
 			}
 		}
@@ -176,6 +182,9 @@ func emptyWords(cards []KnownCard, practising bool) []string {
 			first = fmt.Sprintf("To use %s for anything else, empty %s first.", strings.Join(names, " and "), it)
 		}
 		out = append(out, fmt.Sprintf("%s A YubiKey is emptied with its program ykman, by “%s”: it erases every key in that part for ever.", first, part.command))
+		if part.role == RoleDay {
+			out[len(out)-1] += " ritueel does this too: the page of the card, or “ritueel cards reset NAME gpg”."
+		}
 	}
 	if len(out) > 0 {
 		out = append(out, emptyCaution)

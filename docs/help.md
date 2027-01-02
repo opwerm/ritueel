@@ -64,6 +64,14 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 - **What to do:** Set your own PIN, PUK and management key as the message says. Then run the step again. Keep them where you will find them.
 - **Reason names:** `pin-default`
 
+## pin-not-sent
+
+**ritueel did not send a PIN or a PUK to the card.**
+
+- **What is unchanged:** This stop used no try. Your keys are still there.
+- **What to do:** Read the message: it says why, such as two new values that differ, a value that the card does not take, or a value that ritueel keeps in a locked file and you never type.
+- **Reason names:** `pin-not-sent`
+
 ## card-missing
 
 **ritueel did not find the card that it needs.**
@@ -345,11 +353,11 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 
 ## not-built
 
-**ritueel cannot do this for this bundle or this key.**
+**ritueel cannot do this for this bundle, this key or this part of a card.**
 
 - **What is unchanged:** Nothing is changed.
 - **What to do:** Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that key another way, with your own tools and the revocation files that you keep.
-- **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `record-not-judged`, `renewal-refused`
+- **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `part-not-built`, `record-not-judged`, `renewal-refused`
 
 ## cloud-session
 
@@ -406,3 +414,123 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 - **What is unchanged:** This stop sent no public key to a key server. Your keys are as they were.
 - **What to do:** Read the message. It says what stands in the way. Set that right and run `ritueel keys publish` again.
 - **Reason names:** `bundle-settings`, `bundle-state`, `file-exists`, `in-bundle`, `no-key-server`, `no-public-key`, `server-list`, `server-silent`, `test-key`
+
+## card-holds-key-in-use
+
+**This card holds a key in use, so no part of it is reset.**
+
+- **What is unchanged:** Nothing was deleted. The keys on the card are still there.
+- **What to do:** Replace or end the key first. To end a real key today, use ritueel revoke and then ritueel apply. If it is ended on another computer, copy the newer folder here. A lost report does not end an encryption key: it stays in use until a new one replaces it. If no root card works any more, publish the stored revocation by hand and take the folder off the list.
+- **Reason names:** `card-holds-key-in-use`
+
+## card-key-gone
+
+**Your records name this card for a key in use, but ritueel does not see that key on it.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Check that this is the card that your records mean. If the key is really gone from it, report the card as lost. Then look at this page again. A lost report does not end an encryption key: it stays in use until a new one replaces it.
+- **Reason names:** `card-key-gone`
+
+## card-in-plan
+
+**A stopped plan or an open ceremony names this card, or a card that ritueel cannot tell apart from it.**
+
+- **What is unchanged:** Nothing was deleted. The plan stays as it is.
+- **What to do:** Go on with it, or end it. Then look at this page again.
+- **Reason names:** `card-in-plan`
+
+## card-folder-missing
+
+**A folder on your list cannot be read, and this card may belong to it.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Bring the folder back from your backup, or take it off the list on purpose. Then look at this page again.
+- **Reason names:** `card-folder-missing`
+
+## card-not-readable
+
+**ritueel could not read all that it needs about this card.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Close other programs that use the card, then look at this page again. A card that never says it can only be handled with the tool of the card maker, and that tool does not know which keys are in use.
+- **Reason names:** `card-not-readable`
+
+## card-records-not-read
+
+**ritueel could not read your list, a folder or a plan, or a record in it. So it cannot say whether a key on this card is in use.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Repair or bring back what cannot be read: the list, the folder or the plan. Then look at this page again. Do not reset this card in another way before that.
+- **Reason names:** `card-records-not-read`
+
+## card-part-off
+
+**The passkey part of this card is switched off.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Switch the passkey part on, then look at this page again.
+- **Reason names:** `card-part-off`
+
+## reset-blocked
+
+**This card does not allow a reset of this part by ritueel.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Use the tool of the card maker. It does not know which keys are in use, so check your records first.
+- **Reason names:** `reset-blocked`
+
+## card-not-reset
+
+**ritueel does not empty a server card.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Take the card file out of the folder when the service is gone. Then look at this page again.
+- **Reason names:** `card-not-reset`
+
+## card-opens-old-mail
+
+**This card still opens old mail.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Keep this card. It opens your old mail.
+- **Reason names:** `card-opens-old-mail`
+
+## card-without-name
+
+**This card has no name in your list.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Give the card a name first. You type that name to say yes. Then look at this page again.
+- **Reason names:** `card-without-name`
+
+## card-never-empty
+
+**This card is marked as one that is never emptied.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Use another card. If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. Then look at this page again.
+- **Reason names:** `card-never-empty`
+
+## card-changed
+
+**The card, your list or a folder is not as it was when you said yes.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Check that this is the card that you mean. Then look at this page again, and decide anew.
+- **Reason names:** `card-changed`
+
+## reset-unfinished
+
+**ritueel began to empty a part of this card and did not see the end.**
+
+- **What is unchanged:** The other parts of the card are as they were. The card itself says what is left of this part.
+- **What to do:** Take the card out, put it back in and look at this page again. It says where the card stands. Then finish with a new yes, or leave the card as it is.
+- **Reason names:** `reset-unfinished`
+
+## maker-key-changed
+
+**The part was emptied, and the card then showed another certificate of its maker than before.**
+
+- **What is unchanged:** The other parts of the card are as they were.
+- **What to do:** Put no key on this card. Keep it, and tell the project which message you got.
+- **Reason names:** `maker-key-changed`

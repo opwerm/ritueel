@@ -24,6 +24,10 @@ type Plug struct {
 	asked *atomic.Bool
 }
 
+// Place is where the device sits: its port, and the bus and device number that the system gave it. Both numbers are 0 for a
+// Plug that did not come from [Watch]. Another program side of the same card is found with them.
+func (p Plug) Place() (port string, bus, address int) { return p.Port, p.seen.Bus, p.seen.Address }
+
 // Kind is what happened at a port.
 type Kind int
 
@@ -61,6 +65,21 @@ type Change struct {
 // [usbccid.ErrNotSupported]. A test never calls Watch, as it never calls [Open].
 func Watch(ctx context.Context, tell func(Change)) error {
 	return system{discover: usbccid.DiscoverHost}.watch(ctx, tell)
+}
+
+// Plugs are the devices that are plugged in now, as one look of [Watch] tells them: it opens nothing. It is for a command,
+// which looks once. A test never calls it.
+func Plugs() ([]Plug, error) {
+	return system{discover: usbccid.DiscoverHost}.plugs()
+}
+
+func (s system) plugs() ([]Plug, error) {
+	found, err := s.cards()
+	if err != nil {
+		return nil, err
+	}
+	now, _ := compare(nil, found)
+	return now, nil
 }
 
 func (s system) watch(ctx context.Context, tell func(Change)) error {

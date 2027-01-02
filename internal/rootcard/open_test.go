@@ -89,7 +89,7 @@ func TestOpenRefusesAnotherCardAndBadOptions(t *testing.T) {
 		"row 1":     func(o *Options) { o.Row = 1 },
 		"row 7":     func(o *Options) { o.Row = 7 },
 		"no job":    func(o *Options) { o.Job = 0 },
-		"a new job": func(o *Options) { o.Job = JobUnblockPIN + 1 },
+		"a new job": func(o *Options) { o.Job = JobChangePUK + 1 },
 	} {
 		o := b.options(JobAdopt)
 		o.start = func(yubikey.Options) (*yubikey.Service, error) {
@@ -161,7 +161,7 @@ func TestOnlyASearchThatFoundNothingIsNoCard(t *testing.T) {
 func TestNoJobWritesOverOrRemoves(t *testing.T) {
 	b := newBench(t, ready())
 	der := []byte("an object")
-	for _, job := range []Job{JobAdopt, JobBirth, JobSign, JobSetPIN, JobCheckPIN, JobUnblockPIN} {
+	for _, job := range []Job{JobAdopt, JobBirth, JobSign, JobSetPIN, JobCheckPIN, JobUnblockPIN, JobTestPIN, JobChangePIN, JobTestPUK, JobChangePUK} {
 		c := b.open(job)
 		asked := b.received(yubikeytest.AnyCommand)
 		refused := map[string]error{
@@ -206,6 +206,11 @@ func TestRuleOfEachJob(t *testing.T) {
 
 		JobCheckPIN:   {"Describe", "ReadCertificate 9c"},
 		JobUnblockPIN: {"Describe", "ReadCertificate 9c", "UnblockPin"},
+
+		JobTestPIN:   {"Describe", "ReadCertificate 9c"},
+		JobChangePIN: {"Describe", "ReadCertificate 9c", "ChangePin"},
+		JobTestPUK:   {"Describe", "ReadCertificate 9c", "CheckPuk"},
+		JobChangePUK: {"Describe", "ReadCertificate 9c", "ChangePuk"},
 	} {
 		var got []string
 		for _, c := range calls {

@@ -217,11 +217,11 @@ func (f *closeFacts) birthLines() []string {
 		}
 	}
 	for _, k := range b.Keys {
-		at := fmt.Sprintf("on the card %s, serial %s, slot %s", esc(k.Card), esc(k.Serial), esc(k.Slot))
+		at := fmt.Sprintf("on the card %s, slot %s", esc(k.Card), esc(k.Slot))
 		if h := k.HalfBorn; h != nil {
 			if digest := gone[k.Serial+"/"+k.Slot]; digest != "" {
-				lines = append(lines, fmt.Sprintf("the key %s of the earlier stopped birth is gone from the card %s, serial %s, slot %s: public key SHA-256 %s",
-					esc(h.Label), esc(k.Card), esc(k.Serial), esc(k.Slot), digest))
+				lines = append(lines, fmt.Sprintf("the key %s of the earlier stopped birth is gone from the card %s, slot %s: public key SHA-256 %s",
+					esc(h.Label), esc(k.Card), esc(k.Slot), digest))
 			} else {
 				lines = append(lines, fmt.Sprintf("the key %s of the earlier stopped birth may still be %s: the journal has no line for its delete", esc(h.Label), at))
 			}

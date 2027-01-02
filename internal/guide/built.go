@@ -79,6 +79,14 @@ func builtToday() []working {
 			steps: (*list).replaceRootKey,
 		},
 		{
+			goal: GoalReplace, key: KeyGPG, built: cards(), today: []string{"ritueel apply"},
+			limit: "A new pair on two new root cards for a key on cards, proven with test keys only. The old pair is ended afterwards with ritueel revoke.",
+			part:  true,
+			// both present keys on two cards, and the new ones too
+			whole: func(a Answers) bool { return a.Place == PlaceCards && a.NewPlace == PlaceCards },
+			steps: (*list).replaceMainKeys,
+		},
+		{
 			goal: GoalEnd, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
 			limit: "A root key that was replaced, after its overlap, and proven with test keys only. A lost or stolen key is ended from its card.",
 			steps: (*list).endRootKey,

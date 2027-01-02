@@ -243,8 +243,8 @@ func TestRootSignerSignsTwice(t *testing.T) {
 		}
 	}
 	want := []string{
-		"touch 1 of 2: touch the root card root-a, serial 101, when it blinks, to sign the binding of a made-up subkey",
-		"touch 2 of 2: touch the root card root-a, serial 101, when it blinks, to sign the binding of another",
+		"touch 1 of 2: touch the root card root-a when it blinks, to sign the binding of a made-up subkey",
+		"touch 2 of 2: touch the root card root-a when it blinks, to sign the binding of another",
 	}
 	if !slices.Equal(k.said, want) || k.card.Received(rootcardtest.Authenticate)-asked != 2 {
 		t.Errorf("lines %q, commands %d", k.said, k.card.Received(rootcardtest.Authenticate)-asked)

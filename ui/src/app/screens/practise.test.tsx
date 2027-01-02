@@ -32,6 +32,8 @@ describe('practise, and keys on another computer', () => {
     expect(words).toContain('ykman openpgp reset');
     expect(words).toContain('ykman piv reset');
     expect(words).toContain('/home/x/practice');
+    // a folder that is deleted and still listed stops the emptying of cards
+    expect(words).toMatch(/first take the folder off.*ritueel files forget.*Then delete the folder/);
   });
 
   it('sends a person without cards to Try it', () => {

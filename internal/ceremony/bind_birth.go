@@ -418,7 +418,7 @@ func (p *PlanOut) birthWords(n int, s PlanSubkey, x CardBirth) []string {
 	slot := birthSlots[s.Capability]
 	lines := []string{
 		fmt.Sprintf("subkey %d: a new key that the card %s makes, for the delegation %s, capability %s, made %s, ends %s", n, esc(s.Card), esc(s.Delegation), esc(s.Capability), esc(s.Created), esc(s.Ends)),
-		fmt.Sprintf("subkey %d: %s, in the %s slot of the card with the serial %s", n, birthAlgorithm, slot, esc(p.Bindings.CardSerial)),
+		fmt.Sprintf("subkey %d: %s, in the %s slot of the card %s", n, birthAlgorithm, slot, esc(s.Card)),
 		fmt.Sprintf("subkey %d: touch %s: %s", n, esc(x.Touch), touchWords(x.Touch)),
 	}
 	if len(x.Destroys) == 0 && len(x.Unjournaled) == 0 {

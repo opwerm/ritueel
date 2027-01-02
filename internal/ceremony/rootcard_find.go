@@ -78,7 +78,7 @@ func dueRootCardOf(c *wanted.Card, s personalstate.RootCardSealed) (*dueRootCard
 	}
 	for _, x := range append([]*personalstate.SealedRootCard{s.Current}, s.Stopped...) {
 		if x != nil && x.Card != c.Name {
-			return fault("the serial %s has a sealed file under the card name %s, and this file names it %s: a card keeps its name", c.SerialKey(), x.Card, c.Name)
+			return fault("the card of this file has a sealed file under the card name %s, and this file names it %s: a card keeps its name", x.Card, c.Name)
 		}
 	}
 	want := int64(c.AdminPINGeneration)

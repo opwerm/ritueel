@@ -100,7 +100,7 @@ func TestTheCardRevocationOfAPublishedKeyCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	words := strings.Join(c.Words(), "\n")
-	for _, want := range []string{"serial " + crvNew.Serial, "compromised", "root card, serial " + severaltest.Serial,
+	for _, want := range []string{"the subkeys of the card day-new", "compromised", "signs on its root card",
 		"sign, delegation daily-2: subkey " + w.sign, "authenticate, delegation ssh-2: subkey " + w.auth, "encryption_generation"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the words lack %q:\n%s", want, words)
@@ -124,14 +124,14 @@ func TestTheCardRevocationRefuses(t *testing.T) {
 	_, err := w.judge(t, "nothing")
 	crvRefused(t, err, ceremony.ReasonNoSuchCard, "wrote a card nothing")
 	_, err = w.judge(t, "7000009")
-	crvRefused(t, err, ceremony.ReasonNoSuchCard, "7000009")
+	crvRefused(t, err, ceremony.ReasonNoSuchCard, "the card that you named")
 	_, err = w.judge(t, severaltest.Serial)
 	crvRefused(t, err, ceremony.ReasonRootCardRevoke, "ritueel revoke KEY")
 
 	// A card file of today that names another card than the history did is not guessed at.
 	w.cardFile(t, "day-new", crvOther.Serial)
 	_, err = w.judge(t, "day-new")
-	crvRefused(t, err, ceremony.ReasonCardName, crvNew.Serial+", "+crvOther.Serial)
+	crvRefused(t, err, ceremony.ReasonCardName, "day-new stands for more than one card")
 	if _, err := w.judge(t, crvNew.Serial); err != nil {
 		t.Errorf("by serial: %v", err)
 	}

@@ -53,7 +53,7 @@ func (p *PlanOut) companyWords() []string {
 		"have ready:")
 	for _, k := range b.Keys {
 		lines = append(lines,
-			fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
+			fmt.Sprintf("  the root card %s, row %d, with its PIN", esc(k.Card), k.Row),
 			companySecretsLine(k))
 	}
 	papers := ""
@@ -126,13 +126,13 @@ func (p *PlanOut) companyWords() []string {
 	}
 	for _, l := range b.LeftBehind {
 		if slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Serial == l.Serial }) {
-			lines = append(lines, fmt.Sprintf("not deleted: slot %s of the card %s, serial %s, of the stopped birth history/%s, label %s",
-				esc(l.Slot), esc(l.Card), esc(l.Serial), esc(l.Ceremony), esc(l.Label)),
+			lines = append(lines, fmt.Sprintf("not deleted: slot %s of the card %s, of the stopped birth history/%s, label %s",
+				esc(l.Slot), esc(l.Card), esc(l.Ceremony), esc(l.Label)),
 				"  that birth shows no key: a key is there only if a sealed file was taken away since; another bundle may use that row now, so delete nothing there by hand")
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s",
-			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot)),
+		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, slot %s",
+			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Slot)),
 			"  ritueel.yaml names that card no more; when it turns up, do not reset it: it may hold other root keys")
 	}
 	lines = append(lines, "writes into the bundle:")
@@ -168,7 +168,7 @@ func companyCardWords(k files.CompanyKeyPlan, made, ends string) []string {
 		return "PIN " + esc(r.PINPolicy) + ", touch " + esc(r.TouchPolicy)
 	}
 	lines := []string{
-		fmt.Sprintf("key %s: card %s, serial %s, row %d", esc(k.Label), esc(k.Card), esc(k.Serial), k.Row),
+		fmt.Sprintf("key %s: card %s, row %d", esc(k.Label), esc(k.Card), k.Row),
 		"  certificate name: " + jsonset.Escape(k.CertificateName),
 	}
 	// a key of a certificate root has no OpenPGP primary
@@ -220,8 +220,8 @@ func companyHalfBornWords(k files.CompanyKeyPlan) []string {
 		if s.key.PublicKeySHA256 != "" {
 			public = "public key SHA-256 " + esc(s.key.PublicKeySHA256)
 		}
-		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
-			esc(s.key.Label), esc(s.key.Ceremony), esc(k.Card), esc(k.Serial), esc(s.slot), public),
+		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, slot %s, %s",
+			esc(s.key.Label), esc(s.key.Ceremony), esc(k.Card), esc(s.slot), public),
 			"  that key is lost for good; the run asks for a confirmation of its own before it deletes",
 			"  a slot that holds no key is left as it is: no confirmation, no touch and no PIN")
 	}

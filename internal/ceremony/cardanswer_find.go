@@ -133,20 +133,23 @@ func dueCardAnswerOf(fsys fsx.FS, name string, root *wanted.Root, cardFiles []*w
 		}
 		return nil, facts.CardAnswers[i].Ceremony, nil
 	}
-	serial := jsonset.EscapeExact(r.Serial)
+	asked := ""
+	if i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.SerialKey() == r.Serial }); i >= 0 {
+		asked = jsonset.EscapeExact(cardFiles[i].Name)
+	}
 	s, known := facts.RootCards[r.Serial]
 	switch {
 	case !known || s.Current == nil && len(s.Stopped) == 0:
-		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and this bundle has adopted no root card of that serial: %s",
-			jsonset.EscapeExact(request), serial, jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
+		return nil, "", refused(ReasonCardUnknown, "%s asks for %s, and this bundle has not adopted it as a root card: %s",
+			jsonset.EscapeExact(request), theCard(asked), jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
 	case s.Current == nil:
-		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, whose adoption stopped: %s",
-			jsonset.EscapeExact(request), serial, jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
+		return nil, "", refused(ReasonCardUnknown, "%s asks for %s, whose adoption as a root card stopped: %s",
+			jsonset.EscapeExact(request), theCard(asked), jsonset.Escape(notAdoptedYet(root, r.Serial, cardFiles, s)))
 	}
 	i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == s.Current.Card && c.SerialKey() == r.Serial })
 	if i < 0 {
-		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and want/cards/%s.yaml does not name that serial",
-			jsonset.EscapeExact(request), serial, jsonset.EscapeExact(s.Current.Card))
+		return nil, "", refused(ReasonCardUnknown, "%s asks for a root card that this bundle adopted under the name %s, and want/cards/%s.yaml is not of that card",
+			jsonset.EscapeExact(request), jsonset.EscapeExact(s.Current.Card), jsonset.EscapeExact(s.Current.Card))
 	}
 	d.card, d.sealed = cardFiles[i], *s.Current
 	return d, "", nil

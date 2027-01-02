@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/cardtouch"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/next"
@@ -35,7 +36,15 @@ func ThisComputer(getenv func(string) string) *Computer {
 		Readers: app.Readers{
 			Watch:    usbreader.Watch,
 			Identify: usbreader.Identify,
+			Touch:    cardtouch.Host(),
 			DayPIN: func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINSession, error) {
+				s, err := openDay(ctx, serial)
+				if err != nil {
+					return nil, err
+				}
+				return s, nil
+			},
+			DayHand: func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error) {
 				s, err := openDay(ctx, serial)
 				if err != nil {
 					return nil, err

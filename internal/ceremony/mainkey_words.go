@@ -38,8 +38,8 @@ func (p *PlanOut) mainKeyWords() []string {
 	case c != nil:
 		lines = append(lines,
 			fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
-			fmt.Sprintf("they replace your published key %s (%s), which certifies both on its root card %s, serial %s, row %d, slot %s",
-				esc(c.Label), esc(c.Fingerprint), esc(c.Card), esc(c.Serial), c.Row, esc(c.Slot)),
+			fmt.Sprintf("they replace your published key %s (%s), which certifies both on its root card %s, row %d, slot %s",
+				esc(c.Label), esc(c.Fingerprint), esc(c.Card), c.Row, esc(c.Slot)),
 			fmt.Sprintf("%s certifies %s; both the key %s and the key %s are valid until the overlap ends", esc(published.Label), esc(standby.Label), esc(c.Label), esc(published.Label)),
 			"apply runs it at a terminal, with --revocation-dir; the three root cards are plugged in at the same time")
 	case adopted != "":
@@ -55,10 +55,10 @@ func (p *PlanOut) mainKeyWords() []string {
 	}
 	lines = append(lines, "have ready:")
 	for _, k := range b.Keys {
-		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)))
+		lines = append(lines, fmt.Sprintf("  the root card %s and its sealed file %s", esc(k.Card), esc(k.SealedFile.Path)))
 	}
 	if c != nil {
-		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its PIN", esc(c.Card), esc(c.Serial)))
+		lines = append(lines, fmt.Sprintf("  the root card %s and its PIN", esc(c.Card)))
 	}
 	if adopted != "" {
 		lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", adopted))
@@ -137,9 +137,9 @@ func (p *PlanOut) standbyWords() []string {
 	k, c := b.Keys[0], b.Certifier
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("makes one new standby main key, %s, on the root card %s, serial %s", esc(k.Label), esc(k.Card), esc(k.Serial)),
-		fmt.Sprintf("your published key %s (%s) certifies it on its root card %s, serial %s, row %d, slot %s",
-			esc(c.Label), esc(c.Fingerprint), esc(c.Card), esc(c.Serial), c.Row, esc(c.Slot)),
+		fmt.Sprintf("makes one new standby main key, %s, on the root card %s", esc(k.Label), esc(k.Card)),
+		fmt.Sprintf("your published key %s (%s) certifies it on its root card %s, row %d, slot %s",
+			esc(c.Label), esc(c.Fingerprint), esc(c.Card), c.Row, esc(c.Slot)),
 	}
 	if a := b.Adopted; a != nil {
 		lines = append(lines, fmt.Sprintf("your adopted key %s (%s) certifies it too, from its key file", esc(a.Label), esc(a.Fingerprint)))
@@ -153,8 +153,8 @@ func (p *PlanOut) standbyWords() []string {
 	}
 	lines = append(lines,
 		"have ready:",
-		fmt.Sprintf("  the root card %s, serial %s, its PIN and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)),
-		fmt.Sprintf("  the root card %s, serial %s, and its PIN", esc(c.Card), esc(c.Serial)))
+		fmt.Sprintf("  the root card %s, its PIN and its sealed file %s", esc(k.Card), esc(k.SealedFile.Path)),
+		fmt.Sprintf("  the root card %s and its PIN", esc(c.Card)))
 	if a := b.Adopted; a != nil {
 		lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", esc(a.Label)))
 	}
@@ -259,8 +259,8 @@ func halfBornWords(b *files.MainKeyBirthPlan) []string {
 		if len(b.Keys) == 1 {
 			before = "before the new key"
 		}
-		lines = append(lines, fmt.Sprintf("%s: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
-			before, esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Serial), esc(k.Slot), public),
+		lines = append(lines, fmt.Sprintf("%s: deletes the key %s that the stopped birth history/%s may have left on the card %s, slot %s, %s",
+			before, esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Slot), public),
 			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
 		if h.PublicKeySHA256 == "" {
 			lines = append(lines, "  ritueel cannot tell it from a finished key of another bundle, or of a newer copy of this bundle",
@@ -279,8 +279,8 @@ func leftBehindWords(b *files.MainKeyBirthPlan) []string {
 		if l.PublicKeySHA256 != "" {
 			public = "public key SHA-256 " + esc(l.PublicKeySHA256)
 		}
-		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
-			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot), public),
+		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, slot %s, %s",
+			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Slot), public),
 			"  the root file names that card no more, so this key was not deleted and stays on that card",
 			"  it is not a key of this bundle and nothing of it is published",
 			"  when the card turns up, do not reset it: it may hold other root keys. Delete only this slot, and only when you know that no birth ended well there")

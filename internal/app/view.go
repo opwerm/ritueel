@@ -36,6 +36,13 @@ type View struct {
 	Publish []PublishFacts `json:"publish,omitempty"`
 	// Practice is what "Practise with test cards" left. It is nil when nothing of it is there, and while the person practises.
 	Practice *PracticeView `json:"practice,omitempty"`
+	// CardPage is the page of one card, after the person opened it.
+	CardPage *CardPage `json:"cardPage,omitempty"`
+	// Blink is there while cards blink for a touch, and after it until the next act.
+	Blink *BlinkView `json:"blink,omitempty"`
+	// NoBlink is true while no card of "Your cards" can blink: a plan runs, or the person practises. It is told only to a
+	// program that names the passkey side of its cards in [Readers.Touch].
+	NoBlink bool `json:"noBlink,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.
@@ -267,10 +274,12 @@ type RootCertificate struct {
 // PlainStep is a step with one of the kinds above.
 type PlainStep struct{ Base }
 
-// OverlapDayStep asks the last day of the overlap of the root key on Card and its replacement.
+// OverlapDayStep asks the last day of the overlap of the key on Card and its replacement: a root key, or with Gpg the
+// published main key of a GPG key.
 type OverlapDayStep struct {
 	Base
 	Card string `json:"card"`
+	Gpg  bool   `json:"gpg,omitempty"`
 }
 
 // NewCardStep prepares a new card.

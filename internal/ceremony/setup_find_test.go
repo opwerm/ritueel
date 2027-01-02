@@ -333,8 +333,8 @@ func TestTheWordsOfASetUp(t *testing.T) {
 		w.suCard("daily", suSerial, "")
 		p, _ := w.suPlan()
 		has(t, p,
-			"sets up the card daily, serial 12345678: a new Admin PIN of its OpenPGP application, generation 1",
-			"sets a random Admin PIN on the card 12345678; it is sealed in the bundle first; you will not know it",
+			"sets up the card daily: a new Admin PIN of its OpenPGP application, generation 1",
+			"sets a random Admin PIN on the card daily; it is sealed in the bundle first; you will not know it",
 			"you type the passphrase of the sealed file twice, at the terminal; use one of its own, which opens nothing else, not that of your key file",
 			"the PIN is lost when the sealed file or its passphrase is lost",
 			"a copy of the Admin PIN of this card in another bundle stops working",

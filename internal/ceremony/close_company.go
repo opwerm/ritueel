@@ -327,7 +327,7 @@ func (f *closeFacts) companyLines() []string {
 	}
 	// what the plan of the attempt was to delete stands whatever the attempt did
 	for _, k := range made.keys {
-		on := fmt.Sprintf("of the card %s, serial %s", esc(k.Card), esc(k.Serial))
+		on := fmt.Sprintf("of the card %s", esc(k.Card))
 		for _, h := range companyHalfBorn(k) {
 			if digest, ok := gone[k.Serial+"/"+h.target.Slot]; ok {
 				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped %s was deleted from slot %s %s %s",

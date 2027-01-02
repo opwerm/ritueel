@@ -99,8 +99,8 @@ export type ChangesStep = StepBase &
     | { kind: 'card-back'; card: string; apartFrom?: string; useNotSaved?: string }
     /** A key on a lost root card is ended: choose the folder with the files that can end it. `sure`: what ends for ever. */
     | { kind: 'end-key'; card: string; sure: string[] }
-    /** The last day on which the root key on `card` signs beside the new one. */
-    | { kind: 'overlap-day'; card: string }
+    /** The last day on which the root key on `card` signs beside the new one, or with `gpg` the old main key of a GPG key. */
+    | { kind: 'overlap-day'; card: string; gpg?: boolean }
     /** Cards that hold no valid key any more. */
     | { kind: 'old-cards'; cards: string[] }
     /** ritueel does this by itself with a key that is no card. `working` and `ready` stand beside the drawing. */
@@ -123,7 +123,10 @@ export type ChangesAct =
   /** The person says that the login key of a lost card is off GitHub and off their servers. `card` is its name. */
   | { do: 'login-off'; card: string }
   | { do: 'open-folder' }
-  | { do: 'open-keys' };
+  | { do: 'open-keys' }
+  // "Take this folder off the list": look at it, and then ask for the yes on the question page.
+  | { do: 'folder-off-look'; path: string }
+  | { do: 'folder-off'; path: string };
 
 /** `owner` is set when there are several. */
 export type ChangesLeft =
@@ -136,6 +139,8 @@ export type ChangesLeft =
   | { kind: 'old-login'; card: string }
   /** A key was ended, and its files are not published yet. `key`: a GPG key or a certificate root. `publish`: the id of the Publish page of a GPG key. */
   | { kind: 'publish-ended'; key: 'gpg' | 'root'; publish?: string }
+  /** The end of the main keys that a new pair replaced: the card of the old published key, the labels of that key and of its standby, and the last day of the overlap. */
+  | { kind: 'end-replaced'; card: string; key: string; name?: string; day: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
   /** The end of a key stopped half way. `why`: the page that finishes it, of the card (`lost`) or of the key (`end`, `stolen`). `elsewhere`:
    *  this window cannot finish it. `key`: the id of the key. `card`: the name of its card, and `on` the id of that card. `either`: the files do
@@ -245,7 +250,10 @@ export interface ChangesView {
   cards: CardFacts[];
   /** The name of the next day-to-day card, for its drawing. */
   nextDay: Thing;
-  folders: { owner: string; path: string }[];
+  /** The folders of the list. `off`: it can be taken off the list from here. */
+  folders: { owner: string; path: string; off?: boolean }[];
+  /** The folder that "Take this folder off the list" is about: the words before the yes, why it cannot go, and what follows. */
+  off?: { owner: string; path: string; lines: string[]; why?: string; done?: string[] };
   /** Where the list of owners, the names of the cards and the settings are. */
   settings: string;
   backups: string[];

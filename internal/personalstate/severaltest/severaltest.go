@@ -11,8 +11,10 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"maps"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,9 +41,11 @@ const (
 
 type mainKey struct {
 	label  string
-	signer *ecdsa.PrivateKey
-	own    []byte // the certificate without certifications of others
-	certs  []*openpgp.Certification
+	signer crypto.Signer
+	// foreign is true for a key of [Bundle.Take], which another program made.
+	foreign bool
+	own     []byte // the certificate without certifications of others
+	certs   []*openpgp.Certification
 	// revocation is that of the key itself, when [Bundle.RevokeKey] put one into its certificate.
 	revocation *openpgp.KeyRevocationFile
 	// atBirth are the revocation files of a born key, by reason: see [Bundle.RevocationFile].
@@ -75,6 +79,8 @@ type Bundle struct {
 	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
 	// birth lists the revocations of the root files as they were before the change.
 	EditRoot func(*files.RootJSON)
+	// Attested makes the attestation file of the slot of a born key a certificate of that key. Else it holds its own path.
+	Attested bool
 	// NoRequests leaves the requests out of the record of a [Bundle.BindCard].
 	NoRequests bool
 	// Overlap, when it is set, is the member overlap_until of the record of [Bundle.Birth].
@@ -172,6 +178,14 @@ func (b *Bundle) certifyAt(issuer, target string, at time.Time) {
 	b.vouches[personalset.VouchName(target, issuer)] = must(b, file, err)
 }
 
+// Take puts a key that another program made, as RSA, in the place of A, before [Bundle.Adopt]. The certificate is that
+// of [openpgp.ForeignKey.Certificate].
+func (b *Bundle) Take(certificate []byte, signer crypto.Signer) {
+	b.t.Helper()
+	b.read(certificate)
+	b.keys["A"] = &mainKey{label: "A", signer: signer, foreign: true, own: certificate}
+}
+
 // Adopt writes the ceremony that adopts A.
 func (b *Bundle) Adopt() {
 	b.t.Helper()
@@ -182,7 +196,7 @@ func (b *Bundle) Adopt() {
 	}
 	root := &files.RootJSON{
 		Version: 1, Label: "A", Store: files.StoreSoftware, CreatedAt: Adopted.Format(time.RFC3339),
-		OpenPGPFingerprint: fp, OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339), Adopted: true, Revocations: revocations, Test: b.Test,
+		OpenPGPFingerprint: fp, OpenPGPCreated: b.read(b.keys["A"].own).Primary.Created.Format(time.RFC3339), Adopted: true, Revocations: revocations, Test: b.Test,
 	}
 	data, err := root.Canonical()
 	b.apply("adopt", "openpgp/A", map[string][]byte{"roots/A/root.json": must(b, data, err)}, func(r *files.Record) {
@@ -273,6 +287,12 @@ func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (
 	extra["roots/"+label+"/root.json"] = must(b, data, err)
 	for _, p := range files.BornAttestationPaths(root) {
 		extra[p] = []byte(p)
+		if b.Attested && strings.Contains(p, "/slot-") {
+			k := b.keys[label].signer
+			template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: at, NotAfter: at.AddDate(1, 0, 0)}
+			der, err := x509.CreateCertificate(rand.Reader, template, template, k.Public(), k)
+			extra[p] = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: must(b, der, err)})
+		}
 	}
 	return revocations
 }
@@ -327,6 +347,9 @@ func (b *Bundle) AddWithoutPlan(label string, at time.Time) {
 
 // Signer is the private key with the label: A, B or C.
 func (b *Bundle) Signer(label string) crypto.Signer { return b.keys[label].signer }
+
+// LastSubkey is the DER public key of the signing or authentication subkey that was bound last.
+func (b *Bundle) LastSubkey() []byte { return bytes.Clone(b.lastSubkey) }
 
 // Card is a card that a ceremony writes: the name of its card file and its serial.
 type Card struct{ Name, Serial string }

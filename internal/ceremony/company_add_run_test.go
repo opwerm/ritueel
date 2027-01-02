@@ -407,7 +407,7 @@ func TestAzAStopAtAnyTouch(t *testing.T) {
 			}
 			break
 		}
-		saSays(t, w.stopped(err, before), "stopped at sign", "the root keys A and B lost nothing", "a label is never used again", "serial 303")
+		saSays(t, w.stopped(err, before), "stopped at sign", "the root keys A and B lost nothing", "a label is never used again", "of the card root-c")
 		w.lostNothing(before, keys)
 		w.noSecrets(err)
 		if w.count != n {

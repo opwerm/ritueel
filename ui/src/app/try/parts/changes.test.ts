@@ -141,7 +141,7 @@ describe('one more day-to-day card', () => {
 
 describe('a new main key', () => {
   const FIRST: Record<'cards' | 'file', string[]> = {
-    cards: ['Make root-c ready', 'Make root-d ready', 'Choose two places for files', 'Say yes to this plan', 'Make the two new main keys', 'Save the new files that can end a key'],
+    cards: ['Choose the last day of the overlap', 'Make root-c ready', 'Make root-d ready', 'Choose two places for files', 'Say yes to this plan', 'Make the two new main keys', 'Save the new files that can end a key'],
     file: ['Say yes to this plan', 'Make the new main key', 'Save your new main key in two places'],
   };
   it.each(['cards', 'file'] as const)('from cards to %s goes through to its end', async (place) => {

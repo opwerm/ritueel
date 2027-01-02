@@ -234,7 +234,7 @@ func TestPublishedBindingPlan(t *testing.T) {
 	if p.Bindings.Fingerprint != w.b.Fingerprint("B") || p.Bindings.Extension != nil || !p.SignsOnRootCard() {
 		t.Errorf("the bindings: %+v", p.Bindings)
 	}
-	pbWords(t, p.Words(), "the published key B", "root card root-1 signs", "serial "+severaltest.Serial, "1 touch on root card root-1", AcceptedRootCardLimit, otherSetFilesWords)
+	pbWords(t, p.Words(), "the published key B", "root card root-1 signs", "1 touch on root card root-1", AcceptedRootCardLimit, otherSetFilesWords)
 	read, err := files.ReadPlan(p.JSON)
 	if err != nil || read.Root == nil || read.Root.Copyable {
 		t.Fatalf("the plan is not read back: %v", err)

@@ -51,7 +51,11 @@ type Info struct {
 	FIPSCapable  uint16
 	FIPSApproved uint16
 	ResetBlocked Apps
-	DeviceFlags  byte
+	// HasFIPS says that the card gave all that it says about FIPS: the form factor and both sets of bits. HasResetBlocked
+	// says the same of ResetBlocked. While one is false, a zero above it means "the card did not say", and not "no".
+	HasFIPS         bool
+	HasResetBlocked bool
+	DeviceFlags     byte
 	// Unknown is the number of objects with a tag that this package does not know.
 	Unknown int
 }
@@ -203,6 +207,9 @@ func (c *collector) number(tag uint32) (uint16, error) {
 	return 0, bad("the tag %02X does not hold one or two bytes", tag)
 }
 
+// has reports whether the card gave the object.
+func (c *collector) has(tag uint32) bool { _, ok := c.values[tag]; return ok }
+
 // flag reads a value of one byte 00 or 01. An absent value is false.
 func (c *collector) flag(tag uint32) (bool, error) {
 	v, ok := c.values[tag]
@@ -265,6 +272,8 @@ func (c *collector) info() (Info, error) {
 		}
 	}
 	i.ResetBlocked = Apps(blocked)
+	i.HasFIPS = c.has(tagFormFactor) && c.has(tagFIPSCapable) && c.has(tagFIPSApproved)
+	i.HasResetBlocked = c.has(tagResetBlocked)
 	for tag, to := range map[uint32]*byte{tagFormFactor: &i.FormFactor, tagDeviceFlags: &i.DeviceFlags} {
 		if v, ok := c.values[tag]; ok {
 			if len(v) != 1 {

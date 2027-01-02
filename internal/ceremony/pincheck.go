@@ -40,8 +40,6 @@ type PINCheckIn struct {
 	// have been out. The card is closed for it and opened again after it. An error keeps the PIN from the card, and is returned
 	// as it is.
 	Again func(ctx context.Context) error
-	// NoSerial keeps the serial number of the card out of the words, for a caller that shows none: the app.
-	NoSerial bool
 }
 
 // PINCheckWords are what a person reads before they type the PIN, one sentence each. card is the name of the card as it is
@@ -90,13 +88,10 @@ const ResetErases = "It erases for ever all certificates and keys for signing in
 	"the card's “PIV” part, and it leaves GPG keys and passkeys on the card alone"
 
 // emptyWords say how a card that is [Emptiable] is emptied, and what that destroys. ritueel does not do it. The card is
-// named by the serial number that it gave itself, or, with noSerial, by being the only one that is plugged in.
-func emptyWords(name string, serial uint32, noSerial bool) string {
-	how := fmt.Sprintf("Look twice which card it is, and then run ykman --device %d piv reset (the card itself gave that serial number)", serial)
-	if noSerial {
-		how = "Unplug every other YubiKey first, so that only " + name + " is plugged in. Look twice which card it is, and then run ykman piv reset"
-	}
-	return "you may empty it. " + how + ". " + ResetErases
+// named by being the only one that is plugged in.
+func emptyWords(name string) string {
+	return "you may empty it. Unplug every other YubiKey first, so that only " + name +
+		" is plugged in. Look twice which card it is, and then run ykman piv reset. " + ResetErases
 }
 
 // wayToPINTries says how a root card gets the tries of its PIN back, when a ceremony finds too few. left is what the card
@@ -109,20 +104,20 @@ func wayToPINTries(name string, left int) string {
 }
 
 // pinCheckRemains says what a card with fewer than [PINCheckTries] tries still has. st is what the card said of itself.
-func pinCheckRemains(name string, left int, st rootcard.State, noSerial bool) string {
+func pinCheckRemains(name string, left int, st rootcard.State) string {
 	switch left {
 	case 1:
 		keys, otherwise := "Its keys are still on it; ", ""
 		if Emptiable(st) {
 			keys = "Its set-up is not finished, and ritueel sees no key on it; "
-			otherwise = "; if you do not know the PIN, " + emptyWords(name, st.Serial, noSerial)
+			otherwise = "; if you do not know the PIN, " + emptyWords(name)
 		}
 		return "one try left. Stop and look up the PIN of the root card " + name + " before you type again. ritueel sends no PIN to it any more. " +
 			keys + pinCheckTool + otherwise
 	case 0:
 		if Emptiable(st) {
 			return "the root card " + name + " is locked: its PIN was wrong too often, and it takes no PIN now. Its set-up is not finished, " +
-				"and ritueel sees no key on it; " + emptyWords(name, st.Serial, noSerial)
+				"and ritueel sees no key on it; " + emptyWords(name)
 		}
 		return pinLockedWords(name)
 	}
@@ -178,7 +173,7 @@ func CheckRootPIN(ctx context.Context, in PINCheckIn) (int, error) {
 		case st.Serial != uint32(serial):
 			return st, -1, rootCardOpenError(name, in.Serial, rootcard.ErrWrongCard, pinCheckNothing)
 		case left < PINCheckTries:
-			return st, left, &BackendError{Reasons: []string{triesReason(left)}, Msg: pinCheckRemains(name, left, st, in.NoSerial) + "; " + pinCheckNothing}
+			return st, left, &BackendError{Reasons: []string{triesReason(left)}, Msg: pinCheckRemains(name, left, st) + "; " + pinCheckNothing}
 		}
 		return st, left, nil
 	}
@@ -203,7 +198,7 @@ func CheckRootPIN(ctx context.Context, in PINCheckIn) (int, error) {
 		}
 	}
 	if err := guardCard(func() error { return card.CheckPIN(ctx, pin) }); err != nil {
-		return left, pinCheckRefusal(name, in.Serial, err, st, in.NoSerial)
+		return left, pinCheckRefusal(name, in.Serial, err, st)
 	}
 	return left, nil
 }
@@ -212,14 +207,13 @@ func CheckRootPIN(ctx context.Context, in PINCheckIn) (int, error) {
 // nothing says what was not done.
 func rootCardOpenError(name, serial string, err error, nothing string) error {
 	if errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard) {
-		return &RefusedError{Reasons: []string{ReasonCardUnknown}, Msg: "the root card " + name + ", serial " + jsonset.EscapeExact(serial) +
-			", was not found: plug it in and try again; " + nothing}
+		return &RefusedError{Reasons: []string{ReasonCardUnknown}, Msg: "the root card " + name + " was not found: plug it in and try again; " + nothing}
 	}
 	return rootCardRefusal(name, serial, err, nothing)
 }
 
 // pinCheckRefusal is the error of a PIN that the card did not take or was not given.
-func pinCheckRefusal(name, serial string, err error, st rootcard.State, noSerial bool) error {
+func pinCheckRefusal(name, serial string, err error, st rootcard.State) error {
 	backend := func(reason, msg string) error { return &BackendError{Reasons: []string{reason}, Msg: msg} }
 	var refusal *rootcard.Error
 	switch {
@@ -230,16 +224,16 @@ func pinCheckRefusal(name, serial string, err error, st rootcard.State, noSerial
 	case errors.Is(err, rootcard.ErrWrongCard):
 		return rootCardOpenError(name, serial, err, pinCheckNothing)
 	case errors.As(err, &refusal) && errors.Is(err, rootcard.ErrCheckTries):
-		return backend(triesReason(refusal.TriesLeft), pinCheckRemains(name, refusal.TriesLeft, st, noSerial)+"; "+pinCheckNothing)
+		return backend(triesReason(refusal.TriesLeft), pinCheckRemains(name, refusal.TriesLeft, st)+"; "+pinCheckNothing)
 	case errors.As(err, &refusal) && rootcard.WrongSecret(err):
 		said := "the root card " + name + " did not take the PIN, and one try was used. "
 		switch {
 		case refusal.TriesLeft >= PINCheckTries:
 			return backend(ReasonWrongPIN, fmt.Sprintf("%sTries left: %d. ritueel did not send the PIN again", said, refusal.TriesLeft))
 		case refusal.TriesLeft == 0:
-			return backend(ReasonPINLocked, said+capital(pinCheckRemains(name, 0, st, noSerial)))
+			return backend(ReasonPINLocked, said+capital(pinCheckRemains(name, 0, st)))
 		case refusal.TriesLeft > 0:
-			return backend(ReasonWrongPIN, said+capital(pinCheckRemains(name, refusal.TriesLeft, st, noSerial)))
+			return backend(ReasonWrongPIN, said+capital(pinCheckRemains(name, refusal.TriesLeft, st)))
 		}
 		return backend(ReasonWrongPIN, said+"The card does not say how many tries are left")
 	case errors.As(err, &refusal) && refusal.TryMayBeSpent:

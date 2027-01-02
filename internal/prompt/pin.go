@@ -78,13 +78,13 @@ func (s *Source) PIN(ctx context.Context, kind PINKind) (apdu.Secret, error) {
 // that name the card and say that a wrong PIN spends a try. rootCard is true in a run that also uses a root card: the
 // question then says that it is not the PIN of that card. The caller wipes the secret. After an error it is empty, and
 // whatever was typed is cleared. The errors are those of [Source.PIN].
-func (s *Source) CardUserPIN(ctx context.Context, card, serial string, rootCard bool) (apdu.Secret, error) {
+func (s *Source) CardUserPIN(ctx context.Context, card, _ string, rootCard bool) (apdu.Secret, error) {
 	other := ""
 	if rootCard {
 		other = cardNotRoot
 	}
 	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
-		return s.pinEntry(h, UserPIN, fmt.Sprintf(cardQuestion, card, serial, other))
+		return s.pinEntry(h, UserPIN, fmt.Sprintf(cardQuestion, card, other))
 	})
 	if errors.Is(err, ErrNotTerminal) {
 		return apdu.Secret{}, ErrPINNotTerminal
@@ -97,7 +97,7 @@ func (s *Source) CardUserPIN(ctx context.Context, card, serial string, rootCard 
 }
 
 // currentAdminQuestion is the question of [Source.CurrentAdminPIN].
-const currentAdminQuestion = "The current Admin PIN of the day-to-day card %s, serial %s, in its OpenPGP application (it is not shown; a wrong answer spends a try).\n" +
+const currentAdminQuestion = "The current Admin PIN of the day-to-day card %s, in its OpenPGP application (it is not shown; a wrong answer spends a try).\n" +
 	"Press Enter alone if the card still has the factory PIN: "
 
 // CurrentAdminPIN asks for the Admin PIN that the card has now, once, with the echo off. An empty line is the answer
@@ -106,18 +106,18 @@ const currentAdminQuestion = "The current Admin PIN of the day-to-day card %s, s
 //
 // A caller that finishes a stopped set-up does not ask this: the card may have the new PIN by now. It calls
 // [Source.AdminPINBeforeSetUp].
-func (s *Source) CurrentAdminPIN(ctx context.Context, card, serial string) (pin apdu.Secret, empty bool, err error) {
-	return s.adminPINOrEmpty(ctx, fmt.Sprintf(currentAdminQuestion, card, serial))
+func (s *Source) CurrentAdminPIN(ctx context.Context, card, _ string) (pin apdu.Secret, empty bool, err error) {
+	return s.adminPINOrEmpty(ctx, fmt.Sprintf(currentAdminQuestion, card))
 }
 
 // beforeSetUpQuestion is the question of [Source.AdminPINBeforeSetUp].
-const beforeSetUpQuestion = "The Admin PIN that the day-to-day card %s, serial %s, had before the stopped set-up (it is not shown; a wrong answer spends a try).\n" +
+const beforeSetUpQuestion = "The Admin PIN that the day-to-day card %s had before the stopped set-up (it is not shown; a wrong answer spends a try).\n" +
 	"Press Enter alone if that was the factory PIN: "
 
 // AdminPINBeforeSetUp asks for the Admin PIN that the card had before the set-up that stopped, for the caller that
 // finishes it. It is otherwise [Source.CurrentAdminPIN].
-func (s *Source) AdminPINBeforeSetUp(ctx context.Context, card, serial string) (pin apdu.Secret, empty bool, err error) {
-	return s.adminPINOrEmpty(ctx, fmt.Sprintf(beforeSetUpQuestion, card, serial))
+func (s *Source) AdminPINBeforeSetUp(ctx context.Context, card, _ string) (pin apdu.Secret, empty bool, err error) {
+	return s.adminPINOrEmpty(ctx, fmt.Sprintf(beforeSetUpQuestion, card))
 }
 
 // adminPINOrEmpty asks one question for an Admin PIN to which an empty line is an answer.
@@ -144,7 +144,7 @@ func (s *Source) adminPINOrEmpty(ctx context.Context, question string) (pin apdu
 
 // cardQuestion is the question of [Source.CardUserPIN], and cardNotRoot its line in a run that also uses a root card.
 const (
-	cardQuestion = "The user PIN of the day-to-day card %s, serial %s, in its OpenPGP application (it is not shown).\n" +
+	cardQuestion = "The user PIN of the day-to-day card %s, in its OpenPGP application (it is not shown).\n" +
 		"%sA wrong PIN spends a try: "
 	cardNotRoot = "This is not the PIN of the root card.\n"
 )

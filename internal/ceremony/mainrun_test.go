@@ -469,7 +469,7 @@ func TestTheMainKeyRunRefusesThePlanAndTheFolder(t *testing.T) {
 
 func TestTheMainKeyRunRefusesACard(t *testing.T) {
 	mrRefuses(t, map[string]mrRefusal{
-		"the second card is not there": {func(_ *testing.T, m *mrW) { m.absent = "202" }, "root-b, serial 202, was not found"},
+		"the second card is not there": {func(_ *testing.T, m *mrW) { m.absent = "202" }, "root-b was not found"},
 		"old firmware": {func(_ *testing.T, m *mrW) {
 			m.calls.look = func(_ string, s *rootcard.State) { s.Firmware = "5.4.3" }
 		}, "firmware"},

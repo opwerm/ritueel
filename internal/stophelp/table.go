@@ -150,6 +150,14 @@ var table = []Entry{
 		Reasons: []string{"pin-default"},
 	},
 	{
+		Code: "pin-not-sent",
+		What: "ritueel did not send a PIN or a PUK to the card.",
+		Kept: "This stop used no try. Your keys are still there.",
+		Do: "Read the message: it says why, such as two new values that differ, a value that the card does not take, or a value " +
+			"that ritueel keeps in a locked file and you never type.",
+		Reasons: []string{"pin-not-sent"},
+	},
+	{
 		Code:    "card-missing",
 		What:    "ritueel did not find the card that it needs.",
 		Kept:    "Your keys are still there. Another card is only asked which card it is, and gets no PIN.",
@@ -452,12 +460,12 @@ var table = []Entry{
 	},
 	{
 		Code: "not-built",
-		What: "ritueel cannot do this for this bundle or this key.",
+		What: "ritueel cannot do this for this bundle, this key or this part of a card.",
 		Kept: "Nothing is changed.",
 		Do: "Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that " +
 			"key another way, with your own tools and the revocation files that you keep.",
 		Reasons: []string{
-			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "record-not-judged",
+			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "part-not-built", "record-not-judged",
 			"renewal-refused",
 		},
 	},
@@ -528,5 +536,119 @@ var table = []Entry{
 			"bundle-settings", "bundle-state", "file-exists", "in-bundle", "no-key-server", "no-public-key",
 			"server-list", "server-silent", "test-key",
 		},
+	},
+	{
+		Code: "card-holds-key-in-use",
+		What: "This card holds a key in use, so no part of it is reset.",
+		Kept: "Nothing was deleted. The keys on the card are still there.",
+		Do: "Replace or end the key first. To end a real key today, use ritueel revoke and then ritueel apply. " +
+			"If it is ended on another computer, copy the newer folder here. A lost report does not end an " +
+			"encryption key: it stays in use until a new one replaces it. If no root card works any more, publish " +
+			"the stored revocation by hand and take the folder off the list.",
+		Reasons: []string{"card-holds-key-in-use"},
+	},
+	{
+		Code: "card-key-gone",
+		What: "Your records name this card for a key in use, but ritueel does not see that key on it.",
+		Kept: "Nothing was deleted.",
+		Do: "Check that this is the card that your records mean. If the key is really gone from it, report the card " +
+			"as lost. Then look at this page again. A lost report does not end an encryption key: it stays in use " +
+			"until a new one replaces it.",
+		Reasons: []string{"card-key-gone"},
+	},
+	{
+		Code:    "card-in-plan",
+		What:    "A stopped plan or an open ceremony names this card, or a card that ritueel cannot tell apart from it.",
+		Kept:    "Nothing was deleted. The plan stays as it is.",
+		Do:      "Go on with it, or end it. Then look at this page again.",
+		Reasons: []string{"card-in-plan"},
+	},
+	{
+		Code:    "card-folder-missing",
+		What:    "A folder on your list cannot be read, and this card may belong to it.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Bring the folder back from your backup, or take it off the list on purpose. Then look at this page again.",
+		Reasons: []string{"card-folder-missing"},
+	},
+	{
+		Code: "card-not-readable",
+		What: "ritueel could not read all that it needs about this card.",
+		Kept: "Nothing was deleted.",
+		Do: "Close other programs that use the card, then look at this page again. A card that never says it can only " +
+			"be handled with the tool of the card maker, and that tool does not know which keys are in use.",
+		Reasons: []string{"card-not-readable"},
+	},
+	{
+		Code: "card-records-not-read",
+		What: "ritueel could not read your list, a folder or a plan, or a record in it. So it cannot say whether a key on " +
+			"this card is in use.",
+		Kept: "Nothing was deleted.",
+		Do: "Repair or bring back what cannot be read: the list, the folder or the plan. Then look at this page again. " +
+			"Do not reset this card in another way before that.",
+		Reasons: []string{"card-records-not-read"},
+	},
+	{
+		Code:    "card-part-off",
+		What:    "The passkey part of this card is switched off.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Switch the passkey part on, then look at this page again.",
+		Reasons: []string{"card-part-off"},
+	},
+	{
+		Code:    "reset-blocked",
+		What:    "This card does not allow a reset of this part by ritueel.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Use the tool of the card maker. It does not know which keys are in use, so check your records first.",
+		Reasons: []string{"reset-blocked"},
+	},
+	{
+		Code:    "card-not-reset",
+		What:    "ritueel does not empty a server card.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Take the card file out of the folder when the service is gone. Then look at this page again.",
+		Reasons: []string{"card-not-reset"},
+	},
+	{
+		Code:    "card-opens-old-mail",
+		What:    "This card still opens old mail.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Keep this card. It opens your old mail.",
+		Reasons: []string{"card-opens-old-mail"},
+	},
+	{
+		Code:    "card-without-name",
+		What:    "This card has no name in your list.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Give the card a name first. You type that name to say yes. Then look at this page again.",
+		Reasons: []string{"card-without-name"},
+	},
+	{
+		Code:    "card-never-empty",
+		What:    "This card is marked as one that is never emptied.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Use another card. If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. Then look at this page again.",
+		Reasons: []string{"card-never-empty"},
+	},
+	{
+		Code:    "card-changed",
+		What:    "The card, your list or a folder is not as it was when you said yes.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Check that this is the card that you mean. Then look at this page again, and decide anew.",
+		Reasons: []string{"card-changed"},
+	},
+	{
+		Code: "reset-unfinished",
+		What: "ritueel began to empty a part of this card and did not see the end.",
+		Kept: "The other parts of the card are as they were. The card itself says what is left of this part.",
+		Do: "Take the card out, put it back in and look at this page again. It says where the card stands. Then finish " +
+			"with a new yes, or leave the card as it is.",
+		Reasons: []string{"reset-unfinished"},
+	},
+	{
+		Code:    "maker-key-changed",
+		What:    "The part was emptied, and the card then showed another certificate of its maker than before.",
+		Kept:    "The other parts of the card are as they were.",
+		Do:      "Put no key on this card. Keep it, and tell the project which message you got.",
+		Reasons: []string{"maker-key-changed"},
 	},
 }

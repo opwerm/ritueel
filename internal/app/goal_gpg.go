@@ -199,28 +199,11 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 		Do:   func(ctx context.Context, l *Leader) error { return l.SaveNotices(ctx) }})
 	for i, name := range j.days {
 		add(j.dayCard(i, name))
-		keys := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the keys of " + name, Needs: fmt.Sprintf("%s and %s, about %d touches, 3 minutes", name, j.roots[0], dayTouches)},
-			Run: RunDayKeys, Card: name, Cards: []string{name, j.roots[0]}, Touches: dayTouches,
-			Sure: []string{name + " makes two keys, to sign and to log in.", "Your main key on " + j.roots[0] + " signs for them."}}
-		add(Work{View: keys, Done: func(f *Facts) bool { return f.Cards[name].Keys }, Do: func(ctx context.Context, l *Leader) error {
-			return l.Ceremony(ctx, Ceremony{Kind: next.Subkeys, Card: name, Phase: PhaseRun, Name: l.Facts().Name, Step: keys})
-		}})
+		add(dayKeysWork(2, name, j.roots[0]))
 	}
-	mail := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the key for your mail", Needs: fmt.Sprintf("%s, %d touch", j.roots[0], encryptionTouches)},
-		Run: RunDayKeys, Card: j.days[0], Cards: []string{j.roots[0]}, Touches: encryptionTouches,
-		Sure: []string{"ritueel makes one key that opens mail, and locks a copy of it with your passphrase.", "Your main key on " + j.roots[0] + " signs for it."}}
-	add(Work{View: mail, Done: func(f *Facts) bool { return f.Encrypted }, Do: func(ctx context.Context, l *Leader) error {
-		if err := wantEncryption(l.s.dir); err != nil {
-			return err
-		}
-		return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionKey, Card: j.roots[0], Phase: PhaseRun, Name: l.Facts().Name, Step: mail})
-	}})
+	add(mailKeyWork(2, j.roots[0], j.days[0]))
 	for _, name := range j.days {
-		load := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Put the key for your mail on " + name, Needs: name + ", no touches"},
-			Run: RunDayKeys, Card: name, Cards: []string{name}}
-		add(Work{View: load, Done: func(f *Facts) bool { return f.Cards[name].Loaded }, Do: func(ctx context.Context, l *Leader) error {
-			return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
-		}})
+		add(mailLoadWork(2, name))
 	}
 	away, use := 3, 2
 	if f.Publishes {
@@ -275,6 +258,38 @@ func (j *gpgJob) dayCard(i int, name string) Work {
 			}})
 		},
 	}
+}
+
+// dayKeysWork is the step that makes the keys of the day-to-day card name, which the main key on signer signs for.
+func dayKeysWork(part int, name, signer string) Work {
+	keys := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Make the keys of " + name, Needs: fmt.Sprintf("%s and %s, about %d touches, 3 minutes", name, signer, dayTouches)},
+		Run: RunDayKeys, Card: name, Cards: []string{name, signer}, Touches: dayTouches,
+		Sure: []string{name + " makes two keys, to sign and to log in.", "Your main key on " + signer + " signs for them."}}
+	return Work{View: keys, Done: func(f *Facts) bool { return f.Cards[name].Keys }, Do: func(ctx context.Context, l *Leader) error {
+		return l.Ceremony(ctx, Ceremony{Kind: next.Subkeys, Card: name, Phase: PhaseRun, Name: l.Facts().Name, Step: keys})
+	}}
+}
+
+// mailKeyWork is the step that makes the encryption key under the main key on signer. first is the first day-to-day card.
+func mailKeyWork(part int, signer, first string) Work {
+	mail := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Make the key for your mail", Needs: fmt.Sprintf("%s, %d touch", signer, encryptionTouches)},
+		Run: RunDayKeys, Card: first, Cards: []string{signer}, Touches: encryptionTouches,
+		Sure: []string{"ritueel makes one key that opens mail, and locks a copy of it with your passphrase.", "Your main key on " + signer + " signs for it."}}
+	return Work{View: mail, Done: func(f *Facts) bool { return f.Encrypted }, Do: func(ctx context.Context, l *Leader) error {
+		if err := wantEncryption(l.s.dir); err != nil {
+			return err
+		}
+		return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionKey, Card: signer, Phase: PhaseRun, Name: l.Facts().Name, Step: mail})
+	}}
+}
+
+// mailLoadWork is the step that puts the encryption key on the day-to-day card name.
+func mailLoadWork(part int, name string) Work {
+	load := &TouchStep{Base: Base{Kind: "touch", Part: part, Title: "Put the key for your mail on " + name, Needs: name + ", no touches"},
+		Run: RunDayKeys, Card: name, Cards: []string{name}}
+	return Work{View: load, Done: func(f *Facts) bool { return f.Cards[name].Loaded }, Do: func(ctx context.Context, l *Leader) error {
+		return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
+	}}
 }
 
 // who asks whose keys these are, and makes the bundle of a person who has no key yet.

@@ -60,7 +60,7 @@ Every record has these parts, in this order:
 | [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted; amended by 0018, 0034 |
 | [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted; amended by 0029, 0037, 0039 |
 | [0019](0019-a-gpg-key-and-a-certificate-root-are-two-ways.md) | A GPG key and a certificate root are two ways, and a main key lives in one place that can change | Accepted |
-| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028, 0034, 0037, 0038 |
+| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028, 0034, 0037, 0038, 0042 |
 | [0021](0021-ritueel-shows-where-a-public-key-is.md) | ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked | Accepted; amended by 0034 |
 | [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted; amended by 0037, 0039 |
 | [0023](0023-the-site-has-one-menu-and-leads-to-the-goals.md) | The site has one menu and leads to the goals | Accepted; amended by 0041 |
@@ -77,7 +77,8 @@ Every record has these parts, in this order:
 | [0034](0034-three-sentences-of-records-0017-0020-and-0021-are-corrected.md) | Three sentences of records 0017, 0020 and 0021 are corrected | Accepted |
 | [0035](0035-a-person-replaces-their-main-keys-in-the-same-bundle.md) | A person replaces their main keys in the same bundle, one replacement at a time | Accepted |
 | [0036](0036-one-root-card-may-sign-every-year.md) | One root card may sign every year, and the other one is the spare | Accepted |
-| [0037](0037-ritueel-shows-one-card-and-empties-a-part-of-it.md) | ritueel shows one card, tests and changes its PINs, and empties a part of it | Accepted; amended by 0039 |
+| [0037](0037-ritueel-shows-one-card-and-empties-a-part-of-it.md) | ritueel shows one card, tests and changes its PINs, and empties a part of it | Accepted; amended by 0039, 0042 |
 | [0038](0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md) | A person picks among several new cards, and gives each one a look | Accepted |
 | [0039](0039-ritueel-sets-up-a-security-key-for-the-logins-of-an-ordinary-person.md) | ritueel sets up a security key for the logins of an ordinary person | Accepted |
 | [0041](0041-the-site-teaches-first-and-is-entered-by-five-doors.md) | The site teaches first, and a reader enters it by five doors | Accepted |
+| [0042](0042-a-person-marks-a-card-that-is-never-emptied.md) | A person marks a card that is never emptied | Accepted |

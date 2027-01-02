@@ -132,7 +132,7 @@ func (s *companyRun) proveOldCard(o *oldRootCard) error {
 // openOld opens an old card for the key of a purpose and holds it to its serial number, the firmware of the policy, the
 // tries of the PIN and the key of the newest trust set. It sends nothing secret.
 func (s *companyRun) openOld(ctx context.Context, o *oldRootCard, purpose string) error {
-	name, serial := jsonset.EscapeExact(o.key.Card), jsonset.EscapeExact(o.key.Serial)
+	name := jsonset.EscapeExact(o.key.Card)
 	end := "; " + s.left()
 	open := s.input.Old
 	if open == nil {
@@ -162,7 +162,7 @@ func (s *companyRun) openOld(ctx context.Context, o *oldRootCard, purpose string
 	at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Row == int(o.key.Row) && x.Column == purpose })
 	switch {
 	case st.Serial != o.number:
-		return refused(ReasonCardUnknown, "the card that was opened for the root card %s, serial %s, is not that card%s", name, serial, end)
+		return refused(ReasonCardUnknown, "the card that was opened for the root card %s is not that card%s", name, end)
 	case ferr != nil || olderThan(v, s.set.minFirmware):
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for%s", name, end)
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, o.spki[purpose]):

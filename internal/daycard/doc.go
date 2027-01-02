@@ -38,6 +38,29 @@
 // The new PIN alone guards nothing yet. Until the Admin PIN is set, the card also has the factory Admin PIN, and
 // whoever holds the card can set another user PIN with it. So both are set before a key is made.
 //
+// # A test and a change by hand
+//
+// A person tests or changes one PIN of one card with [PINAct]: check the card, then one call, which also ends the work
+// and closes the session. A test verifies once. A change sends the card's own command with the old and the new PIN and
+// then verifies the new one once. Neither spends a last try: the card needs [MinTries] tries. A typed PIN is noted in a
+// [PINMemory] before it is sent and stays there when the card did not accept it, so it is not sent to that card again
+// in this run. So is a new PIN that the card took and then refused at its check. One exception: a new PIN whose change,
+// or whose check, was not answered is not kept, because the person has to be able to find out what the card has. An
+// Admin PIN is changed only with the word that no sealed file keeps it ([NotKeptByRitueel]); it may always be tested.
+//
+// A change of the GPG PIN sends the old PIN as the person typed it, the factory one too. A factory Admin PIN is sent
+// only for [EmptyAnswer], as in a set-up. A test never sends a factory PIN: that would spend a try to learn what the
+// card has. What a touched YubiKey typed ([TypedByAYubiKey]) is never sent. Nothing here opens a blocked PIN.
+//
+// A session that lost an answer is dead: closing it does not take the power from the card, which may hold a PIN as
+// verified until another program selects it or it is taken out. [PINReport.TakeOut] says so. A reader that panics
+// leaves the session dead too, and then there is no report.
+//
+// Known limit: the memory is asked and filled by [PINAct] only. [Card], [Setup], [PINSetup] and [Loader] do not share
+// it, so a PIN that was refused here can be sent once more by a ceremony of the same run, and a PIN that a ceremony has
+// since made right stays refused here until the program is started again. After a reset the caller drops what belongs to
+// the card ([PINMemory.ForgetCard]); package cardreset does so.
+//
 // # The encryption key
 //
 // A load is its own work, [Loader]: check the card, verify the Admin PIN once, then write the touch setting, the key,
@@ -71,10 +94,20 @@
 // public key comes from the journal or the bundle, never from Check. For the key that is in no journal there is a
 // member of its own, [Replaced.DestroyKeyInNoJournal].
 //
+// # The reset
+//
+// Emptying the GPG part of a card is its own work, [Reset], on a session of its own kind ([ResetSession]), which no
+// other work of this package has: read the part ([Reset.Look]), ask whether such a card is refused ([Reset.Judge]), show
+// it to the person, then hand the same reading back to [Reset.Empty], which judges the card again, holds it to the
+// reading, blocks both PINs, and switches the part off and on again. It deletes the keys for ever. [PartState] lists
+// what a cut leaves, which of it still lets the person use the keys, and how a later run goes on, and [Part.Words] says
+// it of one card. After a panic, [Reset.Result] says what was done. Whether the card may be emptied is the caller's
+// decision, never this package's: a nil of Judge only says that no rule of this package is against it.
+//
 // # What it does not do
 //
-// It imports no key but the decryption key of a load. It never resets the application, changes a user PIN other than
-// the factory one or makes a touch setting that cannot be undone, and it never signs with a key that the card held
+// It imports no key but the decryption key of a load. It makes no touch setting that cannot be undone, it changes a
+// user PIN other than the factory one only by hand ([PINAct]), and it never signs with a key that the card held
 // before. It does not judge the attestation: that a key was born on this card is known only after package
 // internal/handoff/evidence has verified it. The serial number that Check compares is the device's own claim.
 //

@@ -216,7 +216,7 @@ func TestCiARootSignsAnIntermediate(t *testing.T) {
 	words := strings.Join(plan.Words(), "\n")
 	for _, want := range []string{
 		"for the service mesh, from the request requests/mesh", "SHA-256 " + in.Key + ", in the store software", "DNS names that it may sign for: " + ciName,
-		"hosts of URIs that it may sign for: every one, because no limit is set for them", "IP ranges that it may sign for: none", "it ends " + in.ValidUntil, "THE KEY OF THIS SERVICE IS IN A FILE", "on the root card root-a, serial 101",
+		"hosts of URIs that it may sign for: every one, because no limit is set for them", "IP ranges that it may sign for: none", "it ends " + in.ValidUntil, "THE KEY OF THIS SERVICE IS IN A FILE", "on the root card root-a",
 		"signatures: 5, each with one touch", "the CRL of the key A", ciCSR, ciCert, ciSaid, in.Subject,
 	} {
 		if !strings.Contains(words, want) {

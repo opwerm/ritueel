@@ -40,9 +40,9 @@ type commandSpec struct {
 	// internal: only send itself may send the command (the continuation of a response); a caller
 	// that asks for it is refused.
 	internal bool
-	// permanent: what the command does cannot be taken back short of a reset of the application.
-	// send refuses it, as a command that is not on the list; only sendPermanent sends it, which the
-	// one method with an option that names it uses.
+	// permanent: what the command does cannot be taken back short of a reset of the application, or is a step
+	// of that reset. send refuses it, as a command that is not on the list; only sendPermanent sends it. In this
+	// table one method uses that, with an option that names it; the rows of the reset are in resetList.
 	permanent bool
 }
 
@@ -94,9 +94,10 @@ func (r dataRule) allowsLen(n int) bool {
 
 // The allowlist.
 //
-// This table is the one place that says which commands the OpenPGP application layer may ever send. A
-// command that is not matched by a row is refused before it reaches the transport, so a command that
-// must never be sent has no row: terminate (INS E6), activate (44), reset retry counter (2C), setting
+// This table says which commands a [Session] may ever send. The reset of the application is not among them: it has a
+// table of its own, resetList in reset.go, which only a [ResetSession] has. The two tables are all that the layer may
+// send. A command that is not matched by a row is refused before it reaches the transport, so a command that
+// must never be sent has no row: terminate (INS E6) and activate (44), reset retry counter (2C), setting
 // the number of PIN retries (F2), key import into the signature or the authentication key or of another
 // kind than X25519, the instruction 4D, get challenge (84), a verification with no
 // PIN, anything that writes to the attestation key slot (its generation with the long template, its

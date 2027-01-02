@@ -32,6 +32,12 @@ type Keeper interface {
 	KeepCard(c KnownCard) error
 	// KeepLook keeps how a card looks, as the person said it. The card needs no name for that.
 	KeepLook(serial openpgpapp.Serial, look Look) error
+	// KeepNeverEmpty sets the mark "never empty this card", or takes it away with the words that the person typed. The mark
+	// is always in the person's own list. See [owners.Lock.UnmarkNeverEmpty].
+	KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error
+	// NameCard gives a card without a name its name, in the person's own list, and no role. A name that the list has for a
+	// card, or a card that has one, is [ErrNameTaken].
+	NameCard(serial openpgpapp.Serial, name string) error
 	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
 	KeepPlan(p Plan) error
 	DropPlan() error
@@ -43,6 +49,10 @@ type Book struct {
 	Cards  []KnownCard
 	// Looks is how cards look, also cards without a name.
 	Looks map[openpgpapp.Serial]Look
+	// NeverEmpty are the cards that the person marked with "Never empty this card" (record 0042), also cards without a name.
+	NeverEmpty map[openpgpapp.Serial]bool
+	// BuiltAgain is true when the list was not there or damaged in this run, so that it came back without its marks.
+	BuiltAgain bool
 	// Plan is nil when no goal waits.
 	Plan *Plan
 }
@@ -63,7 +73,7 @@ type Look struct {
 type KnownCard struct {
 	Serial       openpgpapp.Serial
 	Name, Colour string
-	// Role is RoleRoot or RoleDay.
+	// Role is RoleRoot or RoleDay, and RoleNew for a card that the person named and that no role is known of.
 	Role string
 }
 
@@ -123,6 +133,12 @@ type Facts struct {
 	Company *ceremony.CompanyState
 	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
 	Labels map[string]string
+	// MainLabels are the labels of every main key that the history holds: a label names one key for ever.
+	MainLabels []string
+	// Pair is set while a new pair of main keys took the place of a published key that is not ended yet.
+	Pair *ReplacedPair
+	// underEnds are the ends of the published key and of the keys that it binds, which a new pair must not outlive.
+	underEnds []time.Time
 	// Ended are the labels of the main keys and of the root keys that were ended, by the names of their cards.
 	Ended map[string]string
 	// HalfEnded is the end of a key that stopped between its new files and its record: nil when none did. Everything else in the
@@ -178,6 +194,9 @@ type CardFacts struct {
 	// Ready is true when the card was adopted or set up, Keys when it has its day-to-day keys, and Loaded when it has the
 	// newest encryption key.
 	Ready, Keys, Loaded bool
+	// Old is true when the card holds keys under the published key that a new pair replaced: they work until that key ends.
+	// Keys stays false for them, so no goal takes them for keys of the new main key.
+	Old bool
 	// Lost is true when the keys of the card were ended.
 	Lost bool
 	// Day is true when the card file asks for the part of a day-to-day card, and Over when the keys on it were made under a main key
@@ -421,9 +440,48 @@ func (f *Facts) nameOf(serial openpgpapp.Serial) string {
 	return ""
 }
 
+// ReplacedPair is the published key that a new pair replaced, with its standby, until it is ended.
+type ReplacedPair struct {
+	// Label is the label of the replaced key and Card its root card. Standby is the label of the standby that stood behind it,
+	// "" for none. Day is the last day of the overlap.
+	Label, Card, Standby string
+	Day                  time.Time
+}
+
+// under takes over the ends of the published key k and of its keys that are not revoked. An encryption key that a newer one
+// replaced ends as it is.
+func (f *Facts) under(st *personalstate.State, k personalstate.MainKey) {
+	if k.HasEnd {
+		f.underEnds = append(f.underEnds, k.End)
+	}
+	current := ""
+	if e := st.Facts.Encryption.Current; e != nil {
+		current = e.Fingerprint
+	}
+	for _, s := range k.Subkeys {
+		old := slices.Contains(s.Capabilities, "encrypt") && !strings.EqualFold(s.Fingerprint, current)
+		if !s.Revoked && s.HasEnd && !old {
+			f.underEnds = append(f.underEnds, s.End)
+		}
+	}
+}
+
 // keys takes over the main keys and their subkeys.
 func (f *Facts) keys(st *personalstate.State) {
+	if p := st.Published(); p != nil {
+		f.under(st, *p)
+		if old := st.Replaced(); old != nil && old.Role == personalstate.RoleReplaced && !old.Revoked {
+			f.Pair = &ReplacedPair{Label: old.Label, Day: p.OverlapUntil}
+			if serial, err := openpgpapp.ParseSerial(old.CardSerial); err == nil {
+				f.Pair.Card = f.nameOf(serial)
+			}
+			if left := st.LeftStandbys(); len(left) > 0 {
+				f.Pair.Standby = left[0].Label
+			}
+		}
+	}
 	for _, k := range st.MainKeys {
+		f.MainLabels = append(f.MainLabels, k.Label)
 		if k.Active && k.HasEnd {
 			f.Until = k.End.UTC().Format("2 Jan 2006")
 		}
@@ -460,6 +518,11 @@ func (f *Facts) keys(st *personalstate.State) {
 			}
 			if e := st.Facts.Encryption.Current; e != nil {
 				f.Encrypted = e.Under == k.Fingerprint
+			}
+		case personalstate.RoleReplaced:
+			for card, c := range f.Cards {
+				c.Old = slices.Contains(k.Delegations, "delegations/"+delegationOf(signing, card)) && !st.LostCard(c.Serial.String())
+				f.Cards[card] = c
 			}
 		case personalstate.RoleStandby:
 			if live := st.LiveStandby(); live != nil && live.Label == k.Label { // not the one behind a key that a new pair replaced

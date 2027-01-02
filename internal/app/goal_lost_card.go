@@ -113,6 +113,20 @@ func (j *lostCardJob) Preview(f *Facts) (any, error) {
 	switch c := f.Cards[j.card]; {
 	case c.Lost:
 		return p.cannot("The keys of " + j.card + " are ended already."), nil
+	case c.Old && !c.Keys && f.Pair != nil:
+		why := fmt.Sprintf("The keys of %[1]s are valid, under your old main key. Type: ritueel --dir DIR revoke --card %[1]s --reason compromised. "+
+			"DIR is the folder of your keys. You need %[2]s, the card of your old main key.", j.card, f.Pair.Card)
+		p.Lead, p.NotBuilt, p.Warn = j.card+" holds keys under your old main key.", why, ""
+		return p.cannot(why), nil
+	case f.Pair != nil && (j.card == f.Pair.Card || j.card == f.oldStandby()):
+		label := f.Pair.Label
+		if j.card != f.Pair.Card {
+			label = f.Pair.Standby
+		}
+		why := fmt.Sprintf("%s holds a main key of your old pair, which is valid. Type: ritueel --dir DIR revoke %s --reason compromised --material FILE. "+
+			"DIR is the folder of your keys, and FILE the “compromised” file of that key. No card is needed.", j.card, label)
+		p.Lead, p.NotBuilt, p.Warn = j.card+" holds a main key of your old pair.", why, ""
+		return p.cannot(why), nil
 	case !c.Keys:
 		return p.cannot(j.card + " holds no key of yours that can be ended."), nil
 	case f.Open != "":

@@ -135,7 +135,7 @@ func (p *PlanOut) cardAnswerWords() []string {
 	name, _, _ := strings.Cut(request, "/")
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("answers the request for card secrets %s: the root card %s, serial %s", esc(name), esc(a.Card), esc(a.Serial)),
+		fmt.Sprintf("answers the request for card secrets %s: the root card %s", esc(name), esc(a.Card)),
 		fmt.Sprintf("opens the sealed file %s, digest %s, with its own passphrase", esc(a.Source.Path), esc(prefixOf(a.Source.SHA256))),
 		fmt.Sprintf("seals the secrets again for the card file name %s, generation %d, as the request asks", esc(a.ForCard), a.Generation),
 		"writes " + esc(a.Writes),

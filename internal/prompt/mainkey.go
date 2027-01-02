@@ -24,10 +24,10 @@ const (
 		"To sign with this key, type yes in small letters and press Enter. You have one try.\n" +
 		"Any other answer stops the run, and this key is not used.\n" +
 		"Type yes (it is not shown): "
-	birthSealedQuestion = "The passphrase of the sealed file of the root card %s, serial %s (it is not shown).\n" +
+	birthSealedQuestion = "The passphrase of the sealed file of the root card %s (it is not shown).\n" +
 		"The file %s holds the management key of the card, which makes the new key on it: "
 	birthSealedAgain = "That passphrase did not open the file. "
-	birthPINQuestion = "The PIN of the root card %s, serial %s (it is not shown).\n" +
+	birthPINQuestion = "The PIN of the root card %s (it is not shown).\n" +
 		"The PIN of each root card of this birth is asked and checked before any key is made. This one is then used for the signatures of this card.\n" +
 		"A PIN that the card does not take ends the run and is not asked again. It spends one of three tries: "
 	birthYesQuestion = "These are the two new keys:\n%s" +
@@ -35,7 +35,7 @@ const (
 		"To sign with these keys, type yes in small letters and press Enter. You have one try.\n" +
 		"Any other answer stops the run, and these keys are not used.\n" +
 		"Type yes (it is not shown): "
-	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
+	birthYesKey = "  key %s, on the root card %s: %s\n"
 
 	birthCardsTooMany = "%d cards are connected. Leave the root cards %s, and take out every other card.\n" +
 		"A YubiKey can type characters when it is touched. They would go into a question that has one try, such as the one for a PIN.\n"
@@ -48,7 +48,7 @@ const (
 	birthDeleteWord  = "Type the word delete to go on."
 	birthDeleteChars = "To go on, type the word delete. Then, for each key above that the stopped birth did not write down, in the order shown,\n" +
 		"type the first 8 characters of its public key SHA-256: its first two groups, written together. Put one space between the words."
-	birthDeleteKey        = "  key %s, on the root card %s, serial %s, slot %s, public key SHA-256:\n%s"
+	birthDeleteKey        = "  key %s, on the root card %s, slot %s, public key SHA-256:\n%s"
 	birthDeleteUnrecorded = "    The stopped birth history/%s did not write this key down.\n" +
 		"    ritueel cannot tell this key from a finished key of another bundle, or of a newer copy of this bundle.\n" +
 		"    If any birth ended well on this card since that stopped ceremony, stop here.\n"
@@ -104,8 +104,8 @@ func (s *Source) BirthStandbyKeyPassphrase(ctx context.Context, p software.Purpo
 
 // BirthSealedPassphrase asks for the passphrase of the sealed file of one of the two root cards, once. again is true after one that did not open
 // the file.
-func (s *Source) BirthSealedPassphrase(ctx context.Context, card, serial, path string, again bool) ([]byte, error) {
-	question := fmt.Sprintf(birthSealedQuestion, card, serial, path)
+func (s *Source) BirthSealedPassphrase(ctx context.Context, card, _, path string, again bool) ([]byte, error) {
+	question := fmt.Sprintf(birthSealedQuestion, card, path)
 	if again {
 		question = birthSealedAgain + question
 	}
@@ -113,8 +113,8 @@ func (s *Source) BirthSealedPassphrase(ctx context.Context, card, serial, path s
 }
 
 // BirthPIN asks for the PIN of one of the two root cards, once. The line is not judged here. The caller clears it.
-func (s *Source) BirthPIN(ctx context.Context, card, serial string) ([]byte, error) {
-	line, err := s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthPINQuestion, card, serial)) })
+func (s *Source) BirthPIN(ctx context.Context, card, _ string) ([]byte, error) {
+	line, err := s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthPINQuestion, card)) })
 	if errors.Is(err, ErrNotTerminal) {
 		return nil, ErrPINNotTerminal
 	}
@@ -159,7 +159,7 @@ func (s *Source) BirthCards(ctx context.Context, c BirthCardChange) error {
 		fmt.Fprintf(&question, birthCardsUnknown, not+strings.Join(names, between))
 	}
 	for _, m := range c.Missing {
-		fmt.Fprintf(&question, companySwapNone, m.Card, m.Serial)
+		fmt.Fprintf(&question, companySwapNone, m.Card)
 	}
 	if c.Unread != "" {
 		fmt.Fprintf(&question, birthCardsUnread, c.Unread)
@@ -174,7 +174,7 @@ func (s *Source) BirthCards(ctx context.Context, c BirthCardChange) error {
 func (s *Source) BirthYes(ctx context.Context, keys []BirthKey) ([]byte, error) {
 	var list strings.Builder
 	for _, k := range keys {
-		fmt.Fprintf(&list, birthYesKey, k.Label, k.Card, k.Serial, k.Fingerprint)
+		fmt.Fprintf(&list, birthYesKey, k.Label, k.Card, k.Fingerprint)
 	}
 	question := birthYesQuestion
 	if len(keys) == 1 {
@@ -189,7 +189,7 @@ func (s *Source) BirthDelete(ctx context.Context, keys []BirthOldKey) ([]byte, e
 	var list strings.Builder
 	how := birthDeleteWord
 	for _, k := range keys {
-		fmt.Fprintf(&list, birthDeleteKey, k.Label, k.Card, k.Serial, k.Slot, digestGroups(k.PublicKeySHA256))
+		fmt.Fprintf(&list, birthDeleteKey, k.Label, k.Card, k.Slot, digestGroups(k.PublicKeySHA256))
 		if !k.Recorded {
 			fmt.Fprintf(&list, birthDeleteUnrecorded, k.Ceremony)
 			how = birthDeleteChars

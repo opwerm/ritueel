@@ -154,7 +154,7 @@ func TestCloseListsTheSealedFileOfAStoppedSetUp(t *testing.T) {
 	w.clean("after the close")
 
 	out = w.cli("", "status")
-	suHas(t, out.stdout, "set-up of the card daily, serial "+suSerial+", waits to be finished", "ritueel apply tries to finish it")
+	suHas(t, out.stdout, "set-up of the card daily waits to be finished", "ritueel apply tries to finish it")
 	if out.code == cli.ExitCritical {
 		t.Errorf("status after the close: %d %s", out.code, out.stdout)
 	}

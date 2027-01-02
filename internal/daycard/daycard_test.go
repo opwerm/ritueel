@@ -309,6 +309,9 @@ func TestCheckRefuses(t *testing.T) {
 		if !errors.Is(err, tc.err) {
 			t.Errorf("%s: %v", name, err)
 		}
+		if errors.Is(err, openpgpapp.ErrWrongSerial) && err.Error() != openpgpapp.ErrWrongSerial.Error() {
+			t.Errorf("%s: the text shows more than that the card is another one: %v", name, err)
+		}
 		if changed(c) != 0 || verifications(c) != 0 {
 			t.Errorf("%s: something was written", name)
 		}

@@ -34,8 +34,8 @@ func (c *Card) getData(tag uint16) answer {
 	case 0x00FC:
 		return success(c.attestCert)
 	case 0x00F9:
-		if c.o.KDF != nil {
-			return success(c.o.KDF)
+		if c.kdf != nil {
+			return success(c.kdf)
 		}
 		return refuse(swNotFound)
 	case 0x00FA, 0x7F74:
@@ -51,7 +51,11 @@ func (c *Card) historical() []byte {
 	if c.o.NoExtended {
 		capabilities = 0x80
 	}
-	return []byte{0x00, 0x73, 0x00, 0x00, capabilities, 0x05, 0x90, 0x00}
+	status := byte(0x05)
+	if c.o.NoLifeCycle {
+		status = 0x00
+	}
+	return []byte{0x00, 0x73, 0x00, 0x00, capabilities, status, 0x90, 0x00}
 }
 
 // lengths is the object 7F66: the largest command and the largest answer.
