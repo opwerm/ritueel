@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,6 +31,39 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+var cardIDs = regexp.MustCompile(`"card-[0-9]+"`)
+
+// renameCardIDs numbers the IDs of the cards of a state in the order in which they stand in it. The program numbers a card
+// when it first sees it, and that is not the same in every run: after a start, the first state and the reader of the card
+// that is plugged in race for the number. Which things are the same card stays as it is.
+func renameCardIDs(state string) string {
+	renamed := map[string]string{}
+	return cardIDs.ReplaceAllStringFunc(state, func(id string) string {
+		if renamed[id] == "" {
+			renamed[id] = fmt.Sprintf(`"card-%d"`, len(renamed)+1)
+		}
+		return renamed[id]
+	})
+}
+
+// Two states that differ only in the numbers of their cards are the same, and two cards never become one.
+func TestRenamingCardIDsKeepsTheCardsApart(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		`"card-2" "card-3" "card-2" "card-4"`: `"card-1" "card-2" "card-1" "card-3"`,
+		// a number that is a new name already, and one that comes in another order
+		`"card-2" "card-1" "card-2" "card-10" "card-1"`: `"card-1" "card-2" "card-1" "card-3" "card-2"`,
+		`"card-new" "card-back" "card-7"`:               `"card-new" "card-back" "card-1"`,
+	} {
+		if got := renameCardIDs(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+	if renameCardIDs(`"card-1" "card-1"`) == renameCardIDs(`"card-1" "card-2"`) {
+		t.Errorf("one card and two cards are the same")
+	}
+}
+
 // holdView compares a state with its file, or writes the file. A time and the fingerprint of the old key, which is another key in each
 // run, get a value that stays.
 func holdView(t *testing.T, name string, v any) {
@@ -53,6 +87,7 @@ func holdViewAs(t *testing.T, name string, v any, swap ...string) {
 		`"fingerprint": "b291 dd9f d4ff 30d0 5a5e 7a3c 4b58 3890 343e d3ca 56d1 63af 314b 895e 053f 228e"`)
 	text = regexp.MustCompile(`"keyId": "([0-9a-f]{2}:){19}[0-9a-f]{2}"`).ReplaceAllString(text,
 		`"keyId": "bb:4a:40:cf:20:86:5f:a4:e7:bb:9b:fc:98:a6:b0:42:66:c4:99:8a"`)
+	text = renameCardIDs(text)
 	path := filepath.Join(views, name+".json")
 	if writes {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -68,7 +103,7 @@ func holdViewAs(t *testing.T, name string, v any, swap ...string) {
 		t.Error(err)
 		return
 	}
-	if string(want) != text {
+	if renameCardIDs(string(want)) != text {
 		t.Errorf("the state %s is another one than its file. When that is right, run this test with RITUEEL_WRITE_VIEWS=1. Now:\n%s", name, text)
 	}
 }
