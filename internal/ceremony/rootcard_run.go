@@ -298,6 +298,20 @@ func defaultRootCard(ctx context.Context, serial uint32, row int) (RootCard, err
 	return c, nil
 }
 
+// BeforeRootCard gives the way to open a root card for an adoption, with look right before each opening. A nil open is the driver
+// of the machine. An error of look keeps the card closed, and is returned as it is.
+func BeforeRootCard(open func(ctx context.Context, serial uint32, row int) (RootCard, error), look func(ctx context.Context, serial uint32) error) func(ctx context.Context, serial uint32, row int) (RootCard, error) {
+	if open == nil {
+		open = defaultRootCard
+	}
+	return func(ctx context.Context, serial uint32, row int) (RootCard, error) {
+		if err := look(ctx, serial); err != nil {
+			return nil, err
+		}
+		return open(ctx, serial, row)
+	}
+}
+
 // openRootError is the error of a card of an adoption that could not be opened or read.
 func (s *rootCardRun) openRootError(err error) error {
 	name := jsonset.EscapeExact(s.a.Card)

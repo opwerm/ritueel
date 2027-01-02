@@ -177,6 +177,9 @@ func namesCard(name string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^.*\bcard: *["']?` + regexp.QuoteMeta(name) + `["']?(?:[ ,}#].*)?$`)
 }
 
+// comments are the comments of a wanted file.
+var comments = regexp.MustCompile(`(?m)(?:^|[ \t])#.*$`)
+
 // keyLine is a line of the file of the main keys as this package writes it.
 var keyLine = regexp.MustCompile(`^  - \{label: [A-Z], role: (?:published|standby), card: [^ ,]+, .*\}$`)
 
