@@ -49,7 +49,7 @@ import (
 //	PartAdminBlocked  a cut between the two PINs     yes, with the user PIN; nobody can change the keys any more
 //	PartUserBlocked   never; somebody else did it    not until the Admin PIN, or a reset code, unblocks the user PIN
 //	PartBothBlocked   a cut before the termination   not until a reset code unblocks the user PIN; without one, never again
-//	PartOff           a cut before the activation    no, and nothing is left to lose
+//	PartOff           a cut before the activation    no, and nothing is left to lose ([Part.Unread] is the one doubt)
 //	PartEmpty         the reset is done              there are none
 //	PartUnknown       an answer was lost             nobody knows: open the card again and read it
 //
@@ -86,7 +86,7 @@ func (s PartState) String() string {
 	case PartBothBlocked:
 		return "the Admin PIN and the user PIN are blocked"
 	case PartOff:
-		return "the GPG part is switched off and not yet on again, and its keys are gone"
+		return "the GPG part is switched off and not yet on again"
 	case PartEmpty:
 		return "the GPG part holds no key"
 	}
@@ -112,8 +112,11 @@ type Part struct {
 	Serial   openpgpapp.Serial
 	Firmware openpgpapp.Firmware
 	// Off says that the part is switched off. A card then says nothing else, and the members below are zero.
-	Off   bool
-	Tries openpgpapp.PINTries
+	Off bool
+	// Unread says, of a part with Off, that the card did not say so in its own words: it only refused the first read. Its
+	// keys are then not called gone ([openpgpapp.ResetSession.OffByRead]).
+	Unread bool
+	Tries  openpgpapp.PINTries
 	// Renewable says that the card says that the part can be switched off and on again, which the last step needs.
 	Renewable bool
 	// Keys are the key places in the order signature, decryption, authentication.
@@ -149,9 +152,13 @@ func (p Part) State() PartState {
 // way of a reset code. It is true in every state. It names no card.
 func (p Part) Words() string {
 	state := p.State()
-	switch state {
-	case PartUnknown, PartOff, PartEmpty:
+	switch {
+	case state == PartUnknown || state == PartEmpty:
 		return state.String()
+	case state == PartOff && p.Unread:
+		return "the GPG part answers as if it is switched off; ritueel could not read whether its keys are still there"
+	case state == PartOff:
+		return state.String() + "; its keys are gone"
 	}
 	some, unsaid := false, false
 	for _, k := range p.Keys {
@@ -185,7 +192,7 @@ func (p Part) Words() string {
 
 // same reports whether two readings are of one card with the same content.
 func (p Part) same(q Part) bool {
-	if p.Serial != q.Serial || p.Firmware != q.Firmware || p.Off != q.Off || p.Tries != q.Tries || p.Renewable != q.Renewable ||
+	if p.Serial != q.Serial || p.Firmware != q.Firmware || p.Off != q.Off || p.Unread != q.Unread || p.Tries != q.Tries || p.Renewable != q.Renewable ||
 		!bytes.Equal(p.FactoryCertificate, q.FactoryCertificate) {
 		return false
 	}
@@ -235,6 +242,7 @@ var (
 // ResetSession is what a reset needs of an open session. It has no call that takes a PIN, or that makes or uses a key.
 type ResetSession interface {
 	Off() bool
+	OffByRead() bool
 	Identity() openpgpapp.Identity
 	Firmware() (openpgpapp.Firmware, error)
 	PINTries() (openpgpapp.PINTries, error)
@@ -307,7 +315,7 @@ func (c *Reset) read() (Part, error) {
 		Firmware: openpgpapp.Firmware{Major: int(f[0]), Minor: int(f[1]), Patch: int(f[2])},
 	}
 	if c.s.Off() {
-		p.Off = true
+		p.Off, p.Unread = true, c.s.OffByRead()
 		return p, nil
 	}
 	if p.Serial == 0 || c.s.Identity().Serial != p.Serial {
@@ -359,7 +367,8 @@ func (c *Reset) Judge(p Part) error { return JudgeReset(c.info, p) }
 //
 // A card of which something is not known is refused: [ErrFactsNotReported], [ErrNotRenewable] and [ErrKeyNotReported]. The
 // other refusals are [ErrFirmwareOld], [ErrResetBlocked], [ErrConfigurationLock] and [ErrFIPSCard], and a part that is not
-// of the card of info is [openpgpapp.ErrWrongSerial]. A part that is switched off is judged by the device information alone.
+// of the card of info is [openpgpapp.ErrWrongSerial]. A part that is switched off gets every refusal of what the device
+// information says, and none for what is not said: only the activation is left to send.
 func JudgeReset(info mgmtapp.Info, p Part) error {
 	firmware := openpgpapp.Firmware{Major: int(info.Firmware[0]), Minor: int(info.Firmware[1]), Patch: int(info.Firmware[2])}
 	switch {
@@ -373,10 +382,10 @@ func JudgeReset(info mgmtapp.Info, p Part) error {
 		return ErrConfigurationLock
 	case info.FIPSSeries || info.FIPSCapable != 0 || info.FIPSApproved != 0:
 		return ErrFIPSCard
+	case p.Off:
+		return nil // only the activation is left, and a card that does not say these things is not left switched off for it
 	case !info.HasFIPS || !info.HasResetBlocked:
 		return ErrFactsNotReported
-	case p.Off:
-		return nil
 	case !p.Renewable:
 		return ErrNotRenewable
 	}

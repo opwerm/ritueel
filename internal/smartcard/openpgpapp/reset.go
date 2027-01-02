@@ -113,7 +113,8 @@ func saysOff(st apdu.Status) bool { return st == 0x6285 || st == 0x6985 }
 // offAtFirstRead takes the answer 6985 to the first read after a selection that succeeded, that of the application
 // identifier, as "switched off": so the maker's open applet answers. No other word and no other read counts, and only the
 // session of a [ResetSession] does it. The identifier needs no PIN in any state (section 5), so a card in operation has no
-// reason for this answer. Should one give it all the same, the activation changes nothing on it.
+// reason for this answer. Should one give it all the same, the activation changes nothing on it, and
+// [ResetSession.OffByRead] keeps a caller from saying that its keys are gone.
 func (s *Session) offAtFirstRead(err error) {
 	var refused *StatusError
 	if !errors.As(err, &refused) || refused.SW != 0x6985 {
@@ -122,7 +123,7 @@ func (s *Session) offAtFirstRead(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.renews && s.usable() == nil {
-		s.selected, s.off = false, true
+		s.selected, s.off, s.offRead = false, true, true
 	}
 }
 
@@ -181,6 +182,9 @@ func OpenReset(t Transport, want, stated Serial, o Options) (*ResetSession, erro
 }
 
 func (r *ResetSession) begin() error {
+	r.s.mu.Lock()
+	r.s.offRead = false
+	r.s.mu.Unlock()
 	err := r.s.begin(r.want, false)
 	if r.Off() {
 		return nil
@@ -193,6 +197,15 @@ func (r *ResetSession) Off() bool {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	return r.s.off && r.s.usable() == nil
+}
+
+// OffByRead reports whether [ResetSession.Off] rests on a guess: the card took the selection and refused the first read after
+// it. So an older applet answers when it is switched off, and it is not proven that nothing else does: whether the keys are
+// still there could not be read.
+func (r *ResetSession) OffByRead() bool {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return r.s.off && r.s.offRead && r.s.usable() == nil
 }
 
 // Identity is [Session.Identity]. Its serial number is checked. It is the zero value while the application has been off

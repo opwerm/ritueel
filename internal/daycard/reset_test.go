@@ -483,19 +483,26 @@ func TestACardThatMustNotBeEmptied(t *testing.T) {
 				c.Exchange([]byte{0x00, 0xE6, 0x00, 0x00})
 			}
 			n := len(c.Log())
+			want := tc.err
+			if off && errors.Is(want, daycard.ErrFactsNotReported) {
+				want = nil // a reset that somebody began is finished, whatever the card leaves out
+			}
 			info, s, err := mgmtapp.OpenForReset(c.Transport(), cardSerial, openpgpapp.Options{})
 			must(t, err)
 			r := daycard.NewReset(s, info)
 			seen, looked := r.Look()
 			// The refusal is known before the person's yes, and it is the one that Empty gives.
-			if judged := r.Judge(seen); looked == nil && !errors.Is(judged, tc.err) {
+			if judged := r.Judge(seen); looked == nil && !errors.Is(judged, want) {
 				t.Errorf("%s, off %v: judged %v", name, off, judged)
 			}
-			if looked == nil && !errors.Is(daycard.JudgeReset(info, seen), tc.err) || len(acts(c, n)) != 0 {
+			if looked == nil && !errors.Is(daycard.JudgeReset(info, seen), want) || len(acts(c, n)) != 0 {
 				t.Errorf("%s, off %v: sent %v", name, off, acts(c, n))
 			}
 			got, err := r.Empty(t.Context(), seen)
-			if !errors.Is(err, tc.err) || got.Sent != (tc.err == nil) || (tc.err != nil && len(acts(c, n)) != 0) {
+			if off && want == nil && (got.State != daycard.PartEmpty || !slices.Equal(acts(c, n), []string{switchOn})) {
+				t.Errorf("%s: a switched-off part got %v, and the result is %+v", name, acts(c, n), got)
+			}
+			if !errors.Is(err, want) || got.Sent != (want == nil) || (want != nil && len(acts(c, n)) != 0) {
 				t.Errorf("%s, off %v: %v, %+v", name, off, err, got)
 			}
 			plainError(t, err)
@@ -741,6 +748,38 @@ func TestTheCardRefusesAStep(t *testing.T) {
 	}
 }
 
+// A card in operation refuses the read of its application identifier with 6985, at every opening. It looks switched off, and
+// its keys are there: nothing says that they are gone, and no try is sent.
+func TestACardThatRefusesItsFirstRead(t *testing.T) {
+	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+	r, seen := plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
+		if b[1] == 0xCA && b[3] == 0x4F {
+			return []byte{0x69, 0x85}
+		}
+		return nil
+	}})
+	got, err := r.Empty(t.Context(), seen)
+	if !errors.Is(err, daycard.ErrNotEmptied) || !slices.Equal(acts(c, 0), []string{switchOn}) || truth(c) != daycard.PartWorking {
+		t.Errorf("%v, sent %v", err, acts(c, 0))
+	}
+	for name, p := range map[string]daycard.Part{"before": seen, "after": got.Part} {
+		if p.State() != daycard.PartOff || !p.Unread || strings.Contains(p.State().String()+p.Words(), "gone") || !strings.Contains(p.Words(), "could not read") {
+			t.Errorf("%s: %q, %q", name, p.State(), p.Words())
+		}
+	}
+	// A card that says it in its own words, at the selection.
+	c = resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+	c.SetTries(0, 0, 0)
+	r, _ = plugged(t, c.Transport())
+	must(t, r.Done())
+	c.PowerOn()
+	c.Exchange([]byte{0x00, 0xA4, 0x04, 0x00, 0x06, 0xD2, 0x76, 0x00, 0x01, 0x24, 0x01})
+	c.Exchange([]byte{0x00, 0xE6, 0x00, 0x00})
+	if _, seen := plugged(t, c.Transport()); !seen.Off || seen.Unread || !strings.Contains(seen.Words(), "its keys are gone") {
+		t.Errorf("%q", seen.Words())
+	}
+}
+
 // The card says that it did the reset, and it did not.
 func TestTheCardOnlySaysSo(t *testing.T) {
 	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
@@ -958,6 +997,7 @@ type fake struct {
 }
 
 func (f *fake) Off() bool                              { return false }
+func (f *fake) OffByRead() bool                        { return false }
 func (f *fake) Identity() openpgpapp.Identity          { return openpgpapp.Identity{Serial: cardSerial} }
 func (f *fake) CanRenew() (bool, error)                { return true, nil }
 func (f *fake) FactoryCertificate() ([]byte, error)    { return nil, nil }
@@ -1088,7 +1128,8 @@ func TestTheWordsOfAPart(t *testing.T) {
 		want string
 	}{
 		{daycard.Part{}, "it is unknown what the GPG part holds"},
-		{daycard.Part{Serial: 1, Off: true}, "the GPG part is switched off and not yet on again, and its keys are gone"},
+		{daycard.Part{Serial: 1, Off: true}, "the GPG part is switched off and not yet on again; its keys are gone"},
+		{daycard.Part{Serial: 1, Off: true, Unread: true}, "the GPG part answers as if it is switched off; ritueel could not read whether its keys are still there"},
 		{part(3, 0, 3, none), "the GPG part holds no key"},
 		{part(3, 0, 3, made), "no PIN is blocked; the keys work with the user PIN"},
 		{part(3, 0, 3, unsaid), "no PIN is blocked; the card does not say whether a key is there"},
