@@ -2,12 +2,7 @@ package cardview
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -33,10 +28,12 @@ type Verdict struct {
 	Kind Kind
 	// Refusals say why, for [Refused].
 	Refusals []Refusal
-	// Unknown is the number of keys in the part that ritueel does not know.
-	Unknown int
-	// OldBackups is true when the card holds an ended backup recovery key; Notes then says so.
-	OldBackups bool
+	// Unknown is the number of keys in the part that ritueel does not know, and OldBackups the number of ended
+	// backup recovery keys in it.
+	Unknown, OldBackups int
+	// SecondLine is what the person types after the name of the card, for [StrongerYes]. It is never empty then,
+	// and empty for the other kinds.
+	SecondLine string
 	Notes      []string
 }
 
@@ -60,9 +57,10 @@ type Line struct {
 
 // PartView is what is shown for one part. Its zero value is a refused part.
 type PartView struct {
-	// Lines are the places that are not empty: the unknown keys first, then the others in the order of the card.
+	// Lines are the places that hold a key or were not seen: the unknown keys first, then the others in the order of
+	// the card.
 	Lines []Line
-	// Empty is true only when every place of the part said that it holds no key.
+	// Empty is true only when every place of the part said that it holds no key. It is no yes.
 	Empty bool
 	// Summary is the sentence after the lines.
 	Summary string
@@ -73,8 +71,12 @@ type PartView struct {
 type View struct {
 	PIV, OpenPGP, Passkeys PartView
 	// Digest is over the serial number and all that was read. A later read of the same card gives the same digest.
+	// It is not public: the serial number can be found from it.
 	Digest [sha256.Size]byte
 }
+
+// Format prints a fixed text for every verb, so that the digest does not get into a log.
+func (View) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("cardview.View{}")) }
 
 // Part is the view of a part. A value that is no part gives a refused one.
 func (v View) Part(p Part) PartView {
@@ -89,15 +91,24 @@ func (v View) Part(p Part) PartView {
 	return PartView{}
 }
 
+// everyPart stands for the whole card where a part is asked for.
+const everyPart Part = 0
+
+// partsThatAKeyInUseStops is the one place that says what a key in use stops. Record 0037, rule 8: a card that holds
+// a key in use is not reset, so the whole card stops, passkeys too, whatever part holds the key. The argument is the
+// part of the key. To allow a reset of the other parts, return it here; then [walk.gone] must also refuse every part
+// that holds a key with no public key, because the record may name the wrong part.
+func partsThatAKeyInUseStops(Part) Part { return everyPart }
+
 // judgement collects the refusals of the three parts.
 type judgement struct {
 	reasons [PartPasskeys + 1]map[string]bool
 }
 
-// refuse refuses the part, and every part for 0.
+// refuse refuses the part, and every part for [everyPart].
 func (j *judgement) refuse(part Part, reason string) {
 	for p := PartPIV; p <= PartPasskeys; p++ {
-		if part != 0 && part != p {
+		if part != everyPart && part != p {
 			continue
 		}
 		if j.reasons[p] == nil {
@@ -110,20 +121,20 @@ func (j *judgement) refuse(part Part, reason string) {
 // Of judges the input.
 func Of(in Input) View {
 	var j judgement
-	if !valid(in) {
-		j.refuse(0, ReasonNotReadable)
-	}
-	serial := wanted.SerialKey(strconv.FormatUint(uint64(in.Card.Serial), 10))
 	c := in.Card
-	if c.Serial == 0 || !c.Whole || !in.ListRead || !in.PlansRead {
-		j.refuse(0, ReasonNotReadable)
+	understood := cardValid(c)
+	if !understood || c.Serial == 0 || !c.Whole {
+		j.refuse(everyPart, ReasonNotReadable)
+	}
+	if !recordsValid(in) || !in.ListRead || !in.PlansRead {
+		j.refuse(everyPart, ReasonRecords)
 	}
 	old, told := firmwareOld(c.Firmware)
 	switch {
 	case !told:
-		j.refuse(0, ReasonNotReadable)
+		j.refuse(everyPart, ReasonNotReadable)
 	case old:
-		j.refuse(0, ReasonTooOld)
+		j.refuse(everyPart, ReasonTooOld)
 	}
 	blocked := func(part Part, t Tri) {
 		switch t {
@@ -134,125 +145,103 @@ func Of(in Input) View {
 			j.refuse(part, ReasonNotReadable)
 		}
 	}
-	blocked(0, c.ConfigLocked)
-	blocked(0, c.FIPS)
-	blocked(0, c.BioMultiProtocol)
+	blocked(everyPart, c.ConfigLocked)
+	blocked(everyPart, c.FIPS)
+	blocked(everyPart, c.BioMultiProtocol)
 	blocked(PartPIV, c.PIVBlocked)
 	blocked(PartOpenPGP, c.OpenPGPBlocked)
 	blocked(PartPasskeys, c.PasskeysBlocked)
-	if c.Passkeys != Yes {
+	switch c.Passkeys {
+	case Yes:
+	case No:
+		j.refuse(PartPasskeys, ReasonPartOff)
+	default:
 		j.refuse(PartPasskeys, ReasonNotReadable)
 	}
 
-	names := cardNames(in, serial)
-	if inPlan(in.Stops, serial, names) {
-		j.refuse(0, ReasonInPlan)
+	serial := wanted.SerialKey(strconv.FormatUint(uint64(c.Serial), 10))
+	// A read that is not whole, and a card that is too old, have no place that holds no key.
+	w := &walk{
+		in: in, serial: serial, sure: c.Whole && told && !old, old: old, understood: understood,
+		j: &j, found: map[int]bool{}, owners: map[string]bool{}, serials: serials(in),
 	}
+	w.index()
+	// The owners of the card are known before the first line, which may name them.
+	w.cardOwners()
+	names := cardNames(in, serial)
+	if inPlan(in, serial, names) {
+		j.refuse(everyPart, ReasonInPlan)
+	}
+	known := len(names) > 0 || len(w.owners) > 0
 	for _, f := range in.Folders {
-		if !f.Readable && len(names) > 0 {
-			j.refuse(0, ReasonFolder)
+		if !f.Readable && known {
+			j.refuse(everyPart, ReasonFolder)
 		}
 		for _, r := range f.Cards {
 			if wanted.SerialKey(r.Serial) != serial {
 				continue
 			}
-			if r.Kind == wanted.CardServer || r.OldMail == Yes {
-				j.refuse(0, ReasonNotReset)
+			if r.Kind == wanted.CardServer {
+				j.refuse(everyPart, ReasonNotReset)
+			}
+			if r.OldMail == Yes {
+				j.refuse(everyPart, ReasonOldMail)
 			}
 		}
 	}
 
-	// A read that is not whole, and a card that is too old, have no place that holds no key.
-	sure := c.Whole && told && !old
-	w := &walk{in: in, serial: serial, sure: sure, old: old, j: &j, found: map[int]bool{}, owners: map[string]bool{}}
-	w.index()
-	// The owners of the card are known before the first line, which may name them.
-	w.cardOwners()
 	v := View{Digest: digest(c)}
 	v.PIV = w.part(PartPIV, pivIDs(), c.PIV)
 	v.OpenPGP = w.part(PartOpenPGP, openPGPIDs(), c.OpenPGP)
-	w.gone()
+	w.gone(&v)
+	w.oldMail()
 
-	passkeys := PartView{Summary: wordsPasskeys}
-	for _, p := range []*PartView{&v.PIV, &v.OpenPGP, &passkeys} {
-		part := PartPIV
-		switch p {
-		case &v.OpenPGP:
-			part = PartOpenPGP
-		case &passkeys:
-			part = PartPasskeys
-		}
-		verdict := &p.Verdict
-		for _, r := range refusals {
-			if j.reasons[part][r.Reason] {
-				verdict.Refusals = append(verdict.Refusals, r)
-			}
-		}
-		switch {
-		case len(j.reasons[part]) > 0:
-			verdict.Kind = Refused
-		case part == PartPasskeys || verdict.Unknown > 0 || verdict.OldBackups:
-			verdict.Kind = StrongerYes
-		default:
-			verdict.Kind = NormalYes
-		}
-	}
-	v.Passkeys = passkeys
+	v.Passkeys = PartView{Summary: wordsPasskeys}
+	j.conclude(PartPIV, &v.PIV.Verdict)
+	j.conclude(PartOpenPGP, &v.OpenPGP.Verdict)
+	j.conclude(PartPasskeys, &v.Passkeys.Verdict)
 	return v
 }
 
-// valid is false when the input holds a value that this package does not know, or lacks one that it needs.
-func valid(in Input) bool {
-	tri := func(t Tri) bool { return t >= Unknown && t <= No }
-	c := in.Card
-	for _, t := range []Tri{c.Passkeys, c.PIVBlocked, c.OpenPGPBlocked, c.PasskeysBlocked, c.ConfigLocked, c.FIPS, c.BioMultiProtocol} {
-		if !tri(t) {
-			return false
+// conclude gives the verdict of a part its kind.
+func (j *judgement) conclude(part Part, v *Verdict) {
+	for _, r := range refusals {
+		if j.reasons[part][r.Reason] {
+			v.Refusals = append(v.Refusals, r)
 		}
 	}
-	for _, group := range []struct {
-		ids    []string
-		places []Place
-	}{{pivIDs(), c.PIV}, {openPGPIDs(), c.OpenPGP}} {
-		seen := map[string]bool{}
-		for _, p := range group.places {
-			if !slices.Contains(group.ids, p.ID) || seen[p.ID] || p.Presence < PlaceNotSeen || p.Presence > PlaceHasKey ||
-				p.Certificate < rootcard.NoCertificate || p.Certificate > rootcard.OtherCertificate {
-				return false
-			}
-			seen[p.ID] = true
-		}
+	if v.OldBackups > 0 {
+		v.Notes = append([]string{wordsOldBackups}, v.Notes...)
 	}
-	for _, f := range in.Folders {
-		for _, k := range f.Keys {
-			if k.Role < RoleRoot || k.Role > RoleOther || k.State < KeyInUse || k.State > KeyNeverUsed ||
-				k.Part != 0 && k.Part != PartPIV && k.Part != PartOpenPGP {
-				return false
-			}
-			for _, h := range k.Homes {
-				if wanted.SerialKey(h.Serial) == "" {
-					return false
-				}
-			}
-		}
-		for _, r := range f.Cards {
-			kinds := []wanted.CardKind{wanted.CardRoot, wanted.CardDayToDay, wanted.CardServer, wanted.CardRehearsal}
-			if wanted.SerialKey(r.Serial) == "" || !slices.Contains(kinds, r.Kind) || r.OldMail != Yes && r.OldMail != No {
-				return false
-			}
-		}
+	switch {
+	case len(j.reasons[part]) > 0:
+		v.Kind = Refused
+	case part == PartPasskeys:
+		v.Kind, v.SecondLine = StrongerYes, linePasskeys
+	case v.Unknown > 0 || v.OldBackups > 0:
+		v.Kind, v.SecondLine = StrongerYes, secondLine(v.Unknown, v.OldBackups)
+	default:
+		v.Kind = NormalYes
 	}
-	for _, s := range in.Stops {
-		if s.CardsTold != Yes {
-			return false
-		}
-		for _, x := range s.Serials {
-			if wanted.SerialKey(x) == "" {
-				return false
-			}
-		}
+}
+
+func counted(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
 	}
-	return true
+	return strconv.Itoa(n) + " " + one + "s"
+}
+
+// secondLine says what is deleted beside what ritueel knows and may be lost. It never counts to 0.
+func secondLine(unknown, backups int) string {
+	var what []string
+	if unknown > 0 {
+		what = append(what, counted(unknown, "unknown key"))
+	}
+	if backups > 0 {
+		what = append(what, counted(backups, "old backup key"))
+	}
+	return "delete " + strings.Join(what, " and ")
 }
 
 // firmwareOld says whether a version is older than 5.7.4. told is false for a text that is no version.
@@ -278,60 +267,70 @@ func cardNames(in Input, serial string) []string {
 	if in.CardName != "" {
 		names = append(names, in.CardName)
 	}
-	for _, f := range in.Folders {
-		for _, r := range f.Cards {
-			if r.Name != "" && wanted.SerialKey(r.Serial) == serial {
-				names = append(names, r.Name)
-			}
-		}
-		for _, k := range f.Keys {
-			for _, h := range k.Homes {
-				if h.Name != "" && wanted.SerialKey(h.Serial) == serial {
-					names = append(names, h.Name)
-				}
-			}
+	for _, c := range namedCards(in) {
+		if wanted.SerialKey(c.Serial) == serial {
+			names = append(names, c.Name)
 		}
 	}
 	return names
 }
 
-func inPlan(stops []Stop, serial string, names []string) bool {
-	return slices.ContainsFunc(stops, func(s Stop) bool {
+// namedCards are the cards that the input knows with a name.
+func namedCards(in Input) []Home {
+	all := slices.Clone(in.ListCards)
+	for _, f := range in.Folders {
+		for _, r := range f.Cards {
+			all = append(all, Home{Serial: r.Serial, Name: r.Name})
+		}
+		for _, k := range f.Keys {
+			all = append(all, k.Homes...)
+		}
+	}
+	return slices.DeleteFunc(all, func(h Home) bool { return h.Name == "" })
+}
+
+// inPlan is true when a stopped plan names this card by its serial number, or by a name that is not plainly the name
+// of another card: a name of this card, and a name that nothing resolves.
+func inPlan(in Input, serial string, names []string) bool {
+	named := namedCards(in)
+	same := func(a string) func(string) bool { return func(b string) bool { return strings.EqualFold(a, b) } }
+	another := func(name string) bool {
+		return !slices.ContainsFunc(names, same(name)) && slices.ContainsFunc(named, func(h Home) bool {
+			return wanted.SerialKey(h.Serial) != serial && same(name)(h.Name)
+		})
+	}
+	return slices.ContainsFunc(in.Stops, func(s Stop) bool {
 		return slices.ContainsFunc(s.Serials, func(x string) bool { return wanted.SerialKey(x) == serial }) ||
-			slices.ContainsFunc(s.Names, func(x string) bool {
-				return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(x, n) })
-			})
+			slices.ContainsFunc(s.Names, func(x string) bool { return !another(x) })
 	})
 }
 
-// canonical is the one form of a public key, whatever form it came in.
-func canonical(public []byte) []byte {
-	if len(public) == 0 {
-		return nil
+// serials are all the serial numbers that the input holds, as no text may.
+func serials(in Input) []string {
+	all := []string{strconv.FormatUint(uint64(in.Card.Serial), 10)}
+	for _, h := range in.ListCards {
+		all = append(all, h.Serial)
 	}
-	if k, err := x509.ParsePKIXPublicKey(public); err == nil {
-		switch k := k.(type) {
-		case *ecdsa.PublicKey:
-			if e, err := k.ECDH(); err == nil {
-				return e.Bytes()
-			}
-		case ed25519.PublicKey:
-			return k
-		case *ecdh.PublicKey:
-			return k.Bytes()
+	for _, f := range in.Folders {
+		for _, r := range f.Cards {
+			all = append(all, r.Serial)
 		}
-		return public
+		for _, k := range f.Keys {
+			for _, h := range k.Homes {
+				all = append(all, h.Serial)
+			}
+		}
 	}
-	// The OpenPGP format writes a point of Curve25519 with 0x40 before it.
-	if len(public) == 33 && public[0] == 0x40 {
-		return public[1:]
+	for _, s := range in.Stops {
+		all = append(all, s.Serials...)
 	}
-	return public
-}
-
-func sum(b []byte) string {
-	d := sha256.Sum256(b)
-	return hex.EncodeToString(d[:])
+	var out []string
+	for _, s := range all {
+		if k := wanted.SerialKey(s); k != "" && k != "0" {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // record is a key of a folder with its owner.
@@ -342,7 +341,23 @@ type record struct {
 }
 
 func (r record) test() bool  { return r.RecordTest && r.WantedTest }
-func (r record) inUse() bool { return r.State != KeyEnded && r.State != KeyNeverUsed && !r.test() }
+func (r record) inUse() bool { return inUse(r.Key) }
+
+// onlyPrinted is true for a record in use that only a fingerprint can be compared with.
+func (r record) onlyPrinted() bool { return r.inUse() && len(r.Public) == 0 && r.PublicSHA256 == "" }
+
+// printable is true for a fingerprint of the OpenPGP application that was set: 20 bytes, not all zero.
+func printable(fingerprint []byte) bool {
+	return len(fingerprint) == 20 && !bytes.Equal(fingerprint, make([]byte, 20))
+}
+
+func inUse(k Key) bool {
+	return k.State != KeyEnded && k.State != KeyNeverUsed && !(k.RecordTest && k.WantedTest)
+}
+
+func (r record) oldBackup() bool {
+	return r.State == KeyEnded && r.Role == RoleBackupRecovery && !r.test()
+}
 
 func (r record) names(serial string) bool {
 	return slices.ContainsFunc(r.Homes, func(h Home) bool { return wanted.SerialKey(h.Serial) == serial })
@@ -355,7 +370,7 @@ func (r record) rank() int {
 		return 5
 	case r.test():
 		return 1
-	case r.State == KeyEnded && r.Role == RoleBackupRecovery:
+	case r.oldBackup():
 		return 4
 	case r.State == KeyEnded:
 		return 3
@@ -369,12 +384,15 @@ type walk struct {
 	sure   bool
 	// old is true for a card that is refused for its firmware: that is its reason, and no other is needed for the
 	// places that it is not believed about.
-	old     bool
-	j       *judgement
-	records []record
+	old bool
+	// understood is false when a place of the card is none that this package knows: then no part is called empty.
+	understood bool
+	j          *judgement
+	records    []record
 	// found are the records whose public key a place of the card holds.
-	found  map[int]bool
-	owners map[string]bool
+	found   map[int]bool
+	owners  map[string]bool
+	serials []string
 }
 
 func (w *walk) index() {
@@ -385,16 +403,27 @@ func (w *walk) index() {
 	}
 }
 
-// matches are the records of the public key of a place.
+// matches are the records of the public key of a place, by the key in any form or by a digest of any form.
 func (w *walk) matches(p Place) []int {
 	public := canonical(p.Public)
 	if public == nil {
 		return nil
 	}
-	given, short := sum(p.Public), sum(public)
+	sums := digestsOfForms(p.Public)
 	var out []int
 	for i, r := range w.records {
-		if bytes.Equal(r.public, public) || r.PublicSHA256 != "" && (r.PublicSHA256 == given || r.PublicSHA256 == short) {
+		if bytes.Equal(r.public, public) || slices.Contains(sums, r.PublicSHA256) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// printed are the records of the OpenPGP fingerprint of a place. They only ever add a refusal.
+func (w *walk) printed(p Place) []int {
+	var out []int
+	for i, r := range w.records {
+		if len(p.Fingerprint) > 0 && bytes.Equal(r.Fingerprint, p.Fingerprint) {
 			out = append(out, i)
 		}
 	}
@@ -413,10 +442,8 @@ func (w *walk) cardOwners() {
 		}
 	}
 	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
-		if p.Presence == PlaceHasKey {
-			for _, i := range w.matches(p) {
-				w.owners[w.records[i].owner] = true
-			}
+		for _, i := range w.matches(p) {
+			w.owners[w.records[i].owner] = true
 		}
 	}
 }
@@ -424,7 +451,7 @@ func (w *walk) cardOwners() {
 func (w *walk) part(part Part, ids []string, places []Place) PartView {
 	var view PartView
 	var unknown, others []Line
-	noKey, unseen := 0, 0
+	noKey, unseen, certificates := 0, 0, 0
 	for _, id := range ids {
 		var p Place
 		n := 0
@@ -438,81 +465,155 @@ func (w *walk) part(part Part, ids []string, places []Place) PartView {
 		case n != 1:
 		case p.Presence == PlaceHasKey:
 			answer = UnknownKey
-		// A place that holds no key and gives a public key is not believed.
-		case p.Presence == PlaceNoKey && w.sure && len(p.Public) == 0:
+		// A place that holds no key and says something of one is not believed.
+		case p.Presence == PlaceNoKey && w.sure && len(p.Public) == 0 && len(p.Fingerprint) == 0 &&
+			p.Algorithm == "" && p.Origin == "":
 			answer = NoKey
 		}
 		// Every key that the card shows is judged, also of a place that is otherwise not believed.
-		matched := w.matches(p)
-		best := -1
-		for _, i := range matched {
+		best, backup := -1, false
+		for _, i := range w.matches(p) {
 			w.found[i] = true
 			r := w.records[i]
 			if r.inUse() {
-				w.j.refuse(part, ReasonInUse)
+				w.j.refuse(partsThatAKeyInUseStops(part), ReasonInUse)
 			}
-			if r.State == KeyEnded && r.Role == RoleBackupRecovery && !r.test() {
-				view.Verdict.OldBackups = true
-			}
+			backup = backup || r.oldBackup()
 			if best < 0 || r.rank() > w.records[best].rank() {
 				best = i
 			}
 		}
-		if len(p.Fingerprint) > 0 {
-			for _, r := range w.records {
-				if r.inUse() && bytes.Equal(r.Fingerprint, p.Fingerprint) {
-					w.j.refuse(part, ReasonInUse)
-				}
+		if backup {
+			view.Verdict.OldBackups++
+		}
+		inUseByPrint := false
+		for _, i := range w.printed(p) {
+			if w.records[i].inUse() {
+				inUseByPrint = true
+				w.j.refuse(partsThatAKeyInUseStops(part), ReasonInUse)
 			}
+		}
+		// A record in use that has only a fingerprint cannot be compared with a key that the card gives none for.
+		if part == PartOpenPGP && p.Presence == PlaceHasKey && !printable(p.Fingerprint) &&
+			slices.ContainsFunc(w.records, record.onlyPrinted) {
+			w.j.refuse(everyPart, ReasonNotReadable)
 		}
 		if answer == UnknownKey && best >= 0 {
 			answer = KnownKey
 		}
+		line := Line{Place: id, Answer: answer}
 		switch answer {
 		case NoKey:
 			noKey++
+			if p.Certificate != rootcard.NoCertificate {
+				certificates++
+			}
 			continue
 		case CouldNotSee:
 			unseen++
 			if !w.old {
 				w.j.refuse(part, ReasonNotReadable)
 			}
-			others = append(others, Line{Place: id, Answer: answer, Text: "Place " + id + ": the card does not say whether it holds a key."})
+			line.Text = "Place " + id + ": the card does not say whether it holds a key."
+			others = append(others, line)
 		case KnownKey:
-			others = append(others, Line{Place: id, Answer: answer, Text: "Place " + id + ": " + w.knownWords(w.records[best])})
+			words := w.knownWords(w.records[best])
+			if inUseByPrint && !w.records[best].inUse() {
+				words = wordsInUseByRecord
+			}
+			line.Text = "Place " + id + ": " + words
+			others = append(others, line)
 		case UnknownKey:
 			view.Verdict.Unknown++
-			unknown = append(unknown, Line{Place: id, Answer: answer, Text: w.unknownWords(id, p)})
+			line.Text = w.unknownWords(id, p)
+			if inUseByPrint {
+				line.Text += " " + wordsInUseByRecord
+			}
+			unknown = append(unknown, line)
 		}
 	}
 	view.Lines = append(unknown, others...)
-	if view.Verdict.OldBackups {
-		view.Verdict.Notes = []string{wordsOldBackups}
-	}
-	switch {
-	case unseen > 0:
-		view.Summary = wordsNotSeenPart
-	case noKey == len(ids):
-		view.Empty = true
-		view.Summary = "This part is empty."
-	case noKey == 1:
-		view.Summary = "1 place is empty."
-	case noKey > 1:
-		view.Summary = fmt.Sprintf("%d places are empty.", noKey)
-	}
+	view.Empty = w.understood && noKey == len(ids)
+	view.Summary = summary(w.understood && unseen == 0, noKey, certificates, len(ids))
 	return view
 }
 
-// gone refuses the part of a key in use that the records put on this card and that no place showed.
-func (w *walk) gone() {
+// summary is the sentence after the lines. seen is false when a place of the part was not seen.
+func summary(seen bool, noKey, certificates, places int) string {
+	if !seen {
+		return wordsNotSeenPart
+	}
+	var holds string
+	switch {
+	case certificates == 1:
+		holds = "1 place holds a certificate."
+	case certificates > 1:
+		holds = strconv.Itoa(certificates) + " places hold a certificate."
+	}
+	var first string
+	switch empty := noKey - certificates; {
+	case noKey == places && certificates == 0:
+		first = "This part is empty."
+	case noKey == places:
+		first = "No place holds a key."
+	case empty == 1:
+		first = "1 place is empty."
+	case empty > 1:
+		first = strconv.Itoa(empty) + " places are empty."
+	}
+	return strings.TrimSpace(first + " " + holds)
+}
+
+// gone refuses for a key in use that the records put on this card and that no place showed.
+func (w *walk) gone(v *View) {
+	missing := false
 	for i, r := range w.records {
 		if r.inUse() && r.names(w.serial) && !w.found[i] {
-			w.j.refuse(r.Part, ReasonKeyGone)
+			missing = true
+			w.j.refuse(partsThatAKeyInUseStops(r.Part), ReasonKeyGone)
+		}
+	}
+	if !missing {
+		return
+	}
+	// A key that the card holds and does not show may be the one that is missed.
+	note := func(view *PartView, ids []string, places []Place) {
+		for _, p := range places {
+			if p.Presence == PlaceHasKey && len(p.Public) == 0 && slices.Contains(ids, p.ID) {
+				view.Verdict.Notes = append(view.Verdict.Notes, fmt.Sprintf(wordsMayBeThatKey, p.ID))
+			}
+		}
+	}
+	note(&v.PIV, pivIDs(), w.in.Card.PIV)
+	note(&v.OpenPGP, openPGPIDs(), w.in.Card.OpenPGP)
+}
+
+// oldMail refuses for an ended encryption key that is on this card, or that the records put on it, unless a card file
+// says that the card opens no old mail: a forgotten card file must not free an old card.
+func (w *walk) oldMail() {
+	if slices.ContainsFunc(w.in.Folders, func(f Folder) bool {
+		return slices.ContainsFunc(f.Cards, func(r CardRecord) bool {
+			return wanted.SerialKey(r.Serial) == w.serial && r.OldMail == No
+		})
+	}) {
+		return
+	}
+	var here []int
+	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
+		here = append(append(here, w.matches(p)...), w.printed(p)...)
+	}
+	for i, r := range w.records {
+		if r.Role == RoleEncryption && r.State == KeyEnded && !r.test() && (r.names(w.serial) || slices.Contains(here, i)) {
+			w.j.refuse(everyPart, ReasonOldMail)
 		}
 	}
 }
 
-// clean is a text of the input as it can stand in a sentence: only what can be seen, and never the serial number.
+// maxName is the most characters of a name of the input that a sentence repeats.
+const maxName = 64
+
+// clean is a text of the input as it can stand in a sentence: only what can be seen, never a whole serial number of
+// the input, not longer than [maxName], and in quotation marks when it could read as a sentence of its own.
 func (w *walk) clean(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
@@ -520,15 +621,20 @@ func (w *walk) clean(s string) string {
 		}
 		return -1
 	}, s)
-	if w.in.Card.Serial != 0 {
-		s = strings.ReplaceAll(s, strconv.FormatUint(uint64(w.in.Card.Serial), 10), "")
-	}
-	for _, r := range w.records {
-		for _, h := range r.Homes {
-			if x := wanted.SerialKey(h.Serial); len(x) > 4 {
-				s = strings.ReplaceAll(s, x, "")
+	// What is left after one removal can be a serial number again.
+	for again := true; again; {
+		again = false
+		for _, x := range w.serials {
+			if strings.Contains(s, x) {
+				s, again = strings.ReplaceAll(s, x, ""), true
 			}
 		}
+	}
+	if r := []rune(s); len(r) > maxName {
+		s = string(r[:maxName])
+	}
+	if strings.Contains(s, ".") {
+		s = `"` + strings.ReplaceAll(s, `"`, "'") + `"`
 	}
 	return s
 }
@@ -569,10 +675,13 @@ func (w *walk) knownWords(r record) string {
 		return text + "."
 	}
 	text := "the " + roleWords(r.Role) + " of " + owner + ". In use."
-	here, other, name := false, false, ""
+	// The second card holds this very key, or, for a root, the other key of the same root.
+	other, name := r.Partner == Yes, ""
+	if other {
+		name = w.clean(r.PartnerName)
+	}
 	for _, h := range r.Homes {
 		if wanted.SerialKey(h.Serial) == w.serial {
-			here = true
 			continue
 		}
 		other = true
@@ -585,7 +694,7 @@ func (w *walk) knownWords(r record) string {
 		text += " The second card is " + name + "."
 	case other:
 		text += " There is a second card."
-	case here && (r.Role == RoleRoot || r.Role == RoleMainKey):
+	case r.Partner == No && (r.Role == RoleRoot || r.Role == RoleMainKey):
 		text += " " + wordsNoSecondCard
 	}
 	return text
@@ -599,6 +708,25 @@ func (w *walk) unknownWords(id string, p Place) string {
 	}) {
 		text += " " + a + "."
 	}
+	if p.Certificate == rootcard.Placeholder {
+		// ritueel writes such a certificate only into a used root slot.
+		text += " " + wordsOurKey
+	} else {
+		var how string
+		switch p.Origin {
+		case "generated":
+			how = "Made on this card"
+		case "imported":
+			how = "Copied onto this card"
+		}
+		if how != "" {
+			if p.Certificate == rootcard.OtherCertificate {
+				how += ", with a certificate"
+			}
+			text += " " + how + "."
+		}
+		text += " " + wordsAnotherProgram
+	}
 	var owners []string
 	for o := range w.owners {
 		if o = w.clean(o); o != "" {
@@ -606,7 +734,7 @@ func (w *walk) unknownWords(id string, p Place) string {
 		}
 	}
 	slices.Sort(owners)
-	if len(owners) > 0 {
+	if owners = slices.Compact(owners); len(owners) > 0 {
 		text += " " + fmt.Sprintf(wordsNewerCopy, strings.Join(owners, " or "))
 	}
 	return text

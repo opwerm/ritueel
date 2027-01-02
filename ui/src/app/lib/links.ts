@@ -64,8 +64,11 @@ export const HELP_CODES = [
   'card-in-plan',
   'card-folder-missing',
   'card-not-readable',
+  'card-records-not-read',
+  'card-part-off',
   'reset-blocked',
   'card-not-reset',
+  'card-opens-old-mail',
 ] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 

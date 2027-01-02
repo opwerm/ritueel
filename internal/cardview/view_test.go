@@ -86,7 +86,7 @@ func folder(in *Input, keys ...Key) *Folder {
 }
 
 func rootKey(public []byte, homes ...Home) Key {
-	return Key{Role: RoleRoot, State: KeyInUse, Public: public, Part: PartPIV, Homes: homes}
+	return Key{Role: RoleRoot, State: KeyInUse, Public: public, Part: PartPIV, HomesTold: Yes, Homes: homes}
 }
 
 // holdsTheRules holds what every view must hold.
@@ -130,6 +130,17 @@ func holdsTheRules(t *testing.T, in Input, v View) {
 	}
 	if v.Passkeys.Verdict.Kind == NormalYes {
 		t.Error("passkeys got the normal yes")
+	}
+	for _, p := range all {
+		holdsTheSecondLine(t, p.Verdict)
+	}
+}
+
+// holdsTheSecondLine: a stronger yes always has a second line that counts something, and no other kind has one.
+func holdsTheSecondLine(t *testing.T, v Verdict) {
+	t.Helper()
+	if (v.Kind == StrongerYes) != (v.SecondLine != "") || strings.Contains(v.SecondLine, " 0 ") {
+		t.Errorf("kind %d, second line %q", v.Kind, v.SecondLine)
 	}
 }
 
@@ -232,8 +243,14 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 			folder(in, k)
 		}, PartPIV, NormalYes, nil, "the old root key of Anna. Ended."},
 		{"no key at all", func(*Input) {}, PartPIV, NormalYes, nil, ""},
-		{"a key in use", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here, there)) }, PartPIV, Refused,
-			[]string{ReasonInUse}, "Place 83: the root key of Anna. In use. The second card is root-b."},
+		{"a key in use", func(in *Input) {
+			hold(in, "83", der)
+			k := rootKey(der, here)
+			k.Partner, k.PartnerName = Yes, "root-b"
+			folder(in, k)
+		}, PartPIV, Refused, []string{ReasonInUse}, "Place 83: the root key of Anna. In use. The second card is root-b."},
+		{"a copy of the key on a second card", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here, there)) },
+			PartPIV, Refused, []string{ReasonInUse}, "The second card is root-b."},
 		{"passkeys", func(*Input) {}, PartPasskeys, StrongerYes, nil, "cannot list"},
 		{"reset blocked", func(in *Input) { in.Card.PIVBlocked = Yes }, PartPIV, Refused, []string{ReasonResetBlock}, ""},
 		{"reset of GPG blocked leaves PIV", func(in *Input) { in.Card.OpenPGPBlocked = Yes }, PartPIV, NormalYes, nil, ""},
@@ -286,8 +303,12 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 			in.Stops = []Stop{{CardsTold: Yes, Names: []string{"root-a"}}}
 		}, PartOpenPGP, Refused, []string{ReasonInPlan}, ""},
 		{"a plan of another card", func(in *Input) {
+			in.ListCards = []Home{{Serial: otherSerial, Name: "root-b"}}
 			in.Stops = []Stop{{CardsTold: Yes, Serials: []string{otherSerial}, Names: []string{"root-b"}}}
 		}, PartPIV, NormalYes, nil, ""},
+		{"a plan that names a card nothing knows", func(in *Input) {
+			in.Stops = []Stop{{CardsTold: Yes, Names: []string{"root-b"}}}
+		}, PartPIV, Refused, []string{ReasonInPlan}, ""},
 		{"after the plan is ended the half-made keys are never used", func(in *Input) {
 			hold(in, "83", der)
 			folder(in, Key{Role: RoleRoot, State: KeyNeverUsed, PublicSHA256: sum(der), Part: PartPIV, Homes: []Home{here}})
@@ -311,8 +332,12 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 			Refused, []string{ReasonInUse}, ""},
 		{"both root cards unusable", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here, there)) }, PartPIV,
 			Refused, []string{ReasonInUse}, ""},
-		{"a root with one card", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here)) }, PartPIV,
-			Refused, []string{ReasonInUse}, "There is no second card."},
+		{"a root with one card", func(in *Input) {
+			hold(in, "83", der)
+			k := rootKey(der, here)
+			k.Partner = No
+			folder(in, k)
+		}, PartPIV, Refused, []string{ReasonInUse}, "There is no second card."},
 		{"a healthy card with a real key, ended by revoke and apply", func(in *Input) {
 			hold(in, "signature", point)
 			folder(in, Key{Role: RoleSigning, State: KeyEnded, Public: point, Part: PartOpenPGP, Homes: []Home{here},
@@ -324,20 +349,22 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 		{"server card whose file is out of the folder", func(in *Input) { hold(in, "83", der); folder(in) }, PartPIV, StrongerYes, nil, ""},
 		{"old day card that opens old mail", func(in *Input) {
 			folder(in).Cards = []CardRecord{{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: Yes}}
-		}, PartPasskeys, Refused, []string{ReasonNotReset}, ""},
+		}, PartPasskeys, Refused, []string{ReasonOldMail}, ""},
 		{"ended backup-recovery key", func(in *Input) {
 			hold(in, "85", der)
 			folder(in, Key{Role: RoleBackupRecovery, State: KeyEnded, Public: der, Part: PartPIV, Homes: []Home{here}})
 		}, PartPIV, StrongerYes, nil, "the old backup recovery key of Anna."},
 		{"an unknown PIV key does not stop GPG", func(in *Input) { hold(in, "9a", der) }, PartOpenPGP, NormalYes, nil, ""},
-		{"a PIV key in use does not stop GPG", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here)) }, PartOpenPGP,
-			NormalYes, nil, ""},
+		{"a PIV key in use stops GPG", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here)) }, PartOpenPGP,
+			Refused, []string{ReasonInUse}, ""},
+		{"a PIV key in use stops passkeys", func(in *Input) { hold(in, "83", der); folder(in, rootKey(der, here)) }, PartPasskeys,
+			Refused, []string{ReasonInUse}, ""},
 		{"a PIV key in use found in GPG", func(in *Input) { hold(in, "signature", point); folder(in, rootKey(der, there)) },
 			PartOpenPGP, Refused, []string{ReasonInUse}, "In use."},
 		{"only the fingerprint of a GPG key is known", func(in *Input) {
 			fp := []byte("01234567890123456789")
 			place(in, "decryption", Place{Presence: PlaceHasKey, Fingerprint: fp})
-			folder(in, Key{Role: RoleEncryption, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP})
+			folder(in, Key{Role: RoleEncryption, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP, HomesTold: Yes})
 		}, PartOpenPGP, Refused, []string{ReasonInUse}, "does not know"},
 		{"an in-use key in a read that broke off", func(in *Input) {
 			hold(in, "83", der)
@@ -353,16 +380,17 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 		}, PartPIV, Refused, []string{ReasonInUse}, "In use."},
 
 		// What is not known, or not filled, refuses.
-		{"the list was not read", func(in *Input) { in.ListRead = false }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
-		{"the plans were not read", func(in *Input) { in.PlansRead = false }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
-		{"a plan that does not tell its cards", func(in *Input) { in.Stops = []Stop{{}} }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
+		{"the list was not read", func(in *Input) { in.ListRead = false }, PartPIV, Refused, []string{ReasonRecords}, ""},
+		{"the plans were not read", func(in *Input) { in.PlansRead = false }, PartPIV, Refused, []string{ReasonRecords}, ""},
+		{"a plan that does not tell its cards", func(in *Input) { in.Stops = []Stop{{}} }, PartPIV, Refused, []string{ReasonRecords}, ""},
 		{"no serial number", func(in *Input) { in.Card.Serial = 0 }, PartPasskeys, Refused, []string{ReasonNotReadable}, ""},
 		{"no firmware", func(in *Input) { in.Card.Firmware = "" }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
-		{"passkeys off", func(in *Input) { in.Card.Passkeys = No }, PartPasskeys, Refused, []string{ReasonNotReadable}, ""},
+		{"passkeys off", func(in *Input) { in.Card.Passkeys = No }, PartPasskeys, Refused, []string{ReasonPartOff}, ""},
+		{"passkeys off leaves PIV", func(in *Input) { in.Card.Passkeys = No }, PartPIV, NormalYes, nil, ""},
 		{"a fact not filled", func(in *Input) { in.Card.FIPS = Unknown }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
 		{"a place with no key and a public key", func(in *Input) { place(in, "83", Place{Presence: PlaceNoKey, Public: der}) },
 			PartPIV, Refused, []string{ReasonNotReadable}, ""},
-		{"nothing at all", func(in *Input) { *in = Input{} }, PartPIV, Refused, []string{ReasonNotReadable}, ""},
+		{"nothing at all", func(in *Input) { *in = Input{} }, PartPIV, Refused, []string{ReasonNotReadable, ReasonRecords}, ""},
 	}
 	for _, r := range rows {
 		in := empty()
@@ -397,7 +425,8 @@ func TestTheStrongerYesCountsTheUnknownKeysAndNamesOldBackups(t *testing.T) {
 	if v.PIV.Lines[0].Place != "83" || v.PIV.Lines[0].Answer != UnknownKey || v.PIV.Lines[1].Answer != KnownKey {
 		t.Errorf("%+v", v.PIV.Lines)
 	}
-	if !v.PIV.Verdict.OldBackups || !slices.Equal(v.PIV.Verdict.Notes, []string{"Old backups may open only with this card."}) ||
+	if v.PIV.Verdict.OldBackups != 1 || v.PIV.Verdict.SecondLine != "delete 1 unknown key and 1 old backup key" ||
+		!slices.Equal(v.PIV.Verdict.Notes, []string{"Old backups may open only with this card."}) ||
 		v.OpenPGP.Verdict.Kind != NormalYes {
 		t.Errorf("%+v", v.PIV.Verdict)
 	}
@@ -458,6 +487,14 @@ func TestEveryMixOfAnswers(t *testing.T) {
 	}
 	check := func(mix []int) {
 		v := Of(build(mix))
+		// A key in use anywhere stops the whole card.
+		anyUse := slices.Contains(mix, inUse)
+		for _, p := range []PartView{v.PIV, v.OpenPGP, v.Passkeys} {
+			holdsTheSecondLine(t, p.Verdict)
+		}
+		if anyUse != slices.Contains(reasons(v.Passkeys), ReasonInUse) || anyUse && v.Passkeys.Verdict.Kind != Refused {
+			t.Fatalf("mix %v: passkeys %v", mix, reasons(v.Passkeys))
+		}
 		for _, part := range []struct {
 			view   PartView
 			of     []int
@@ -470,7 +507,7 @@ func TestEveryMixOfAnswers(t *testing.T) {
 			p := part.view
 			var expect Kind
 			switch {
-			case has[notSeen] > 0 || has[inUse] > 0:
+			case has[notSeen] > 0 || anyUse:
 				expect = Refused
 			case has[unknown] > 0:
 				expect = StrongerYes
@@ -479,7 +516,7 @@ func TestEveryMixOfAnswers(t *testing.T) {
 			}
 			if p.Verdict.Kind != expect || p.Verdict.Unknown != has[unknown] || p.Empty != (has[none] == part.places) ||
 				slices.Contains(reasons(p), ReasonNotReadable) != (has[notSeen] > 0) ||
-				slices.Contains(reasons(p), ReasonInUse) != (has[inUse] > 0) || len(p.Lines) != part.places-has[none] {
+				slices.Contains(reasons(p), ReasonInUse) != anyUse || len(p.Lines) != part.places-has[none] {
 				t.Fatalf("mix %v: kind %d %v, unknown %d, empty %v, %d lines", mix, p.Verdict.Kind, reasons(p),
 					p.Verdict.Unknown, p.Empty, len(p.Lines))
 			}
@@ -544,6 +581,8 @@ func TestAnUnknownValueIsRefused(t *testing.T) {
 		add("part", func(in *Input) { key(in).Part = Part(n) })
 		add("old mail", func(in *Input) { record(in).OldMail = Tri(n) })
 		add("cards told", func(in *Input) { in.Stops[0].CardsTold = Tri(n) })
+		add("homes told", func(in *Input) { key(in).HomesTold = Tri(n) })
+		add("partner", func(in *Input) { key(in).Partner = Tri(n) })
 	}
 	for name, change := range map[string]func(*Input){
 		"role not said":          func(in *Input) { key(in).Role = 0 },
@@ -554,6 +593,7 @@ func TestAnUnknownValueIsRefused(t *testing.T) {
 		"card record serial":     func(in *Input) { record(in).Serial = "x" },
 		"home serial":            func(in *Input) { key(in).Homes[0].Serial = "" },
 		"stop serial":            func(in *Input) { in.Stops[0].Serials = []string{"x"} },
+		"list card serial":       func(in *Input) { in.ListCards = []Home{{Serial: "x", Name: "root-b"}} },
 		"a place of no name":     func(in *Input) { in.Card.PIV = append(in.Card.PIV, Place{ID: "f9", Presence: PlaceNoKey}) },
 		"a place twice":          func(in *Input) { in.Card.PIV = append(in.Card.PIV, in.Card.PIV[0]) },
 		"a GPG place in the PIV": func(in *Input) { in.Card.PIV = append(in.Card.PIV, in.Card.OpenPGP[0]) },
@@ -607,6 +647,9 @@ func TestTheDigestIsOverWhatWasReadAndNotOverTheTries(t *testing.T) {
 			place(in, id, Place{Presence: PlaceHasKey, Algorithm: "P-384", Public: a, Fingerprint: []byte{1}})
 		})
 		differs(id+" certificate", func(in *Input) { place(in, id, Place{Presence: PlaceNoKey, Certificate: rootcard.Placeholder}) })
+		differs(id+" origin", func(in *Input) {
+			place(in, id, Place{Presence: PlaceHasKey, Algorithm: "P-384", Public: a, Origin: "imported"})
+		})
 	}
 	differs("serial", func(in *Input) { in.Card.Serial++ })
 	differs("firmware", func(in *Input) { in.Card.Firmware = "5.7.4" })
@@ -614,6 +657,21 @@ func TestTheDigestIsOverWhatWasReadAndNotOverTheTries(t *testing.T) {
 	differs("passkeys", func(in *Input) { in.Card.Passkeys = No })
 	differs("lock", func(in *Input) { in.Card.ConfigLocked = Yes })
 	differs("piv blocked", func(in *Input) { in.Card.PIVBlocked = Yes })
+	differs("gpg blocked", func(in *Input) { in.Card.OpenPGPBlocked = Yes })
+	differs("passkeys blocked", func(in *Input) { in.Card.PasskeysBlocked = Yes })
+	differs("fips", func(in *Input) { in.Card.FIPS = Yes })
+	differs("bio", func(in *Input) { in.Card.BioMultiProtocol = Yes })
+
+	// The lengths and the counts are in the digest: bytes that move from one field or part to the next change it.
+	one1 := Card{PIV: []Place{{ID: "9a", Algorithm: "ab", Public: []byte("c")}}}
+	one2 := Card{PIV: []Place{{ID: "9a", Algorithm: "a", Public: []byte("bc")}}}
+	if digest(one1) == digest(one2) {
+		t.Error("the lengths are not in the digest")
+	}
+	x, y := Place{ID: "9a"}, Place{ID: "9c"}
+	if digest(Card{PIV: []Place{x, y}}) == digest(Card{PIV: []Place{x}, OpenPGP: []Place{y}}) {
+		t.Error("the counts are not in the digest")
+	}
 
 	in := empty()
 	slices.Reverse(in.Card.PIV)
@@ -698,18 +756,20 @@ func TestOneKeyInEveryForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	x, xder := x25519Key(t)
 	for name, forms := range map[string]struct{ card, folder []byte }{
-		"P-384, DER on the card":       {der, point},
-		"P-384, point on the card":     {point, der},
-		"Ed25519, DER in the folder":   {pub, spki},
-		"Ed25519 with 0x40":            {pub, append([]byte{0x40}, pub...)},
-		"the same bytes on both sides": {[]byte("anything"), []byte("anything")},
+		"P-384, DER on the card":     {der, point},
+		"P-384, point on the card":   {point, der},
+		"Ed25519, DER in the folder": {pub, spki},
+		"Ed25519 with 0x40":          {pub, append([]byte{0x40}, pub...)},
+		"X25519, DER on the card":    {xder, x},
+		"X25519, DER in the folder":  {x, xder},
 	} {
 		in := empty()
 		hold(&in, "signature", forms.card)
-		folder(&in, Key{Role: RoleSigning, State: KeyInUse, Public: forms.folder})
-		if got := Of(in).OpenPGP.Verdict.Kind; got != Refused {
-			t.Errorf("%s: %d", name, got)
+		folder(&in, Key{Role: RoleSigning, State: KeyInUse, Public: forms.folder, HomesTold: Yes})
+		if got := Of(in).OpenPGP; got.Verdict.Kind != Refused || !slices.Equal(reasons(got), []string{ReasonInUse}) {
+			t.Errorf("%s: %d %v", name, got.Verdict.Kind, reasons(got))
 		}
 	}
 }

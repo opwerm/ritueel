@@ -49,6 +49,8 @@ type Place struct {
 	Public []byte
 	// Fingerprint is the OpenPGP fingerprint that a program wrote into the place, nil when there is none.
 	Fingerprint []byte
+	// Origin is "generated" or "imported" as the card says it of a PIV key, and "" when it does not say.
+	Origin string
 	// Certificate is what a PIV slot holds as a certificate.
 	Certificate rootcard.Certificate
 }
@@ -117,10 +119,18 @@ type Key struct {
 	PublicSHA256 string
 	// Fingerprint is the OpenPGP fingerprint, nil for a key that has none. It only adds a refusal.
 	Fingerprint []byte
-	// Part is where the record puts the key on a card, 0 when it does not say. It is never [PartPasskeys].
+	// Part is where the record puts the key on a card, 0 when it does not say. It is never [PartPasskeys]. A main key
+	// is in [PartPIV]; only subkeys are in [PartOpenPGP].
 	Part Part
-	// Homes are the cards that the records name for the key.
+	// Homes are the cards that hold this very key, as the record of its birth or loading names them.
 	Homes []Home
+	// HomesTold is [Yes] only when Homes holds every such card. It must be [Yes] for a key in use; a key in use that
+	// is on no card says [Yes] with no homes.
+	HomesTold Tri
+	// Partner says whether there is a card with the other key of the same root, and PartnerName its name, "" when it
+	// has none. That card is no home of this key. [Unknown] says nothing of a second card.
+	Partner     Tri
+	PartnerName string
 	// EndedOn is the day of the end, the zero time when it is not known.
 	EndedOn time.Time
 }
@@ -147,7 +157,8 @@ type Folder struct {
 
 // Stop is a stopped plan or an open ceremony.
 type Stop struct {
-	// CardsTold is [Yes] only when Serials and Names hold every card that it names.
+	// CardsTold is [Yes] only when Serials and Names hold every card that it names. A name that the list, the card
+	// files and the homes do not know as the name of another card refuses this one.
 	CardsTold Tri
 	Serials   []string
 	Names     []string
@@ -160,7 +171,9 @@ type Input struct {
 	ListRead bool
 	// CardName is the name of the card in the list, "" when it has none.
 	CardName string
-	Folders  []Folder
+	// ListCards are all the cards of the list that have a name, so that a name in a stopped plan can be resolved.
+	ListCards []Home
+	Folders   []Folder
 	// PlansRead is true when Stops holds every stopped plan and open ceremony.
 	PlansRead bool
 	Stops     []Stop

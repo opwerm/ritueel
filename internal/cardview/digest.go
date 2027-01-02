@@ -37,6 +37,7 @@ func digest(c Card) [sha256.Size]byte {
 			put([]byte(p.Algorithm))
 			put(p.Public)
 			put(p.Fingerprint)
+			put([]byte(p.Origin))
 			number(uint64(p.Certificate))
 			each = append(each, b)
 			b = whole

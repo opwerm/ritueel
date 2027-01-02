@@ -409,34 +409,34 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 
 ## card-holds-key-in-use
 
-**A card holds a key that is in use. ritueel does not reset that part of the card.**
+**This card holds a key in use, so no part of it is reset.**
 
 - **What is unchanged:** Nothing was deleted. The keys on the card are still there.
-- **What to do:** Replace or end the key first. If it is ended on another computer, copy the newer folder here. No answer opens this.
+- **What to do:** Replace or end the key first. To end a real key today, use ritueel revoke and then ritueel apply. If it is ended on another computer, copy the newer folder here. A lost report does not end an encryption key: it stays in use until a new one replaces it. If no root card works any more, publish the stored revocation by hand and take the folder off the list.
 - **Reason names:** `card-holds-key-in-use`
 
 ## card-key-gone
 
-**Your records name a card for a key in use, but ritueel does not see that key on it.**
+**Your records name this card for a key in use, but ritueel does not see that key on it.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Check that you hold the card that the records mean. If the key is gone from it, report the card as lost. Then empty it.
+- **What to do:** Check that this is the card that your records mean. If the key is really gone from it, report the card as lost. Then look at this page again. A lost report does not end an encryption key: it stays in use until a new one replaces it.
 - **Reason names:** `card-key-gone`
 
 ## card-in-plan
 
-**A stopped plan or an open ceremony names this card.**
+**A stopped plan or an open ceremony names this card, or a card that ritueel cannot tell apart from it.**
 
 - **What is unchanged:** Nothing was deleted. The plan stays as it is.
-- **What to do:** Go on with the plan, or end it. Then try again.
+- **What to do:** Go on with it, or end it. Then look at this page again.
 - **Reason names:** `card-in-plan`
 
 ## card-folder-missing
 
-**A folder on your list cannot be read, and the card may belong to it.**
+**A folder on your list cannot be read, and this card may belong to it.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Bring the folder back from your backup. Or take it off the list on purpose: then its keys count as unknown.
+- **What to do:** Bring the folder back from your backup, or take it off the list on purpose. Then look at this page again.
 - **Reason names:** `card-folder-missing`
 
 ## card-not-readable
@@ -444,21 +444,45 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 **ritueel could not read all that it needs about this card.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Close other programs that use the card, and try again. If the card never says it, use the tool of the card maker.
+- **What to do:** Close other programs that use the card, then look at this page again. A card that never says it can only be handled with the tool of the card maker, and that tool does not know which keys are in use.
 - **Reason names:** `card-not-readable`
+
+## card-records-not-read
+
+**ritueel could not read all your folders and plans, so it cannot say whether a key on this card is in use.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Repair or bring back the folder, then look at this page again. Do not reset this card in another way before that.
+- **Reason names:** `card-records-not-read`
+
+## card-part-off
+
+**The passkey part of this card is switched off.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Switch the passkey part on, then look at this page again.
+- **Reason names:** `card-part-off`
 
 ## reset-blocked
 
 **This card does not allow a reset of this part by ritueel.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Use the tool of the card maker.
+- **What to do:** Use the tool of the card maker. It does not know which keys are in use, so check your records first.
 - **Reason names:** `reset-blocked`
 
 ## card-not-reset
 
-**ritueel does not reset a server card, or an old card that still opens old mail.**
+**ritueel does not empty a server card.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Take the card file out of the folder when you need the card no more.
+- **What to do:** Take the card file out of the folder when the service is gone. Then look at this page again.
 - **Reason names:** `card-not-reset`
+
+## card-opens-old-mail
+
+**This card still opens old mail.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Keep this card. It opens your old mail.
+- **Reason names:** `card-opens-old-mail`

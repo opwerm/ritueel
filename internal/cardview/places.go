@@ -23,7 +23,7 @@ func openPGPIDs() []string { return []string{PlaceSignature, PlaceDecryption, Pl
 func PIVPlaces(st rootcard.State) []Place {
 	var out []Place
 	for _, s := range st.AllSlots() {
-		p := Place{ID: s.Slot, Algorithm: s.Algorithm, Public: slices.Clone(s.SPKI), Certificate: s.Certificate}
+		p := Place{ID: s.Slot, Algorithm: s.Algorithm, Public: slices.Clone(s.SPKI), Origin: s.Origin, Certificate: s.Certificate}
 		switch s.Key {
 		case rootcard.Yes:
 			p.Presence = PlaceHasKey
@@ -51,7 +51,10 @@ func OpenPGPPlaces(slots [3]openpgpapp.KeySlot, publics map[openpgpapp.Slot]open
 		case openpgpapp.KeyAbsent:
 			p.Presence = PlaceNoKey
 		case openpgpapp.KeyGenerated, openpgpapp.KeyImported:
-			p.Presence = PlaceHasKey
+			p.Presence, p.Origin = PlaceHasKey, "generated"
+			if s.Origin == openpgpapp.KeyImported {
+				p.Origin = "imported"
+			}
 			if s.HasFingerprint() {
 				p.Fingerprint = slices.Clone(s.Fingerprint[:])
 			}
