@@ -1,7 +1,7 @@
 # 0038 — A person picks among several new cards, and gives each one a look
 
-**Status:** Proposed
-**Date:** 2027-01-01
+**Status:** Accepted
+**Date:** 2027-01-02
 
 ## Decision
 
@@ -35,6 +35,6 @@
 
 ## Not yet proven or only proposed
 
-- **Proposed.** All of this record; it was tried with simulated cards only, and not on a real card ([#307](https://github.com/opwerm/ritueel/issues/307)).
-- **Proposed.** The pick by a touch. It is not built ([#307](https://github.com/opwerm/ritueel/issues/307)).
+- **Not yet proven.** All of this record on real cards; it was tried with simulated cards only ([#307](https://github.com/opwerm/ritueel/issues/307)).
+- **Not yet proven.** The pick by a touch. It is not built ([#307](https://github.com/opwerm/ritueel/issues/307)).
 - **Not yet proven.** What a key that holds passkeys only answers when it gives no serial number: ritueel does not list such a key ([#307](https://github.com/opwerm/ritueel/issues/307)).
