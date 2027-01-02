@@ -36,18 +36,20 @@
 </div>
 <p class="quiet" id="how">Each dot stands for one character. This page cannot show what you type, so that the browser never holds all of it. Type key by key if you can: a text that you paste, or that an input method writes for you, is in the browser in one piece.</p>
 {{- else if eq .Kind "plan"}}
-<p>Nothing is signed yet. {{.Parts}} <strong class="unread" hidden>Read the list to its end.</strong></p>
+<p>{{if .Destroys}}Nothing is deleted yet.{{else}}Nothing is signed yet.{{end}} {{.Parts}} <strong class="unread" hidden>Read the list to its end.</strong></p>
 <section>
 <h2>What happens when you say yes</h2>
 <ol>
-{{- range .Lines}}
-<li>{{.}}</li>
+{{- range $i, $line := .Lines}}
+<li{{if index $.Warned $i}} class="warn"{{end}}>{{if index $.Warned $i}}<strong>Warning:</strong> {{end}}{{$line}}</li>
 {{- end}}
 </ol>
 <div id="end"></div>
 </section>
 <dl>
+{{- if not .Destroys}}
 <dt>Signatures</dt><dd>{{.Signatures}}</dd>
+{{- end}}
 {{- range .Cards}}
 <dt>Card</dt><dd>{{.Name}}</dd>
 <dt>Serial number of this card</dt><dd class="exact">{{.Serial}}</dd>
@@ -61,7 +63,7 @@
 {{- end}}
 <div class="field">
 <label for="field" class="light">Type <strong>{{.Name}}</strong> to say yes.</label>
-<input id="field" type="text" maxlength="256" autocomplete="off" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" aria-describedby="field-problem"{{if .Note}} aria-invalid="true"{{end}} data-none="Type it first.">
+<input id="field" type="text" maxlength="256" autocomplete="off" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" aria-describedby="field-problem"{{if .Note}} aria-invalid="true"{{end}} data-none="Type it first."{{if .Destroys}} data-nopaste{{end}}>
 {{- template "problem" .NameField}}
 </div>
 <p class="quiet" id="parts">{{.Parts}} <strong class="unread" hidden>The button counts only after the end of the list was on the screen.</strong></p>

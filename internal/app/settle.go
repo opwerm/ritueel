@@ -12,6 +12,8 @@ func (s *Sitting) Settle() {
 		if !led {
 			s.goals.Wait() // a goal that is gone can still read the disk
 			s.work.Wait()
+			s.dayPINMemory.Wipe()
+			s.rootPINMemory.Wipe()
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

@@ -414,6 +414,19 @@ func (k *keeper) KeepLook(serial openpgpapp.Serial, look app.Look) error {
 	})
 }
 
+// KeepNeverEmpty implements [app.Keeper]: the mark "Never empty this card" (record 0042). The word is held against the
+// list as it is now.
+func (k *keeper) KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.edit(func(l *owners.List) error {
+		if on {
+			return l.MarkNeverEmpty(serial.String())
+		}
+		return l.UnmarkNeverEmpty(serial.String(), typed, role)
+	})
+}
+
 // ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since. How
 // they look stays: that is on the cards. A mark stays too: a person takes it away.
 func (k *keeper) ForgetCards() error {

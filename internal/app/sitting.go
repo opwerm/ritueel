@@ -9,9 +9,12 @@ import (
 	"sync"
 	"time"
 
+	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/folderoff"
 	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
@@ -65,6 +68,10 @@ type Config struct {
 	Fault func(error)
 	// Practice keeps the keys of "Practise with test cards", apart from those of Keeper. nil is a front that does not offer it.
 	Practice Keeper
+	// Home and Settings are the folders of the program that the page of a card reads, for the stopped plans: see
+	// [cardreset.Options]. CardOptions, when it is not nil, changes what the page of a card is read with, for a test.
+	Home, Settings string
+	CardOptions    func(cardreset.Options) cardreset.Options
 }
 
 // errStopped is the end of a goal because the person stopped it.
@@ -105,6 +112,13 @@ type Sitting struct {
 	off      *FolderOff
 	offFacts *folderoff.Facts
 	unread   bool
+	// cardPage is the page of one card, cardSeen what was read for it, and cardAsk an emptying that waits for its yes.
+	// The two memories keep no PIN: a digest only, so that the same wrong PIN is not sent twice. See cardpage.go.
+	cardPage      *CardPage
+	cardSeen      *cardSeen
+	cardAsk       *cardAsk
+	dayPINMemory  *daycard.PINMemory
+	rootPINMemory *rootcard.PINMemory
 	// job is the goal that is started, and lead ends it while it is led.
 	kind   Goal
 	job    Job
@@ -145,7 +159,11 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 	if cfg.Fault == nil {
 		cfg.Fault = func(error) {}
 	}
-	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{}}
+	if cfg.Readers.HandPIV == nil {
+		cfg.Readers.HandPIV = openHandPIV
+	}
+	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{},
+		dayPINMemory: new(daycard.PINMemory), rootPINMemory: new(rootcard.PINMemory)}
 	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
 	book, err := cfg.Keeper.Read()
 	if err != nil {
@@ -363,7 +381,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
 	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Concat(s.stoppedEnds(), s.leftNow(), s.publishLeft(), s.signingLeft()), Just: s.just, Choose: s.choose, Changes: s.changesView(),
-		Publish: s.publishFacts(), Practice: s.practice}
+		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage}
 	if s.goal != nil {
 		g := *s.goal
 		if p := s.pages[s.stepPage]; p != nil && p.published() {
@@ -446,6 +464,9 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	if handled, err := s.openAct(ctx, a); handled {
 		return err
 	}
+	if handled, err := s.cardAct(a); handled {
+		return err
+	}
 	s.mu.Lock()
 	if w := s.wait; w != nil && slices.Contains(w.takes, a.word) {
 		if s.goal != nil && !a.ofCard(s.goal.Now) { // the page shows another card than the step is about now
@@ -469,7 +490,7 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	case a.word == actStop && s.lead != nil:
 		s.lead(errStopped)
 		return nil
-	case (a.word == actStart || a.word == actChange) && s.job == nil:
+	case (a.word == actStart || a.word == actChange) && s.job == nil && s.lead == nil:
 		kind, job, err := readWish(a.want)
 		if err != nil {
 			return err

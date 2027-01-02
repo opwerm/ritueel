@@ -144,7 +144,7 @@ func Run(ctx context.Context, s Setup) error {
 		return err
 	}
 	sitting, err := app.New(ctx, app.Config{
-		Publish: send, Lists: s.Settings,
+		Publish: send, Lists: s.Settings, Home: s.Home, Settings: s.Settings,
 		Window: ask, Keeper: &keeper{store: store, now: s.Now, fault: fault}, Practice: practice, Places: finder{Disks: c.Disks}, Readers: c.Readers,
 		Change: change, Now: s.Now, Env: s.Env, Fault: fault,
 		Link: func(l app.Link) error {

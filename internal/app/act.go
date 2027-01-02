@@ -136,6 +136,8 @@ type act struct {
 	name, address string
 	// folder is the folder of the list that is to be taken off it.
 	folder string
+	// pin is the PIN of a card that is tested or changed on the page of the card.
+	pin string
 	// yes is the answer of a "card-now" or a "card-is-back".
 	yes bool
 	// pub is an act of the Publish page.
@@ -169,6 +171,25 @@ func readAct(m window.Message) (act, error) {
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actCardPage, actCardMark, actCardUnmark, actCardEmpty, actCardGPGOn, actCardEmptyYes:
+		// each names the card, so that a button of an old page does nothing to another card
+		var in struct {
+			Do   string `json:"do"`
+			Card string `json:"card"`
+		}
+		err := m.Read(&in)
+		a.card = in.Card
+		return a, err
+	case actCardPIN:
+		var in struct {
+			Do     string `json:"do"`
+			Card   string `json:"card"`
+			PIN    string `json:"pin"`
+			Change bool   `json:"change"`
+		}
+		err := m.Read(&in)
+		a.card, a.pin, a.change = in.Card, in.PIN, in.Change
+		return a, err
 	case actFolderOffLook, actFolderOff:
 		// both name the folder, so that a button of an old page asks about no other folder
 		var in struct {

@@ -35,6 +35,10 @@ type Readers struct {
 	RootCheck func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error)
 	// RootUnlock opens a root card that is locked for a new PIN: [ceremony.PINUnlockIn.Open]. A nil one is the driver of the computer.
 	RootUnlock func(ctx context.Context, serial uint32, row int) (ceremony.PINUnlockCard, error)
+	// HandPIV opens a card to test or change a PIN of its PIV part by hand. A nil one is the driver of the computer.
+	HandPIV func(ctx context.Context, serial uint32, job rootcard.Job) (HandPIV, error)
+	// DayHand opens the GPG part of a card to test or change a PIN of it by hand. A nil one offers neither.
+	DayHand func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error)
 }
 
 // RootPINCard is a root card that is open for its PIN and for no other work: a [rootcard.Card].

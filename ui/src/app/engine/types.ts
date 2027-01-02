@@ -10,7 +10,8 @@
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { AwsAct, AwsLeft, AwsNow, AwsSigning, AwsStep, AwsTouchRun } from './aws';
-import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
+import type { CardAct, CardPage } from './cards';
+import type { ChangesAct,ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { TouchLine } from './lines';
@@ -374,6 +375,8 @@ export interface View {
   choose?: ChooseView;
   /** What "Practise with test cards" left. */
   practice?: PracticeView;
+  /** The page of one card, after it was opened. */
+  cardPage?: CardPage;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */
@@ -427,6 +430,7 @@ export type Act =
   | { do: 'ask'; kind: Exclude<Ask['kind'], 'open'>; id?: string; card?: string }
   /** The person wants a page outside the app. Only the page of the program sends it: ritueel opens it in the normal browser. */
   | { do: 'link'; to: LinkName }
+  | CardAct
   | FirstAct
   | PublishAct
   | ChangesAct

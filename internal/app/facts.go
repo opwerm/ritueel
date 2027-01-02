@@ -32,6 +32,9 @@ type Keeper interface {
 	KeepCard(c KnownCard) error
 	// KeepLook keeps how a card looks, as the person said it. The card needs no name for that.
 	KeepLook(serial openpgpapp.Serial, look Look) error
+	// KeepNeverEmpty sets the mark "never empty this card", or takes it away with the words that the person typed. The mark
+	// is always in the person's own list. See [owners.Lock.UnmarkNeverEmpty].
+	KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error
 	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
 	KeepPlan(p Plan) error
 	DropPlan() error

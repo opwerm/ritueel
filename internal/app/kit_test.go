@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/buildinfo"
+	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/handoff"
@@ -120,6 +121,32 @@ func (m *memory) KeepLook(serial openpgpapp.Serial, look Look) error {
 		m.book.Looks = map[openpgpapp.Serial]Look{}
 	}
 	m.book.Looks[serial] = look
+	return nil
+}
+
+func (m *memory) KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !on {
+		i := slices.IndexFunc(m.book.Cards, func(c KnownCard) bool { return c.Serial == serial })
+		word := role
+		if i >= 0 {
+			word = m.book.Cards[i].Name
+		}
+		if word == "" || typed != word {
+			return owners.ErrMarkWord
+		}
+	}
+	marks := maps.Clone(m.book.NeverEmpty)
+	if marks == nil {
+		marks = map[openpgpapp.Serial]bool{}
+	}
+	if on {
+		marks[serial] = true
+	} else {
+		delete(marks, serial)
+	}
+	m.book.NeverEmpty = marks
 	return nil
 }
 
@@ -229,6 +256,9 @@ type rig struct {
 	// change is the wish for keys that are there, and sent is true once the program took it. later answers "not now" to a new card.
 	change      string
 	sent, later bool
+	// home is the folder that the page of a card reads the list from, and cardOptions gives it simulated cards.
+	home        string
+	cardOptions func(cardreset.Options) cardreset.Options
 	// born is set for a person who has no GPG key yet.
 	born bool
 	// the publish part: a world of made-up key servers, the folders of the list and of the public key file, and what a test puts
@@ -533,6 +563,20 @@ func (r *rig) readers() Readers {
 			}
 			return c, nil
 		},
+		HandPIV: func(ctx context.Context, serial uint32, job rootcard.Job) (HandPIV, error) {
+			c, err := r.root(ctx, serial, 0, job)
+			if err != nil {
+				return nil, err
+			}
+			return c, nil
+		},
+		DayHand: func(_ context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error) {
+			s, err := r.day(serial)
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		},
 		DayPIN: func(_ context.Context, serial openpgpapp.Serial) (daycard.PINSession, error) {
 			s, err := r.day(serial)
 			if err != nil {
@@ -688,7 +732,7 @@ func (r *rig) start() *Sitting {
 		r.keeping, r.release = r.open(r.clock)
 	}
 	s, err := New(ctx, Config{
-		Publish: run, Lists: r.lists, Cloud: r.cloud.connect(),
+		Publish: run, Lists: r.lists, Cloud: r.cloud.connect(), Home: r.home, CardOptions: r.cardOptions,
 		Window: r.person, Keeper: r.keeping, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
 		Change: ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: verifier}},
 		Env: ceremony.Env{Self: func() (buildinfo.Program, error) {

@@ -36,6 +36,8 @@ type View struct {
 	Publish []PublishFacts `json:"publish,omitempty"`
 	// Practice is what "Practise with test cards" left. It is nil when nothing of it is there, and while the person practises.
 	Practice *PracticeView `json:"practice,omitempty"`
+	// CardPage is the page of one card, after the person opened it.
+	CardPage *CardPage `json:"cardPage,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.

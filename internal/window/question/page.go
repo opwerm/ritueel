@@ -54,6 +54,8 @@ type view struct {
 	ByEmail             bool // Name is the e-mail address, because the page cannot show the name
 	Signatures          int
 	Cards               []Card
+	Warned              []bool // as long as Lines: which of them stand out
+	Destroys            bool
 }
 
 // fieldView is one field for a secret.
@@ -117,6 +119,11 @@ func (d *Desk) page() (File, bool) {
 			Kind: "plan", Button: "Yes, start", Title: "Say yes to this plan.",
 			Note: d.note, Lines: escape(d.plan.Words), Parts: d.plan.parts(), Digest: d.plan.Digest, Signatures: d.plan.Signatures,
 			Name: shownAs(d.plan.typed()), ByEmail: d.plan.ByEmail(),
+		}
+		v.Warned, v.Destroys = make([]bool, len(v.Lines)), d.plan.Destroys
+		copy(v.Warned, d.plan.Warn)
+		if d.plan.Destroys {
+			v.Button = "Yes, delete"
 		}
 		if d.plan.Title != "" {
 			v.Title = shownAs(d.plan.Title)

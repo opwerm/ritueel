@@ -57,6 +57,10 @@ type Plan struct {
 	// Words is the plan in words, one line for each thing that it does. The names in it are as they are in the plan: the
 	// page itself escapes them.
 	Words []string
+	// Warn marks the words that stand out, by their place in Words. It may be shorter than Words.
+	Warn []bool
+	// Destroys is the yes to a deletion: the page says so in place of "signed", and the name cannot be pasted.
+	Destroys bool
 	// Signatures is how many signatures the plan makes with the root or the main key.
 	Signatures int
 	// Cards are the cards that the plan uses.
@@ -119,7 +123,7 @@ func (p Plan) parts() string {
 }
 
 func (p Plan) clone() Plan {
-	p.Words, p.Cards = slices.Clone(p.Words), slices.Clone(p.Cards)
+	p.Words, p.Cards, p.Warn = slices.Clone(p.Words), slices.Clone(p.Cards), slices.Clone(p.Warn)
 	return p
 }
 

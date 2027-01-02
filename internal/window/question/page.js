@@ -117,6 +117,10 @@
   const secrets = [...document.querySelectorAll('.secret')].map(watchSecret);
   const name = kind === 'plan' ? document.getElementById('field') : null;
   const fields = name ? [name] : secrets.map((s) => s.field);
+  // The yes to a deletion is typed: nothing is pasted or dropped into it.
+  if (name && name.dataset.nopaste !== undefined) {
+    for (const way of ['paste', 'drop']) name.addEventListener(way, (e) => e.preventDefault());
+  }
 
   const end = (...words) => {
     if (over || !settled()) return;
