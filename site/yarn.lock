@@ -176,6 +176,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@astrojs/internal-helpers@npm:^0.14.2":
+  version: 0.14.2
+  resolution: "@astrojs/internal-helpers@npm:0.14.2"
+  dependencies:
+    "@types/hast": "npm:^3.0.5"
+    "@types/mdast": "npm:^4.0.4"
+    picomatch: "npm:^4.0.7"
+    retext-smartypants: "npm:^6.2.0"
+    shiki: "npm:^4.6.1"
+    smol-toml: "npm:^1.9.1"
+    unified: "npm:^11.0.5"
+    yaml: "npm:^2.9.1"
+  checksum: 10c0/8a4d5afa2e01895dcdbfa7b146707e8aef3bb921c212bb9d549755ba208b0fa72f1603fcaf76ea19cfa8773010025d51ab6dd07c5bf83a64117b3f1b574ddb22
+  languageName: node
+  linkType: hard
+
 "@astrojs/markdown-satteri@npm:0.4.7, @astrojs/markdown-satteri@npm:^0.4.3":
   version: 0.4.7
   resolution: "@astrojs/markdown-satteri@npm:0.4.7"
@@ -239,13 +255,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/runtime@npm:^0.1.5":
-  version: 0.1.5
-  resolution: "@astrojs/runtime@npm:0.1.5"
+"@astrojs/runtime@npm:^0.1.7, @astrojs/runtime@npm:^0.1.8":
+  version: 0.1.9
+  resolution: "@astrojs/runtime@npm:0.1.9"
   dependencies:
     "@oslojs/encoding": "npm:^1.1.0"
     clsx: "npm:^2.1.1"
-  checksum: 10c0/4fbc2d5482becf5e51c734261ec1165c222d08fe2d887b35d62d811e38fd05cbcea322cc3cfdd9f3ddec0a56db85ab1a4f98f5faec03774f8998b170811281a0
+  checksum: 10c0/1aac359916b04facbbecc6a5bfec8bb5ab28de2de74b7f128e68a5a9085fd5423935de5f6232cc6d30b82acefd0d15548ec9d75e6c79f6305685449a000967c4
   languageName: node
   linkType: hard
 
@@ -311,13 +327,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/vite-plugin-astro@npm:^0.1.8":
-  version: 0.1.8
-  resolution: "@astrojs/vite-plugin-astro@npm:0.1.8"
+"@astrojs/vite-plugin-astro@npm:^0.1.9":
+  version: 0.1.10
+  resolution: "@astrojs/vite-plugin-astro@npm:0.1.10"
   dependencies:
     "@astrojs/compiler-rs": "npm:^0.6.0"
-    "@astrojs/internal-helpers": "npm:^0.14.1"
-    "@astrojs/runtime": "npm:^0.1.5"
+    "@astrojs/internal-helpers": "npm:^0.14.2"
+    "@astrojs/runtime": "npm:^0.1.8"
     common-ancestor-path: "npm:^2.0.0"
     devalue: "npm:^6.0.4"
     magic-string: "npm:^1.4.5"
@@ -326,7 +342,7 @@ __metadata:
     zod: "npm:^4.6.7"
   peerDependencies:
     vite: ^8.3.3
-  checksum: 10c0/ed29256a9a64548872b04fddb5c9f5f423c8d45211b3c6223a645b601d438a5989a11508da2f199a074b62cf75f888d63a18dcc4ae9baf1874b7458a9eeb29e2
+  checksum: 10c0/75ef60dea6d4b6c778766858f204f4ad9d352b8accc8558baed44e3a8b0d6774475752b3c9db09d9a775d0159ed0c63ea21ea32364f3ed6d1d1b951eb026565f
   languageName: node
   linkType: hard
 
@@ -1874,16 +1890,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"astro@npm:7.5.3":
-  version: 7.5.3
-  resolution: "astro@npm:7.5.3"
+"astro@npm:7.5.5":
+  version: 7.5.5
+  resolution: "astro@npm:7.5.5"
   dependencies:
     "@astrojs/compiler-rs": "npm:^0.6.0"
     "@astrojs/internal-helpers": "npm:^0.14.1"
     "@astrojs/markdown-satteri": "npm:^0.5.1"
-    "@astrojs/runtime": "npm:^0.1.5"
+    "@astrojs/runtime": "npm:^0.1.7"
     "@astrojs/telemetry": "npm:^3.4.2"
-    "@astrojs/vite-plugin-astro": "npm:^0.1.8"
+    "@astrojs/vite-plugin-astro": "npm:^0.1.9"
     "@capsizecss/unpack": "npm:^4.0.1"
     "@clack/prompts": "npm:^1.9.0"
     "@oslojs/encoding": "npm:^1.1.0"
@@ -1941,7 +1957,7 @@ __metadata:
       optional: true
   bin:
     astro: ./bin/astro.mjs
-  checksum: 10c0/5f0ce48e4ac27b75db7c282274a441a66843460b1f6126dd71f9eae828742d977f049e80b234e5f5df584c51ad8e2bf18a30fcedec8012d991c4d934783d33a2
+  checksum: 10c0/2425988a62127c27d48d5c78f8431be5244eefd913a94e9961060396dbef625a8cd20caa56fb592232ef24273b47ca90b87d2f34fe87914de31b2b0e5e864873
   languageName: node
   linkType: hard
 
@@ -3969,7 +3985,7 @@ __metadata:
   resolution: "ritueel-site@workspace:."
   dependencies:
     "@astrojs/starlight": "npm:0.43.4"
-    astro: "npm:7.5.3"
+    astro: "npm:7.5.5"
     sharp: "npm:0.35.5"
     starlight-links-validator: "npm:0.27.2"
     wrangler: "npm:4.158.0"
