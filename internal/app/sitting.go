@@ -390,7 +390,8 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
 	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Concat(s.stoppedEnds(), s.leftNow(), s.publishLeft(), s.signingLeft()), Just: s.just, Choose: s.choose, Changes: s.changesView(),
-		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage, Blink: s.blinkView}
+		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage, Blink: s.blinkView,
+		NoBlink: s.cfg.Readers.Touch != nil && s.blinkOff()}
 	if s.goal != nil {
 		g := *s.goal
 		if p := s.pages[s.stepPage]; p != nil && p.published() {

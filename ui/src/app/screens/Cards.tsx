@@ -27,9 +27,9 @@ const Blinker = ({ card, onBlink }: { card: Card; onBlink: (id: string) => void 
   </Actions>
 );
 
-const CardPicture = ({ card, kind, onBlink }: { card: Card; kind: string; onBlink: (id: string) => void }) => (
+const CardPicture = ({ card, kind, onBlink }: { card: Card; kind: string; onBlink?: (id: string) => void }) => (
   <Tile
-    under={card.plugged && <Blinker card={card} onBlink={onBlink} />}
+    under={card.plugged && onBlink && <Blinker card={card} onBlink={onBlink} />}
     href={to.area('card', card.id)}
     arts={<Art thing={card} />}
     name={
@@ -55,7 +55,7 @@ const CardPicture = ({ card, kind, onBlink }: { card: Card; kind: string; onBlin
 
 export function Cards() {
   const engine = useEngine();
-  const { cards, owners, blink } = useView();
+  const { cards, owners, blink, noBlink } = useView();
   // What a step asked for is not for this page.
   const mine = blink && blink.of !== 'pick' ? blink : undefined;
   const found = cards.find((c) => c.id === mine?.found);
@@ -68,17 +68,22 @@ export function Cards() {
     [engine],
   );
   useNoTouchTyping(!!mine?.on);
-  const onBlink = (card: string) => {
-    asked.current = true;
-    void engine.act({ do: 'blink-card', card });
-  };
+  // While the program says that no card can blink, no button stands there.
+  const onBlink = noBlink
+    ? undefined
+    : (card: string) => {
+        asked.current = true;
+        void engine.act({ do: 'blink-card', card });
+      };
+  const plugged = cards.some((c) => c.plugged);
   return (
     <section>
       <H1>Your cards.</H1>
       <Lead>
         {`A card is not a key: one card can hold several keys${owners.length > 1 ? ', of more than one owner' : ''}. What you can lose is a card, so “lost or stolen” starts here, once for the card.`}
       </Lead>
-      {cards.some((c) => c.plugged) && (
+      {plugged && noBlink && <Quiet>Cards can blink here when no plan is running.</Quiet>}
+      {plugged && !noBlink && (
         <Actions close>
           <Button
             small
@@ -124,7 +129,7 @@ export function Cards() {
             <p>
               <TextLink to={to.area('on-card', card.id)}>See what is on the YubiKey without a name</TextLink>
             </p>
-            {card.plugged && <Blinker card={card} onBlink={onBlink} />}
+            {card.plugged && onBlink && <Blinker card={card} onBlink={onBlink} />}
           </div>
         ))}
       <Quiet>Plug in a card that is not here, and ritueel shows it.</Quiet>

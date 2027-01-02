@@ -786,4 +786,5 @@ export const view: Check<App.View> = members<App.View>({
   practice: maybe(members<App.PracticeView>({ folders: texts, cards: texts })),
   cardPage: maybe(cardPage),
   blink: maybe(members<Cards.BlinkView>({ of: word<Cards.BlinkView['of']>({ pick: 1, card: 1, all: 1 }), on: maybe(flag), waits: texts, found: maybe(text), lines: texts })),
+  noBlink: maybe(flag),
 });

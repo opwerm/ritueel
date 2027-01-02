@@ -42,6 +42,7 @@ type Readers struct {
 	// DayHand opens the GPG part of a card to test or change a PIN of it by hand. A nil one offers neither.
 	DayHand func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error)
 	// Touch opens the passkey side of a card, over which it blinks and says that it was touched. A nil one is the computer.
+	// The program names it, and only then is the page told when no card can blink ([View.NoBlink]).
 	Touch cardtouch.Side
 }
 

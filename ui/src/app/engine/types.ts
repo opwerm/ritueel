@@ -379,6 +379,8 @@ export interface View {
   cardPage?: CardPage;
   /** The cards that blink for a touch, or that blinked last. */
   blink?: BlinkView;
+  /** No card of "Your cards" can blink now: a plan runs, or the person practises. */
+  noBlink?: boolean;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */

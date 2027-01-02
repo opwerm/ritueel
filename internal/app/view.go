@@ -40,6 +40,9 @@ type View struct {
 	CardPage *CardPage `json:"cardPage,omitempty"`
 	// Blink is there while cards blink for a touch, and after it until the next act.
 	Blink *BlinkView `json:"blink,omitempty"`
+	// NoBlink is true while no card of "Your cards" can blink: a plan runs, or the person practises. It is told only to a
+	// program that names the passkey side of its cards in [Readers.Touch].
+	NoBlink bool `json:"noBlink,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.

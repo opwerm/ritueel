@@ -111,7 +111,7 @@ func (r *blinkRun) view(ended, late bool) *BlinkView {
 func (s *Sitting) blinkSeats(of, card string) (out []seat) {
 	seats := s.cards.plugged()
 	if of != blinkPick {
-		if s.lead != nil || s.practising {
+		if s.blinkOff() {
 			return nil
 		}
 		for _, p := range seats {
@@ -140,6 +140,9 @@ func (s *Sitting) blinkSeats(of, card string) (out []seat) {
 	}
 	return out
 }
+
+// blinkOff reports whether the cards of "Your cards" cannot blink now. The caller holds the lock.
+func (s *Sitting) blinkOff() bool { return s.lead != nil || s.practising }
 
 // picking reports whether a step waits for a card of its list. The caller holds the lock.
 func (s *Sitting) picking() bool {

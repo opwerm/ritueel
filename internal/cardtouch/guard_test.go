@@ -90,6 +90,13 @@ func TestOnlyThisPackageReachesThePasskeySide(t *testing.T) {
 	}
 }
 
+func TestTheProgramNamesItsSide(t *testing.T) {
+	// without it the page is not told when no card can blink
+	if !strings.Contains(string(testrepo.Read(t, "internal/appcmd/computer.go")), "Touch:    cardtouch.Host(),") {
+		t.Error("the program names no passkey side")
+	}
+}
+
 func TestTheScanFinds(t *testing.T) {
 	use := "import \"" + hidPath + "\"\n"
 	for name, tc := range map[string]struct {

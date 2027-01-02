@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Cards } from '../../screens/Cards';
 import { drawn, wordsOf } from '../../testkit';
 import { createTryEngine } from '../../try/engine';
 import { TOUCHED_AFTER } from '../../try/parts/cards';
@@ -41,6 +42,18 @@ describe('cards that blink in "Try it"', () => {
     expect(wordsOf(drawn({ ...view, blink: over }))).toContain('Blink again');
     await me.engine.act({ do: 'blink-stop' });
     expect(me.engine.view().blink).toBeUndefined();
+  });
+
+  it('shows one line and no button on "Your cards" when the program says that no card can blink', () => {
+    const me = person(createTryEngine());
+    me.controls.oneMoreCard();
+    const view = me.engine.view();
+    const open = wordsOf(drawn(view, <Cards />));
+    expect(open).toContain('Which card is this?');
+    const off = wordsOf(drawn({ ...view, noBlink: true }, <Cards />));
+    expect(off).toContain('Cards can blink here when no plan is running.');
+    expect(off).not.toContain('Which card is this?');
+    expect(off).not.toContain('Make it blink');
   });
 
   it('says which card was touched on "Your cards"', async () => {

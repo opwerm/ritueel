@@ -219,13 +219,42 @@ func TestAPulledOutCardAndALeftPageEndTheBlink(t *testing.T) {
 	r.stop()
 }
 
+// The window closes and the context of the sitting ends: the blink ends at once, long before its own time.
 func TestTheEndOfTheProgramEndsTheBlink(t *testing.T) {
 	r, p, _ := threeNew(t)
+	r.s.blinkFor = time.Hour
 	r.blinks(`{"do":"blink-pick"}`)
 	p.blinking("root-a", "root-b", "day-a")
-	r.stop()
-	p.blinking()
+	r.s.mu.Lock()
+	run := r.s.blinking
+	r.s.mu.Unlock()
+	r.end()
+	select {
+	case <-run.done: // Blink has returned
+	case <-time.After(10 * time.Second):
+		t.Fatal("the blink goes on after the program ended")
+	}
 	p.quiet()
+	r.stop()
+}
+
+// While a plan runs, the page is told that no card of "Your cards" can blink.
+func TestNoBlinkWhileAPlanRuns(t *testing.T) {
+	r := newRig(t)
+	p := r.touching("root-a")
+	r.start()
+	if _, v := r.view(0); v.NoBlink {
+		t.Fatal("told before any plan")
+	}
+	r.walk(at("new-card", PhasePlug))
+	r.plug("root-a")
+	if v := r.blinks(`{"do":"blink-all"}`); !v.NoBlink || v.Blink != nil {
+		t.Errorf("while the plan runs: %v %s", v.NoBlink, asJSON(t, v.Blink))
+	}
+	p.quiet()
+	r.must(`{"do":"stop"}`)
+	r.wait(func(v View) bool { return !v.NoBlink })
+	r.stop()
 }
 
 func TestABlinkEndsByItselfAndCanBeAskedAgain(t *testing.T) {
