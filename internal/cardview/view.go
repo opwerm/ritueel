@@ -184,9 +184,6 @@ func Of(in Input) View {
 			if r.Kind == wanted.CardServer {
 				j.refuse(everyPart, ReasonNotReset)
 			}
-			if r.OldMail == Yes {
-				j.refuse(everyPart, ReasonOldMail)
-			}
 		}
 	}
 
@@ -341,8 +338,6 @@ type record struct {
 	Key
 	owner  string
 	public []byte
-	// folder is the place of the folder of the record in [Input.Folders].
-	folder int
 }
 
 func (r record) test() bool  { return r.RecordTest && r.WantedTest }
@@ -406,9 +401,9 @@ type walk struct {
 }
 
 func (w *walk) index() {
-	for i, f := range w.in.Folders {
+	for _, f := range w.in.Folders {
 		for _, k := range f.Keys {
-			w.records = append(w.records, record{Key: k, owner: f.Owner, public: canonical(k.Public), folder: i})
+			w.records = append(w.records, record{Key: k, owner: f.Owner, public: canonical(k.Public)})
 		}
 	}
 }
@@ -618,26 +613,53 @@ func (w *walk) unknownHomes() {
 	}
 }
 
-// oldMail refuses for an ended encryption key, or another ended key that can decrypt mail, that a place of this card
-// shows: it opens old mail, whatever a card file says. It refuses too for one that the records put on a card that may
-// hide it, unless the card file of the same folder says [No]: one owner's card file says nothing of another's. The part
-// that hides the key then still gets no normal yes.
+// oldMail refuses for an ended encryption key, or another ended key that can have opened mail, that a place of this card
+// shows, or that the records put on a card that may hide it. No card file frees the card of such a key. It refuses too
+// for a card file that says [Yes], unless all that is known of the card is test data.
 func (w *walk) oldMail() {
 	var here []int
 	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
 		here = append(append(here, w.matches(p)...), w.printed(p)...)
 	}
 	for i, r := range w.records {
-		shown := slices.Contains(here, i)
-		if r.Role != RoleEncryption && !r.OpensMail || r.State != KeyEnded || r.test() || !shown && (!w.hidden || !r.names(w.serial)) {
-			continue
-		}
-		if shown || !slices.ContainsFunc(w.in.Folders[r.folder].Cards, func(c CardRecord) bool {
-			return wanted.SerialKey(c.Serial) == w.serial && c.OldMail == No
-		}) {
+		if (r.Role == RoleEncryption || r.OpensMail) && r.State == KeyEnded && !r.test() &&
+			(slices.Contains(here, i) || w.hidden && r.names(w.serial)) {
 			w.j.refuse(everyPart, ReasonOldMail)
 		}
 	}
+	if slices.ContainsFunc(w.cardFiles(), func(c CardRecord) bool { return c.OldMail == Yes }) && !w.onlyTests() {
+		w.j.refuse(everyPart, ReasonOldMail)
+	}
+}
+
+// cardFiles are the card files of this card in every folder.
+func (w *walk) cardFiles() []CardRecord {
+	var out []CardRecord
+	for _, f := range w.in.Folders {
+		for _, c := range f.Cards {
+			if wanted.SerialKey(c.Serial) == w.serial {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// onlyTests is true when every card file of this card, every record that names it and every record of a key that it shows
+// carries both marks of a test, and the card hides no key and shows none that no record explains.
+func (w *walk) onlyTests() bool {
+	if w.hidden || !w.sure || !w.understood {
+		return false
+	}
+	noTest := func(i int) bool { return !w.records[i].test() }
+	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
+		known := w.matches(p)
+		if p.Presence != PlaceNoKey && len(known) == 0 || slices.ContainsFunc(slices.Concat(known, w.printed(p)), noTest) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(w.records, func(r record) bool { return r.names(w.serial) && !r.test() }) &&
+		!slices.ContainsFunc(w.cardFiles(), func(c CardRecord) bool { return !c.RecordTest || !c.WantedTest })
 }
 
 // maxName is the most characters of a name of the input that a sentence repeats.

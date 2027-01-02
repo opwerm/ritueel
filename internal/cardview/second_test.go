@@ -16,7 +16,7 @@ var elsewhere = []Home{{Serial: otherSerial}}
 
 var printOfAKey = []byte("01234567890123456789")
 
-func TestG1ACardFileFreesOnlyTheOldMailOfItsOwnFolder(t *testing.T) {
+func TestG1ACardFileOfAnotherFolderFreesNoCard(t *testing.T) {
 	der, _ := p384(t)
 	in := empty()
 	// The card hides the key: one that shows it is refused whatever a card file says.

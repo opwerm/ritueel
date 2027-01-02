@@ -50,18 +50,13 @@ func (s *standing) mainKeys(list []personalstate.MainKey) {
 // a flag for encryption, or one without flags, which other programs take for every purpose. An older signature counts too.
 // A certificate that cannot be read is taken for that of such a key. ritueel makes no RSA key.
 func decrypts(certificate []byte) bool {
-	held, err := openpgp.ParseHeldDigest(files.Digest(certificate))
-	if err != nil {
-		return true
-	}
-	k, err := openpgp.ReadForeignCertificate(certificate, held)
+	k, err := readCertificate(certificate)
 	if err != nil {
 		return true
 	}
 	if a := packet.PublicKeyAlgorithm(k.Primary.Algorithm.ID); a == packet.PubKeyAlgoECDSA || a == packet.PubKeyAlgoEdDSA {
 		return false // keys of these kinds only sign
 	}
-	const encrypt = packet.KeyFlagEncryptCommunications | packet.KeyFlagEncryptStorage
 	said := false
 	for _, s := range k.KeySignatures {
 		if s.KeyFlags&encrypt != 0 {
@@ -79,6 +74,33 @@ func decrypts(certificate []byte) bool {
 		}
 	}
 	return !said
+}
+
+// encrypt are the key flags of a key that mail is encrypted to.
+const encrypt = packet.KeyFlagEncryptCommunications | packet.KeyFlagEncryptStorage
+
+func readCertificate(certificate []byte) (*openpgp.ForeignKey, error) {
+	held, err := openpgp.ParseHeldDigest(files.Digest(certificate))
+	if err != nil {
+		return nil, err
+	}
+	return openpgp.ReadForeignCertificate(certificate, held)
+}
+
+// subkeyDecrypts gives for a fingerprint whether that subkey of the certificate can have opened mail: any of its bindings,
+// also one that a newer binding replaced, has a flag for encryption or no flags. A subkey or a certificate that cannot
+// be read is taken for one that can.
+func subkeyDecrypts(certificate []byte) func(fingerprint string) bool {
+	k, err := readCertificate(certificate)
+	return func(fingerprint string) bool {
+		if err != nil {
+			return true
+		}
+		i := slices.IndexFunc(k.Subkeys, func(s openpgp.ForeignSubkey) bool { return s.Fingerprint == fingerprint })
+		return i < 0 || slices.ContainsFunc(k.Subkeys[i].Signatures, func(s openpgp.ForeignSignature) bool {
+			return s.KeyFlags&encrypt != 0 || s.Type == uint8(packet.SigTypeSubkeyBinding) && s.KeyFlags == 0
+		})
+	}
 }
 
 // keys gives every key of the folder, in the order of the table in the documentation of the package.
@@ -343,13 +365,14 @@ func (b *bundle) partner(k *cardview.Key, r *files.RootJSON, now standing) {
 func (b *bundle) giveSubkeys(st *personalstate.State) {
 	loads := b.loads(st)
 	for _, m := range st.MainKeys {
+		opensMail := subkeyDecrypts(m.OwnCertificate)
 		for _, s := range m.Subkeys {
 			p := b.byPrint(s.Fingerprint)
 			if p.print == "" {
 				p.print = s.Fingerprint
 				b.fault("no file holds the public key of a subkey of the main key %s", m.Label)
 			}
-			k := cardview.Key{State: cardview.KeyInUse, Part: cardview.PartOpenPGP, Role: roleOf(s.Capabilities)}
+			k := cardview.Key{State: cardview.KeyInUse, Part: cardview.PartOpenPGP, Role: roleOf(s.Capabilities), OpensMail: opensMail(s.Fingerprint)}
 			if s.Revoked || m.Revoked {
 				k.State = cardview.KeyEnded
 			}
@@ -632,7 +655,8 @@ func (b *bundle) oldMail(person *personalstate.State) {
 		old = func(string) cardview.Tri { return cardview.No } // the folder has no main key of a person
 	}
 	for i := range b.out.Cards {
-		b.out.Cards[i].OldMail = old(b.out.Cards[i].Serial)
+		c := &b.out.Cards[i]
+		c.OldMail, c.RecordTest, c.WantedTest = old(c.Serial), b.recordTest, b.wantedTest
 	}
 }
 

@@ -120,9 +120,7 @@ func TestTheOldMailOfACard(t *testing.T) {
 	everyPartIs(t, "a card file of the folder says no", in, ReasonOldMail)
 	hold(&in, "decryption", nil)
 	in.Folders[0].Keys[0].Homes = []Home{{Serial: thisCard}}
-	v := Of(in)
-	want(t, "the card hides a key, and its card file says no: PIV", v.PIV, NormalYes)
-	want(t, "the card hides a key, and its card file says no: GPG", v.OpenPGP, StrongerYes)
+	everyPartIs(t, "the card hides a key, and its card file says no", in, ReasonOldMail)
 
 	in.Folders[0].Cards[0].Serial = otherSerial
 	everyPartIs(t, "the card file of another card says no", in, ReasonOldMail)
@@ -148,6 +146,53 @@ func TestTheOldMailOfACard(t *testing.T) {
 	want(t, "an ended main key that opens no mail", Of(in).OpenPGP, NormalYes)
 	in.Folders[0].Keys[0].OpensMail = true
 	everyPartIs(t, "an ended main key that opens old mail", in, ReasonOldMail)
+}
+
+// A card that a test folder wrote under a main key that ended can be used again. Any sign of a folder without both marks,
+// and any key that no record explains, keeps the refusal.
+func TestTheOldMailOfATestCard(t *testing.T) {
+	der, point := p384(t)
+	other, _ := p384(t)
+	fp := []byte("01234567890123456789")
+	file := CardRecord{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: Yes, RecordTest: true, WantedTest: true}
+	test := Key{Role: RoleEncryption, State: KeyEnded, Public: der, RecordTest: true, WantedTest: true, Homes: []Home{{Serial: thisCard}}}
+	base := func() Input {
+		in := empty()
+		folder(&in, test).Cards = []CardRecord{file}
+		return in
+	}
+	in := base()
+	want(t, "an empty card", Of(in).OpenPGP, NormalYes)
+	hold(&in, "decryption", point)
+	v := Of(in)
+	holdsTheRules(t, in, v)
+	want(t, "the card shows the test key: GPG", v.OpenPGP, NormalYes)
+	want(t, "the card shows the test key: PIV", v.PIV, NormalYes)
+
+	for name, change := range map[string]func(*Input){
+		"no mark in the record":      func(in *Input) { in.Folders[0].Cards[0].RecordTest = false },
+		"no mark in the wanted file": func(in *Input) { in.Folders[0].Cards[0].WantedTest = false },
+		"a card file of another folder": func(in *Input) {
+			folder(in).Cards = []CardRecord{{Serial: "0" + thisCard, Kind: wanted.CardDayToDay, OldMail: No}}
+		},
+		"a record of another folder that names the card": func(in *Input) {
+			folder(in, Key{Role: RoleSigning, State: KeyEnded, Public: other, Homes: []Home{{Serial: thisCard}}})
+		},
+		"a record of another folder for the same key": func(in *Input) {
+			hold(in, "decryption", point)
+			folder(in, Key{Role: RoleSigning, State: KeyEnded, Public: der})
+		},
+		"a record of another folder for the fingerprint": func(in *Input) {
+			place(in, "decryption", Place{Presence: PlaceHasKey, Public: point, Fingerprint: fp})
+			folder(in, Key{Role: RoleSigning, State: KeyEnded, Fingerprint: fp})
+		},
+		"a key that no record explains": func(in *Input) { hold(in, "9a", other) },
+		"a key that is not shown":       func(in *Input) { hold(in, "9a", nil) },
+	} {
+		in := base()
+		change(&in)
+		everyPartIs(t, name, in, ReasonOldMail)
+	}
 }
 
 func TestAKeyInUseThatNeedsMoreThanTheRecord(t *testing.T) {

@@ -30,11 +30,11 @@ const (
 
 // recorder is a signer that remembers what it was asked to sign.
 type recorder struct {
-	key     *ecdsa.PrivateKey
+	key     crypto.Signer
 	digests *[][]byte
 }
 
-func (r recorder) Public() crypto.PublicKey { return &r.key.PublicKey }
+func (r recorder) Public() crypto.PublicKey { return r.key.Public() }
 
 func (r recorder) Sign(rnd io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	*r.digests = append(*r.digests, bytes.Clone(digest))

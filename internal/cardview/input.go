@@ -114,9 +114,9 @@ type Home struct {
 type Key struct {
 	Role  Role
 	State KeyState
-	// OpensMail is true for a key of another role than [RoleEncryption] that can decrypt mail too, or of which that is not
-	// known: an RSA main key from before ritueel. When it ended, a card is judged by it as by an ended encryption key, and
-	// by its own role besides.
+	// OpensMail is true for a key that can have opened mail whatever its role is, or of which that is not known: an RSA
+	// main key from before ritueel, or a subkey that an older binding gave for encryption. When it ended, a card is judged
+	// by it as by an ended encryption key, and by its own role besides.
 	OpensMail bool
 	// RecordTest is true when the completed record says that it is a test key, WantedTest when the wanted file says
 	// so. Only both together make a test key.
@@ -152,8 +152,11 @@ type CardRecord struct {
 	Kind   wanted.CardKind
 	// OldMail says that the card is an old day-to-day card that still opens old mail (record 0008, rules 19 and 26).
 	// It must be [Yes] or [No]. [No] means only that no ceremony wrote the card under an earlier main key. It does not say
-	// that the card opens no old mail, so it frees no card that shows an ended encryption key.
+	// that the card opens no old mail, so it frees no card from an ended encryption key.
 	OldMail Tri
+	// RecordTest and WantedTest are the marks of the folder, as on a [Key]. With both, [Yes] in OldMail is test data and
+	// stops no card of which everything that is known is test data.
+	RecordTest, WantedTest bool
 }
 
 // Folder is one folder of the list, or one that the caller knows besides.

@@ -44,11 +44,13 @@
 //     that was not revoked or replaced is in use.
 //   - [KeyNeverUsed] comes only from a closed attempt whose key no completed record names. It counts as an unknown key:
 //     a copy of the folder that was taken while the ceremony ran, and closed there, can say it of a key in use.
-//   - [Key.RecordTest] and [Key.WantedTest] come from two different files, never from one value.
+//   - [Key.RecordTest] and [Key.WantedTest] come from two different files, never from one value. So do the two marks of a
+//     [CardRecord], which are those of its folder.
 //   - [CardRecord.OldMail] is worked out by record 0008, rule 26, and is never a fixed [No]. Every card file of every
-//     folder is given, server and rehearsal cards too. [No] frees no card that shows an ended encryption key.
-//   - An ended subkey whose record does not say what it is for is given as [RoleEncryption]. A main key that can decrypt
-//     mail itself, or that does not say that it cannot, has [Key.OpensMail] true.
+//     folder is given, server and rehearsal cards too. [No] frees no card from an ended encryption key.
+//   - An ended subkey whose record does not say what it is for is given as [RoleEncryption]. A main key or a subkey that
+//     any of its signatures, also an old one, lets decrypt mail has [Key.OpensMail] true, and so has one whose signatures
+//     do not say what it is for or cannot be read.
 //   - [Input.CardName] is looked up by the serial number without leading zeros. Two entries for one card are a fault.
 //
 // About the plans:

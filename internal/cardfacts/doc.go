@@ -21,7 +21,8 @@
 //     folder says. A copy that was taken while the ceremony ran, and closed later, says it of a key that the folder
 //     itself has in use. So package cardview asks the stronger yes, as for a key that ritueel does not know.
 //   - [cardview.CardRecord.OldMail] is No for a card that no ceremony wrote under an earlier main key. It does not say
-//     that the card opens no old mail. Package cardview refuses every card that shows an ended encryption key.
+//     that the card opens no old mail. Package cardview refuses every card that shows an ended encryption key. A subkey
+//     counts as one when any binding in its certificate, also an old one, lets it encrypt or does not say what it is for.
 //
 // # Rules for the page that asks
 //
