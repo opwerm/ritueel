@@ -345,11 +345,11 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 
 ## not-built
 
-**ritueel cannot do this for this bundle or this key.**
+**ritueel cannot do this for this bundle, this key or this part of a card.**
 
 - **What is unchanged:** Nothing is changed.
 - **What to do:** Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that key another way, with your own tools and the revocation files that you keep.
-- **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `record-not-judged`, `renewal-refused`
+- **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `part-not-built`, `record-not-judged`, `renewal-refused`
 
 ## cloud-session
 
@@ -486,3 +486,43 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 - **What is unchanged:** Nothing was deleted.
 - **What to do:** Keep this card. It opens your old mail.
 - **Reason names:** `card-opens-old-mail`
+
+## card-without-name
+
+**This card has no name in your list.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Give the card a name first. You type that name to say yes. Then look at this page again.
+- **Reason names:** `card-without-name`
+
+## card-never-empty
+
+**This card is marked as one that is never emptied.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Use another card. If the mark is wrong, take it off on purpose. Then look at this page again.
+- **Reason names:** `card-never-empty`
+
+## card-changed
+
+**The card, your list or a folder is not as it was when you said yes.**
+
+- **What is unchanged:** Nothing was deleted.
+- **What to do:** Check that this is the card that you mean. Then look at this page again, and decide anew.
+- **Reason names:** `card-changed`
+
+## reset-unfinished
+
+**ritueel began to empty a part of this card and did not see the end.**
+
+- **What is unchanged:** The other parts of the card are as they were. The card itself says what is left of this part.
+- **What to do:** Take the card out, put it back in and look at this page again. It says where the card stands. Then finish with a new yes, or leave the card as it is.
+- **Reason names:** `reset-unfinished`
+
+## maker-key-changed
+
+**The part was emptied, and the card then showed another certificate of its maker than before.**
+
+- **What is unchanged:** The other parts of the card are as they were.
+- **What to do:** Put no key on this card. Keep it, and tell the project which message you got.
+- **Reason names:** `maker-key-changed`

@@ -452,12 +452,12 @@ var table = []Entry{
 	},
 	{
 		Code: "not-built",
-		What: "ritueel cannot do this for this bundle or this key.",
+		What: "ritueel cannot do this for this bundle, this key or this part of a card.",
 		Kept: "Nothing is changed.",
 		Do: "Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that " +
 			"key another way, with your own tools and the revocation files that you keep.",
 		Reasons: []string{
-			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "record-not-judged",
+			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "part-not-built", "record-not-judged",
 			"renewal-refused",
 		},
 	},
@@ -606,5 +606,41 @@ var table = []Entry{
 		Kept:    "Nothing was deleted.",
 		Do:      "Keep this card. It opens your old mail.",
 		Reasons: []string{"card-opens-old-mail"},
+	},
+	{
+		Code:    "card-without-name",
+		What:    "This card has no name in your list.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Give the card a name first. You type that name to say yes. Then look at this page again.",
+		Reasons: []string{"card-without-name"},
+	},
+	{
+		Code:    "card-never-empty",
+		What:    "This card is marked as one that is never emptied.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Use another card. If the mark is wrong, take it off on purpose. Then look at this page again.",
+		Reasons: []string{"card-never-empty"},
+	},
+	{
+		Code:    "card-changed",
+		What:    "The card, your list or a folder is not as it was when you said yes.",
+		Kept:    "Nothing was deleted.",
+		Do:      "Check that this is the card that you mean. Then look at this page again, and decide anew.",
+		Reasons: []string{"card-changed"},
+	},
+	{
+		Code: "reset-unfinished",
+		What: "ritueel began to empty a part of this card and did not see the end.",
+		Kept: "The other parts of the card are as they were. The card itself says what is left of this part.",
+		Do: "Take the card out, put it back in and look at this page again. It says where the card stands. Then finish " +
+			"with a new yes, or leave the card as it is.",
+		Reasons: []string{"reset-unfinished"},
+	},
+	{
+		Code:    "maker-key-changed",
+		What:    "The part was emptied, and the card then showed another certificate of its maker than before.",
+		Kept:    "The other parts of the card are as they were.",
+		Do:      "Put no key on this card. Keep it, and tell the project which message you got.",
+		Reasons: []string{"maker-key-changed"},
 	},
 }

@@ -22,7 +22,13 @@ type Result struct {
 	Input cardview.Input
 	// NotRead is everything that could not be read, for the person's own screen: it holds paths and names.
 	NotRead []NotRead
+	// Folders is every bundle folder that was asked for, whether it could be read or not. A caller that is about to empty
+	// a card locks all of them, and holds the next answer to the same ones.
+	Folders []Place
 }
+
+// Place is one bundle folder and the name of its owner.
+type Place struct{ Owner, Path string }
 
 // NotRead is one thing that could not be read, or that contradicts another one.
 type NotRead struct {
@@ -113,6 +119,7 @@ func (r *reader) store(s *owners.Store, practice bool, key string) {
 			known = append(known, cardview.Home{Serial: c.Serial, Name: c.Name})
 		}
 		for _, dir := range o.Bundles {
+			r.out.Folders = append(r.out.Folders, Place{Owner: o.Name, Path: dir})
 			b := readBundle(r.ctx, o.Name, dir, names)
 			in.Folders = append(in.Folders, b.out)
 			in.Stops = append(in.Stops, b.stops...)

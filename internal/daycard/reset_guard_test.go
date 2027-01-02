@@ -18,13 +18,13 @@ const module = "ritueel.id/ritueel/"
 
 // resetWays are the four functions that lead to a reset of the GPG part of a card, and for each the folders of the packages
 // whose code may name it. Whoever adds a folder here gives that package the means to delete the keys of a card for ever:
-// it must show the card to a person first, and hand over what that person saw. Today no command does it, so nobody makes
-// the work of [daycard.NewReset] or opens a real card for it.
+// it must show the card to a person first, and hand over what that person saw. The one package that does so is cardreset;
+// the window and the command line go through it.
 var resetWays = map[string][]string{
 	"internal/smartcard/openpgpapp.OpenReset":   {"internal/smartcard/mgmtapp"},
 	"internal/smartcard/mgmtapp.OpenForReset":   {"internal/smartcard/usbreader"},
-	"internal/smartcard/usbreader.OpenForReset": nil,
-	"internal/daycard.NewReset":                 nil,
+	"internal/smartcard/usbreader.OpenForReset": {"internal/cardreset"},
+	"internal/daycard.NewReset":                 {"internal/cardreset"},
 }
 
 // resetUses returns the functions of resetWays that one source file names, apart from their own declaration. An import of

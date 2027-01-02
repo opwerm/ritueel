@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -619,4 +620,13 @@ func TestFoldersThatTheListDoesNotName(t *testing.T) {
 	w.ok(practice.Save(list))
 	_, v = w.clean(card(t, spare, at{"83", mainKey(t, p, "B")}))
 	refused(t, "a card with a key of the practice that is not marked as a test key", v, cardview.ReasonInUse)
+
+	// A caller that locks the folders gets every one of them, also one that is missing.
+	gone := filepath.Join(t.TempDir(), "gone")
+	w.owner("Bob", gone)
+	r, _ := w.read(card(t, spare))
+	want := []cardfacts.Place{{Owner: "Bob", Path: gone}, {Owner: "ada", Path: filepath.Join(w.store.DataPath(), "ada", "gpg")}, {Owner: "Ada", Path: p.Dir}}
+	if !slices.Equal(r.Folders, want) {
+		t.Errorf("the folders are %q, want %q", r.Folders, want)
+	}
 }

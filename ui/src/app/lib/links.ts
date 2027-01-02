@@ -69,6 +69,11 @@ export const HELP_CODES = [
   'reset-blocked',
   'card-not-reset',
   'card-opens-old-mail',
+  'card-without-name',
+  'card-never-empty',
+  'card-changed',
+  'reset-unfinished',
+  'maker-key-changed',
 ] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 

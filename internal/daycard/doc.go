@@ -57,8 +57,9 @@
 // leaves the session dead too, and then there is no report.
 //
 // Known limit: the memory is asked and filled by [PINAct] only. [Card], [Setup], [PINSetup] and [Loader] do not share
-// it, so a PIN that was refused here can be sent once more by a ceremony of the same run, and a PIN that a ceremony or
-// a reset has since made right stays refused here until the program is started again.
+// it, so a PIN that was refused here can be sent once more by a ceremony of the same run, and a PIN that a ceremony has
+// since made right stays refused here until the program is started again. After a reset the caller drops what belongs to
+// the card ([PINMemory.ForgetCard]); package cardreset does so.
 //
 // # The encryption key
 //

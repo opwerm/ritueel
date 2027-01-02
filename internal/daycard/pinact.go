@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -126,7 +127,8 @@ type PINMemory struct {
 
 type pinState struct {
 	salt [32]byte
-	seen map[[sha256.Size]byte]struct{}
+	// seen has the card beside each digest, for [PINMemory.ForgetCard].
+	seen map[[sha256.Size]byte]openpgpapp.Serial
 }
 
 const pinMemoryWord = "daycard.PINMemory(not shown)"
@@ -152,6 +154,17 @@ func (m *PINMemory) Wipe() {
 	m.wiped = true
 }
 
+// ForgetCard drops every PIN of the card with the serial number. It is for one moment only: the GPG part of the card was
+// emptied and read again, so its PINs are others now, and a value that was wrong before can be right. What is remembered
+// of another card stays, and a wiped memory goes on refusing everything.
+func (m *PINMemory) ForgetCard(serial openpgpapp.Serial) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.state != nil {
+		maps.DeleteFunc(m.state.seen, func(_ [sha256.Size]byte, of openpgpapp.Serial) bool { return of == serial })
+	}
+}
+
 func (m *PINMemory) ended() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -161,7 +174,7 @@ func (m *PINMemory) ended() bool {
 // digest is the digest of a PIN of one card. m.mu is held. The buffer that is digested is wiped.
 func (m *PINMemory) digest(serial openpgpapp.Serial, admin bool, pin apdu.Secret) (d [sha256.Size]byte) {
 	if m.state == nil {
-		m.state = &pinState{seen: map[[sha256.Size]byte]struct{}{}}
+		m.state = &pinState{seen: map[[sha256.Size]byte]openpgpapp.Serial{}}
 		_, _ = rand.Read(m.state.salt[:]) // it does not fail: the program stops instead
 	}
 	head := fmt.Appendf(nil, "%s|%t|", serial, admin)
@@ -192,7 +205,7 @@ func (m *PINMemory) note(serial openpgpapp.Serial, admin bool, pin apdu.Secret) 
 	defer m.mu.Unlock()
 	if !m.wiped {
 		d := m.digest(serial, admin, pin)
-		m.state.seen[d] = struct{}{}
+		m.state.seen[d] = serial
 	}
 }
 
