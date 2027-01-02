@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,7 +76,7 @@ type memory struct {
 func (m *memory) Read() (Book, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	b := Book{Cards: slices.Clone(m.book.Cards)}
+	b := Book{Cards: slices.Clone(m.book.Cards), Looks: maps.Clone(m.book.Looks)}
 	for _, o := range m.book.Owners {
 		o.Bundles = slices.Clone(o.Bundles)
 		b.Owners = append(b.Owners, o)
@@ -109,6 +110,16 @@ func (m *memory) KeepCard(c KnownCard) error {
 	defer m.mu.Unlock()
 	m.book.Cards = slices.DeleteFunc(m.book.Cards, func(k KnownCard) bool { return k.Serial == c.Serial || k.Name == c.Name })
 	m.book.Cards = append(m.book.Cards, c)
+	return nil
+}
+
+func (m *memory) KeepLook(serial openpgpapp.Serial, look Look) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.book.Looks == nil {
+		m.book.Looks = map[openpgpapp.Serial]Look{}
+	}
+	m.book.Looks[serial] = look
 	return nil
 }
 
@@ -232,6 +243,10 @@ type rig struct {
 	now   time.Time
 	ports map[string]uint32
 	tell  func(usbreader.Change)
+	// firmware is what a card says of itself, by its serial number. A card that is not in it says nothing.
+	firmware map[uint32][3]byte
+	// says are the cards whose answer to who they are comes from the model of the management application.
+	says map[uint32]*mgmtcardtest.Card
 	// opened are the serial numbers of the cards that were opened for something.
 	opened []uint32
 	faults []error
@@ -406,6 +421,9 @@ func (r *rig) root(ctx context.Context, serial uint32, row int, job rootcard.Job
 	if err := r.found(serial); err != nil {
 		return nil, err
 	}
+	if r.roots[serial] == nil {
+		return nil, fmt.Errorf("rig: card %d has no part for a root", serial)
+	}
 	o := r.roots[serial].Options(job)
 	o.Serial, o.Row = serial, cmp.Or(row, o.Row)
 	card, err := rootcard.Open(ctx, o)
@@ -475,7 +493,11 @@ func (r *rig) readers() Readers {
 			if r.ports[p.Port] == 0 {
 				return mgmtapp.Identity{}, usbreader.ErrUnplugged
 			}
-			return mgmtapp.Identity{Serial: openpgpapp.Serial(r.ports[p.Port])}, nil
+			// a card of the test's own answers as the model of the management application does
+			if card := r.says[r.ports[p.Port]]; card != nil {
+				return mgmtapp.Identify(card.Transport(), mgmtapp.Options{})
+			}
+			return mgmtapp.Identity{Serial: openpgpapp.Serial(r.ports[p.Port]), Firmware: r.firmware[r.ports[p.Port]]}, nil
 		},
 		RootPIN: func(ctx context.Context, serial uint32) (RootPINCard, error) {
 			c, err := r.root(ctx, serial, 0, rootcard.JobSetPIN)
@@ -814,6 +836,14 @@ func (r *rig) react(v View) {
 		act(`{"do":"old-key-none"}`)
 	case now.Ask != nil:
 		act(`{"do":"ask","kind":"` + now.Ask.Kind + `"}`)
+	case now.Phase == PhaseLook:
+		act(`{"do":"look","look":"","note":""}`)
+	case now.Phase == PhasePick:
+		if i := slices.IndexFunc(now.Pick, pickable); i >= 0 {
+			act(`{"do":"pick","card":"` + now.Pick[i].ID + `"}`)
+		} else if card, ok := step.(*NewCardStep); ok {
+			r.plug(card.Card)
+		}
 	case now.Phase == PhasePlug:
 		if card, ok := step.(*NewCardStep); ok {
 			r.plug(card.Card)

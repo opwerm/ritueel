@@ -108,6 +108,8 @@ async function yes(name) {
 async function newCard(nth, name, pin) {
   await see(`Plug in ${nth} new card.`);
   await plug('new card', 'not plugged in');
+  await see('How does this card look?');
+  await press('Skip');
   await see(`This card becomes ${name}.`);
   await type(`#pin-${name}`, pin);
   await press(`Make ${name} ready`);

@@ -2,10 +2,13 @@
 import type { ReactNode } from 'react';
 import { NewCardDesk } from '../../draw/Desk';
 import { useEngine, useOutfit, useView } from '../../engine/context';
+import { formWords, labelOf, numberWords, touchWords } from '../../lib/cardwords';
 import { Lines } from '../../lines/Lines';
-import { Actions, Button, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
+import { Actions, Button, DoneLine, H1, HelpLine, Lead, Note, Quiet } from '../../ui/bits';
 import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
+import { ChooseCard } from './ChooseCard';
+import { LookCard } from './LookCard';
 
 const NTH = ['a', 'a second', 'a third', 'a fourth', 'a fifth'];
 
@@ -14,6 +17,8 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
   const { Question } = useOutfit();
   const { cards } = useView();
   const name = step.card;
+  // The card of this step, and before it is one the card that ritueel already knows by the name.
+  const card = cards.find((c) => c.id === now.fresh) ?? cards.find((c) => c.name === name);
   let top: ReactNode;
 
   if (now.phase === 'plug') {
@@ -23,14 +28,28 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
         <Lead>
           {`It becomes ${name}. Use an empty card. If it holds keys, ritueel stops and changes nothing. A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that part for ever. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is. The guide “Prepare a root card” in the files of ritueel shows a reset and its check.${cards.some((c) => c.name) ? ' Your other cards can stay plugged in.' : ''}`}
         </Lead>
-        {(now.freshSeen ?? 0) > 1 && <Note>{`ritueel sees ${now.freshSeen === 2 ? 'two' : now.freshSeen} new cards. Leave only one plugged in. That one becomes ${name}.`}</Note>}
         {now.stop?.why === 'unplugged' && <Note>The card was unplugged. Plug it in again.</Note>}
       </>
     );
+  } else if (now.phase === 'pick') {
+    // The list takes the whole width, and stands for the drawing of the computer.
+    return (
+      <div className="col-span-full">
+        <ChooseCard name={name} now={now} />
+      </div>
+    );
+  } else if (now.phase === 'look') {
+    // The page takes the whole width, and draws the card itself.
+    return (
+      <div className="col-span-full">
+        <LookCard thing={{ name, kind: 'card', role: step.role, colour: step.colour }} now={now} />
+      </div>
+    );
   } else if (now.phase === 'pin') {
+    const words = [card?.look, card?.note, formWords(card?.form), card?.firmware ? `firmware ${card.firmware}` : '', numberWords(card?.number).toLowerCase()].filter(Boolean).join(', ');
     top = (
       <>
-        <H1>{`This card becomes ${name}.`}</H1>
+        <H1>{`This card becomes ${labelOf(name, card)}.`}</H1>
         <Lead>
           Write{' '}
           <b>
@@ -38,14 +57,20 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
           </b>{' '}
           {`on the card itself, with a pen or a sticker. Then choose its ${step.role === 'root' ? 'PIN' : 'GPG PIN'}.`}
         </Lead>
+        {words && <Quiet>{`The card: ${words}.`}</Quiet>}
         {now.ask && <Question ask={now.ask} go={`Make ${name} ready`} />}
+        {now.chose && (
+          <Actions>
+            <Button onClick={() => void engine.act({ do: 'pick', card: '' })}>Back to the cards</Button>
+          </Actions>
+        )}
       </>
     );
   } else if (now.phase === 'touch') {
     top = (
       <>
-        <H1>{`Touch ${name}.`}</H1>
-        <Lead>The card blinks. Touch its round contact.</Lead>
+        <H1>{`Touch ${labelOf(name, card)}.`}</H1>
+        <Lead>{`The card blinks. ${touchWords(card?.shape)}`}</Lead>
         <Lines step={step} now={now} head="" />
       </>
     );
@@ -56,7 +81,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
         <Lead>Nothing is lost. A card waits about 15 seconds for a touch.</Lead>
         <Actions close>
           <Button tone="main" onClick={() => void engine.act({ do: 'again' })}>
-            {`Continue with ${name}`}
+            {`Continue with ${labelOf(name, card)}`}
           </Button>
         </Actions>
         <HelpLine code="touch-late" />
@@ -65,7 +90,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
   } else {
     top = (
       <>
-        <H1>{`${name} is ready.`}</H1>
+        <H1>{`${labelOf(name, card)} is ready.`}</H1>
         <DoneLine>ritueel knows this card now.</DoneLine>
         <Lines step={step} now={now} head="" />
       </>

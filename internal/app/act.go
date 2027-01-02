@@ -1,12 +1,14 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -18,8 +20,12 @@ const (
 	actContinue = "continue"
 	actAgain    = "again"
 	actNext     = "next"
-	actEndPlan  = "end-plan"
-	actUnlock   = "unlock"
+	// actPick picks the card of a new card step from the list, and with an empty card goes back to the list.
+	actPick = "pick"
+	// actLook says how the card of a new card step looks. With nothing said, the step goes on without it.
+	actLook    = "look"
+	actEndPlan = "end-plan"
+	actUnlock  = "unlock"
 	// actStopPractising ends a practice the way actEndPlan ends a plan.
 	actStopPractising = "stop-practising"
 
@@ -105,12 +111,15 @@ var notHere = []string{
 
 // act is one wish of the person, read and checked. Only the members of its word are set.
 type act struct {
-	word  string
-	want  window.Message
-	card  string
-	root  string
-	there []string
-	to    Link
+	word string
+	want window.Message
+	card string
+	// change asks for the page of the look of the picked card, and look is what the person said there.
+	change bool
+	look   Look
+	root   string
+	there  []string
+	to     Link
 	// at is the number of a place for files, from 0. place and way are a folder or a file, as the page got them.
 	at    int
 	place string
@@ -318,6 +327,26 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.to = in.To
 		return a, err
+	case actPick:
+		var in struct {
+			Do     string `json:"do"`
+			Card   string `json:"card"`
+			Change bool   `json:"change"`
+		}
+		err := m.Read(&in)
+		a.card, a.change = in.Card, in.Change
+		return a, err
+	case actLook:
+		var in struct {
+			Do   string `json:"do"`
+			Look string `json:"look"`
+			Note string `json:"note"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		a.look = Look{Name: in.Look, Note: in.Note}
+		return a, errors.Join(owners.CheckWords(in.Look), owners.CheckWords(in.Note))
 	case actCardPlaced, actUnlock, actUseSave, actCardUsed, actCardUseLater:
 		var in struct {
 			Do   string `json:"do"`

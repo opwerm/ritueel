@@ -97,6 +97,30 @@ func TestAddBundle(t *testing.T) {
 	ok(t, l.AddBundle("ada example", "/mnt/My keys é"))
 }
 
+func TestTheLookOfACard(t *testing.T) {
+	l := &owners.List{}
+	ok(t, l.SetLook("0042", "Polka Green", "in the laptop"))
+	ok(t, l.SetCard("42", "root-a", "blue"))
+	want := owners.Card{Serial: "42", Name: "root-a", Colour: "blue", Look: "Polka Green", Note: "in the laptop"}
+	if c, found := l.Card("42"); !found || c != want {
+		t.Errorf("a name takes the look away: %+v", c)
+	}
+	ok(t, l.SetLook("42", "Red", ""))
+	if c, _ := l.Card("42"); c.Name != "root-a" || c.Look != "Red" || c.Note != "" {
+		t.Errorf("%+v", c)
+	}
+	for _, words := range []string{"", "a", "the drawer é", "123 45678 9", strings.Repeat("é", 30)} {
+		if err := owners.CheckWords(words); err != nil {
+			t.Errorf("%q: %v", words, err)
+		}
+	}
+	for _, words := range []string{" a", "a ", "a  b", "a\nb", "a\u202eb", "card 123456", strings.Repeat("a", 31), "\xff"} {
+		if owners.CheckWords(words) == nil || l.SetLook("42", words, "") == nil || l.SetLook("42", "", words) == nil {
+			t.Errorf("%q was taken", words)
+		}
+	}
+}
+
 func TestSetCard(t *testing.T) {
 	l := &owners.List{}
 	ok(t, l.SetCard("0042", "root-a", "blue"))

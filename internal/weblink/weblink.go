@@ -14,7 +14,7 @@ import (
 
 // Link is the name of a page on the web.
 type Link struct {
-	// Page is "guide", "learn", "help", "github", "try" or "another-card".
+	// Page is "guide", "learn", "help", "github", "try", "another-card" or "shop".
 	Page string `json:"page"`
 	// Slug is the name of a guide, or of a page of "Understand".
 	Slug string `json:"slug,omitempty"`
@@ -23,13 +23,16 @@ type Link struct {
 	Place string `json:"place,omitempty"`
 	// Code is a help code of [stophelp.Entries], which is a heading of the help page.
 	Code string `json:"code,omitempty"`
-	// Kind is a page of the settings of GitHub: "keys", "gpg" for a new GPG key, "ssh" for a new login key.
+	// Kind is a page of the settings of GitHub: "keys", "gpg" for a new GPG key, "ssh" for a new login key. For "shop" it
+	// is the page of the covers for a full size key, "full", or for the small USB-C one, "5c".
 	Kind string `json:"kind,omitempty"`
 }
 
 const (
 	site   = "https://ritueel.id/"
 	gitHub = "https://github.com/"
+	// shop is the shop of the maker, which sells the covers. ritueel is not connected with it.
+	shop = "https://www.yubico.com/product/"
 )
 
 var (
@@ -40,6 +43,8 @@ var (
 	places = []string{"", "cards", "cloud", "file"}
 	// settings are the pages of GitHub.
 	settings = map[string]string{"keys": "settings/keys", "gpg": "settings/gpg/new", "ssh": "settings/ssh/new"}
+	// covers are the pages of the shop.
+	covers = map[string]string{"full": "yubistyle-covers-usb-a-c-nfc/", "5c": "yubistyle-covers-usb-c/"}
 )
 
 // ErrUnknown marks a name that is on no list.
@@ -67,6 +72,10 @@ func Address(l Link) (string, error) {
 	case Link{Page: "github", Kind: l.Kind}:
 		if path, ok := settings[l.Kind]; ok {
 			return gitHub + path, nil
+		}
+	case Link{Page: "shop", Kind: l.Kind}:
+		if path, ok := covers[l.Kind]; ok {
+			return shop + path, nil
 		}
 	}
 	return "", ErrUnknown

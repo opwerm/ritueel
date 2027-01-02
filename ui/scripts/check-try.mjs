@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const dir = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../dist-try', import.meta.url));
 // The namespace of SVG, the pages that React and MUI name in their messages, and the two sites that a person can go to: the
 // one of ritueel, and GitHub, to add a key by hand.
-const ALLOWED = new Set(['www.w3.org', 'react.dev', 'mui.com', 'ritueel.id', 'github.com']);
+const ALLOWED = new Set(['www.w3.org', 'react.dev', 'mui.com', 'ritueel.id', 'github.com', 'www.yubico.com']);
 
 let failed = 0;
 const expect = (good, what) => {

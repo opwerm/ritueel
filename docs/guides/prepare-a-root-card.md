@@ -14,7 +14,7 @@ A new token ships with a PIN, a PUK and a management key that everyone knows. Wi
 - A new token with firmware 5.7.4 or later, which is ritueel's floor for a root card ([record 0003](../decisions/0003-root-cards.md)), bought to hold root keys, their `backup-recovery` keys and nothing else ([Which keys to buy](/learn/which-keys-to-buy/)). It is never also a day-to-day card or a server card.
 - `ykman` on your workstation, and no other program holding the card: stop `scdaemon` first (`gpgconf --kill scdaemon`).
 - Your password manager open, with an entry for this card.
-- Only this card plugged in. Every `ykman` command below then reaches it, and no other card.
+- Only this card plugged in. Every `ykman` command below then reaches it, and no other card. Later, `ritueel app` lets you pick among several new cards and say how each one looks. Covers that make cards look different can be bought in the maker's shop ([full size with NFC](https://www.yubico.com/product/yubistyle-covers-usb-a-c-nfc/), [YubiKey 5C](https://www.yubico.com/product/yubistyle-covers-usb-c/)); ritueel is not connected with the shop.
 
 ## Steps
 

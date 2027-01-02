@@ -96,6 +96,29 @@ type Card struct {
 	Good    bool         `json:"good"`
 	// Use is there for a day-to-day card with keys.
 	Use *CardUse `json:"use,omitempty"`
+	// Number, Firmware and Form are there for a card that is plugged in: the last digits of its serial number, its firmware
+	// and its size and plug.
+	Number   string `json:"number,omitempty"`
+	Firmware string `json:"firmware,omitempty"`
+	Form     string `json:"form,omitempty"`
+	// Shape says how the card is drawn and touched, and is not there when that is not known.
+	Shape string `json:"shape,omitempty"`
+	// Look and Note are how the card looks, as the person said it, also for a card that is not plugged in.
+	Look string `json:"look,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
+// PickCard is a new card of the list "Which card becomes ...?", by its ID. A card with none of InUse, Why and Reading can be
+// picked.
+type PickCard struct {
+	ID string `json:"id"`
+	// InUse is the name of a card that is in use.
+	InUse string `json:"inUse,omitempty"`
+	// Why says why ritueel cannot use the card.
+	Why string `json:"why,omitempty"`
+	// Reading is a card that did not say yet which it is, and Back one that was pulled out and put back last.
+	Reading bool `json:"reading,omitempty"`
+	Back    bool `json:"back,omitempty"`
 }
 
 // Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, a day-to-day card
@@ -339,8 +362,12 @@ type Phase string
 
 // The phases.
 const (
-	PhaseForm   Phase = "form"
-	PhasePlug   Phase = "plug"
+	PhaseForm Phase = "form"
+	PhasePlug Phase = "plug"
+	// PhasePick is the list of the new cards that are plugged in, of which the person picks one.
+	PhasePick Phase = "pick"
+	// PhaseLook asks how the card of the step looks. The person can skip it.
+	PhaseLook   Phase = "look"
 	PhasePIN    Phase = "pin"
 	PhaseTouch  Phase = "touch"
 	PhaseCards  Phase = "cards"
@@ -356,21 +383,26 @@ type Now struct {
 	Phase Phase `json:"phase"`
 	Ask   *Ask  `json:"ask,omitempty"`
 	// Missing, Extra and Wrong are names of cards that must come, that must leave, and that do no harm.
-	Missing   []string    `json:"missing,omitempty"`
-	Extra     []string    `json:"extra,omitempty"`
-	Wrong     []string    `json:"wrong,omitempty"`
-	Fresh     string      `json:"fresh,omitempty"`
-	FreshSeen int         `json:"freshSeen,omitempty"`
-	Waits     *Waits      `json:"waits,omitempty"`
-	Touched   int         `json:"touched,omitempty"`
-	Lines     []TouchLine `json:"lines,omitempty"`
-	Stop      *StopView   `json:"stop,omitempty"`
-	OldKey    *OldKeyView `json:"oldKey,omitempty"`
-	Places    []string    `json:"places,omitempty"`
-	Root      *RootNow    `json:"root,omitempty"`
-	Keyring   *KeyringNow `json:"keyring,omitempty"`
-	Cloud     *CloudNow   `json:"cloud,omitempty"`
-	Signing   *SigningNow `json:"signing,omitempty"`
+	Missing   []string `json:"missing,omitempty"`
+	Extra     []string `json:"extra,omitempty"`
+	Wrong     []string `json:"wrong,omitempty"`
+	Fresh     string   `json:"fresh,omitempty"`
+	FreshSeen int      `json:"freshSeen,omitempty"`
+	// Pick is the list of the cards in PhasePick, and Gone is true when a card was pulled out while the person chose. Chose
+	// is true when the card of the step was one of a list, to which the person can go back.
+	Pick    []PickCard  `json:"pick,omitempty"`
+	Gone    bool        `json:"gone,omitempty"`
+	Chose   bool        `json:"chose,omitempty"`
+	Waits   *Waits      `json:"waits,omitempty"`
+	Touched int         `json:"touched,omitempty"`
+	Lines   []TouchLine `json:"lines,omitempty"`
+	Stop    *StopView   `json:"stop,omitempty"`
+	OldKey  *OldKeyView `json:"oldKey,omitempty"`
+	Places  []string    `json:"places,omitempty"`
+	Root    *RootNow    `json:"root,omitempty"`
+	Keyring *KeyringNow `json:"keyring,omitempty"`
+	Cloud   *CloudNow   `json:"cloud,omitempty"`
+	Signing *SigningNow `json:"signing,omitempty"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.

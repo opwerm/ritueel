@@ -40,6 +40,15 @@ type console struct {
 	done int
 	// halted is true once the goal said that it cannot go on.
 	halted bool
+	// pending is the read of a line that began and was not taken yet: the list of new cards waits for a line and for
+	// the cards at once.
+	pending chan entry
+}
+
+// entry is one line that the person typed, or the end of the input.
+type entry struct {
+	line string
+	err  error
 }
 
 var _ window.Asker = (*console)(nil)
@@ -86,9 +95,38 @@ func printable(s string) string {
 // errEnd is the end of the input: the person typed Ctrl-D.
 var errEnd = errors.New("goalterm: the input ended")
 
-// line reads one line that is no secret. It takes one byte at a time, so that nothing of a line that comes later is taken
-// from the typed yes of a ceremony, which reads the same input.
+// line reads one line that is no secret.
 func (c *console) line() (string, error) {
+	t := <-c.reading()
+	c.taken()
+	return t.line, t.err
+}
+
+// reading is the channel of the next line. It begins a read only when none is pending. After it gave the line, taken is
+// called.
+func (c *console) reading() <-chan entry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pending == nil {
+		ch := make(chan entry, 1)
+		c.pending = ch
+		go func() {
+			line, err := c.read()
+			ch <- entry{line, err}
+		}()
+	}
+	return c.pending
+}
+
+func (c *console) taken() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pending = nil
+}
+
+// read takes one byte at a time, so that nothing of a line that comes later is taken from the typed yes of a ceremony,
+// which reads the same input.
+func (c *console) read() (string, error) {
 	var b []byte
 	one := make([]byte, 1)
 	for len(b) < 4096 {

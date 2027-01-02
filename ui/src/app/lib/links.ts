@@ -84,13 +84,17 @@ export const GUIDE_FILES: Record<string, string> = {
 /** Is there a page behind this name? */
 export const isOnline = (to: LinkName): boolean => to.page !== 'guide' || GUIDES_ONLINE.includes(to.slug);
 
-/** The path on the site, or on GitHub. The address of a help code is short, for a person who types it: the site answers /help with /help/. */
+/** The maker's shop with the covers of cards (internal/weblink holds the same pages). ritueel is not connected with it. */
+const SHOP = { full: 'product/yubistyle-covers-usb-a-c-nfc/', '5c': 'product/yubistyle-covers-usb-c/' };
+
+/** The path on the site, on GitHub or in the shop. The address of a help code is short, for a person who types it: the site answers /help with /help/. */
 export function pathOf(to: LinkName): string {
   if (to.page === 'github') return GITHUB[to.kind];
+  if (to.page === 'shop') return SHOP[to.kind];
   if (to.page === 'help') return `help#${encodeURIComponent(to.code)}`;
   if (to.page === 'try') return 'try/';
   if (to.page === 'another-card') return 'tested#another-card';
   return `${to.page === 'learn' ? 'learn' : 'guides'}/${encodeURIComponent(to.slug)}/`;
 }
 
-export const addressOf = (to: LinkName): string => `${to.page === 'github' ? 'github.com' : 'ritueel.id'}/${pathOf(to)}`;
+export const addressOf = (to: LinkName): string => `${to.page === 'github' ? 'github.com' : to.page === 'shop' ? 'www.yubico.com' : 'ritueel.id'}/${pathOf(to)}`;

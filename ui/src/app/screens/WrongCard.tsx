@@ -1,5 +1,6 @@
 // "Something is wrong with root-a", from a stopped plan: the card is locked, or it is lost or broken.
 import { useEngine, useView } from '../engine/context';
+import { labelOf } from '../lib/cardwords';
 import { swapTo, to } from '../lib/route';
 import { Actions, Button, Dashed, GoTo, H1, Lead, Quiet } from '../ui/bits';
 import { Doing, Doings } from '../ui/layout';
@@ -40,7 +41,7 @@ export function WrongCard({ rest }: { rest: string[] }) {
     };
     return (
       <section className="max-w-[720px]">
-        <H1>{`${name} is lost or broken.`}</H1>
+        <H1>{`${labelOf(name, card)} is lost or broken.`}</H1>
         {facts?.lost && !goal ? (
           <Actions>
             <GoTo tone="main" to={to.area('card', card.id, 'lost')}>

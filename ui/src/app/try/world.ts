@@ -1,6 +1,6 @@
 // The made-up world of "Try it": some cards, the keys on them, and one goal at a time. It lives in memory. A reload starts it
 // again, and nothing of it is stored. Every name and every date here is made up.
-import type { Ask, Colour, Now, OldKey, PinWanted, Place, Step, Thing, View, Way } from '../engine/types';
+import type { Ask, Colour, Form, Now, OldKey, PinWanted, Place, Shape, Step, Thing, View, Way } from '../engine/types';
 import type { MadeLine } from './lines';
 import type { AreaWorlds } from './parts';
 import type { Choosing } from './parts/choose';
@@ -50,6 +50,14 @@ export interface MadeCard {
   tries: number;
   /** The card is not in the hands of the person any more. It cannot be plugged in, and its name is not given again. */
   lost?: boolean;
+  /** The made-up number, firmware and form of the card, as a plugged card says them. */
+  number: string;
+  firmware: string;
+  form: Form;
+  shape: Shape;
+  /** How the card looks, as the person said it. */
+  look?: string;
+  note?: string;
 }
 
 export interface MadeStep {
@@ -144,10 +152,16 @@ export function park(world: World): void {
   world.goal = undefined;
 }
 
+/** The forms of the made-up cards, one after the other. */
+const FORMS: Form[] = ['c', 'a', 'c', 'c-nano', 'a', 'a-nano'];
+/** Their shapes: the third one is a 5C, which has no round contact. */
+const SHAPES: Shape[] = ['full', 'full', '5c', 'nano', 'full', 'nano'];
+
 let count = 0;
 export function newCard(): MadeCard {
   count += 1;
-  return { id: `card-${count}`, name: '', role: 'new', plugged: false, placed: false, tries: 3 };
+  const number = String((count * 1373 + 2000) % 10000).padStart(4, '0');
+  return { id: `card-${count}`, name: '', role: 'new', plugged: false, placed: false, tries: 3, number, firmware: '5.7.4', form: FORMS[(count - 1) % FORMS.length] ?? 'c', shape: SHAPES[(count - 1) % SHAPES.length] ?? 'full' };
 }
 
 /** A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which can be longer. */

@@ -18,6 +18,10 @@ type Options struct {
 	Firmware [3]byte
 	// USB and NFC are the enabled applications. Nil means all that are supported.
 	USB, NFC *uint16
+	// SupportedUSB are the applications that the card has over USB. Nil means all of [Supported].
+	SupportedUSB *uint16
+	// FormFactor is the form factor byte. Zero means USB-A, full size.
+	FormFactor byte
 	// NoNFC makes a card that says nothing about NFC.
 	NoNFC bool
 	// Locked sets a configuration lock.
@@ -140,11 +144,18 @@ func (c *Card) page(n int) []byte {
 	if o.NoSerial {
 		serial = nil
 	}
+	supported, form := Supported, byte(0x01)
+	if o.SupportedUSB != nil {
+		supported = *o.SupportedUSB
+	}
+	if o.FormFactor != 0 {
+		form = o.FormFactor
+	}
 	first := slices.Concat(
-		word(0x01, Supported),
+		word(0x01, supported),
 		serial,
 		word(0x03, c.usb),
-		[]byte{0x04, 1, 0x01},
+		[]byte{0x04, 1, form},
 		[]byte{0x05, 3, o.Firmware[0], o.Firmware[1], o.Firmware[2]},
 		o.Extra,
 	)

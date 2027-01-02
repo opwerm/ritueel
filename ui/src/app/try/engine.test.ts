@@ -112,13 +112,39 @@ describe('a new card', () => {
     expect(me.goal().now.phase).toBe('pin');
   });
 
-  it('waits while two new cards are plugged in, and takes the one that stays', () => {
+  const plugged = () => me.engine.view().cards.filter((c) => c.plugged);
+
+  it('shows a list while two new cards are plugged in, and asks the PIN for the picked one', () => {
     me.controls.oneMoreCard();
     me.controls.oneMoreCard();
-    expect(me.goal().now).toMatchObject({ phase: 'plug', freshSeen: 2 });
+    expect(me.goal().now.phase).toBe('pick');
     expect(me.goal().now.ask).toBeUndefined();
-    me.controls.plug(me.engine.view().cards.find((c) => c.plugged)?.id ?? '');
+    const [, second] = plugged();
+    void me.engine.act({ do: 'pick', card: second?.id ?? '' });
+    expect(me.goal().now).toMatchObject({ phase: 'look', fresh: second?.id, chose: true });
+    void me.engine.act({ do: 'look', look: 'Red', note: 'desk' });
+    expect(me.goal().now).toMatchObject({ phase: 'pin', fresh: second?.id });
+    expect(plugged()[1]).toMatchObject({ look: 'Red', note: 'desk' });
+    void me.engine.act({ do: 'pick', card: '' });
+    expect(me.goal().now.phase).toBe('pick');
+    // A card that has a look is not asked again, unless the person wants to change it.
+    void me.engine.act({ do: 'pick', card: second?.id ?? '' });
     expect(me.goal().now.phase).toBe('pin');
+    void me.engine.act({ do: 'pick', card: second?.id ?? '', change: true });
+    expect(me.goal().now.phase).toBe('look');
+  });
+
+  it('goes back to the list when the picked card is taken out, and marks the one that is put back', () => {
+    me.controls.oneMoreCard();
+    me.controls.oneMoreCard();
+    const first = plugged()[0]?.id ?? '';
+    void me.engine.act({ do: 'pick', card: first });
+    me.controls.plug(first);
+    // One card is left, and it is not taken by itself.
+    expect(me.goal().now).toMatchObject({ phase: 'pick', gone: true, stop: { why: 'unplugged', card: 'root-a' } });
+    expect(me.goal().now.ask).toBeUndefined();
+    me.controls.plug(first);
+    expect(me.goal().now.pick).toContainEqual({ id: first, back: true });
   });
 
   it('can be touched too late, and tried again with the same PIN', () => {

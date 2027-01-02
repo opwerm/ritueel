@@ -50,6 +50,8 @@ type CardRef struct {
 	Serial string        `json:"serial,omitempty"`
 	Name   string        `json:"name,omitempty"`
 	Colour string        `json:"colour,omitempty"`
+	Look   string        `json:"look,omitempty"`
+	Note   string        `json:"note,omitempty"`
 	Kind   string        `json:"kind,omitempty"`
 	Holds  []CardHoldRef `json:"holds"`
 }
@@ -115,7 +117,7 @@ func (b *bundleLook) ref(now time.Time) BundleRef {
 func cardRefs(cards []oneCard) *[]CardRef {
 	out := make([]CardRef, 0, len(cards))
 	for _, c := range cards {
-		ref := CardRef{Serial: c.serial, Name: c.name, Colour: c.colour, Kind: string(c.kind), Holds: []CardHoldRef{}}
+		ref := CardRef{Serial: c.serial, Name: c.name, Colour: c.colour, Look: c.look, Note: c.note, Kind: string(c.kind), Holds: []CardHoldRef{}}
 		for _, h := range c.held {
 			ref.Holds = append(ref.Holds, CardHoldRef{Owner: h.owner, Bundle: h.path, Keys: append([]string{}, h.card.holds...), Lost: h.card.lost, Unknown: h.card.unknown})
 		}

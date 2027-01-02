@@ -822,6 +822,11 @@ func stuck(id string, out Outline) *GoalView {
 // dayText is a day as the page shows it.
 func dayText(t time.Time) string { return t.Format("2 Jan 2006") }
 
+// describe says what tells a plugged card from the others.
+func (c *Card) describe(p seat, seats []seat) {
+	c.Number, c.Firmware, c.Form, c.Shape = lastDigits(p.serial, seats), firmwareText(p.who.Firmware), formWord(p.who.FormFactor), shapeOf(p.who)
+}
+
 // cardList are the cards for the page: the known ones, those that nobody knows yet, and one that a step waits for. The caller holds
 // the lock.
 func (s *Sitting) cardList() List[Card] {
@@ -829,7 +834,11 @@ func (s *Sitting) cardList() List[Card] {
 	seats := s.cards.plugged()
 	for _, k := range s.facts.Book.Cards {
 		c := Card{Thing: Thing{Name: k.Name, Kind: KindCard, Role: k.Role, Colour: k.Colour}, ID: s.cards.idOf(k.Serial)}
-		c.Plugged = slices.ContainsFunc(seats, func(p seat) bool { return p.serial == k.Serial })
+		if i := slices.IndexFunc(seats, func(p seat) bool { return p.serial == k.Serial }); i >= 0 {
+			c.Plugged = true
+			c.describe(seats[i], seats)
+		}
+		c.Look, c.Note = s.facts.Book.Looks[k.Serial].Name, s.facts.Book.Looks[k.Serial].Note
 		c.Holds, c.State, c.Good = holds(s.bundles, k)
 		if of := useOf(s.bundles, k); of != nil {
 			c.Use = &CardUse{Address: of.Address, File: s.keyFile(of.Dir), Saved: s.saved[k.Name]}
@@ -842,7 +851,10 @@ func (s *Sitting) cardList() List[Card] {
 			continue
 		}
 		strange++
-		out = append(out, Card{Thing: Thing{Kind: KindCard, Role: RoleNew}, ID: p.id, Plugged: true, Holds: List[string]{}, State: "ritueel does not know this card."})
+		c := Card{Thing: Thing{Kind: KindCard, Role: RoleNew}, ID: p.id, Plugged: true, Holds: List[string]{}, State: "ritueel does not know this card."}
+		c.describe(p, seats)
+		c.Look, c.Note = s.facts.Book.Looks[p.serial].Name, s.facts.Book.Looks[p.serial].Note
+		out = append(out, c)
 	}
 	if s.awaits && strange == 0 {
 		out = append(out, Card{Thing: Thing{Kind: KindCard, Role: RoleNew}, ID: "card-new", Holds: List[string]{}, State: "Not plugged in."})

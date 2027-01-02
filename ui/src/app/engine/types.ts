@@ -72,6 +72,34 @@ export interface Card extends Thing {
    * key, `file` the name of the public key file, and `saved` the files that ritueel wrote for it, in a folder by the name that the person knows.
    */
   use?: { address: string; file: string; saved?: { folder: string; files: string[] } };
+  /**
+   * What tells a plugged card from another one: the last digits of its number, its firmware and its size and plug. Only a
+   * plugged card has them, and they stand in no error, no plan and no file.
+   */
+  number?: string;
+  firmware?: string;
+  form?: Form;
+  /** How the card is drawn and touched. Not there when that is not known. */
+  shape?: Shape;
+  /** How the card looks, as the person said it: the name of its cover, and their own words. */
+  look?: string;
+  note?: string;
+}
+
+export type Shape = 'full' | '5c' | 'nano' | 'bio';
+
+export type Form = 'a' | 'a-nano' | 'c' | 'c-nano' | 'c-lightning' | 'a-bio' | 'c-bio';
+
+/**
+ * One box of the list of new cards. `inUse`: the card has this name already. `why`: it cannot be picked, and why. `reading`:
+ * ritueel does not know yet which card it is. `back`: it was just put back.
+ */
+export interface PickCard {
+  id: string;
+  inUse?: string;
+  why?: string;
+  reading?: boolean;
+  back?: boolean;
 }
 
 /** One key, as "Your keys" shows it: a picture with its name and one line. */
@@ -164,6 +192,8 @@ export type LinkName =
   | { page: 'help'; code: string }
   /** The settings of GitHub: the list of keys, a new GPG key, a new login key. */
   | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' }
+  /** The maker's shop, which sells the covers of cards. ritueel is not connected with it. */
+  | { page: 'shop'; kind: 'full' | '5c' }
   /** "Try it" on the website, for a person without cards. */
   | { page: 'try' }
   /** What a card must be able to do, and how to ask for another one. */
@@ -195,7 +225,7 @@ export type Run = FirstRun | PublishRun | ChangesRun | RootRun | PlacesRun | Aws
  *  - work: ritueel does something by itself.
  *  - missed: the step stopped and can be started again. - done: the step is finished; the engine goes on by itself.
  */
-export type Phase = 'form' | 'plug' | 'pin' | 'touch' | 'cards' | 'ready' | 'run' | 'work' | 'missed' | 'done';
+export type Phase = 'form' | 'plug' | 'pick' | 'look' | 'pin' | 'touch' | 'cards' | 'ready' | 'run' | 'work' | 'missed' | 'done';
 
 /** The state of the step of now. */
 export interface Now {
@@ -212,6 +242,12 @@ export interface Now {
   fresh?: string;
   /** How many new cards are plugged in at once. */
   freshSeen?: number;
+  /** The list of the new cards, when the person picks one. */
+  pick?: PickCard[];
+  /** A card of the list was taken out. */
+  gone?: boolean;
+  /** The card of this step was picked in the list, so the person can go back to it. */
+  chose?: boolean;
   /** The card that blinks, and until when it waits (milliseconds since 1970). */
   waits?: { id: string; name: string; until: number };
   /** How many touches are done, or were done before the step stopped. */

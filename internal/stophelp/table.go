@@ -85,7 +85,7 @@ var table = []Entry{
 		Kept: "Nothing that you use is lost, and nothing is published. The plans that are done stay done.",
 		Do: "Go on with the same step if ritueel offers it: it starts again from its first touch. " +
 			"If ritueel says that a plan is open, end that plan as the message says, and make it again. " +
-			"Touch the card that blinks, on its round contact.",
+			"Touch the card that blinks, on its gold contact.",
 		Stops: []string{"missed-touch"},
 	},
 	{

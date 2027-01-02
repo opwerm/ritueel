@@ -44,9 +44,14 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 		if open {
 			continue
 		}
-		if v.Choose != nil {
+		switch {
+		case v.Choose != nil:
 			err = w.choose(ctx, v.Choose)
-		} else {
+		case v.Goal.Now.Phase == app.PhasePick:
+			err = w.pickCard(ctx, v, n)
+		case v.Goal.Now.Phase == app.PhaseLook:
+			err = w.look(ctx, v)
+		default:
 			err = w.react(ctx, v.Goal)
 		}
 		if err != nil {
@@ -170,23 +175,24 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPassphrase:
 		return w.ask(ctx, "Next you choose the passphrase.", now.Ask.Kind)
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPIN:
-		return w.ask(ctx, "The new card is in. Next you choose its PIN.", now.Ask.Kind)
+		return w.ask(ctx, w.picked(ctx, now.Fresh)+"Next you choose its PIN.", now.Ask.Kind)
 	case now.Ask != nil:
 		w.cloudSure(step)
 		return w.ask(ctx, "Next the plan of this step is shown.", now.Ask.Kind)
 	case now.Phase == app.PhasePlug:
+		now.Missing = w.labels(ctx, now.Missing)
 		w.once(plug(step, now))
 	case now.Phase == app.PhaseCards:
 		var parts []string
 		if len(now.Missing) > 0 {
-			parts = append(parts, "Put in: "+strings.Join(now.Missing, ", ")+".")
+			parts = append(parts, "Put in: "+strings.Join(w.labels(ctx, now.Missing), ", ")+".")
 		}
 		if touch, ok := step.(*app.TouchStep); ok && len(now.Extra) > 0 {
 			parts = append(parts, "Take out every card but "+strings.Join(touch.Cards, ", ")+".")
 		}
 		w.once(strings.Join(parts, " "))
 	case now.Phase == app.PhaseTouch && now.Waits != nil:
-		w.once("Touch " + now.Waits.Name + " when it blinks.")
+		w.once("Touch " + w.labels(ctx, []string{now.Waits.Name})[0] + " when it blinks.")
 	case now.Phase == app.PhaseDone && base(step).Kind == stepCertificate && now.Root != nil:
 		saved := now.Root.Certificate
 		if _, err := w.enter(ctx, "The file is saved in "+saved.SavedIn+". Give it to every machine that must trust your root. Press Enter to go on, or type stop."); err != nil {
@@ -207,13 +213,15 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 // plug says which card to put in.
 func plug(step app.Step, now app.Now) string {
 	var line string
-	switch card, isNew := step.(*app.NewCardStep); {
+	card, isNew := step.(*app.NewCardStep)
+	switch {
 	case len(now.Missing) > 0:
 		line = "Put in the card " + strings.Join(now.Missing, ", ") + "."
-	case isNew && now.FreshSeen > 1:
-		line = "Put in one new card only. Take the other new cards out."
 	case isNew:
 		line = "Put in a new card for " + card.Card + "."
+	}
+	if now.Stop != nil && now.Stop.Why == app.StopUnplugged && isNew {
+		line = takenOut + " " + line
 	}
 	if len(now.Wrong) > 0 {
 		line += " Already in: " + strings.Join(now.Wrong, ", ") + ". A card that is not new can stay."

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
+import { useLabel } from '../../lib/useLabel';
 import { list } from '../../lib/words';
 import { Kept } from '../../lines/Kept';
 import { Lines } from '../../lines/Lines';
@@ -22,6 +23,7 @@ function besideSays({ thing, signs }: NonNullable<TouchStep['beside']>, done: bo
 export function Touch({ step, goal, now, words, doneOf }: StepProps<'touch'>) {
   const engine = useEngine();
   const { Question } = useOutfit();
+  const label = useLabel();
   if (!words) {
     return (
       <div>
@@ -72,7 +74,7 @@ export function Touch({ step, goal, now, words, doneOf }: StepProps<'touch'>) {
   } else if (now.phase === 'run') {
     top = (
       <>
-        <H1>{`Touch ${now.waits?.name ?? ''}.`}</H1>
+        <H1>{`Touch ${label(now.waits?.name ?? '')}.`}</H1>
         <p className="-mt-2 mb-2 text-small text-dim" data-say="">
           Touch {(now.touched ?? 0) + 1} of {step.touches}
         </p>

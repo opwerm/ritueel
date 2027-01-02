@@ -30,6 +30,8 @@ type Keeper interface {
 	NewBundle(owner string) (dir string, err error)
 	// KeepCard enters a card or changes its name.
 	KeepCard(c KnownCard) error
+	// KeepLook keeps how a card looks, as the person said it. The card needs no name for that.
+	KeepLook(serial openpgpapp.Serial, look Look) error
 	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
 	KeepPlan(p Plan) error
 	DropPlan() error
@@ -39,6 +41,8 @@ type Keeper interface {
 type Book struct {
 	Owners []BookOwner
 	Cards  []KnownCard
+	// Looks is how cards look, also cards without a name.
+	Looks map[openpgpapp.Serial]Look
 	// Plan is nil when no goal waits.
 	Plan *Plan
 }
@@ -47,6 +51,12 @@ type Book struct {
 type BookOwner struct {
 	ID, Name string
 	Bundles  []string
+}
+
+// Look is how a card looks, as the person said it: the name of the cover on it, and their own words. It is kept in the
+// list on this computer and goes nowhere else. Nothing is decided by it.
+type Look struct {
+	Name, Note string
 }
 
 // KnownCard is a card that has a name.

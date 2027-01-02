@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { TouchDesk } from '../draw/Desk';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { UnlockEnd } from '../engine/types';
+import { labelOf } from '../lib/cardwords';
 import { to } from '../lib/route';
 import { unlockLine } from '../lines/words';
 import { KeptRow } from '../lines/Lines';
@@ -76,9 +77,9 @@ const ENDS: Record<Exclude<UnlockEnd, 'asks' | 'working'>, { title: (card: strin
 };
 
 /** A day-to-day card that is locked: ritueel unlocks root cards only. */
-const DayCard = ({ name, back }: { name: string; back: ReactNode }) => (
+const DayCard = ({ label, back }: { label: string; back: ReactNode }) => (
   <>
-    <H1>{`${name} is locked.`}</H1>
+    <H1>{`${label} is locked.`}</H1>
     <Lead>Its keys are still on it. ritueel unlocks root cards only. Do not reset the card: a reset erases its keys.</Lead>
     <Actions>{back}</Actions>
   </>
@@ -97,7 +98,9 @@ export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
         <Actions>{back}</Actions>
       </>
     );
-  if (card.role !== 'root') return <DayCard name={name} back={back} />;
+  // The headlines and the buttons say the card with how it looks; the sentences say its name.
+  const label = labelOf(name, card);
+  if (card.role !== 'root') return <DayCard label={label} back={back} />;
   const unlock = view.just?.unlock?.card === name ? view.just.unlock : undefined;
   const lost = <TextLink to={to.area('wrong-card', name, 'lost')}>{`${name} cannot be unlocked`}</TextLink>;
   const plugIn = !card.plugged && (
@@ -129,9 +132,9 @@ export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
   if (unlock?.end === 'asks' && unlock.ask) {
     return (
       <>
-        <H1>{`Unlock ${name}.`}</H1>
+        <H1>{`Unlock ${label}.`}</H1>
         <Lead>You type the passphrase of its locked file and choose a new PIN. The keys stay.</Lead>
-        <Question ask={unlock.ask} go={`Unlock ${name}`} />
+        <Question ask={unlock.ask} go={`Unlock ${label}`} />
         <Actions>{back}</Actions>
       </>
     );
@@ -139,7 +142,7 @@ export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
   if (unlock?.end === 'working') {
     return (
       <>
-        <H1>{`Unlocking ${name}.`}</H1>
+        <H1>{`Unlocking ${label}.`}</H1>
         <Lead>Leave the card plugged in.</Lead>
         {lines}
         <Actions>{back}</Actions>
@@ -150,7 +153,7 @@ export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
     const end = ENDS[unlock.end];
     return (
       <>
-        <H1>{end.title(name)}</H1>
+        <H1>{end.title(label)}</H1>
         <Lead>{[unlock.why, end.text(name)].filter(Boolean).join(' ')}</Lead>
         {lines}
         {end.again && plugIn}
@@ -168,14 +171,14 @@ export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
   }
   return (
     <>
-      <H1>{`${name} is locked.`}</H1>
+      <H1>{`${label} is locked.`}</H1>
       <Lead>{`Its PIN was wrong too often, and the card takes no PIN now. What is unchanged: your keys are still on ${name}. Nothing was signed.`}</Lead>
       <p className="mb-4 max-w-[620px]">
         <T>ritueel keeps the secret that unlocks this card in a locked file. You type the passphrase of that file and choose a new PIN. The keys stay.</T>
       </p>
       {plugIn}
       <Actions>
-        {start(`Unlock ${name}`)}
+        {start(`Unlock ${label}`)}
         {back}
       </Actions>
       <div className="mt-4">

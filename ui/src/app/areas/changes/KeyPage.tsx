@@ -1,6 +1,7 @@
 // "key/<owner>/<key>": the sheet of one key, and behind it the pages of what can happen to the key.
 import type { ReactNode } from 'react';
 import { useView } from '../../engine/context';
+import { useLabel } from '../../lib/useLabel';
 import type { ChangesView, KeyFacts } from '../../engine/changes';
 import { signsFor } from '../../engine/sign';
 import type { Place, View, Way } from '../../engine/types';
@@ -87,7 +88,8 @@ interface Said {
 export function KeySheet({ facts, changes, waiting }: { facts: KeyFacts; changes: ChangesView; waiting?: boolean }) {
   // "Publish" is offered only for a key that ritueel can publish: there are facts for its page.
   const publishes = useView().publish?.some((p) => p.id === facts.id) ?? false;
-  const said = SAY[facts.kind](facts, changes);
+  const label = useLabel();
+  const said = SAY[facts.kind](facts, changes, label);
   const doings = said.doings?.filter((d) => publishes || d.to !== link.publish(facts.id));
   return <Sheet kicker={kickerOf(facts.way, facts.owner)} things={facts.things} back={to.keys} waiting={waiting} {...said} doings={doings} />;
 }
@@ -96,7 +98,10 @@ const LOST = 'It is lost or stolen';
 const LOST_DAY = 'ritueel ends its keys. Then you can make a new day-to-day card.';
 const cardOf = (changes: ChangesView, name: string) => changes.cards.find((c) => c.keys.some((k) => k.id.endsWith(`/${name}`)));
 
-const SAY: Record<KeyFacts['kind'], (facts: KeyFacts, changes: ChangesView) => Said> = { top, old, brought: old, day, sign, service };
+/** `label` says the name of a card with how it looks. */
+type Label = (name: string) => string;
+
+const SAY: Record<KeyFacts['kind'], (facts: KeyFacts, changes: ChangesView, label: Label) => Said> = { top, old, brought: old, day, sign, service };
 
 /** A fingerprint: long, so it is a little smaller. */
 const Print = ({ children }: { children: string }) => (
@@ -108,7 +113,7 @@ const Print = ({ children }: { children: string }) => (
 const RENEWED: Record<Way, string> = { gpg: '. ritueel extends it when a renewal needs that', root: '. Each yearly renewal extends it', software: '. Each yearly renewal extends it' };
 const NEED: Record<Exclude<Place, 'cards'>, string> = { cloud: 'You need the sign-in to your cloud account.', file: 'You need your passphrase.' };
 
-function top(key: KeyFacts, changes: ChangesView): Said {
+function top(key: KeyFacts, changes: ChangesView, label: Label): Said {
   const { id, way, place, names, title, out } = key;
   const [a = '', b = ''] = names;
   const isRoot = way === 'root';
@@ -158,7 +163,7 @@ function top(key: KeyFacts, changes: ChangesView): Said {
     // Lost or stolen is done once for the card: the row says which other keys the card holds, because they end with it.
     ...key.cards.map((card) => ({
       to: link.card(card.id, 'lost'),
-      title: `${card.name} is lost or stolen`,
+      title: `${label(card.name)} is lost or stolen`,
       text: `One card is gone. ${
         isRoot
           ? `ritueel ends its root key, and a new card gets a second root key beside ${card.name === a ? b : a}.`
@@ -252,9 +257,9 @@ function old(key: KeyFacts): Said {
   };
 }
 
-function day(key: KeyFacts, changes: ChangesView): Said {
+function day(key: KeyFacts, changes: ChangesView, label: Label): Said {
   const [name = ''] = key.names;
-  const title = `Your day-to-day card ${name}.`;
+  const title = `Your day-to-day card ${label(name)}.`;
   const { gone } = key;
   if (gone) {
     return {

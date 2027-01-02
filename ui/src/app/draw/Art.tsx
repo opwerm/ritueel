@@ -1,14 +1,23 @@
 // The drawings: a card, a key in the cloud, a locked file, an old key, a file that is given out. A drawing is never the only
 // sign: the name and the state stand beside it as text, so every drawing is hidden from a screen reader.
 import type { ReactNode } from 'react';
-import type { Colour, Thing } from '../engine/types';
+import type { Card, Colour, Thing } from '../engine/types';
 import { plainText } from '../ui/T';
+import { Key, lookOf } from './covers';
 
 const Done = () => (
   <g className="tick">
     <circle cx="300" cy="18" r="15" />
     <path d="M293 18l5 5 9-10" />
   </g>
+);
+
+/** The socket of the computer. */
+const Port = () => (
+  <>
+    <rect className="port" x="0" y="26" width="40" height="68" rx="3" />
+    <rect className="port-slot" x="31" y="38" width="9" height="44" />
+  </>
 );
 
 function Svg({ look, wide, children }: { look: string; wide?: boolean; children: ReactNode }) {
@@ -32,7 +41,8 @@ function Label({ x, y, name, room = 98 }: { x: number; y: number; name: string; 
 }
 
 export interface ArtProps {
-  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour' | 'lost' | 'unsigned'>;
+  /** A card can say how it looks, how it is shaped and which plug it has. */
+  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour' | 'lost' | 'unsigned'> & Partial<Pick<Card, 'look' | 'shape' | 'form'>>;
   /** Drawn at the side of the computer: plugged in, or a little away from it. */
   port?: { plugged: boolean };
   /** The card blinks and waits for a touch. */
@@ -52,8 +62,28 @@ export function Art({ thing, ...how }: ArtProps) {
   return <CardArt thing={thing} {...how} />;
 }
 
+/** How far a small key is moved to the computer, which it would not reach from its place in the middle. */
+const TO_PORT = { nano: -108, '5c': -58 };
+
 function CardArt({ thing, port, waits, done }: ArtProps) {
   const known = thing.name !== '';
+  const look = lookOf(thing.look);
+  const { shape } = thing;
+  // A card whose cover or shape is known wears its own drawing. Every other card is drawn in the colour of its role.
+  if (look || shape === '5c' || shape === 'nano') {
+    const label = plainText(thing.name, 60).slice(0, 20);
+    return (
+      <Svg wide={!!port} look={cx(waits && 'is-wait', thing.lost && 'is-lost')}>
+        <g className={cx('key', port && !port.plugged && 'out')}>
+          <g transform={port && (shape === 'nano' || shape === '5c') ? `translate(${TO_PORT[shape]} 0)` : undefined}>
+            <Key shape={shape} plug={thing.form?.startsWith('a') ? 'a' : 'c'} look={look} label={label || undefined} root={thing.role === 'root'} waits={waits} />
+          </g>
+          {done && <Done />}
+        </g>
+        {port && <Port />}
+      </Svg>
+    );
+  }
   return (
     <Svg wide={!!port} look={cx(known ? `c-${thing.colour ?? 'slate'}` : 'c-blank', waits && 'is-wait', thing.lost && 'is-lost')}>
       <g className={cx('key', port && !port.plugged && 'out')}>
@@ -75,12 +105,7 @@ function CardArt({ thing, port, waits, done }: ArtProps) {
         <circle className="hole" cx="292" cy="60" r="10" />
         {done && <Done />}
       </g>
-      {port && (
-        <>
-          <rect className="port" x="0" y="26" width="40" height="68" rx="3" />
-          <rect className="port-slot" x="31" y="38" width="9" height="44" />
-        </>
-      )}
+      {port && <Port />}
     </Svg>
   );
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,11 +52,42 @@ type Owner struct {
 	Bundles []string `json:"bundles"`
 }
 
-// Card is the name and the colour of a card. Serial is as [wanted.SerialKey] writes it, so one card is one entry.
+// Card is the name and the colour of a card, and how it looks. Serial is as [wanted.SerialKey] writes it, so one card is
+// one entry. Look and Note are what the person said: the name of the cover on the card, and their own words. Nothing is
+// decided by them.
 type Card struct {
 	Serial string `json:"serial"`
 	Name   string `json:"name,omitempty"`
 	Colour string `json:"colour,omitempty"`
+	Look   string `json:"look,omitempty"`
+	Note   string `json:"note,omitempty"`
+}
+
+// maxWords is the most characters of the look of a card, and of the note about it.
+const maxWords = 30
+
+// wordsSerial is what could be a serial number. The words about a card are shown where no serial number may stand.
+var wordsSerial = regexp.MustCompile(`[0-9]{6}`)
+
+// CheckWords says whether words can be the look of a card or the note about it: nothing, or 1 to 30 characters that can be
+// seen, with single spaces inside and no six digits in a row.
+func CheckWords(words string) error {
+	if words == "" {
+		return nil
+	}
+	if !utf8.ValidString(words) || utf8.RuneCountInString(words) > maxWords {
+		return fmt.Errorf("the words about a card have at most %d characters", maxWords)
+	}
+	if words != strings.TrimSpace(words) || strings.Contains(words, "  ") {
+		return errors.New("the words about a card have no space at their start or end, and no two spaces in a row")
+	}
+	if strings.ContainsFunc(words, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return errors.New("the words about a card have only characters that can be seen")
+	}
+	if wordsSerial.MatchString(words) {
+		return errors.New("the words about a card have no six digits in a row: that could be a serial number")
+	}
+	return nil
 }
 
 // Colours are the colours that a card can have, in the order in which they are given out.
@@ -163,6 +195,8 @@ func (l *List) check() error {
 			return fmt.Errorf("the name of the card with serial %s is not a name of a card", c.Serial)
 		case c.Colour != "" && !slices.Contains(Colours(), c.Colour):
 			return fmt.Errorf("the card with serial %s has a colour that ritueel does not know", c.Serial)
+		case CheckWords(c.Look) != nil || CheckWords(c.Note) != nil:
+			return fmt.Errorf("the look or the note of the card with serial %s is not one that ritueel wrote", c.Serial)
 		}
 		serials[c.Serial] = true
 	}
@@ -303,9 +337,23 @@ func (l *List) RemoveBundle(path string) bool {
 	return false
 }
 
-// SetCard gives the card with the serial its name and colour, in place of what the list has for it.
+// SetCard gives the card with the serial its name and colour, in place of what the list has for them. How the card looks
+// stays.
 func (l *List) SetCard(serial, name, colour string) error {
-	c := Card{Serial: wanted.SerialKey(serial), Name: name, Colour: colour}
+	c, _ := l.Card(serial)
+	c.Serial, c.Name, c.Colour = wanted.SerialKey(serial), name, colour
+	return l.put(c)
+}
+
+// SetLook keeps how the card with the serial looks, in place of what the list has for that. Its name stays.
+func (l *List) SetLook(serial, look, note string) error {
+	c, _ := l.Card(serial)
+	c.Serial, c.Look, c.Note = wanted.SerialKey(serial), look, note
+	return l.put(c)
+}
+
+// put puts the entry of one card in place of the one before it.
+func (l *List) put(c Card) error {
 	next := *l
 	next.Cards = slices.DeleteFunc(slices.Clone(l.Cards), func(old Card) bool { return old.Serial == c.Serial })
 	next.Cards = append(next.Cards, c)

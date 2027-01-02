@@ -360,8 +360,9 @@ func (m *mgComputer) computer() *goalterm.Computer {
 
 // mgPerson is the person at the terminal: they read what is written and answer one line at a time.
 type mgPerson struct {
-	t *testing.T
-	m *mgComputer
+	carry string
+	t     *testing.T
+	m     *mgComputer
 
 	mu sync.Mutex
 	// all is everything that was written, in order; read is how much of it the person had read at their last answer.
@@ -427,6 +428,12 @@ func (p *mgPerson) Read(b []byte) (int, error) {
 }
 
 func (p *mgPerson) answer(news string) string {
+	news, p.carry = p.carry+news, ""
+	// How a new card looks is skipped. Its words go with the next question, which is the one of the step.
+	if strings.HasSuffix(strings.TrimRight(news, "\n"), "press Enter to skip.") {
+		p.carry = news
+		return ""
+	}
 	if p.say != nil {
 		if line, ok := p.say(news); ok {
 			return line

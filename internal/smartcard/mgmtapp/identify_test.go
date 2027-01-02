@@ -10,6 +10,27 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 )
 
+// passkeys is the applications of a key that holds passkeys only.
+var passkeys = uint16(mgmtapp.AppU2F | mgmtapp.AppFIDO2)
+
+// bio is what such a key in the Bio form says.
+var bio = mgmtapp.Identity{
+	Serial: 1, Firmware: [3]byte{5, 7, 4}, FormFactor: 7, HasUSB: true, NoNFC: true,
+	USB: mgmtapp.Interface{Supported: mgmtapp.AppU2F | mgmtapp.AppFIDO2, Enabled: mgmtapp.AppU2F | mgmtapp.AppFIDO2},
+}
+
+// identity is what the model card says. Its NFC stands on the first page.
+func identity(serial openpgpapp.Serial, firmware [3]byte) mgmtapp.Identity {
+	all := mgmtapp.Apps(mgmtcardtest.Supported)
+	return mgmtapp.Identity{Serial: serial, Firmware: firmware, FormFactor: 1, HasNFC: true, HasUSB: true, USB: mgmtapp.Interface{Supported: all, Enabled: all}}
+}
+
+// unread is a card whose NFC stands on a page that is not read: nothing is known of it.
+func unread(id mgmtapp.Identity) mgmtapp.Identity {
+	id.HasNFC = false
+	return id
+}
+
 // The whole of what a card gets that is asked which one it is, whatever it answers: the selection and one read.
 func TestIdentifySendsOneRead(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -17,10 +38,11 @@ func TestIdentifySendsOneRead(t *testing.T) {
 		want mgmtapp.Identity
 		err  error
 	}{
-		"a card":              {mgmtcardtest.Options{Serial: 12345678}, mgmtapp.Identity{Serial: 12345678, Firmware: [3]byte{5, 7, 4}}, nil},
-		"an older card":       {mgmtcardtest.Options{Firmware: [3]byte{5, 2, 7}}, mgmtapp.Identity{Serial: 1, Firmware: [3]byte{5, 2, 7}}, nil},
-		"a locked card":       {mgmtcardtest.Options{Locked: true}, mgmtapp.Identity{Serial: 1, Firmware: [3]byte{5, 7, 4}}, nil},
-		"a second page":       {mgmtcardtest.Options{TwoPages: true}, mgmtapp.Identity{Serial: 1, Firmware: [3]byte{5, 7, 4}}, nil},
+		"a card":              {mgmtcardtest.Options{Serial: 12345678}, identity(12345678, [3]byte{5, 7, 4}), nil},
+		"an older card":       {mgmtcardtest.Options{Firmware: [3]byte{5, 2, 7}}, identity(1, [3]byte{5, 2, 7}), nil},
+		"a locked card":       {mgmtcardtest.Options{Locked: true}, identity(1, [3]byte{5, 7, 4}), nil},
+		"a second page":       {mgmtcardtest.Options{TwoPages: true}, unread(identity(1, [3]byte{5, 7, 4})), nil},
+		"passkeys only":       {mgmtcardtest.Options{SupportedUSB: &passkeys, USB: &passkeys, FormFactor: 7, NoNFC: true}, bio, nil},
 		"no serial number":    {mgmtcardtest.Options{NoSerial: true}, mgmtapp.Identity{}, mgmtapp.ErrNoSerial},
 		"a page cut short":    {mgmtcardtest.Options{Extra: []byte{0x7E, 0x7F}}, mgmtapp.Identity{}, mgmtapp.ErrUnexpectedData},
 		"two serial numbers":  {mgmtcardtest.Options{Extra: []byte{0x02, 4, 0, 0, 0, 2}}, mgmtapp.Identity{}, mgmtapp.ErrUnexpectedData},

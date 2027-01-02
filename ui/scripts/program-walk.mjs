@@ -138,6 +138,8 @@ try {
 
   await see('Plug in a new card.');
   newCard();
+  await see('How does this card look?');
+  await press('Skip');
   await see('This card becomes root-a.');
   await shot('06-new-card');
   await press('Make root-a ready');
@@ -165,6 +167,7 @@ try {
   await question('open', { passphrase: 'something else' }, { passphrase: PHRASE });
   await see('Plug in a second new card.');
   newCard();
+  await press('Skip');
   await press('Make root-b ready');
   await question('new-pin', pins('root-b'));
   await see('Touch root-b.');
@@ -202,6 +205,7 @@ try {
   await press('Save the second copy');
   await see('Plug in a third new card.');
   newCard();
+  await press('Skip');
   await press('Make day-a ready');
   await question('new-pin', pins('day-a'));
   await see('Touch day-a.');

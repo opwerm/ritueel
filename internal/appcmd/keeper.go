@@ -186,6 +186,13 @@ func (k *keeper) Read() (app.Book, error) {
 	}
 	for _, c := range l.Cards {
 		serial, err := openpgpapp.ParseSerial(c.Serial)
+		// how a card looks is kept also for a card that has no name yet
+		if err == nil && (c.Look != "" || c.Note != "") {
+			if book.Looks == nil {
+				book.Looks = map[openpgpapp.Serial]app.Look{}
+			}
+			book.Looks[serial] = app.Look{Name: c.Look, Note: c.Note}
+		}
 		if err != nil || c.Name == "" {
 			continue // a card with no name is shown as one that ritueel does not know
 		}
@@ -369,12 +376,25 @@ func (k *keeper) ForgetCard(serial openpgpapp.Serial) error {
 	})
 }
 
-// ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since.
+// KeepLook implements [app.Keeper].
+func (k *keeper) KeepLook(serial openpgpapp.Serial, look app.Look) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.edit(func(l *owners.List) error {
+		return l.SetLook(serial.String(), look.Name, look.Note)
+	})
+}
+
+// ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since. How
+// they look stays: that is on the cards.
 func (k *keeper) ForgetCards() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.edit(func(l *owners.List) error {
-		l.Cards = nil
+		l.Cards = slices.DeleteFunc(l.Cards, func(c owners.Card) bool { return c.Look == "" && c.Note == "" })
+		for i := range l.Cards {
+			l.Cards[i].Name, l.Cards[i].Colour = "", ""
+		}
 		return nil
 	})
 }
