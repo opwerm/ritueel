@@ -37,8 +37,9 @@
 // When the reset then does not happen, the higher number is wrong: a locked file of a set-up that stopped is found by the old
 // number only. So the old number is written back. When that fails, [Result.Words] names the file and the old number. After a
 // crash between the two nobody wrote it back: the next [Look] finds a file whose number is above every locked Admin PIN, and a
-// note of its page names the file and the number, as long as the card still has tries of its Admin PIN. A later run does not
-// raise the number a second time.
+// note of its page names the file and the number, as long as the card still has tries of its Admin PIN. The same is seen after
+// an emptying that came to its end, until the next set-up, so the note names every cause and advises to leave the number. A
+// later run does not raise the number a second time.
 //
 // # After a cut
 //

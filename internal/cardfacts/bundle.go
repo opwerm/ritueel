@@ -58,6 +58,10 @@ type bundle struct {
 	openBirths []*files.BirthLine
 	// done are the files that a completed record lists.
 	done map[string]bool
+	// closed are the files that the record of a closed ceremony lists: what the ceremony that stopped left.
+	closed map[string]bool
+	// rootFiles are the files below roots/.
+	rootFiles []string
 	// publics are the public keys of the files of the folder, each with the files that hold it.
 	publics []*found
 	roots   []*files.RootJSON
@@ -78,7 +82,7 @@ type found struct {
 // what could be read.
 func readBundle(ctx context.Context, owner, dir string, names map[string]string) *bundle {
 	b := &bundle{ctx: ctx, out: cardview.Folder{Owner: owner, Readable: true}, names: names,
-		done: map[string]bool{}, told: map[string]bool{}, bound: map[string][]boundKey{}}
+		done: map[string]bool{}, closed: map[string]bool{}, told: map[string]bool{}, bound: map[string][]boundKey{}}
 	fsys, err := fsx.OpenFS(dir)
 	if err != nil {
 		b.fault("the folder cannot be opened: %v", err)
@@ -165,6 +169,9 @@ func (b *bundle) history() {
 		}
 		b.records = append(b.records, r)
 		if !r.completed() {
+			for _, a := range r.rec.Artifacts {
+				b.closed[a.Path] = true
+			}
 			continue
 		}
 		for _, a := range r.rec.Artifacts {
@@ -284,6 +291,9 @@ func (b *bundle) scanFolder(dir string, depth int) {
 }
 
 func (b *bundle) scanFile(name string) {
+	if strings.HasPrefix(name, "roots/") {
+		b.rootFiles = append(b.rootFiles, name)
+	}
 	request := strings.HasPrefix(name, "requests/")
 	data, err := fsx.ReadFile(b.fsys, name)
 	var keys []public

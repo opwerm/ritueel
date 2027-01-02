@@ -92,8 +92,13 @@ func (r *reader) mark(says cardview.Tri) {
 }
 
 // neverEmpty says whether a list that was read marks the card with the serial number key as one that is never emptied
-// (record 0042). No list has such a member yet, so this is the one place that changes with it.
-func neverEmpty(_ *owners.List, _ string) cardview.Tri { return cardview.No }
+// (record 0042). A list that was not read has answered already: see noList.
+func neverEmpty(l *owners.List, key string) cardview.Tri {
+	if l.NeverEmpty(key) {
+		return cardview.Yes
+	}
+	return cardview.No
+}
 
 // owner is an owner of a list, or a folder of the default place that no list names.
 type owner struct {

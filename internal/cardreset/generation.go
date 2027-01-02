@@ -111,12 +111,22 @@ func (out *found) in(ctx context.Context, f cardfacts.Place, serial string) erro
 	return nil
 }
 
-// note is for the page of a card whose Admin PIN is still the one of before, as far as the card says.
+// note is for the page of the card. It names every cause, because the card cannot say which one it was: also a part that
+// holds a key can have been emptied to its end before. The number is right after an emptying, and the locked PIN is wrong
+// then, so the words ask for the old number only when the person is sure.
 func (a ahead) note() string {
 	file := CardFile{Owner: a.Owner, Folder: a.Folder, Card: a.Name}
 	return fmt.Sprintf("%s asks for a new Admin PIN: it says admin_pin_generation: %d, and the newest locked Admin PIN there has the number %d. "+
-		"If you did not write that, an emptying of this card was cut before it began. If you do not go on with it, write %d there again.",
+		"You wrote that, or this card was emptied since, or an emptying was cut before it began. "+
+		"Leave it as it is when you are not sure: the next ceremony asks which Admin PIN the card has. Only when no emptying was done, write %d there again.",
 		file.where(), a.Number, a.Sealed, a.Sealed)
+}
+
+// oldPIN is for the page of a part that holds no key, while folders hold a locked Admin PIN that nothing has given up yet.
+// Another tool can have emptied the part, and the card does not say so.
+func oldPIN(owners string) string {
+	return "If this part was emptied with another tool, the next ceremony for " + owners + " would send the Admin PIN of before. " +
+		"Empty it here once more: then that ceremony asks first."
 }
 
 // holdsAdminPIN reports whether a set-up of the Admin PIN is for this kind of card. The member has another meaning for a

@@ -150,14 +150,19 @@ func (l *looked) listWords() string {
 	var b strings.Builder
 	place := jsonset.EscapeExact(l.list.place)
 	const elsewhere = " Keys in another place are not shown: name their folder with --dir.\n"
+	// the list that is built again from the folders has no marks (record 0042, rule 6)
+	const marks = "If you marked a card “Never empty this card”, ritueel does not know that now. Set the mark again after the list is built again.\n"
 	switch l.list.state {
 	case listMissing:
 		if len(l.owners) > 0 {
-			fmt.Fprintf(&b, "The list of your owners is not there. This is what ritueel found in %s.%s", place, elsewhere)
+			fmt.Fprintf(&b, "The list of your owners is not there. This is what ritueel found in %s.%s%s", place, elsewhere, marks)
 		}
 	case listDamaged, listNewer:
 		fmt.Fprintf(&b, "The list of your owners in %s cannot be used: %s. ", jsonset.EscapeExact(l.list.path), strings.TrimSuffix(jsonset.Escape(l.list.why), "."))
 		fmt.Fprintf(&b, "Nothing was changed. This is what ritueel found in %s.%s", place, elsewhere)
+		if l.list.state == listDamaged { // a list of a later version stays, with its marks
+			b.WriteString(marks)
+		}
 	}
 	for _, x := range l.list.left {
 		fmt.Fprintf(&b, "Something in %s is not shown: %s.\n", jsonset.EscapeExact(x.Path), strings.TrimSuffix(jsonset.Escape(x.Why), "."))

@@ -500,7 +500,7 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 **This card is marked as one that is never emptied.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Use another card. If the mark is wrong, take it off on purpose. Then look at this page again.
+- **What to do:** Use another card. If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. Then look at this page again.
 - **Reason names:** `card-never-empty`
 
 ## card-changed

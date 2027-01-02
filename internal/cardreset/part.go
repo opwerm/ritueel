@@ -23,8 +23,8 @@ type heldPart interface {
 	// deletes reports whether the act deletes anything. It is false for a part that is only switched on, and then no number
 	// in a card file goes up.
 	deletes() bool
-	// show fills in the act and the state of the part. files are the card files that are ahead of every locked PIN.
-	show(p *Page, files []ahead)
+	// show fills in the act and the state of the part, and the notes about what the card files say of its Admin PIN.
+	show(p *Page, files found)
 	// read is everything that was read, for the digest.
 	read() any
 	// act does the act of the page, when the part is still as it was read, and reads it again.
@@ -179,7 +179,7 @@ const (
 // its deletion would be for.
 func (g *gpg) deletes() bool { return !g.seen.Unread }
 
-func (g *gpg) show(p *Page, files []ahead) {
+func (g *gpg) show(p *Page, files found) {
 	p.State = sentence(g.seen.Words())
 	switch {
 	case g.seen.Unread:
@@ -192,12 +192,16 @@ func (g *gpg) show(p *Page, files []ahead) {
 	default:
 		p.Act, p.Deletes = actEmpty, deletesGPG
 	}
-	// With an Admin PIN that still has tries the locked one can be the right one. After an emptying there is no such doubt: the
-	// part holds no key then.
-	if s := g.seen.State(); s == daycard.PartWorking || s == daycard.PartUserBlocked {
-		for _, f := range files {
+	// While the Admin PIN still has tries, the locked one can be the right one. A part without a key is no proof against that:
+	// a card can be set up and wait for its first key.
+	state := g.seen.State()
+	if state == daycard.PartWorking || state == daycard.PartUserBlocked || state == daycard.PartEmpty {
+		for _, f := range files.ahead {
 			p.Notes = append(slices.Clip(p.Notes), f.note())
 		}
+	}
+	if state == daycard.PartEmpty && len(files.raises) > 0 {
+		p.Notes = append(slices.Clip(p.Notes), oldPIN(ownersOf(files.raises)))
 	}
 }
 

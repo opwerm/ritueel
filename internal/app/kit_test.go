@@ -76,7 +76,7 @@ type memory struct {
 func (m *memory) Read() (Book, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	b := Book{Cards: slices.Clone(m.book.Cards), Looks: maps.Clone(m.book.Looks)}
+	b := Book{Cards: slices.Clone(m.book.Cards), Looks: maps.Clone(m.book.Looks), NeverEmpty: maps.Clone(m.book.NeverEmpty)}
 	for _, o := range m.book.Owners {
 		o.Bundles = slices.Clone(o.Bundles)
 		b.Owners = append(b.Owners, o)

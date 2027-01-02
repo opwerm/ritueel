@@ -43,6 +43,10 @@ type Book struct {
 	Cards  []KnownCard
 	// Looks is how cards look, also cards without a name.
 	Looks map[openpgpapp.Serial]Look
+	// NeverEmpty are the cards that the person marked with "Never empty this card" (record 0042), also cards without a name.
+	NeverEmpty map[openpgpapp.Serial]bool
+	// BuiltAgain is true when the list was not there or damaged in this run, so that it came back without its marks.
+	BuiltAgain bool
 	// Plan is nil when no goal waits.
 	Plan *Plan
 }

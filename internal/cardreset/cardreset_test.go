@@ -202,7 +202,7 @@ func TestTheResetStopsWhenTheCardChangedSinceTheYes(t *testing.T) {
 		"a try of a PIN":         {func(_ *testing.T, _ *world, c *model) { c.SetTries(2, 0, 3) }, []string{changed}},
 		"the part went off":      {func(_ *testing.T, _ *world, c *model) { c.switchedOff() }, []string{changed}},
 		"another name":           {func(t *testing.T, w *world, _ *model) { must(t, w.list.SetCard(fmt.Sprint(mine), "red", "")); w.save() }, []string{changed}},
-		"the mark is set":        {func(_ *testing.T, w *world, _ *model) { w.never = cardview.Yes }, []string{changed, cardreset.ReasonNeverEmpty}},
+		"the mark is set":        {func(_ *testing.T, w *world, _ *model) { w.mark() }, []string{changed, cardreset.ReasonNeverEmpty}},
 		"the mark is not read":   {func(_ *testing.T, w *world, _ *model) { w.never = cardview.Unknown }, []string{changed, cardview.ReasonRecords}},
 		"the list is broken":     {func(t *testing.T, w *world, _ *model) { must(t, os.WriteFile(w.store.ListPath(), []byte("{"), 0o600)) }, []string{changed, cardview.ReasonRecords}},
 		"a folder more":          {func(t *testing.T, w *world, _ *model) { w.owner("Bob", t.TempDir()) }, []string{changed}},
@@ -387,7 +387,7 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 						t.Errorf("cut %d: the card is %q, and the page is %+v", n, after, p)
 					}
 					// A number that the cut left too high is named while the Admin PIN can still be the one of before.
-					if left := b.generation("daily") == 2 && after == daycard.PartWorking; left != strings.Contains(strings.Join(p.Notes, " "), "write 1 there again") {
+					if left := b.generation("daily") == 2 && (after == daycard.PartWorking || after == daycard.PartEmpty); left != strings.Contains(strings.Join(p.Notes, " "), "write 1 there again") {
 						t.Errorf("cut %d: the generation is %d, the card is %q, and the notes are %q", n, b.generation("daily"), after, p.Notes)
 					}
 					if yes, err := answer(q, "", ""); yes != nil || err == nil {
@@ -503,11 +503,66 @@ func TestTheSwitchingOnSaysWhichFolderSendsAnOldPIN(t *testing.T) {
 		!strings.Contains(r.Words, "The next ceremony for Ada would send the Admin PIN of before") {
 		t.Errorf("%+v, the generation is %d", r, b.generation("daily"))
 	}
+	// The next page says it too, because the answer of the act can be lost.
+	const old = "If this part was emptied with another tool, the next ceremony for Ada would send the Admin PIN of before. Empty it here once more: then that ceremony asks first."
+	if p := w.look().Page(); !slices.Contains(p.Notes, old) || len(p.CardFiles) != 1 {
+		t.Errorf("the page is %+v", p)
+	}
 	r, err = w.empty(w.yes())
 	must(t, err)
 	if r.Outcome != cardreset.OutcomeEmpty || b.generation("daily") != 2 {
 		t.Errorf("%+v, the generation is %d", r, b.generation("daily"))
 	}
+	if p := w.look().Page(); slices.Contains(p.Notes, old) {
+		t.Errorf("the number went up, and the page is %+v", p)
+	}
+	// A part that holds a key was not emptied last, and a folder that set no Admin PIN sends none.
+	b = newSetUps(t)
+	b.setUp("daily", mine, 1)
+	w = newWorld(t, plain(mine).threeKeys())
+	w.owner("Ada", b.dir)
+	if p := w.look().Page(); len(p.Notes) != 0 {
+		t.Errorf("the page of a part with keys is %+v", p)
+	}
+	w = newWorld(t, plain(mine))
+	w.owner("Ada", t.TempDir())
+	if p := w.look().Page(); len(p.Notes) != 0 {
+		t.Errorf("the page with no set-up is %+v", p)
+	}
+}
+
+// A number that is higher than that of every locked Admin PIN has three causes, and the card cannot say which one it was. To
+// write the old number back after a whole emptying costs a try, so the words advise it only to a person who is sure.
+func TestTheNoteOfAHigherNumberNamesEveryCause(t *testing.T) {
+	// Emptied to the end, and somebody made a key since.
+	c := plain(mine).threeKeys()
+	b := newSetUps(t)
+	b.setUp("daily", mine, 1)
+	w := newWorld(t, c)
+	w.owner("Ada", b.dir)
+	_, err := w.empty(w.yes())
+	must(t, err)
+	note := func(what string) {
+		t.Helper()
+		notes := w.look().Page().Notes
+		if len(notes) != 1 || !strings.HasPrefix(notes[0], "want/cards/daily.yaml in the folder "+b.dir+" of Ada asks for a new Admin PIN: it says admin_pin_generation: 2,") ||
+			!strings.HasSuffix(notes[0], " has the number 1. You wrote that, or this card was emptied since, or an emptying was cut before it began. "+
+				"Leave it as it is when you are not sure: the next ceremony asks which Admin PIN the card has. Only when no emptying was done, write 1 there again.") {
+			t.Errorf("%s: the notes are %q", what, notes)
+		}
+	}
+	note("after the emptying")
+	c.gpgKey(openpgpcardtest.Signature)
+	note("with a key that was made since")
+
+	// A card that is set up and waits for its first key. The run dies after the number went up.
+	c = plain(mine)
+	b = newSetUps(t)
+	b.setUp("daily", mine, 1)
+	w = newWorld(t, c)
+	w.owner("Ada", b.dir)
+	b.cardFile("daily", mine, wanted.CardDayToDay, "admin_pin_generation: 2\n")
+	note("a card with no key")
 }
 
 // What comes after the last comparison of everything else, and before the first command, stops the act too: the lists have no
@@ -519,7 +574,7 @@ func TestAChangeAfterTheCardFilesWereRaised(t *testing.T) {
 	key := parseKey(t, used.LastSubkey())
 	for name, change := range map[string]func(t *testing.T, w *world){
 		"a folder that names the key as in use": func(_ *testing.T, w *world) { w.owner("Bob", used.Dir) },
-		"the mark is set":                       func(_ *testing.T, w *world) { w.never = cardview.Yes },
+		"the mark is set":                       func(_ *testing.T, w *world) { w.mark() },
 		"the mark is not read":                  func(_ *testing.T, w *world) { w.never = cardview.Unknown },
 		"another name":                          func(t *testing.T, w *world) { must(t, w.list.SetCard(fmt.Sprint(mine), "red", "")); w.save() },
 		"the list is broken":                    func(t *testing.T, w *world) { must(t, os.WriteFile(w.store.ListPath(), []byte("{"), 0o600)) },
@@ -914,7 +969,7 @@ func TestEveryRefusalNamesItsWayOut(t *testing.T) {
 		"the PIV part":          {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Part = cardview.PartPIV }, reasons: []string{cardreset.ReasonNotBuilt}},
 		"the passkeys":          {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Part = cardview.PartPasskeys }, reasons: []string{cardreset.ReasonNotBuilt}},
 		"no part":               {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Part = 0 }, reasons: []string{cardreset.ReasonNotBuilt}},
-		"marked as never":       {change: func(_ *testing.T, w *world, _ *cardreset.Options) { w.never = cardview.Yes }, reasons: []string{cardreset.ReasonNeverEmpty}},
+		"marked as never":       {change: func(_ *testing.T, w *world, _ *cardreset.Options) { w.mark() }, reasons: []string{cardreset.ReasonNeverEmpty}},
 		"the mark is not known": {change: func(_ *testing.T, w *world, _ *cardreset.Options) { w.never = cardview.Unknown }, reasons: []string{cardview.ReasonRecords}},
 		"no serial number":      {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Serial = cardreset.Serial{} }, reasons: []string{cardview.ReasonNotReadable}},
 		"PIV is not read":       {change: pivError(errors.New("busy")), reasons: []string{cardview.ReasonNotReadable}},
@@ -996,6 +1051,53 @@ func TestEveryRefusalNamesItsWayOut(t *testing.T) {
 	w := newWorld(t, plain(mine))
 	for _, y := range []*cardreset.Yes{nil, {}} {
 		w.notEmptied("no yes", y, cardreset.ReasonChanged)
+	}
+}
+
+// The mark of a real file list.json stops the card, with a name and without one, in the list of the person and in that of
+// the practice. The mark is said before all else, and says where it is taken away. Without it the card is emptied.
+func TestTheMarkInTheListStopsTheEmptying(t *testing.T) {
+	serial := strconv.Itoa(mine)
+	c := plain(mine).threeKeys()
+	w := newWorld(t, c)
+	entry := func(more string) {
+		t.Helper()
+		must(t, os.WriteFile(w.store.ListPath(), []byte(`{"cards":[{`+more+`"serial":"`+serial+`"}],"owners":[],"version":1}`+"\n"), 0o600))
+	}
+	entry(`"name":"blue-card","never_empty":true,`)
+	w.notLooked("a card with a name", w.options(), cardreset.ReasonNeverEmpty)
+	_, err := cardreset.Look(t.Context(), w.options())
+	if !strings.Contains(err.Error(), "If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name.") {
+		t.Errorf("%v", err)
+	}
+	entry(`"never_empty":true,`)
+	w.notLooked("a card without a name", w.options(), cardreset.ReasonNeverEmpty)
+	entry(`"name":"blue-card","never_empty":false,`)
+	w.notLooked("a list that ritueel did not write", w.options(), cardview.ReasonRecords)
+
+	// The practice has a list of its own, and the card is the same one.
+	entry(`"name":"blue-card",`)
+	practice, err := owners.OpenPractice(w.home, "")
+	must(t, err)
+	must(t, practice.MarkNeverEmpty(serial))
+	w.notLooked("a mark of the practice", w.options(), cardreset.ReasonNeverEmpty)
+	must(t, practice.UnmarkNeverEmpty(serial, "test", "test"))
+
+	// It comes first, also beside a folder that cannot be read.
+	gone := filepath.Join(t.TempDir(), "gone")
+	w.list, err = w.store.Read()
+	must(t, err)
+	w.owner("Ada", gone)
+	w.mark()
+	w.notLooked("beside another refusal", w.options(), cardreset.ReasonNeverEmpty, cardview.ReasonRecords, cardview.ReasonFolder)
+	w.list, err = w.store.Read()
+	must(t, err)
+	w.list.RemoveBundle(gone)
+	w.save()
+
+	must(t, w.store.UnmarkNeverEmpty(serial, blue, ""))
+	if r, err := w.empty(w.yes()); err != nil || r.Outcome != cardreset.OutcomeEmpty {
+		t.Errorf("without the mark: %+v, %v", r, err)
 	}
 }
 

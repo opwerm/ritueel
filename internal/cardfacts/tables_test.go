@@ -189,7 +189,8 @@ func TestTheTableKnowsEveryKind(t *testing.T) {
 		"found keys of such a one": {owners.FoundKeys{}, `add end label old_mail packets root_card`},
 		"list":                     {owners.List{}, `Cards Owners`},
 		"owner of the list":        {owners.Owner{}, `bundles folder github name`},
-		"card of the list":         {owners.Card{}, `colour name serial`},
+		// the rows of the table "What the list says of a card" in doc.go
+		"card of the list": {owners.Card{}, `colour look name never_empty note serial`},
 	} {
 		if got, want := members(c.of), strings.Fields(c.know); !slices.Equal(got, want) {
 			t.Errorf("the members of a %s are %q, and package cardfacts was written for %q: %s", what, got, want, why)

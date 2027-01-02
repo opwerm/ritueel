@@ -132,8 +132,9 @@ func (b *bundle) keys() {
 	b.oldMail(person)
 }
 
-// readRoots reads the root file of every key that a completed record lists, and of every key when there is no history to
-// say which.
+// readRoots reads the root file of every key but those that a stopped birth left: its keys are in its journal. A key that no
+// record lists and no stopped birth left had its records in a history that is not here any more, as in a folder whose
+// history/ is gone. The folder is then not readable, because nobody knows what else that history said.
 func (b *bundle) readRoots() {
 	entries, err := fsx.ReadDir(b.fsys, "roots")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -141,8 +142,14 @@ func (b *bundle) readRoots() {
 	}
 	for _, e := range entries {
 		name := "roots/" + e.Name() + "/" + files.RootJSONFile
-		if fsx.HasTempPrefix(e.Name()) || b.state != nil && !b.done[name] {
-			continue // a stopped birth wrote it: its keys are in its journal
+		if fsx.HasTempPrefix(e.Name()) {
+			continue
+		}
+		if b.state != nil && !b.done[name] {
+			if b.leftByBirth(e.Name()) {
+				continue
+			}
+			b.fault("no record of the history lists roots/%s, so a part of the history is not here", jsonset.EscapeExact(e.Name()))
 		}
 		data, err := fsx.ReadFile(b.fsys, name)
 		var r *files.RootJSON
@@ -158,6 +165,17 @@ func (b *bundle) readRoots() {
 		}
 		b.roots = append(b.roots, r)
 	}
+}
+
+// leftByBirth reports whether a birth that stopped left what stands below roots/<label>: a closing record lists every file
+// of it, which is so for a folder without files too, or the journal of an open birth has a main or root key of the label.
+func (b *bundle) leftByBirth(label string) bool {
+	stray := slices.ContainsFunc(b.rootFiles, func(p string) bool {
+		return (p == "roots/"+label || strings.HasPrefix(p, "roots/"+label+"/")) && !b.closed[p]
+	})
+	return !stray || slices.ContainsFunc(b.openBirths, func(l *files.BirthLine) bool {
+		return l.Label == label && (purposes[l.Purpose] == cardview.RoleRoot || purposes[l.Purpose] == cardview.RoleMainKey)
+	})
 }
 
 func (b *bundle) readBound() {

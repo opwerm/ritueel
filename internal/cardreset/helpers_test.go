@@ -220,6 +220,12 @@ func (w *world) save() {
 	must(w.t, w.store.Save(w.list))
 }
 
+// mark gives the card the mark "Never empty this card" in the real file of the list, as the program does.
+func (w *world) mark() {
+	w.t.Helper()
+	must(w.t, w.store.MarkNeverEmpty(strconv.Itoa(mine)))
+}
+
 // owner puts an owner with folders into the list. A folder with no settings gets some.
 func (w *world) owner(name string, dirs ...string) {
 	w.t.Helper()
@@ -273,7 +279,7 @@ func (w *world) doubles() cardreset.Doubles {
 				w.atFacts(w.facts)
 			}
 			r := cardfacts.Read(ctx, home, settings, card)
-			if w.never != cardview.No { // the list has no such member yet
+			if w.never != cardview.No { // what no list can say: see [world.mark] for a real mark
 				r.NeverEmpty = w.never
 			}
 			return r

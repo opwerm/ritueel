@@ -202,7 +202,7 @@ func (o Options) reading(ctx context.Context) (out *reading, err error) {
 		Card: facts.Input.CardName, Lines: part.Lines, Summary: part.Summary, Notes: part.Verdict.Notes,
 		Unknown: part.Verdict.Unknown, SecondLine: part.Verdict.SecondLine, CardFiles: cardFiles(r.raises),
 	}
-	held.show(&r.page, files.ahead)
+	held.show(&r.page, files)
 	r.facts, err = digestOf(facts)
 	if err != nil {
 		return nil, refused(refuseNotRead)

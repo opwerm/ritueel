@@ -38,7 +38,7 @@ var (
 	refuseNeverEmpty = cardview.Refusal{
 		Reason: ReasonNeverEmpty,
 		Words:  "This card is marked as one that is never emptied.",
-		WayOut: "Use another card. If the mark is wrong, take it off on purpose. " + lookAgain,
+		WayOut: "Use another card. If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. " + lookAgain,
 	}
 	refuseMarkUnknown = cardview.Refusal{
 		Reason: cardview.ReasonRecords,

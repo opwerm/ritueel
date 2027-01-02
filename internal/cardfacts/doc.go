@@ -14,6 +14,9 @@
 //   - After the keys of the table below were given, every public key that stands in roots/, trust/ and requests/, and
 //     every line of a journal of births, is held against them. One that no row of the table explained is given as a key
 //     in use whose cards nobody knows, and a folder in whose completed files it stands is not readable.
+//   - A key in roots/ that no record lists, and that no stopped birth left, makes the folder not readable: its records
+//     were in a history that is not here any more. Files in trust/ and sealed/ that no record lists are a fault of the
+//     history itself. A folder with settings and wanted files alone is a new one and has no key.
 //   - Every word that a completed record says (a change, a key store, a type of a request, a purpose of a birth) must
 //     stand in the tables of this package. Another word makes the folder not readable.
 //   - A key has ended only when a completed record says so, and was never used only when the journal of births of a
@@ -73,6 +76,17 @@
 //
 // The words behind the rows are in tables.go. The test TestTheTableKnowsEveryKind fails when a plan, a record, a root
 // file, a request or a plan of a goal gets a member, or the records a word, that no table of this package has.
+//
+// # What the list says of a card
+//
+//	member         what it does here
+//	serial         which card an entry is for
+//	name           [cardview.Input.CardName], and the names of a stopped plan or an open ceremony: see below
+//	never_empty    [Result.NeverEmpty]
+//	colour         nothing: a help for the eye
+//	look, note     nothing: the person's own words, which are no proof of anything
+//
+// The same test holds the members of an entry to this table.
 //
 // # Names
 //

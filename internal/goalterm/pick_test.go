@@ -101,6 +101,17 @@ func TestNothingIsPickedBesideACardThatIsNotRead(t *testing.T) {
 	}
 }
 
+// A card that a person marked stands in the list with the reason of the app, and its number picks nothing.
+func TestAMarkedCardIsNotPickedAtATerminal(t *testing.T) {
+	const marked = "It is marked “Never empty this card”. You can take the mark away on the page of this card."
+	v := app.View{Goal: &app.GoalView{}, Cards: []app.Card{{ID: "a", Firmware: "5.7.4", Form: "c"}, {ID: "b", Firmware: "5.7.4", Form: "c"}}}
+	v.Goal.Now.Pick = []app.PickCard{{ID: "a", Why: marked}, {ID: "b"}}
+	list, why := pickList(v, "root-a")
+	if !slices.Equal(why, []string{noPick, ""}) || !strings.Contains(list, "(cannot be picked. "+marked+")") {
+		t.Errorf("why = %q: %s", why, list)
+	}
+}
+
 func TestTwoCardsThatLookTheSameAreNotPicked(t *testing.T) {
 	v := app.View{Goal: &app.GoalView{}, Cards: []app.Card{
 		{ID: "a", Number: "9137", Firmware: "5.7.4", Form: "c"},

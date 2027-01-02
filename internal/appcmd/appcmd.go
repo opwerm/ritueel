@@ -222,6 +222,8 @@ func faultWords(err error) string {
 	var backend *ceremony.BackendError
 	var unworded *app.Unworded
 	switch {
+	case errors.Is(err, errBuiltAgain):
+		return errBuiltAgain.Error()
 	case errors.As(err, &unworded):
 		return "a step did not finish: " + jsonset.Escape(unworded.Error())
 	case errors.As(err, &refused) && len(refused.Reasons) > 0:

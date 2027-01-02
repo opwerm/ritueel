@@ -618,7 +618,7 @@ var table = []Entry{
 		Code:    "card-never-empty",
 		What:    "This card is marked as one that is never emptied.",
 		Kept:    "Nothing was deleted.",
-		Do:      "Use another card. If the mark is wrong, take it off on purpose. Then look at this page again.",
+		Do:      "Use another card. If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. Then look at this page again.",
 		Reasons: []string{"card-never-empty"},
 	},
 	{

@@ -203,11 +203,18 @@ func (s *Sitting) look(ctx context.Context) error {
 func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	// the list that is read and the folder are those of one moment: practising changes both
 	s.mu.Lock()
-	keeper, practising, dir, idle := s.cfg.Keeper, s.practising, s.dir, s.job == nil
+	keeper, own, practising, dir, idle := s.cfg.Keeper, s.ownKeeper(), s.practising, s.dir, s.job == nil
 	s.mu.Unlock()
 	book, err := keeper.Read()
 	if err != nil {
 		return false, err
+	}
+	if practising { // the marks are in the person's own list. Without them here, unmarked still refuses the card.
+		real, err := own.Read()
+		if err != nil {
+			s.cfg.Fault(err)
+		}
+		book.NeverEmpty = real.NeverEmpty
 	}
 	f, err := s.read(ctx, book, dir)
 	if err != nil {

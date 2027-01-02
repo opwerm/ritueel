@@ -55,8 +55,11 @@ A card:
 | `colour` | `blue`, `gold`, `rose`, `teal`, `slate`, `olive` or `plum`. Absent when it has none. |
 | `look` | The name of the cover on the card, as you picked it. Absent when you said none. |
 | `note` | Your own words about the card. Absent when you said none. |
+| `never_empty` | `true` when you marked the card "Never empty this card". Absent when you did not. Any other value, `false` too, is a fault. |
 
 `look` and `note` are each 1 to 30 characters that can be seen, with single spaces inside and no six digits in a row. A character that prints as nothing, such as U+3164 or U+2800, is refused. What is wrong with a card of the list is said by its place in the list, such as "card 2 of the list", and never by its serial number. They help you to tell your cards apart and prove nothing ([record 0038](../decisions/0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md)). You say them when a new card is set up, or with `ritueel cards look NAME`. A card can have them without a name. They do not come back when the list is built again.
+
+`never_empty` belongs to the serial number, so a card without a name can have it ([record 0042](../decisions/0042-a-person-marks-a-card-that-is-never-emptied.md)). ritueel empties no part of such a card, and does not take it as a new card, because a set-up changes its PINs. All else works as before. To take the mark away you type the name of the card, or its role when it has no name. Another name, another look or a new practice leaves the mark. When the list cannot be read, ritueel empties no card.
 
 ## When something is wrong
 
@@ -64,7 +67,7 @@ A card:
 - **The list is missing or damaged.** The commands show what they find in the default place, say so, and change nothing. A folder in another place is not found this way: name it with `--dir`.
 - **A later version of ritueel wrote it.** It is not damaged, and an older version never writes over it.
 
-`ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back.
+`ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back. The marks "Never empty this card" do not come back either: ritueel says so once, and you set them again.
 
 ## The unfinished plan
 

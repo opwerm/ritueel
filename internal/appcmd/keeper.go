@@ -30,9 +30,16 @@ type keeper struct {
 	mu sync.Mutex
 	// planOwner is the folder name of the owner whose plan was read or written last, "" when there is none.
 	planOwner string
+	// practice is true for the list of practising, which holds no marks of the person. builtAgain is true once the person's own
+	// list was built again in this run.
+	practice, builtAgain bool
 }
 
 var _ app.Keeper = (*keeper)(nil)
+
+// errBuiltAgain says that the list was built again, and what it does not know any more (record 0042, rule 6).
+var errBuiltAgain = errors.New("the list of your owners was not there or damaged, so ritueel built it again from your folders. " +
+	"If you marked a card “Never empty this card”, that mark is gone: set it again")
 
 // The IDs of the goals that have a plan file here.
 const (
@@ -150,6 +157,11 @@ func (k *keeper) list() (l *owners.List, damaged bool, err error) {
 	var broken *owners.Damaged
 	if errors.As(err, &broken) || errors.Is(err, owners.ErrMissing) {
 		l, _, err = k.store.Rebuild()
+		// a person with no list and no folder never had a mark
+		if err == nil && !k.practice && !k.builtAgain && (broken != nil || len(l.Owners) > 0) {
+			k.builtAgain = true
+			k.fault(errBuiltAgain)
+		}
 		return l, broken != nil, err
 	}
 	return l, false, err
@@ -185,7 +197,7 @@ func (k *keeper) Read() (app.Book, error) {
 	if err != nil {
 		return app.Book{}, err
 	}
-	var book app.Book
+	book := app.Book{BuiltAgain: k.builtAgain}
 	kinds := map[string]wanted.CardKind{}
 	for _, o := range l.Owners {
 		book.Owners = append(book.Owners, app.BookOwner{ID: o.Folder, Name: o.Name, Bundles: slices.Clone(o.Bundles)})
@@ -201,6 +213,12 @@ func (k *keeper) Read() (app.Book, error) {
 				book.Looks = map[openpgpapp.Serial]app.Look{}
 			}
 			book.Looks[serial] = app.Look{Name: c.Look, Note: c.Note}
+		}
+		if err == nil && c.NeverEmpty {
+			if book.NeverEmpty == nil {
+				book.NeverEmpty = map[openpgpapp.Serial]bool{}
+			}
+			book.NeverEmpty[serial] = true
 		}
 		if err != nil || c.Name == "" {
 			continue // a card with no name is shown as one that ritueel does not know
@@ -395,12 +413,12 @@ func (k *keeper) KeepLook(serial openpgpapp.Serial, look app.Look) error {
 }
 
 // ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since. How
-// they look stays: that is on the cards.
+// they look stays: that is on the cards. A mark stays too: a person takes it away.
 func (k *keeper) ForgetCards() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.edit(func(l *owners.List) error {
-		l.Cards = slices.DeleteFunc(l.Cards, func(c owners.Card) bool { return c.Look == "" && c.Note == "" })
+		l.Cards = slices.DeleteFunc(l.Cards, func(c owners.Card) bool { return c.Look == "" && c.Note == "" && !c.NeverEmpty })
 		for i := range l.Cards {
 			l.Cards[i].Name, l.Cards[i].Colour = "", ""
 		}
