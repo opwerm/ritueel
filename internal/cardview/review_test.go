@@ -47,7 +47,7 @@ func inUseAndEnded(card []byte, used Key) Input {
 	in := empty()
 	hold(&in, "signature", card)
 	folder(&in, Key{Role: RoleSigning, State: KeyEnded, Public: card})
-	used.Role, used.State, used.HomesTold = RoleSigning, KeyInUse, Yes
+	used.Role, used.State, used.HomesTold, used.Homes = RoleSigning, KeyInUse, Yes, elsewhere
 	folder(&in, used)
 	return in
 }
@@ -80,7 +80,7 @@ func TestF1AHashOfAnyFormMatches(t *testing.T) {
 	} {
 		in := empty()
 		hold(&in, "signature", f.card)
-		folder(&in, Key{Role: RoleSigning, State: KeyInUse, PublicSHA256: f.hash, HomesTold: Yes})
+		folder(&in, Key{Role: RoleSigning, State: KeyInUse, PublicSHA256: f.hash, HomesTold: Yes, Homes: elsewhere})
 		refusedAll(t, name, in)
 	}
 }
@@ -213,7 +213,7 @@ func TestS6AndS7AndS8TheWordsOfALine(t *testing.T) {
 	place(&in, "decryption", Place{Presence: PlaceHasKey, Public: der, Fingerprint: fp})
 	folder(&in,
 		Key{Role: RoleSigning, State: KeyEnded, Public: der},
-		Key{Role: RoleSigning, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP, HomesTold: Yes})
+		Key{Role: RoleSigning, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP, HomesTold: Yes, Homes: elsewhere})
 	got := text(Of(in).OpenPGP)
 	if strings.Contains(got, "Ended") || !strings.Contains(got, "A record says that this key is in use.") {
 		t.Errorf("S6: %q", got)
@@ -222,13 +222,13 @@ func TestS6AndS7AndS8TheWordsOfALine(t *testing.T) {
 	in = empty()
 	place(&in, "83", Place{Presence: PlaceHasKey, Origin: "generated", Certificate: rootcard.Placeholder})
 	got = text(Of(in).PIV)
-	if !strings.Contains(got, "ritueel made this key. Its folder is not on this computer.") {
+	if !strings.Contains(got, "ritueel made a key in this place. Your records here do not show which one.") {
 		t.Errorf("S7: %q", got)
 	}
 	in = empty()
 	place(&in, "9a", Place{Presence: PlaceHasKey, Origin: "generated", Certificate: rootcard.OtherCertificate})
 	got = text(Of(in).PIV)
-	if !strings.Contains(got, "Made on this card, with a certificate. Another program put it there. "+
+	if !strings.Contains(got, "Made on this card, with a certificate. Another program may have put it there. "+
 		"It may open a computer, a server or a website.") {
 		t.Errorf("S8: %q", got)
 	}

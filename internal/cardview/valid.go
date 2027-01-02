@@ -51,17 +51,22 @@ func recordsValid(in Input) bool {
 		for _, k := range f.Keys {
 			if k.Role < RoleRoot || k.Role > RoleOther || k.State < KeyInUse || k.State > KeyNeverUsed ||
 				k.Part != 0 && k.Part != PartPIV && k.Part != PartOpenPGP ||
-				!triValid(k.HomesTold) || !triValid(k.Partner) {
+				!triValid(k.HomesTold) && k.HomesTold != NoCard || !triValid(k.Partner) ||
+				// A key that lives on no card has no home.
+				k.HomesTold == NoCard && len(k.Homes) > 0 {
 				return false
 			}
-			if slices.ContainsFunc(k.Homes, func(h Home) bool { return !serial(h.Serial) }) {
+			// No card has the serial number 0.
+			if slices.ContainsFunc(k.Homes, func(h Home) bool { return !serial(h.Serial) || wanted.SerialKey(h.Serial) == "0" }) {
 				return false
 			}
 			// A key and a digest of another one would make two keys known.
 			if len(k.Public) > 0 && k.PublicSHA256 != "" && !slices.Contains(digestsOfForms(k.Public), k.PublicSHA256) {
 				return false
 			}
-			if inUse(k) && (k.HomesTold != Yes || !comparable(k)) {
+			// For a key in use the homes are told, or it is said that nobody knows them (see [walk.unknownHomes]). Told
+			// and none is a fault.
+			if inUse(k) && (k.HomesTold == Unknown || k.HomesTold == Yes && len(k.Homes) == 0 || !comparable(k)) {
 				return false
 			}
 		}

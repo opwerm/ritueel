@@ -449,10 +449,10 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 
 ## card-records-not-read
 
-**ritueel could not read all your folders and plans, so it cannot say whether a key on this card is in use.**
+**ritueel could not read your list, a folder or a plan, or a record in it. So it cannot say whether a key on this card is in use.**
 
 - **What is unchanged:** Nothing was deleted.
-- **What to do:** Repair or bring back the folder, then look at this page again. Do not reset this card in another way before that.
+- **What to do:** Repair or bring back what cannot be read: the list, the folder or the plan. Then look at this page again. Do not reset this card in another way before that.
 - **Reason names:** `card-records-not-read`
 
 ## card-part-off

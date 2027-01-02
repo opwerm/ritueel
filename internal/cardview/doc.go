@@ -34,6 +34,9 @@
 //   - Every key in use has its public key itself, as DER. A digest alone is a last resort, a fingerprint alone never
 //     enough for a PIV key.
 //   - [Key.Homes] are the cards that hold this very key. The other card of a root is [Key.Partner], not a home.
+//   - [Key.HomesTold] is [Yes] only when the records prove every home, and [No] when nobody knows them. A key in use
+//     with [Yes] and no home is refused. [NoCard] is only for a key that the record itself says lives on no card (a
+//     cloud account, a locked file): it has no home. It is never filled in for homes that are missing.
 //   - A home has the serial number from the record of the birth or the loading, not from a card file that may have
 //     changed.
 //   - [Key.Part] of a main key is [PartPIV]. When not sure: 0.
@@ -48,8 +51,8 @@
 // About the plans:
 //
 //   - [Input.PlansRead] is true only when the plan of every owner and the open attempts of every folder were read.
-//     A plan holds no serial number, so the caller resolves each name to a serial. A name that it cannot resolve
-//     gives [Stop.CardsTold] [No].
+//     A plan holds no serial number. Each name that it holds goes into [Stop.Names], also a name that cannot be
+//     resolved, with [Stop.CardsTold] [Yes]. [No] is only for a plan that could not say all its names.
 //
 // About the yes:
 //

@@ -36,8 +36,10 @@ var refusals = []Refusal{
 	},
 	{
 		Reason: ReasonRecords,
-		Words:  "ritueel could not read all your folders and plans, so it cannot say whether a key on this card is in use.",
-		WayOut: "Repair or bring back the folder, then look at this page again. Do not reset this card in another way before that.",
+		Words: "ritueel could not read your list, a folder or a plan, or a record in it. So it cannot say whether a key on " +
+			"this card is in use.",
+		WayOut: "Repair or bring back what cannot be read: the list, the folder or the plan. Then look at this page again. " +
+			"Do not reset this card in another way before that.",
 	},
 	{
 		Reason: ReasonTooOld,
@@ -97,8 +99,8 @@ const (
 	wordsNewerCopy      = "Do you have a newer copy of the folder of %s on another computer?"
 	wordsNoSecondCard   = "There is no second card."
 	wordsInUseByRecord  = "A record says that this key is in use."
-	wordsOurKey         = "ritueel made this key. Its folder is not on this computer."
-	wordsAnotherProgram = "Another program put it there. It may open a computer, a server or a website."
+	wordsOurKey         = "ritueel made a key in this place. Your records here do not show which one."
+	wordsAnotherProgram = "Another program may have put it there. It may open a computer, a server or a website."
 	wordsMayBeThatKey   = "Place %s holds a key that the card does not show. It may be that key."
 	linePasskeys        = "delete all passkeys"
 )

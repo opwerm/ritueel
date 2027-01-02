@@ -194,6 +194,7 @@ func Of(in Input) View {
 	v.PIV = w.part(PartPIV, pivIDs(), c.PIV)
 	v.OpenPGP = w.part(PartOpenPGP, openPGPIDs(), c.OpenPGP)
 	w.gone(&v)
+	w.unknownHomes()
 	w.oldMail()
 
 	v.Passkeys = PartView{Summary: wordsPasskeys}
@@ -296,7 +297,9 @@ func inPlan(in Input, serial string, names []string) bool {
 	same := func(a string) func(string) bool { return func(b string) bool { return strings.EqualFold(a, b) } }
 	another := func(name string) bool {
 		return !slices.ContainsFunc(names, same(name)) && slices.ContainsFunc(named, func(h Home) bool {
-			return wanted.SerialKey(h.Serial) != serial && same(name)(h.Name)
+			// An entry without a serial number resolves nothing.
+			k := wanted.SerialKey(h.Serial)
+			return k != "0" && k != serial && same(name)(h.Name)
 		})
 	}
 	return slices.ContainsFunc(in.Stops, func(s Stop) bool {
@@ -338,6 +341,8 @@ type record struct {
 	Key
 	owner  string
 	public []byte
+	// folder is the place of the folder of the record in [Input.Folders].
+	folder int
 }
 
 func (r record) test() bool  { return r.RecordTest && r.WantedTest }
@@ -389,16 +394,19 @@ type walk struct {
 	understood bool
 	j          *judgement
 	records    []record
-	// found are the records whose public key a place of the card holds.
-	found   map[int]bool
+	// found are the records whose key a place of the card holds, by public key, or by fingerprint for a key in use.
+	found map[int]bool
+	// hidden is true when a place was not seen, or holds a key and shows no public key: then the card may hold a key
+	// that no record can be compared with.
+	hidden  bool
 	owners  map[string]bool
 	serials []string
 }
 
 func (w *walk) index() {
-	for _, f := range w.in.Folders {
+	for i, f := range w.in.Folders {
 		for _, k := range f.Keys {
-			w.records = append(w.records, record{Key: k, owner: f.Owner, public: canonical(k.Public)})
+			w.records = append(w.records, record{Key: k, owner: f.Owner, public: canonical(k.Public), folder: i})
 		}
 	}
 }
@@ -489,14 +497,18 @@ func (w *walk) part(part Part, ids []string, places []Place) PartView {
 		inUseByPrint := false
 		for _, i := range w.printed(p) {
 			if w.records[i].inUse() {
-				inUseByPrint = true
+				inUseByPrint, w.found[i] = true, true
 				w.j.refuse(partsThatAKeyInUseStops(part), ReasonInUse)
 			}
 		}
 		// A record in use that has only a fingerprint cannot be compared with a key that the card gives none for.
 		if part == PartOpenPGP && p.Presence == PlaceHasKey && !printable(p.Fingerprint) &&
 			slices.ContainsFunc(w.records, record.onlyPrinted) {
-			w.j.refuse(everyPart, ReasonNotReadable)
+			w.j.refuse(everyPart, ReasonRecords)
+		}
+		// A card that is too old is refused already; its places are not believed, which hides no key.
+		if answer == CouldNotSee && !w.old || p.Presence == PlaceHasKey && len(p.Public) == 0 {
+			w.hidden = true
 		}
 		if answer == UnknownKey && best >= 0 {
 			answer = KnownKey
@@ -588,22 +600,31 @@ func (w *walk) gone(v *View) {
 	note(&v.OpenPGP, openPGPIDs(), w.in.Card.OpenPGP)
 }
 
-// oldMail refuses for an ended encryption key that is on this card, or that the records put on it, unless a card file
-// says that the card opens no old mail: a forgotten card file must not free an old card.
-func (w *walk) oldMail() {
-	if slices.ContainsFunc(w.in.Folders, func(f Folder) bool {
-		return slices.ContainsFunc(f.Cards, func(r CardRecord) bool {
-			return wanted.SerialKey(r.Serial) == w.serial && r.OldMail == No
-		})
-	}) {
-		return
+// unknownHomes refuses a card that may hide a key in use whose homes nobody knows. A card that shows every key is
+// judged by the keys alone.
+func (w *walk) unknownHomes() {
+	unknown := func(r record) bool { return r.inUse() && r.HomesTold != Yes && r.HomesTold != NoCard }
+	if w.hidden && slices.ContainsFunc(w.records, unknown) {
+		w.j.refuse(everyPart, ReasonRecords)
 	}
+}
+
+// oldMail refuses for an ended encryption key that is on this card, or that the records put on a card that may hide it,
+// unless the card file of the same folder says that the card opens no old mail: a forgotten card file must not free an
+// old card, and one owner's card file says nothing of another's.
+func (w *walk) oldMail() {
 	var here []int
 	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
 		here = append(append(here, w.matches(p)...), w.printed(p)...)
 	}
 	for i, r := range w.records {
-		if r.Role == RoleEncryption && r.State == KeyEnded && !r.test() && (r.names(w.serial) || slices.Contains(here, i)) {
+		if r.Role != RoleEncryption || r.State != KeyEnded || r.test() ||
+			!(w.hidden && r.names(w.serial) || slices.Contains(here, i)) {
+			continue
+		}
+		if !slices.ContainsFunc(w.in.Folders[r.folder].Cards, func(c CardRecord) bool {
+			return wanted.SerialKey(c.Serial) == w.serial && c.OldMail == No
+		}) {
 			w.j.refuse(everyPart, ReasonOldMail)
 		}
 	}

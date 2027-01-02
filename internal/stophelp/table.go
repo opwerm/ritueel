@@ -571,10 +571,12 @@ var table = []Entry{
 		Reasons: []string{"card-not-readable"},
 	},
 	{
-		Code:    "card-records-not-read",
-		What:    "ritueel could not read all your folders and plans, so it cannot say whether a key on this card is in use.",
-		Kept:    "Nothing was deleted.",
-		Do:      "Repair or bring back the folder, then look at this page again. Do not reset this card in another way before that.",
+		Code: "card-records-not-read",
+		What: "ritueel could not read your list, a folder or a plan, or a record in it. So it cannot say whether a key on " +
+			"this card is in use.",
+		Kept: "Nothing was deleted.",
+		Do: "Repair or bring back what cannot be read: the list, the folder or the plan. Then look at this page again. " +
+			"Do not reset this card in another way before that.",
 		Reasons: []string{"card-records-not-read"},
 	},
 	{

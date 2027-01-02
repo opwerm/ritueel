@@ -25,6 +25,9 @@ const (
 	Unknown Tri = iota
 	Yes
 	No
+	// NoCard is a value of [Key.HomesTold] only: the record itself says that the key lives on no card, as a key of a
+	// cloud account or of a locked file does. Every other field that gets it is refused.
+	NoCard
 )
 
 // Presence is what the card said of one key place. The zero value is that it did not say.
@@ -124,8 +127,10 @@ type Key struct {
 	Part Part
 	// Homes are the cards that hold this very key, as the record of its birth or loading names them.
 	Homes []Home
-	// HomesTold is [Yes] only when Homes holds every such card. It must be [Yes] for a key in use; a key in use that
-	// is on no card says [Yes] with no homes.
+	// HomesTold is [Yes] only when Homes holds every such card, and [No] when nobody knows them, as of a subkey that
+	// was made elsewhere. A key in use must say one of the two, and [Yes] with no home refuses. [No] refuses a card
+	// that has a place that was not seen or shows no public key. [NoCard] goes with no home and stops no card by
+	// itself; a card that shows the key is judged as for every key.
 	HomesTold Tri
 	// Partner says whether there is a card with the other key of the same root, and PartnerName its name, "" when it
 	// has none. That card is no home of this key. [Unknown] says nothing of a second card.

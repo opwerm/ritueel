@@ -114,10 +114,10 @@ func TestTheOldMailOfACard(t *testing.T) {
 	folder(&in, plain)
 	everyPartIs(t, "an ended encryption key on the card, no card file", in, ReasonOldMail)
 
-	folder(&in).Cards = []CardRecord{{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: No}}
-	want(t, "a card file says no", Of(in).OpenPGP, NormalYes)
+	in.Folders[0].Cards = []CardRecord{{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: No}}
+	want(t, "a card file of the folder says no", Of(in).OpenPGP, NormalYes)
 
-	in.Folders[1].Cards[0].Serial = otherSerial
+	in.Folders[0].Cards[0].Serial = otherSerial
 	everyPartIs(t, "the card file of another card says no", in, ReasonOldMail)
 
 	in = empty()
@@ -126,8 +126,9 @@ func TestTheOldMailOfACard(t *testing.T) {
 	everyPartIs(t, "found by fingerprint", in, ReasonOldMail)
 
 	in = empty()
+	hold(&in, "9a", nil)
 	folder(&in, ended(func(k *Key) { k.Homes = []Home{{Serial: thisCard}} }))
-	everyPartIs(t, "the records name the card", in, ReasonOldMail)
+	everyPartIs(t, "the records name a card that hides a key", in, ReasonOldMail)
 
 	in = empty()
 	hold(&in, "decryption", point)
@@ -143,15 +144,18 @@ func TestAKeyInUseThatNeedsMoreThanTheRecord(t *testing.T) {
 	folder(&in, k)
 	everyPartIs(t, "homes not told", in, ReasonRecords)
 	in.Folders[0].Keys[0].HomesTold = No
-	everyPartIs(t, "homes not all told", in, ReasonRecords)
+	want(t, "homes not all told, an empty card", Of(in).PIV, NormalYes)
+	hold(&in, "9a", nil)
+	everyPartIs(t, "homes not all told, a key that is not shown", in, ReasonRecords)
 
 	// A record with only a fingerprint, and a key on the card that has none.
-	used := Key{Role: RoleSigning, State: KeyInUse, Fingerprint: []byte("01234567890123456789"), Part: PartOpenPGP, HomesTold: Yes}
+	used := Key{Role: RoleSigning, State: KeyInUse, Fingerprint: []byte("01234567890123456789"), Part: PartOpenPGP, HomesTold: Yes,
+		Homes: elsewhere}
 	for name, fp := range map[string][]byte{"none": nil, "zero": make([]byte, 20), "short": []byte("0123")} {
 		in = empty()
 		place(&in, "signature", Place{Presence: PlaceHasKey, Public: point, Fingerprint: fp})
 		folder(&in, used)
-		everyPartIs(t, name, in, ReasonNotReadable)
+		everyPartIs(t, name, in, ReasonRecords)
 	}
 	in = empty()
 	place(&in, "signature", Place{Presence: PlaceHasKey, Public: point, Fingerprint: []byte("98765432109876543210")})

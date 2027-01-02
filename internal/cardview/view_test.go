@@ -86,6 +86,10 @@ func folder(in *Input, keys ...Key) *Folder {
 }
 
 func rootKey(public []byte, homes ...Home) Key {
+	// A key in use whose homes are told has one: a card that is not this one.
+	if len(homes) == 0 {
+		homes = []Home{{Serial: otherSerial}}
+	}
 	return Key{Role: RoleRoot, State: KeyInUse, Public: public, Part: PartPIV, HomesTold: Yes, Homes: homes}
 }
 
@@ -364,7 +368,7 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 		{"only the fingerprint of a GPG key is known", func(in *Input) {
 			fp := []byte("01234567890123456789")
 			place(in, "decryption", Place{Presence: PlaceHasKey, Fingerprint: fp})
-			folder(in, Key{Role: RoleEncryption, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP, HomesTold: Yes})
+			folder(in, Key{Role: RoleEncryption, State: KeyInUse, Fingerprint: fp, Part: PartOpenPGP, HomesTold: Yes, Homes: elsewhere})
 		}, PartOpenPGP, Refused, []string{ReasonInUse}, "does not know"},
 		{"an in-use key in a read that broke off", func(in *Input) {
 			hold(in, "83", der)
@@ -767,7 +771,7 @@ func TestOneKeyInEveryForm(t *testing.T) {
 	} {
 		in := empty()
 		hold(&in, "signature", forms.card)
-		folder(&in, Key{Role: RoleSigning, State: KeyInUse, Public: forms.folder, HomesTold: Yes})
+		folder(&in, Key{Role: RoleSigning, State: KeyInUse, Public: forms.folder, HomesTold: Yes, Homes: elsewhere})
 		if got := Of(in).OpenPGP; got.Verdict.Kind != Refused || !slices.Equal(reasons(got), []string{ReasonInUse}) {
 			t.Errorf("%s: %d %v", name, got.Verdict.Kind, reasons(got))
 		}
