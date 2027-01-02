@@ -24,6 +24,10 @@ type Plug struct {
 	asked *atomic.Bool
 }
 
+// Place is where the device sits: its port, and the bus and device number that the system gave it. Both numbers are 0 for a
+// Plug that did not come from [Watch]. Another program side of the same card is found with them.
+func (p Plug) Place() (port string, bus, address int) { return p.Port, p.seen.Bus, p.seen.Address }
+
 // Kind is what happened at a port.
 type Kind int
 

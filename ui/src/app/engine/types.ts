@@ -10,7 +10,7 @@
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { AwsAct, AwsLeft, AwsNow, AwsSigning, AwsStep, AwsTouchRun } from './aws';
-import type { CardAct, CardPage } from './cards';
+import type { BlinkView, CardAct, CardPage } from './cards';
 import type { ChangesAct,ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
@@ -377,6 +377,8 @@ export interface View {
   practice?: PracticeView;
   /** The page of one card, after it was opened. */
   cardPage?: CardPage;
+  /** The cards that blink for a touch, or that blinked last. */
+  blink?: BlinkView;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */

@@ -23,6 +23,11 @@ const (
 	actNext     = "next"
 	// actPick picks the card of a new card step from the list, and with an empty card goes back to the list.
 	actPick = "pick"
+	// The acts of the blinking cards (blink.go): the new cards of the list of a step, one card, all cards, and the end.
+	actBlinkPick = "blink-pick"
+	actBlinkCard = "blink-card"
+	actBlinkAll  = "blink-all"
+	actBlinkStop = "blink-stop"
 	// actLook says how the card of a new card step looks. With nothing said, the step goes on without it.
 	actLook    = "look"
 	actEndPlan = "end-plan"
@@ -167,11 +172,12 @@ func readAct(m window.Message) (act, error) {
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
-		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther:
+		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther,
+		actBlinkPick, actBlinkAll, actBlinkStop:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
-	case actCardPage, actCardMark, actCardUnmark, actCardEmpty, actCardGPGOn, actCardEmptyYes:
+	case actCardPage, actCardMark, actCardUnmark, actCardEmpty, actCardGPGOn, actCardEmptyYes, actBlinkCard:
 		// each names the card, so that a button of an old page does nothing to another card
 		var in struct {
 			Do   string `json:"do"`

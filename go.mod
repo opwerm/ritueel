@@ -9,6 +9,7 @@ require (
 	atoom.id/key/pivattest v0.48.0 // pinned exactly: the check of the attestation of a key born on a card (record 0012, rules 1 and 2)
 	atoom.id/key/software v0.48.0 // pinned exactly: the software driver for the keys of a test root (record 0012, rule 2)
 	atoom.id/key/usbccid v0.48.0 // pinned exactly: the direct USB transport of the card, with its CCID reader (record 0012, rules 2 and 5; record 0008, rule 13)
+	atoom.id/key/usbhid v0.48.0 // pinned exactly: the passkey side of a card, which makes it blink and says which one was touched (record 0012, rules 2 and 5)
 	atoom.id/key/yubikey v0.48.0 // pinned exactly: the calls that set up and use a root card (record 0012, rules 1 and 2)
 	atoom.id/socket v0.48.0 // pinned exactly: the in-process link of a driver, with no socket and no port (record 0012, rule 1)
 	connectrpc.com/connect v1.21.1 // pinned exactly: the generated client of the key port is built on it (record 0012, rule 1)

@@ -152,12 +152,13 @@ export const TileLine = ({ children }: { children: string }) => (
 );
 
 /** One key or one card on the shelf. `two`: it has more than one drawing. */
-export const Tile = ({ href, two, arts, name, children }: { href: string; two?: boolean; arts: ReactNode; name: ReactNode; children: ReactNode }) => (
+export const Tile = ({ href, two, arts, name, children, under }: { href: string; two?: boolean; arts: ReactNode; name: ReactNode; children: ReactNode; under?: ReactNode }) => (
   <li className={two ? 'sm:col-span-2' : undefined}>
     <a className="-m-2.5 block w-[calc(100%+20px)] rounded-lg px-2.5 pt-2.5 pb-3 hover:bg-sunk" href={href}>
       <Arts>{arts}</Arts>
       <b className="mt-2 block text-body underline decoration-1 underline-offset-4">{said(name)}</b>
       {children}
     </a>
+    {under}
   </li>
 );

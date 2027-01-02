@@ -16,6 +16,7 @@ import (
 	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/smartcard/usbreader"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -134,6 +135,10 @@ type Sitting struct {
 	life   context.Context
 	// seen hears each state, for a test: a page can miss one that is short. The lock is held.
 	seen func(View)
+	// blinking is the blink that runs, blinkView what the page says of it, and blinkFor how long it waits for a touch.
+	blinking  *blinkRun
+	blinkView *BlinkView
+	blinkFor  time.Duration
 	// pages are the Publish pages by their ids, order those of "Your keys", stepPage that of the step of now, and work what
 	// asks a server.
 	pages    map[string]*pubPage
@@ -163,7 +168,7 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 		cfg.Fault = func(error) {}
 	}
 	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{},
-		dayPINMemory: new(daycard.PINMemory), rootPINMemory: new(rootcard.PINMemory)}
+		dayPINMemory: new(daycard.PINMemory), rootPINMemory: new(rootcard.PINMemory), blinkFor: 30 * time.Second}
 	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
 	book, err := cfg.Keeper.Read()
 	if err != nil {
@@ -211,8 +216,12 @@ func (s *Sitting) Watch(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var read sync.WaitGroup
 	read.Go(func() { s.cards.read(ctx) })
-	err := s.cfg.Readers.Watch(ctx, s.cards.told)
+	err := s.cfg.Readers.Watch(ctx, func(c usbreader.Change) {
+		s.cancelBlink() // a card that came is read, and one that left blinks no more
+		s.cards.told(c)
+	})
 	cancel()
+	s.cancelBlink()
 	read.Wait()
 	return err
 }
@@ -381,7 +390,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
 	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Concat(s.stoppedEnds(), s.leftNow(), s.publishLeft(), s.signingLeft()), Just: s.just, Choose: s.choose, Changes: s.changesView(),
-		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage}
+		Publish: s.publishFacts(), Practice: s.practice, CardPage: s.cardPage, Blink: s.blinkView}
 	if s.goal != nil {
 		g := *s.goal
 		if p := s.pages[s.stepPage]; p != nil && p.published() {
@@ -452,6 +461,21 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	if err != nil {
 		return err
 	}
+	switch a.word {
+	case actBlinkPick:
+		s.startBlink(blinkPick, "")
+		return nil
+	case actBlinkCard:
+		s.startBlink(blinkCard, a.card)
+		return nil
+	case actBlinkAll:
+		s.startBlink(blinkAll, "")
+		return nil
+	case actBlinkStop:
+		s.stopBlink()
+		return nil
+	}
+	s.stopBlink() // it has ended before any act begins
 	switch a.word {
 	case actLink:
 		return s.link(a.to)

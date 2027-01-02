@@ -1,6 +1,6 @@
 // Several new cards are plugged in: the person picks the one of this step. Nothing is written to a card here. How a card is
 // picked is one act, `pick`: the page only says which one.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
@@ -8,6 +8,7 @@ import { Art } from '../../draw/Art';
 import { useEngine, useOutfit, useView } from '../../engine/context';
 import type { Card, Now, PickCard } from '../../engine/types';
 import { formWords, numberWords } from '../../lib/cardwords';
+import { useNoTouchTyping } from '../../lib/noTouchTyping';
 import { Actions, Button, H1, Lead, Note, Quiet } from '../../ui/bits';
 import { RoundOff, RoundOn } from '../../ui/choose';
 import { T } from '../../ui/T';
@@ -77,9 +78,24 @@ function Tile({ item, card, chosen }: { item: PickCard; card: Card; chosen: bool
 
 export function ChooseCard({ name, now }: { name: string; now: Now }) {
   const engine = useEngine();
-  const { cards } = useView();
+  const { cards, blink } = useView();
   const [wanted, setWanted] = useState('');
   const list = now.pick ?? [];
+  // Several new cards blink, and the person touches the one of this step. While a card is still read none blinks: it is asked
+  // over its smart card side. The program ends the blink when a card comes or leaves, and this page asks for it anew.
+  const free = list.filter(pickable);
+  // The key holds every card of the list, so that it changes also when a card that does not blink comes or leaves.
+  const blinks = !list.some((p) => p.reading) && free.length > 1 ? list.map((p) => `${p.id}:${pickable(p)}`).join() : '';
+  useEffect(() => {
+    if (blinks) void engine.act({ do: 'blink-pick' });
+  }, [engine, blinks]);
+  useEffect(
+    () => () => {
+      void engine.act({ do: 'blink-stop' });
+    },
+    [engine],
+  );
+  useNoTouchTyping(!!blink?.on);
   // A card that was taken out, or that cannot be picked any more, is not picked.
   const chosen = list.find((p) => p.id === wanted && pickable(p));
   const card = cards.find((c) => c.id === chosen?.id);
@@ -97,6 +113,14 @@ export function ChooseCard({ name, now }: { name: string; now: Now }) {
           : `${COUNT[list.length] ?? list.length} cards are plugged in. Pick one. Nothing is written yet.`}
       </Lead>
       {now.stop?.why === 'unplugged' ? <Note>The card of this step was taken out. Pick a card again.</Note> : now.gone && <Note>A card was taken out.</Note>}
+      {blinks && blink?.lines.map((line) => <Quiet key={line}>{line}</Quiet>)}
+      {blinks && blink && !blink.on && blink.lines.length > 0 && (
+        <Actions close>
+          <Button small onClick={() => void engine.act({ do: 'blink-pick' })}>
+            Blink again
+          </Button>
+        </Actions>
+      )}
       <RadioGroup
         aria-label={`The card for ${name}`}
         value={chosen?.id ?? ''}

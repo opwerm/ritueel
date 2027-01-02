@@ -22,6 +22,7 @@ import (
 
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/cardreset"
+	"ritueel.id/ritueel/internal/cardtouch"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/handoff"
@@ -269,6 +270,8 @@ type rig struct {
 	// home is the folder that the page of a card reads the list from, and cardOptions gives it simulated cards.
 	home        string
 	cardOptions func(cardreset.Options) cardreset.Options
+	// sides are the passkey sides of the cards, for a test that makes them blink.
+	sides cardtouch.Side
 	// born is set for a person who has no GPG key yet.
 	born bool
 	// the publish part: a world of made-up key servers, the folders of the list and of the public key file, and what a test puts
@@ -531,6 +534,7 @@ func purposed[C any](r *rig, job rootcard.Job, as func(*rootcard.Card) C) func(c
 
 func (r *rig) readers() Readers {
 	return Readers{
+		Touch: r.sides,
 		Watch: func(ctx context.Context, tell func(usbreader.Change)) error {
 			r.mu.Lock()
 			r.tell = tell

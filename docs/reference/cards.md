@@ -459,6 +459,10 @@ The exit codes are those of the other card commands: 0 the card took the PIN; 2 
 - Only the GPG part can be emptied. The yes is the name of the card and, when ritueel does not know a key on it, a second line. A card that holds a key in use, a card that a stopped plan names and a marked card are refused.
 - "Never empty this card" is a mark in your list. To take it away you type the name of the card.
 
+## Make a card blink
+
+*Only the blinking itself was tried on real cards.* `ritueel app` makes a card blink over its passkey part, so that part must be on over USB and your user must be allowed to open the card's `/dev/hidraw*` node, which a Linux desktop with the usual udev rules for security keys gives to the person at the screen. A card that cannot blink is picked with a click in the list.
+
 ## A locked PIN of a root card
 
 *Built, and tried with made-up cards only.* After three wrong PINs a root card is locked: it takes no PIN, also not the right one. **What is unchanged:** the keys are still on the card, and nothing was signed. `ritueel cards unlock CARD` at a terminal gives the card a new PIN with the PUK that the adoption sealed ([record 0003](../decisions/0003-root-cards.md), rules 21 and 23). ritueel never shows the PUK.

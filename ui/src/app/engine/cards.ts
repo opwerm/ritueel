@@ -64,8 +64,23 @@ export interface CardPage {
   said?: CardSaid;
 }
 
+/** What the program says of the cards that blink for a touch, or that blinked last. Each word is the program's. */
+export interface BlinkView {
+  of: 'pick' | 'card' | 'all';
+  on?: boolean;
+  /** The cards that blink. */
+  waits: string[];
+  /** The card that was touched. */
+  found?: string;
+  lines: string[];
+}
+
 /** The acts of the page. Each names the card. The yes itself is typed on the page of ritueel, never here. */
 export type CardAct =
+  | { do: 'blink-pick' }
+  | { do: 'blink-card'; card: string }
+  | { do: 'blink-all' }
+  | { do: 'blink-stop' }
   | { do: 'card-page'; card: string }
   | { do: 'card-name'; card: string; name: string }
   | { do: 'card-mark'; card: string }

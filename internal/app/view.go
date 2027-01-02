@@ -38,6 +38,8 @@ type View struct {
 	Practice *PracticeView `json:"practice,omitempty"`
 	// CardPage is the page of one card, after the person opened it.
 	CardPage *CardPage `json:"cardPage,omitempty"`
+	// Blink is there while cards blink for a touch, and after it until the next act.
+	Blink *BlinkView `json:"blink,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.

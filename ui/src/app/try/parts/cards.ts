@@ -1,5 +1,5 @@
 // The page of one card in "Try it": made-up facts of the made-up cards. Nothing is read, typed or deleted.
-import type { CardPage } from '../../engine/cards';
+import type { BlinkView, CardPage } from '../../engine/cards';
 import type { Machine, TryPart } from '../part';
 import type { MadeCard } from '../world';
 
@@ -7,6 +7,35 @@ export interface CardsWorld {
   page?: CardPage;
   /** The IDs of the cards that are marked "never empty this card". */
   marked: string[];
+  /** The cards that blink, or that blinked last. */
+  blink?: BlinkView;
+}
+
+/** How long it takes until the made-up person touches a card on "Your cards". */
+export const TOUCHED_AFTER = 1_500;
+
+/**
+ * Cards blink. On the list of a step the visitor touches one with the button on its drawing; on "Your cards" a made-up touch
+ * follows by itself.
+ */
+function blink(machine: Machine, of: BlinkView['of'], card?: string) {
+  const state = machine.world.areas.cards;
+  const waits = machine.world.cards.filter((c) => c.plugged && (of === 'pick' ? !c.name : of === 'all' || c.id === card)).map((c) => c.id);
+  if (waits.length < (of === 'pick' ? 2 : 1)) return;
+  const words = {
+    pick: 'Your new cards blink. Touch the one for this step, or choose it in the list.',
+    card: 'The card blinks. Touch it to stop.',
+    all: 'Your cards blink. Touch the one that you want to know.',
+  };
+  const now: BlinkView = { of, on: true, waits, lines: [words[of]] };
+  state.blink = now;
+  machine.changed();
+  if (of === 'pick') return;
+  setTimeout(() => {
+    if (machine.world.areas.cards.blink !== now) return;
+    machine.world.areas.cards.blink = { of, waits: [], found: waits[0], lines: ['You touched this card.'] };
+    machine.changed();
+  }, TOUCHED_AFTER);
 }
 export const freshCards = (): CardsWorld => ({ marked: [] });
 
@@ -54,6 +83,14 @@ const said = (words: string) => ({ said: { words, why: [] } });
 
 export const cards: TryPart = {
   acts: {
+    'blink-pick': (m) => blink(m, 'pick'),
+    'blink-card': (m, { card }) => blink(m, 'card', card),
+    'blink-all': (m) => blink(m, 'all'),
+    'blink-stop': (m) => {
+      if (!m.world.areas.cards.blink) return;
+      delete m.world.areas.cards.blink;
+      m.changed();
+    },
     'card-page': (m, { card }) => show(m, card),
     'card-name': (m, { card, name }) => {
       const made = m.world.cards.find((c) => c.id === card);
@@ -79,5 +116,8 @@ export const cards: TryPart = {
     'card-gpg-on': (m, { card }) => show(m, card),
     'card-empty-yes': (m, { card }) => show(m, card, said(NO_DELETE)),
   },
-  look: (world, view) => (world.areas.cards.page ? { ...view, cardPage: world.areas.cards.page } : view),
+  look: (world, view) => {
+    const { page, blink } = world.areas.cards;
+    return { ...view, ...(page ? { cardPage: page } : {}), ...(blink ? { blink } : {}) };
+  },
 };

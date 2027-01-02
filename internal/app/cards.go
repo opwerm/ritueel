@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/cardfacts"
+	"ritueel.id/ritueel/internal/cardtouch"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/next"
@@ -40,6 +41,8 @@ type Readers struct {
 	HandPIV ceremony.HandPINOpen
 	// DayHand opens the GPG part of a card to test or change a PIN of it by hand. A nil one offers neither.
 	DayHand func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error)
+	// Touch opens the passkey side of a card, over which it blinks and says that it was touched. A nil one is the computer.
+	Touch cardtouch.Side
 }
 
 // RootPINCard is a root card that is open for its PIN and for no other work: a [rootcard.Card].

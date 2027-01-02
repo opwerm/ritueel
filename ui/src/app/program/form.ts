@@ -260,6 +260,10 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'open-keys': {},
   'folder-off-look': { path: text },
   'folder-off': { path: text },
+  'blink-pick': {},
+  'blink-card': { card: text },
+  'blink-all': {},
+  'blink-stop': {},
   'card-page': { card: text },
   'card-name': { card: text, name: text },
   'card-mark': { card: text },
@@ -781,4 +785,5 @@ export const view: Check<App.View> = members<App.View>({
   choose: maybe(chooseView),
   practice: maybe(members<App.PracticeView>({ folders: texts, cards: texts })),
   cardPage: maybe(cardPage),
+  blink: maybe(members<Cards.BlinkView>({ of: word<Cards.BlinkView['of']>({ pick: 1, card: 1, all: 1 }), on: maybe(flag), waits: texts, found: maybe(text), lines: texts })),
 });
