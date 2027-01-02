@@ -143,6 +143,27 @@ func TestTheDayOfNewMainKeysIsHeld(t *testing.T) {
 	}
 }
 
+// The birth waits for the card of the old key: without it no new key is made.
+func TestNewMainKeysWaitForTheCardOfTheOldKey(t *testing.T) {
+	t.Parallel()
+	r := keysOnCards(t)
+	old := r.factsNow().Published
+	r.wish(r.newPair())
+	r.unplug(old)
+	r.walk(func(v View) bool {
+		g := v.Goal
+		return g != nil && g.Open && g.Now.Phase == PhaseCards && slices.Contains(g.Now.Missing, old)
+	})
+	if f := r.factsNow(); f.Published != old || f.Pair != nil {
+		t.Fatalf("a key was made: %q %+v", f.Published, f.Pair)
+	}
+	r.walk(r.over())
+	r.clean()
+	if f := r.factsNow(); f.Published != "root-c" {
+		t.Errorf("the keys: %q; said %q; faults %v", f.Published, r.person.said, r.faults)
+	}
+}
+
 func TestNewMainKeysWaitForTheOldKeyToEnd(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
