@@ -49,7 +49,6 @@ func choosingRootA(t *testing.T, cards ...string) (*rig, View) {
 	t.Helper()
 	r := newRig(t)
 	r.rootCard("strange", rootcardtest.Options{PIN: "hq4tz9"}) // the card of somebody else
-	delete(r.days, serials["strange"])
 	r.start()
 	r.walk(at("new-card", PhasePlug))
 	for _, name := range cards {
@@ -82,7 +81,7 @@ func picked(id string) func(View) bool {
 func (r *rig) take(id string) View {
 	r.t.Helper()
 	r.press(`{"do":"pick","card":"`+id+`"}`, at("new-card", PhaseLook))
-	return r.press(`{"do":"look","look":"","note":""}`, picked(id))
+	return r.press(lookOf(id, "", ""), picked(id))
 }
 
 // stopped is a state in which the card of the step was taken out and nothing is asked of a card.
@@ -171,7 +170,7 @@ func TestAPickedCardThatIsTakenOutStopsTheStep(t *testing.T) {
 				return stopped(v) && v.Goal.Now.Phase == PhasePick && !slices.ContainsFunc(v.Goal.Now.Pick, func(p PickCard) bool { return p.Reading || p.ID == id })
 			})
 			// a late press of the button of the PIN is for nothing
-			_ = r.do(`{"do":"ask","kind":"new-pin"}`)
+			_ = r.do(pinOf(id))
 			if n := r.person.count("Choose the PIN of root-a"); n != 0 {
 				t.Errorf("a PIN was asked for another card: %+v", v.Goal.Now)
 			}
@@ -187,8 +186,8 @@ func TestTheOnlyCardThatIsSwappedIsNotTaken(t *testing.T) {
 	r.start()
 	r.walk(at("new-card", PhasePlug))
 	r.plug("root-a")
-	r.wait(at("new-card", PhaseLook))
-	r.press(`{"do":"look","look":"","note":""}`, at("new-card", PhasePIN))
+	v := r.wait(at("new-card", PhaseLook))
+	r.press(lookOf(v.Goal.Now.Fresh, "", ""), at("new-card", PhasePIN))
 	r.swap("root-a", "root-b")
 	r.wait(func(v View) bool { return picks(1)(v) && stopped(v) })
 	r.unwritten("root-b")
@@ -205,7 +204,7 @@ func TestACardTakenOutWhileItsPINIsTypedIsNotWritten(t *testing.T) {
 		}
 		return "", nil, false
 	}
-	r.press(`{"do":"ask","kind":"new-pin"}`, func(v View) bool { return stopped(v) && v.Goal.Now.Phase == PhasePick })
+	r.press(pinOf(id), func(v View) bool { return stopped(v) && v.Goal.Now.Phase == PhasePick })
 	r.person.instead = nil
 	r.plug("root-a")
 	r.unwritten("root-a", "root-b")
@@ -245,7 +244,10 @@ func TestAStepThatStoppedAsksForItsOwnCardAlone(t *testing.T) {
 	r.plug("day-a")
 	r.plug("day-b")
 	from := len(r.states)
-	r.walk(at("new-card", PhasePlug, func(n Now) bool { return len(n.Missing) == 0 }))
+	// the two other cards are new, so the next step has a list of them
+	r.walk(func(v View) bool {
+		return at("new-card", PhasePick)(v) && v.Goal.Steps[v.Goal.At].(*NewCardStep).Card == "root-b"
+	})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, v := range r.states[from:] {
@@ -309,24 +311,24 @@ func TestHowACardLooksIsAskedOnceAndKept(t *testing.T) {
 	}
 	holdView(t, "card-look", v)
 	r.unwritten("root-a")
-	r.refused(window.ErrNotNow, `{"do":"ask","kind":"new-pin"}`)
+	r.refused(window.ErrNotNow, pinOf(id))
 	// back, and again: nothing was said, so it is asked again
 	r.press(`{"do":"pick","card":""}`, picks(2))
 	r.press(`{"do":"pick","card":"`+id+`"}`, at("new-card", PhaseLook))
-	r.press(`{"do":"look","look":"Polka Green","note":""}`, picked(id))
+	r.press(lookOf(id, "Polka Green", ""), picked(id))
 	r.press(`{"do":"pick","card":""}`, picks(2))
 	// it is not asked again, and can be changed
 	r.press(`{"do":"pick","card":"`+id+`"}`, picked(id))
 	r.press(`{"do":"pick","card":""}`, picks(2))
 	r.press(`{"do":"pick","card":"`+id+`","change":true}`, at("new-card", PhaseLook))
-	r.press(`{"do":"look","look":"","note":"in the laptop"}`, picked(id))
+	r.press(lookOf(id, "", "in the laptop"), picked(id))
 	if b, _ := r.keeper.Read(); b.Looks[openpgpapp.Serial(serials["root-a"])] != (Look{Note: "in the laptop"}) {
 		t.Errorf("kept: %+v", b.Looks)
 	}
 	// the card gets its name and keeps its look, which then stands on its card and in no file of the keys
 	r.press(`{"do":"pick","card":""}`, picks(2))
 	r.press(`{"do":"pick","card":"`+id+`","change":true}`, at("new-card", PhaseLook))
-	r.press(`{"do":"look","look":"Polka Green","note":""}`, picked(id))
+	r.press(lookOf(id, "Polka Green", ""), picked(id))
 	v = r.walk(finished)
 	if v.Label("root-a") != "root-a (Polka Green)" {
 		t.Errorf("the label: %q of %+v", v.Label("root-a"), v.Cards)

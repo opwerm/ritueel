@@ -288,11 +288,7 @@ func (b *bundleLook) dueCards() []thing {
 	}
 	for _, l := range b.res.Lost {
 		if l.HoldsKey || len(l.Delegations) > 0 {
-			name := "with serial " + l.Serial
-			if l.Card != "" {
-				name = l.Card
-			}
-			out = append(out, thing{code: leftLostCard, object: l.Card, next: nextStatus, words: "The keys of the card " + jsonset.Escape(name) + " are revoked, and something is left to do about that card."})
+			out = append(out, thing{code: leftLostCard, object: l.Card, next: nextStatus, words: "The keys of the card " + cardName(l.Card) + " are revoked, and something is left to do about that card."})
 		}
 	}
 	return out

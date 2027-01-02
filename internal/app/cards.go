@@ -126,6 +126,9 @@ type seat struct {
 	// asked is true when the card was read, or will not be read any more. tried is true once it was asked, also when
 	// it was busy.
 	asked, tried bool
+	// failed is true for a card that could not be read: nobody knows which one it is. A key that says that it has no serial
+	// number, and a card that was pulled out while it was asked, are none.
+	failed bool
 	// who is what the card said of itself, zero when it said nothing.
 	who mgmtapp.Identity
 }
@@ -249,7 +252,7 @@ func (t *table) ask(s *seat) (again bool) {
 	case errors.Is(err, usbreader.ErrBusy), errors.Is(err, usbreader.ErrNoPermission):
 		again = true
 	default:
-		s.asked = true
+		s.asked, s.failed = true, !isAny(err, mgmtapp.ErrNoSerial, usbreader.ErrUnplugged, usbreader.ErrReplaced)
 	}
 	t.mu.Unlock()
 	t.moved()
@@ -270,6 +273,14 @@ func (t *table) plugged() []seat {
 // here reports whether the card is plugged in.
 func (t *table) here(serial openpgpapp.Serial) bool {
 	return slices.ContainsFunc(t.plugged(), func(s seat) bool { return s.serial == serial && serial != 0 })
+}
+
+// lacks reports whether the card said that it does not have the application, or that it is switched off over USB. A card that
+// says nothing of its applications lacks none.
+func (t *table) lacks(serial openpgpapp.Serial, app mgmtapp.Apps) bool {
+	return slices.ContainsFunc(t.plugged(), func(s seat) bool {
+		return s.serial == serial && serial != 0 && s.who.HasUSB && s.who.USB.Supported&s.who.USB.Enabled&app == 0
+	})
 }
 
 // idOf is the ID of a card for the page, which it keeps when it is pulled out and put back.

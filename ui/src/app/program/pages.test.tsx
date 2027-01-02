@@ -66,8 +66,11 @@ describe('a question on the page of the program', () => {
   });
 
   it('sends which question it was and nothing else, or what the passphrase opens', () => {
-    const acts: Act[] = ASKS.map(actOf);
+    const acts: Act[] = ASKS.map((ask) => actOf(ask, 'c7'));
     expect(acts[0]).toEqual({ do: 'continue' });
+    // The card that the page shows, so that a late press gives its PIN to no other one. No other question names a card.
+    expect(acts[3]).toEqual({ do: 'ask', kind: 'new-pin', card: 'c7' });
+    expect(JSON.stringify(acts).match(/c7/g)).toHaveLength(1);
     expect(acts[7]).toEqual({ do: 'ask', kind: 'send', id: 'me/main' });
     for (const act of acts) expect(form.act(act)).toBeUndefined();
     expect(JSON.stringify(acts)).not.toMatch(/root-|day-a|shortest/);

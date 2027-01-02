@@ -3,11 +3,13 @@
 import type { Act, Ask, PinWanted } from '../engine/types';
 import { list, pinName } from '../lib/words';
 
-/** What the button sends. No act holds an answer, and none is a yes. */
-export function actOf(ask: Ask): Act {
+/** What the button sends. No act holds an answer, and none is a yes. `fresh` is the new card that the page shows. */
+export function actOf(ask: Ask, fresh?: string): Act {
   switch (ask.kind) {
     case 'open':
       return ask.then;
+    case 'new-pin':
+      return { do: 'ask', kind: ask.kind, card: fresh };
     case 'send':
       return { do: 'ask', kind: ask.kind, id: ask.id };
     default:

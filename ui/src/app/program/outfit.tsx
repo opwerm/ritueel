@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Link from '@mui/material/Link';
 import { Mark } from '../draw/marks';
-import { useEngine, type Outfit, type QuestionProps } from '../engine/context';
+import { useEngine, useView, type Outfit, type QuestionProps } from '../engine/context';
 import type { LinkName } from '../engine/types';
 import { useBarHeight } from '../lib/bar';
 import { useHash } from '../lib/route';
@@ -15,6 +15,7 @@ import type { ProgramEngine, Trouble } from './engine';
 
 function Question({ ask, go, children }: QuestionProps) {
   const engine = useEngine();
+  const fresh = useView().goal?.now.fresh;
   const says = saysOf(ask);
   return (
     <>
@@ -25,7 +26,7 @@ function Question({ ask, go, children }: QuestionProps) {
         </div>
       )}
       <Actions close>
-        <Button tone="main" onClick={() => void engine.act(actOf(ask))}>
+        <Button tone="main" onClick={() => void engine.act(actOf(ask, fresh))}>
           {buttonOf(ask, go)}
         </Button>
         {children}

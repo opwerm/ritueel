@@ -81,13 +81,19 @@ func CheckWords(words string) error {
 	if words != strings.TrimSpace(words) || strings.Contains(words, "  ") {
 		return errors.New("the words about a card have no space at their start or end, and no two spaces in a row")
 	}
-	if strings.ContainsFunc(words, func(r rune) bool { return !unicode.IsPrint(r) }) {
+	if strings.ContainsFunc(words, func(r rune) bool { return !unicode.IsPrint(r) || blank(r) }) {
 		return errors.New("the words about a card have only characters that can be seen")
 	}
 	if wordsSerial.MatchString(words) {
 		return errors.New("the words about a card have no six digits in a row: that could be a serial number")
 	}
 	return nil
+}
+
+// blank says whether r prints as nothing although Unicode counts it as a letter or a sign: the fillers of Hangul (U+115F,
+// U+1160, U+3164, U+FFA0) and the others of their kind, and the empty pattern of Braille (U+2800).
+func blank(r rune) bool {
+	return r == '\u2800' || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
 
 // Colours are the colours that a card can have, in the order in which they are given out.
@@ -185,18 +191,20 @@ func (l *List) check() error {
 		return errors.New("it has more folders than a list can hold")
 	}
 	serials := map[string]bool{}
-	for _, c := range l.Cards {
+	for i, c := range l.Cards {
+		// A person reads these words, so they say the place in the list and no serial number.
+		n := i + 1
 		switch {
 		case c.Serial == "" || wanted.SerialKey(c.Serial) != c.Serial:
-			return errors.New("a card has no serial number that ritueel can read")
+			return fmt.Errorf("card %d of the list has no serial number that ritueel can read", n)
 		case serials[c.Serial]:
-			return fmt.Errorf("the card with serial %s is in the list twice", c.Serial)
+			return fmt.Errorf("card %d of the list is in it twice", n)
 		case c.Name != "" && wanted.ValidName(c.Name) != nil:
-			return fmt.Errorf("the name of the card with serial %s is not a name of a card", c.Serial)
+			return fmt.Errorf("the name of card %d of the list is not a name of a card", n)
 		case c.Colour != "" && !slices.Contains(Colours(), c.Colour):
-			return fmt.Errorf("the card with serial %s has a colour that ritueel does not know", c.Serial)
+			return fmt.Errorf("card %d of the list has a colour that ritueel does not know", n)
 		case CheckWords(c.Look) != nil || CheckWords(c.Note) != nil:
-			return fmt.Errorf("the look or the note of the card with serial %s is not one that ritueel wrote", c.Serial)
+			return fmt.Errorf("the look or the note of card %d of the list is not one that ritueel wrote", n)
 		}
 		serials[c.Serial] = true
 	}

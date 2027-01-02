@@ -141,6 +141,15 @@ type act struct {
 	profiles map[string]string
 }
 
+// ofCard reports whether the act is about the card that now shows. The look and the PIN of a new card name the card of the
+// page on which they were pressed, so a press on an old page does nothing to another card.
+func (a act) ofCard(now Now) bool {
+	if a.word == actLook || a.word == asks(AskNewPIN) {
+		return a.card != "" && a.card == now.Fresh
+	}
+	return true
+}
+
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
 func readAct(m window.Message) (act, error) {
 	word, err := m.Word("do")
@@ -339,13 +348,14 @@ func readAct(m window.Message) (act, error) {
 	case actLook:
 		var in struct {
 			Do   string `json:"do"`
+			Card string `json:"card"`
 			Look string `json:"look"`
 			Note string `json:"note"`
 		}
 		if err := m.Read(&in); err != nil {
 			return a, err
 		}
-		a.look = Look{Name: in.Look, Note: in.Note}
+		a.card, a.look = in.Card, Look{Name: in.Look, Note: in.Note}
 		return a, errors.Join(owners.CheckWords(in.Look), owners.CheckWords(in.Note))
 	case actCardPlaced, actUnlock, actUseSave, actCardUsed, actCardUseLater:
 		var in struct {
@@ -376,8 +386,13 @@ func readAct(m window.Message) (act, error) {
 			Do   string `json:"do"`
 			Kind string `json:"kind"`
 			ID   string `json:"id"`
+			Card string `json:"card"`
 		}
 		err := m.Read(&in)
+		if in.Card != "" && in.Kind != AskNewPIN {
+			err = errors.Join(err, fmt.Errorf("%w: only the question for a new PIN names a card", window.ErrMessage))
+		}
+		a.card = in.Card
 		if a.word = asks(in.Kind); in.ID != "" { // the key of a "send", which no goal of this package asks
 			a.word += ":" + in.ID
 		}

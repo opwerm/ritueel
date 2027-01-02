@@ -44,6 +44,7 @@ type view struct {
 	Kind          string // form, plan, step, stop or quiet
 	Title, Button string
 	Lines         []string
+	Digits        string // the last digits of the number on the card of a new PIN
 	Fields        []fieldView
 	Reason        string // why there is no field
 	Rest          int64  // for how many milliseconds no key may be pressed before the quiet page says so, or 0
@@ -107,7 +108,7 @@ func (d *Desk) page() (File, bool) {
 			number, v.Rest = "", 0
 		}
 	case aForm:
-		v = view{Kind: "form", Button: shownAs(d.form.button), Title: shownAs(d.form.title), Lines: escape(d.form.lines)}
+		v = view{Kind: "form", Button: shownAs(d.form.button), Title: shownAs(d.form.title), Lines: escape(d.form.lines), Digits: shownAs(d.form.digits)}
 		for i, f := range d.form.fields {
 			v.Fields = append(v.Fields, f.view(i))
 		}

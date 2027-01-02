@@ -44,6 +44,12 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 		if open {
 			continue
 		}
+		if w.c.wantsStop() { // said to a question of the goal
+			return Done{}, w.stop(ctx)
+		}
+		if v.Goal.Now.Answered { // the goal works on the answer, and the next state says what it wants then
+			continue
+		}
 		switch {
 		case v.Choose != nil:
 			err = w.choose(ctx, v.Choose)
@@ -175,7 +181,10 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPassphrase:
 		return w.ask(ctx, "Next you choose the passphrase.", now.Ask.Kind)
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPIN:
-		return w.ask(ctx, w.picked(ctx, now.Fresh)+"Next you choose its PIN.", now.Ask.Kind)
+		if _, err := w.enter(ctx, w.picked(ctx, now.Fresh)+"Next you choose its PIN. Press Enter, or type stop."); err != nil {
+			return err
+		}
+		return w.act(ctx, `{"do":"ask","kind":"`+now.Ask.Kind+`","card":"`+now.Fresh+`"}`)
 	case now.Ask != nil:
 		w.cloudSure(step)
 		return w.ask(ctx, "Next the plan of this step is shown.", now.Ask.Kind)

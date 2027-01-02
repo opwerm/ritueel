@@ -5,6 +5,7 @@ import { labelOf, touchWords } from '../../lib/cardwords';
 import { drawn, wordsOf } from '../../testkit';
 import { createTryEngine } from '../../try/engine';
 import { goTo, person, WANT } from '../../try/testkit';
+import { wrongWords } from './LookCard';
 
 afterEach(() => vi.useRealTimers());
 
@@ -41,6 +42,27 @@ describe('how a card looks', () => {
     expect(page).toContain('www.yubico.com/product/yubistyle-covers-usb-a-c-nfc/');
     expect(page).toContain('www.yubico.com/product/yubistyle-covers-usb-c/');
     expect(page).toContain('not connected with the shop');
+  });
+
+  it('takes no words that print as nothing', () => {
+    for (const blank of ['\u115f', '\u1160', '\u2800', '\u3164', '\uffa0']) expect(wrongWords(`desk${blank}`), blank.codePointAt(0)?.toString(16)).toBe('Use only characters that can be seen.');
+    expect(wrongWords('the drawer \u00e9')).toBeUndefined();
+  });
+
+  it('says in the list why a card cannot be picked, also of one that is busy or cannot be read', () => {
+    const view = asked('full');
+    const [card] = view.cards;
+    if (!view.goal || !card) throw new Error('there is no card');
+    const busy = 'Another program uses this card, or it is not ready yet.';
+    const unread = 'ritueel could not read this card. Take it out and put it in again.';
+    const cards = ['a', 'b', 'c', 'd'].map((id) => ({ ...card, id, name: '', plugged: true }));
+    const pick = [{ id: 'a' }, { id: 'b', reading: true }, { id: 'c', reading: true, why: busy }, { id: 'd', why: unread }];
+    const html = drawn({ ...view, cards, goal: { ...view.goal, now: { phase: 'pick', pick } } });
+    const page = wordsOf(html);
+    expect(page).toContain('Reading the card...');
+    expect(page).toContain(`Cannot be picked yet. ${busy}`);
+    expect(page).toContain(`Cannot be picked. ${unread}`);
+    expect(html.match(/<input[^>]*type="radio"[^>]*>/g)?.filter((one) => one.includes('disabled'))).toHaveLength(3);
   });
 
   it('says a card with its look, and a touch by its shape', () => {

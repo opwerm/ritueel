@@ -18,7 +18,7 @@ const pickable = (p: PickCard) => !p.reading && !p.inUse && !p.why;
 
 /** What is said about a box that cannot be picked, or that was just put back. */
 function state(p: PickCard): string {
-  if (p.reading) return 'Reading the card...';
+  if (p.reading) return p.why ? `Cannot be picked yet. ${p.why}` : 'Reading the card...';
   if (p.inUse) return `Cannot be picked: in use as ${p.inUse}.`;
   if (p.why) return `Cannot be picked. ${p.why}`;
   return p.back ? 'Just put back.' : '';

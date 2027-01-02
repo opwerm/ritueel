@@ -342,13 +342,29 @@ func (r *rig) oldKey(name string) {
 	r.places.set(Spot{Name: "old-key.gpg", Path: path})
 }
 
+// rootCard and dayCard give the named card a new PIV part and a new OpenPGP part. A card has both, and the other one is that
+// of the factory when the test says nothing of it.
 func (r *rig) rootCard(name string, o rootcardtest.Options) {
+	r.pivPart(name, o)
+	if r.days[serials[name]] == nil {
+		r.gpgPart(name, openpgpcardtest.Options{})
+	}
+}
+
+func (r *rig) dayCard(name string, o openpgpcardtest.Options) {
+	r.gpgPart(name, o)
+	if r.roots[serials[name]] == nil {
+		r.pivPart(name, rootcardtest.Options{})
+	}
+}
+
+func (r *rig) pivPart(name string, o rootcardtest.Options) {
 	o.Serial = serials[name]
 	r.roots[o.Serial] = rootcardtest.New(r.t, o)
 	r.mg[o.Serial] = mgmtcardtest.New(mgmtcardtest.Options{Serial: o.Serial})
 }
 
-func (r *rig) dayCard(name string, o openpgpcardtest.Options) {
+func (r *rig) gpgPart(name string, o openpgpcardtest.Options) {
 	n := serials[name]
 	d := &dayModel{t: r.t, maker: r.maker, number: int64(n), created: map[openpgpcardtest.Slot]time.Time{}, touch: map[openpgpcardtest.Slot]byte{}, there: true}
 	o.Serial = openpgpapp.Serial(n).String()
@@ -436,6 +452,9 @@ func (r *rig) root(ctx context.Context, serial uint32, row int, job rootcard.Job
 func (r *rig) day(serial openpgpapp.Serial) (*openpgpapp.Session, error) {
 	if err := r.found(uint32(serial)); err != nil {
 		return nil, err
+	}
+	if r.days[uint32(serial)] == nil {
+		return nil, fmt.Errorf("rig: the card has no part for GPG keys")
 	}
 	return openpgpapp.Open(&dayWire{Transport: r.days[uint32(serial)].model.Transport(), k: r.days[uint32(serial)]}, serial, openpgpapp.Options{})
 }
@@ -795,6 +814,13 @@ func (r *rig) walk(until func(View) bool) View {
 	return View{}
 }
 
+// pinOf and lookOf are the acts on the pages of the PIN and of the look of the new card with the ID.
+func pinOf(id string) string { return `{"do":"ask","kind":"new-pin","card":"` + id + `"}` }
+
+func lookOf(id, look, note string) string {
+	return `{"do":"look","card":"` + id + `","look":"` + look + `","note":"` + note + `"}`
+}
+
 // react does the one thing that the page asks for. A state can be old by then, so an act that comes too late is nothing.
 func (r *rig) react(v View) {
 	r.t.Helper()
@@ -834,10 +860,12 @@ func (r *rig) react(v View) {
 		act(`{"do":"again"}`)
 	case r.born && step.base().Kind == StepOldKey && now.Phase == PhaseForm: // before the question of the passphrase
 		act(`{"do":"old-key-none"}`)
+	case now.Ask != nil && now.Ask.Kind == AskNewPIN:
+		act(pinOf(now.Fresh))
 	case now.Ask != nil:
 		act(`{"do":"ask","kind":"` + now.Ask.Kind + `"}`)
 	case now.Phase == PhaseLook:
-		act(`{"do":"look","look":"","note":""}`)
+		act(lookOf(now.Fresh, "", ""))
 	case now.Phase == PhasePick:
 		if i := slices.IndexFunc(now.Pick, pickable); i >= 0 {
 			act(`{"do":"pick","card":"` + now.Pick[i].ID + `"}`)

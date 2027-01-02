@@ -86,8 +86,9 @@ export async function playProgram({ made = createTryEngine(), files }: { made?: 
   }
 
   /** The question that the person sees and pressed. */
-  function onScreen({ kind, id }: Extract<Act, { do: 'ask' }>): Ask | undefined {
+  function onScreen({ kind, id, card }: Extract<Act, { do: 'ask' }>): Ask | undefined {
     const { goal, publish = [] } = engine.view();
+    if (kind === 'new-pin' && card !== goal?.now.fresh) return undefined;
     if (kind === 'send') return publish.find((facts) => facts.id === id)?.ask;
     return goal?.open && goal.now.ask?.kind === kind ? goal.now.ask : undefined;
   }

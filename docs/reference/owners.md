@@ -56,7 +56,7 @@ A card:
 | `look` | The name of the cover on the card, as you picked it. Absent when you said none. |
 | `note` | Your own words about the card. Absent when you said none. |
 
-`look` and `note` are each 1 to 30 characters that can be seen, with single spaces inside and no six digits in a row. They help you to tell your cards apart and prove nothing ([record 0038](../decisions/0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md)). You say them when a new card is set up, or with `ritueel cards look NAME`. A card can have them without a name. They do not come back when the list is built again.
+`look` and `note` are each 1 to 30 characters that can be seen, with single spaces inside and no six digits in a row. A character that prints as nothing, such as U+3164 or U+2800, is refused. What is wrong with a card of the list is said by its place in the list, such as "card 2 of the list", and never by its serial number. They help you to tell your cards apart and prove nothing ([record 0038](../decisions/0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md)). You say them when a new card is set up, or with `ritueel cards look NAME`. A card can have them without a name. They do not come back when the list is built again.
 
 ## When something is wrong
 

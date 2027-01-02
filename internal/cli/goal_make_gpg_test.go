@@ -62,8 +62,12 @@ type mgComputer struct {
 	day    *crCard
 	// second is the card day-b, nil while the computer has none.
 	second *crCard
-	// spare are the OpenPGP parts of the root cards, for a test that looks at both parts of a card.
-	spare map[uint32]*crCard
+	// spare are the OpenPGP parts of the root cards. A card has both parts: one that no test set is that of a new card, and
+	// it is made when it is looked at. others guards the making.
+	spare  map[uint32]*crCard
+	others sync.Mutex
+	// firmware is what a card says of itself when it is asked which one it is, by its serial number.
+	firmware map[uint32][3]byte
 	// cardPIN answers "the PIN of your card" where it is not a day-to-day card, as at the renewal of a company's root.
 	cardPIN string
 
@@ -224,7 +228,14 @@ func (m *mgComputer) root(ctx context.Context, serial uint32, row int, job rootc
 	if m.at(mgPort(serial)) == 0 {
 		return nil, usbreader.ErrUnplugged
 	}
-	o := m.roots[serial].Options(job)
+	m.others.Lock()
+	part := m.roots[serial]
+	if part == nil {
+		part = rootcardtest.New(m.t, rootcardtest.Options{Serial: serial})
+		m.roots[serial] = part
+	}
+	m.others.Unlock()
+	o := part.Options(job)
 	o.Serial = serial
 	if row != 0 {
 		o.Row = row
@@ -270,11 +281,20 @@ func mgOpener[C any](m *mgComputer, job rootcard.Job, as func(*rootcard.Card) C)
 
 func (m *mgComputer) dayCard(serial openpgpapp.Serial, o openpgpapp.Options) (*openpgpapp.Session, error) {
 	card := map[uint32]*crCard{mgSerials["day-a"]: m.day, mgSerials["day-b"]: m.second}[uint32(serial)]
-	if card == nil {
-		card = m.spare[uint32(serial)]
-	}
-	if m.at(mgPort(uint32(serial))) == 0 || card == nil {
+	if m.at(mgPort(uint32(serial))) == 0 {
 		return nil, usbreader.ErrUnplugged
+	}
+	if card == nil {
+		m.others.Lock()
+		if card = m.spare[uint32(serial)]; card == nil {
+			// not with crNewCard: that changes the made-up maker, and the attestations of day-a would chain to no maker
+			card = &crCard{t: m.t, model: openpgpcardtest.New(openpgpcardtest.Options{Serial: fmt.Sprint(uint32(serial)), UserPIN: "123456", AdminPIN: stFactory}), pin: stFactory}
+			if m.spare == nil {
+				m.spare = map[uint32]*crCard{}
+			}
+			m.spare[uint32(serial)] = card
+		}
+		m.others.Unlock()
 	}
 	return openpgpapp.Open(&crWire{Transport: card.model.Transport(), k: card}, serial, o)
 }
@@ -304,7 +324,7 @@ func (m *mgComputer) computer() *goalterm.Computer {
 			},
 			Identify: func(p usbreader.Plug) (mgmtapp.Identity, error) {
 				if serial := m.at(p.Port); serial != 0 {
-					return mgmtapp.Identity{Serial: openpgpapp.Serial(serial)}, nil
+					return mgmtapp.Identity{Serial: openpgpapp.Serial(serial), Firmware: m.firmware[serial]}, nil
 				}
 				return mgmtapp.Identity{}, usbreader.ErrUnplugged
 			},
@@ -585,7 +605,7 @@ func mgMake(t *testing.T, m *mgComputer, say func(string) (string, bool), args .
 }
 
 // mgRun runs a goal command on the computer with the person at its terminal.
-func mgRun(t *testing.T, m *mgComputer, p *mgPerson, term *mgTerm, args []string) result {
+func mgRun(t *testing.T, m *mgComputer, p io.ReadWriter, term *mgTerm, args []string) result {
 	t.Helper()
 	return adRun(t, func(e *Env) {
 		e.Goals, e.Home, e.Terminal, e.Stdin, e.StdinIsTerminal, e.Now = m.computer(), m.home, term, p, true, m.clock

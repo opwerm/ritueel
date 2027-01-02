@@ -122,7 +122,10 @@ describe('a new card', () => {
     const [, second] = plugged();
     void me.engine.act({ do: 'pick', card: second?.id ?? '' });
     expect(me.goal().now).toMatchObject({ phase: 'look', fresh: second?.id, chose: true });
-    void me.engine.act({ do: 'look', look: 'Red', note: 'desk' });
+    // What is said of another card than the one of the page is not taken.
+    void me.engine.act({ do: 'look', card: plugged()[0]?.id ?? '', look: 'Red', note: 'desk' });
+    expect(me.goal().now.phase).toBe('look');
+    void me.engine.act({ do: 'look', card: second?.id ?? '', look: 'Red', note: 'desk' });
     expect(me.goal().now).toMatchObject({ phase: 'pin', fresh: second?.id });
     expect(plugged()[1]).toMatchObject({ look: 'Red', note: 'desk' });
     void me.engine.act({ do: 'pick', card: '' });

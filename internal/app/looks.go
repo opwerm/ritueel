@@ -1,6 +1,9 @@
 package app
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // How a card looks is what the person said of it: the name of the cover on it, or their own words. It is shown beside the
 // name of the card, and nothing is decided by it. The page draws the covers (ui/src/app/draw/covers.tsx) and has the same
@@ -36,6 +39,30 @@ func Label(name string, look Look) string {
 		return name + " (" + look.Note + ")"
 	}
 	return name
+}
+
+// formWords are the size and the plug of a card by the words of [Card].Form.
+var formWords = map[string]string{
+	"a": "full size, USB-A", "a-nano": "small (Nano), USB-A", "c": "full size, USB-C", "c-nano": "small (Nano), USB-C",
+	"c-lightning": "USB-C and Lightning", "a-bio": "YubiKey Bio, USB-A", "c-bio": "YubiKey Bio, USB-C",
+}
+
+// FormText is the size and the plug of a card in words, by the word of [Card].Form. "" is a form that nobody knows.
+func FormText(form string) string { return formWords[form] }
+
+// Words tell one plugged card from the others: its look, the person's own words, its size and plug, its firmware. They
+// hold no digit of its number, which is for the window only, so they can go to a terminal.
+func (c Card) Words() string {
+	var parts []string
+	for _, said := range []string{c.Look, c.Note, FormText(c.Form)} {
+		if said != "" {
+			parts = append(parts, said)
+		}
+	}
+	if c.Firmware != "" {
+		parts = append(parts, "firmware "+c.Firmware)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // Label is the label of the card with the name, and the name alone for a card that the view does not know.

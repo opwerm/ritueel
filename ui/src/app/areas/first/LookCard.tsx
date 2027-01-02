@@ -16,8 +16,9 @@ import { T } from '../../ui/T';
 const MAX = 30;
 
 /** What is wrong with words about a card. The program refuses the same (internal/owners). */
-function wrongWords(words: string): string | undefined {
+export function wrongWords(words: string): string | undefined {
   if ([...words].length > MAX) return `At most ${MAX} characters.`;
+  if (/[\u115f\u1160\u2800\u3164\uffa0]/.test(words)) return 'Use only characters that can be seen.';
   if (/[0-9]{6}/.test(words)) return 'No six digits in a row: that could be a serial number.';
   return undefined;
 }
@@ -49,7 +50,8 @@ const Choice = ({ value, label, swatch }: { value: string; label: string; swatch
 export function LookCard({ thing, now }: { thing: Thing; now: Now }) {
   const engine = useEngine();
   const { cards } = useView();
-  const card: Card | undefined = cards.find((c) => c.id === now.fresh);
+  const shown = now.fresh ?? '';
+  const card: Card | undefined = cards.find((c) => c.id === shown);
   const [look, setLook] = useState(card?.look ?? '');
   const [note, setNote] = useState(card?.note ?? '');
   const [wrong, setWrong] = useState<string>();
@@ -60,7 +62,7 @@ export function LookCard({ thing, now }: { thing: Thing; now: Now }) {
     const words = note.trim().replace(/\s+/g, ' ');
     const problem = wrongWords(words);
     setWrong(problem);
-    if (!problem) void engine.act({ do: 'look', look, note: words });
+    if (!problem) void engine.act({ do: 'look', card: shown, look, note: words });
   }
 
   return (
@@ -91,7 +93,7 @@ export function LookCard({ thing, now }: { thing: Thing; now: Now }) {
           <Button type="submit" tone="main">
             Save and choose the PIN
           </Button>
-          <Button onClick={() => void engine.act({ do: 'look', look: '', note: '' })}>Skip</Button>
+          <Button onClick={() => void engine.act({ do: 'look', card: shown, look: '', note: '' })}>Skip</Button>
           {now.chose && <Button onClick={() => void engine.act({ do: 'pick', card: '' })}>Back to the cards</Button>}
         </Actions>
       </form>

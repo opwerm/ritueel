@@ -55,7 +55,7 @@ func (w *walker) look(ctx context.Context, v app.View) error {
 			w.c.say("Those words cannot be kept: %s.", err)
 			continue
 		}
-		act, err := json.Marshal(map[string]string{"do": "look", "look": said.Name, "note": said.Note})
+		act, err := json.Marshal(map[string]string{"do": "look", "card": v.Goal.Now.Fresh, "look": said.Name, "note": said.Note})
 		if err != nil {
 			return err
 		}

@@ -484,6 +484,38 @@ func TestThePageShowsHostileTextAsText(t *testing.T) {
 	take(t, end)
 }
 
+// The page of a new PIN is the yes of the person, so it shows the end of the number that is printed on the card.
+func TestThePageOfANewPINShowsTheDigitsOfTheCard(t *testing.T) {
+	d, s := newScreen(t)
+	q := newRootPIN
+	q.Digits = "0101"
+	end := chooseOf(t.Context(), d, q)
+	number := take(t, s.shown)
+	if text := s.last(); !strings.Contains(text, "The number on the card ends with <strong>0101</strong>.") {
+		t.Errorf("the page does not show the digits: %s", text)
+	}
+	d.say(number, "no")
+	take(t, end)
+
+	end = chooseOf(t.Context(), d, newRootPIN)
+	number = take(t, s.shown)
+	if strings.Contains(s.last(), "The number on the card") {
+		t.Error("the page speaks of digits that nobody gave")
+	}
+	d.say(number, "no")
+	take(t, end)
+
+	q.Digits = "01<b>"
+	if _, err := d.Choose(t.Context(), q); !errors.Is(err, ErrInvalid) {
+		t.Errorf("digits that are none: %v", err)
+	}
+	p := newPassphrase
+	p.Digits = "0101"
+	if _, err := d.Choose(t.Context(), p); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a passphrase with digits of a card: %v", err)
+	}
+}
+
 func TestNoNameLooksLikeAnother(t *testing.T) {
 	seen := map[string]string{}
 	for _, name := range []string{

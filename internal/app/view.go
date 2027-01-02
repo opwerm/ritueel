@@ -114,11 +114,13 @@ type PickCard struct {
 	ID string `json:"id"`
 	// InUse is the name of a card that is in use.
 	InUse string `json:"inUse,omitempty"`
-	// Why says why ritueel cannot use the card.
+	// Why says why ritueel cannot use the card, and beside Reading why it did not say yet which it is.
 	Why string `json:"why,omitempty"`
 	// Reading is a card that did not say yet which it is, and Back one that was pulled out and put back last.
 	Reading bool `json:"reading,omitempty"`
 	Back    bool `json:"back,omitempty"`
+	// Failed is a card that gave an error when it was asked which one it is. The page has the words of Why for it.
+	Failed bool `json:"-"`
 }
 
 // Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, a day-to-day card
@@ -403,6 +405,9 @@ type Now struct {
 	Keyring *KeyringNow `json:"keyring,omitempty"`
 	Cloud   *CloudNow   `json:"cloud,omitempty"`
 	Signing *SigningNow `json:"signing,omitempty"`
+	// Answered is true once the person did what this state waited for, until the step says what it wants next. The front at a
+	// terminal asks nothing for such a state. The page has no need of it: its buttons do nothing then.
+	Answered bool `json:"-"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.
