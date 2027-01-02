@@ -87,6 +87,23 @@ func put(w *fsx.Writer, dir, rel, text string) error {
 	return syncDir(filepath.Join(dir, at))
 }
 
+// putOf gives the put for the wanted files of a card. When the files name the card with this serial number already, a file that is
+// there stays as it is, also one that the person changed, and only one that is missing is written.
+func putOf(w *fsx.Writer, dir, name string, serial openpgpapp.Serial) func(rel, text string) error {
+	old, err := fsx.ReadFile(w.FS, cardPath(name))
+	named := false
+	if err == nil {
+		card, err := wanted.ParseCard(name, old)
+		named = err == nil && card.SerialKey() == wanted.SerialKey(serial.String())
+	}
+	return func(rel, text string) error {
+		if named && exists(filepath.Join(dir, filepath.FromSlash(rel))) {
+			return nil
+		}
+		return put(w, dir, rel, text)
+	}
+}
+
 var errNotWritten = errors.New("app: a wanted file could not be written")
 
 // syncDir makes the new name of a file last.
@@ -178,7 +195,7 @@ func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, n
 		kind = wanted.CardRehearsal
 	}
 	return change(dir, func(w *fsx.Writer) error {
-		if err := put(w, dir, cardPath(name), cardText(serial, kind, "piv")); err != nil {
+		if err := putOf(w, dir, name, serial)(cardPath(name), cardText(serial, kind, "piv")); err != nil {
 			return err
 		}
 		return editRoot(w, dir, func(text string) (string, error) {
@@ -260,7 +277,7 @@ func wantStandbyCard(dir, name string, serial openpgpapp.Serial, f *Facts, p per
 		kind = wanted.CardRehearsal
 	}
 	return change(dir, func(w *fsx.Writer) error {
-		if err := put(w, dir, cardPath(name), cardText(serial, kind, "piv")); err != nil {
+		if err := putOf(w, dir, name, serial)(cardPath(name), cardText(serial, kind, "piv")); err != nil {
 			return err
 		}
 		return editRoot(w, dir, func(text string) (string, error) {
@@ -406,7 +423,9 @@ func wantOwnRootCard(dir, name string, serial openpgpapp.Serial, test bool) erro
 	if test {
 		kind = wanted.CardRehearsal
 	}
-	return change(dir, func(w *fsx.Writer) error { return put(w, dir, cardPath(name), cardText(serial, kind, "piv")) })
+	return change(dir, func(w *fsx.Writer) error {
+		return putOf(w, dir, name, serial)(cardPath(name), cardText(serial, kind, "piv"))
+	})
 }
 
 // wantDayCard enters a day-to-day card with a key to sign and one to log in.
@@ -416,12 +435,13 @@ func wantDayCard(dir, name string, serial openpgpapp.Serial, p person) error {
 		kind = wanted.CardRehearsal
 	}
 	return change(dir, func(w *fsx.Writer) error {
+		put := putOf(w, dir, name, serial)
 		for what, capability := range capabilities {
-			if err := put(w, dir, delegationDir+"/"+delegationOf(what, name)+".yaml", delegationText(capability, name)); err != nil {
+			if err := put(delegationDir+"/"+delegationOf(what, name)+".yaml", delegationText(capability, name)); err != nil {
 				return err
 			}
 		}
-		return put(w, dir, cardPath(name), cardText(serial, kind, "openpgp"))
+		return put(cardPath(name), cardText(serial, kind, "openpgp"))
 	})
 }
 

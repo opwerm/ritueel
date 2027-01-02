@@ -20,7 +20,8 @@ import (
 // NewCard is a card that is new and gets a name, its PIN and its first ceremony.
 type NewCard struct {
 	Name, Role, Colour string
-	// Want writes the wanted files that name the card. It may be called again with another card, as long as the ceremony did not run.
+	// Want writes the wanted files that name the card. It may be called again with another card, as long as the ceremony did not run. For a card
+	// that they name already it writes only what is missing.
 	Want func(serial openpgpapp.Serial) error
 	// Later is a card whose first ceremony is a step of its own: it gets its name, its PIN and its wanted files now. Both
 	// cards of a certificate root must have their files before either is adopted.
@@ -45,6 +46,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		_, err := l.refused(ctx, errRealCard)
 		return err
 	}
+	const after = " Then go on with this plan: it asks for a card again."
 	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}, looked: map[openpgpapp.Serial]bool{}}
 	if err := l.settle(ctx, ""); err != nil {
 		return err
@@ -64,7 +66,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 			if !done {
 				continue
 			}
-		} else if err := l.keyless(ctx, serial, " Then go on with this plan: it asks for a card again."); err != nil { // its PIN was set before, and the card can have been away since
+		} else if err := l.keyless(ctx, serial, after); err != nil { // its PIN was set before, and the card can have been away since
 			return err
 		}
 		if err := l.s.cfg.Keeper.KeepCard(KnownCard{Serial: serial, Name: c.Name, Colour: c.Colour, Role: c.Role}); err != nil {
@@ -79,7 +81,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 			held()
 			return nil
 		}
-		return l.Ceremony(ctx, Ceremony{Kind: kind, Card: c.Name, Phase: phase, Now: true, held: held})
+		return l.Ceremony(ctx, Ceremony{Kind: kind, Card: c.Name, Phase: phase, Now: true, After: after, held: held})
 	}
 }
 
@@ -481,6 +483,34 @@ func (l *Leader) keyless(ctx context.Context, serial openpgpapp.Serial, after st
 	return errHalt
 }
 
+// keylessOnly gives the ways of c to a card that is readied, each with noKeys right before it. A run opens its card again after
+// it asked the person something, and the card can have been out until then. The run holds the cards.
+func (l *Leader) keylessOnly(c next.Cards) next.Cards {
+	day, root := c.Day, c.Root
+	if root == nil { // the driver of the computer, as the run would take it
+		root = func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error) {
+			card, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Job: rootcard.JobAdopt})
+			if err != nil {
+				return nil, err
+			}
+			return card, nil
+		}
+	}
+	c.Day = func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error) {
+		if err := l.noKeys(ctx, RoleDay, serial); err != nil {
+			return nil, err
+		}
+		return day(ctx, serial)
+	}
+	c.Root = func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error) {
+		if err := l.noKeys(ctx, RoleRoot, openpgpapp.Serial(serial)); err != nil {
+			return nil, err
+		}
+		return root(ctx, serial, row)
+	}
+	return c
+}
+
 // partError is the error of a part that was read for unused. What is not known of the part that the step does not need is
 // errUnread. The errors of the part of the step have words of their own.
 func partError(own bool, err error) error {
@@ -624,6 +654,14 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 			release()
 		}
 	}()
+	if assigned { // an end of the plan that was cut can have taken some of its files back: those are written again
+		if err := c.Want(serial); err != nil {
+			return nil, false, l.halt(ctx, err)
+		}
+		if err := l.s.look(ctx); err != nil {
+			return nil, false, err
+		}
+	}
 	q := question.Choice{What: question.RootCardPIN, Card: c.Name, Title: "Choose the PIN of " + c.Name, Button: "This card is new: set the PIN",
 		Lines: []string{"The card asks for this PIN before it signs. ritueel does not keep it, so write it down."}}
 	if c.Role == RoleDay {

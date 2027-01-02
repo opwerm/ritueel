@@ -57,6 +57,8 @@ type Ceremony struct {
 	// Refused gives the words for a finished signing key that the engine does not bind, with the way out. None leaves the
 	// usual words.
 	Refused func(*ceremony.RefusedError) []string
+	// After is for a ceremony that readies a new card: what the person can do when the card holds a key by now. See readies.
+	After string
 
 	// held gives back the window that the caller held for the questions of the first try.
 	held func()
@@ -167,9 +169,18 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 			if err := l.back(ctx, c.Card); err != nil {
 				return err
 			}
+			if c.readies() { // it can have been put to use while it was out
+				if err := l.keyless(ctx, l.Facts().Cards[c.Card].Serial, c.After); err != nil {
+					return err
+				}
+			}
 		}
 	}
 }
+
+// readies reports whether the ceremony gives a new card its secrets. Such a card holds no key, in neither of its parts: a
+// card that got one since it was called new is in use, and the change of its secrets would lock somebody out.
+func (c Ceremony) readies() bool { return c.Kind == next.CardSetup || c.Kind == next.RootCardAdoption }
 
 // afterStop waits on the page of a stop until the step is tried again. A stop for a locked card offers its unlock, and the
 // step is tried again when the card has its new PIN.
@@ -435,8 +446,12 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	}
 	show()
 	env, confirm := l.confirm(a)
+	cards := p.opens.only(l.s.cfg.Readers.Cards)
+	if want.readies() {
+		cards = l.keylessOnly(cards)
+	}
 	_, err = p.c.Run(ctx, next.Inputs{Env: env, Confirm: confirm, KeyDir: keyDir, EndNotices: endNotices,
-		Export: want.Export, Change: l.s.cfg.Change, Cards: p.opens.only(l.s.cfg.Readers.Cards), Ask: a, Events: func(e ceremony.Event) {
+		Export: want.Export, Change: l.s.cfg.Change, Cards: cards, Ask: a, Events: func(e ceremony.Event) {
 			p.track.told(e, l.s.cfg.Now())
 			show()
 		}})
@@ -732,6 +747,9 @@ func sentence(err error) string {
 	if errors.Is(err, errNoLabelStandby) {
 		return noLabelStandby
 	}
+	if errors.Is(err, errOvertaken) {
+		return overtakenWords
+	}
 	if errors.Is(err, errPlace) {
 		return "The first place for your files is not there, or it does not have the files that ritueel put there. Put the stick in, and then try again."
 	}
@@ -755,6 +773,9 @@ func sentence(err error) string {
 	}
 	if errors.Is(err, ceremony.ErrCardUnseen) {
 		return cardUnseen
+	}
+	if isAny(err, errHoldsGPG, errUnread, errPIVOff, errGPGOff) {
+		return newCardSentence(err)
 	}
 	reasons := reasonsOf(err)
 	for _, r := range reasons {

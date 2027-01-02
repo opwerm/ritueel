@@ -3,6 +3,8 @@
 package app
 
 import (
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,8 +147,7 @@ func (r *rig) endStopped() (EndWords, View) {
 
 // A file was locked for the card, so it can have a secret that only that file holds. Its files stay, and the page says how the
 // person takes them out. That way works.
-func TestEndingOneMoreCardWithALockedFile(t *testing.T) {
-	t.Parallel()
+func TestEndingOneMoreCardWithALockedFile(t *testing.T) { // not beside others: it listens to every writer
 	r := made(t)
 	r.wish(r.addCard())
 	stopped := false
@@ -162,6 +163,11 @@ func TestEndingOneMoreCardWithALockedFile(t *testing.T) {
 	says(t, words, append([]string{"day-b has no key yet", "ritueel refuses that card", "take this out of the folder of your keys"}, files...)...)
 	if r.waiting() == next.Nothing {
 		t.Error("nothing waits, so the page says too much")
+	}
+	// and when another program locked the file just after the end of the plan judged the card
+	judged := goneCard{dir: r.bundle(), name: "day-b", serial: openpgpapp.Serial(serials["day-b"])}
+	if err := judged.take(t.Context()); !errors.Is(err, errOvertaken) || len(r.named("day-b")) != len(files) {
+		t.Errorf("take: %v; the files that name the card: %q", err, r.named("day-b"))
 	}
 	for _, rel := range files {
 		if err := os.Remove(filepath.Join(r.bundle(), rel)); err != nil {
@@ -300,6 +306,154 @@ func (r *rig) endAfterThePIN(card string) {
 	}, func() { ended = true }) {
 		r.t.Fatal("the program did not end after the PIN")
 	}
+}
+
+// endCut ends the plan of a goal that is not led, and ends the program in the middle of it: when only so many files name the card.
+// A test with it does not run beside others.
+func (r *rig) endCut(card string, left int) {
+	r.t.Helper()
+	r.wait(func(v View) bool { return v.Goal != nil && !v.Goal.Open && v.Goal.End != nil })
+	cut := false
+	stop := fsx.OnChange(func() {
+		if !cut && len(r.named(card)) == left {
+			cut = true
+			r.kill()
+		}
+	})
+	defer stop()
+	if err := r.do(`{"do":"end-plan"}`); err != nil {
+		r.t.Fatal(err)
+	}
+	r.s.Settle()
+	if !cut {
+		r.t.Fatalf("the end was not cut with %d files left", left)
+	}
+	r.walk(func(v View) bool { return v.Goal != nil && !v.Goal.Open && v.Goal.End != nil }) // the program starts again
+	if files := r.named(card); len(files) != left || r.kept().Plan == nil {
+		r.t.Fatalf("after the cut %q name the card, and the plan is %v", files, r.kept().Plan)
+	}
+}
+
+// The program ends in the middle of the end of a plan, when some files of the card are gone. The person goes on with the plan: the
+// card gets its keys all the same. Or they end it again: the rest goes too.
+func TestACutEndOfAPlan(t *testing.T) {
+	oneMore := func(t *testing.T) *rig {
+		r := made(t)
+		r.wish(r.addCard())
+		return r
+	}
+	for name, tc := range map[string]struct {
+		set  func(t *testing.T) *rig
+		card string
+		cuts []int // the files that are left at each cut, one end after the other
+		on   bool
+	}{
+		"a day-to-day card, then on":            {oneMore, "day-b", []int{2, 1}, true},
+		"a day-to-day card, then the end again": {oneMore, "day-b", []int{1}, false},
+		"a root card, then on":                  {standbyLost, "root-c", []int{1}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := tc.set(t)
+			r.endAfterThePIN(tc.card)
+			for _, left := range tc.cuts {
+				r.endCut(tc.card, left)
+			}
+			if tc.on {
+				r.walk(r.over())
+				if f := r.factsNow(); tc.card == "root-c" && f.Standby != "root-c" {
+					t.Errorf("the standby key is on %q", f.Standby)
+				} else if tc.card != "root-c" && !r.holdsKeys(tc.card) {
+					t.Errorf("%s holds no keys", tc.card)
+				}
+				r.clean()
+			} else {
+				words, _ := r.endStopped()
+				r.holdsTheWayBack(words, tc.card)
+			}
+			if due := r.waiting(); due != next.Nothing {
+				t.Errorf("the files wait for %v", due)
+			}
+		})
+	}
+}
+
+// Another program or a person changes the files of the card after the end of the plan judged them and before it has the lock:
+// nothing is removed.
+func TestACardThatChangedSinceItWasJudgedIsNotTakenBack(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(t *testing.T, dir string){
+		"a key was changed by hand": func(t *testing.T, dir string) {
+			file := filepath.Join(dir, filepath.FromSlash(delegationDir), "sign-day-b.yaml")
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, append([]byte("# mine\n"), data...), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"it is another card": func(t *testing.T, dir string) {
+			file := filepath.Join(dir, filepath.FromSlash(cardPath("day-b")))
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := strings.Replace(string(data), openpgpapp.Serial(serials["strange"]).String(), openpgpapp.Serial(serials["added-c"]).String(), 1)
+			if text == string(data) {
+				t.Fatalf("the file has another serial number: %s", data)
+			}
+			if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := made(t)
+			r.strangeDayCard()
+			r.wish(r.addCard())
+			r.refusedStrange("day-b")
+			r.press(`{"do":"stop"}`, func(v View) bool { return v.Goal != nil && !v.Goal.Open && v.Goal.End != nil })
+			g, ok := r.factsNow().goneCard("day-b")
+			if !ok {
+				t.Fatal("the files of the card do not go")
+			}
+			change(t, r.bundle())
+			before := r.tree(filepath.Join(r.bundle(), "want"))
+			if err := g.take(t.Context()); !errors.Is(err, errOvertaken) || sentence(err) != overtakenWords {
+				t.Errorf("take: %v", err)
+			}
+			if after := r.tree(filepath.Join(r.bundle(), "want")); !maps.Equal(after, before) {
+				t.Errorf("the wanted files changed: %s\nbefore %s", asJSON(t, after), asJSON(t, before))
+			}
+		})
+	}
+}
+
+// Another program holds the files while the plan is ended: the plan and the files stay, and the next end takes them back.
+func TestThePlanStaysWhenItsFilesCannotBeTakenBack(t *testing.T) {
+	t.Parallel()
+	r := made(t)
+	r.strangeDayCard()
+	r.wish(r.addCard())
+	r.refusedStrange("day-b")
+	r.press(`{"do":"stop"}`, func(v View) bool { return v.Goal != nil && !v.Goal.Open && v.Goal.End != nil })
+	w, err := next.OpenToWrite(r.bundle())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.do(`{"do":"end-plan"}`); err != nil {
+		t.Fatal(err)
+	}
+	r.s.Settle()
+	if files := r.named("day-b"); len(files) != 3 || r.kept().Plan == nil {
+		t.Errorf("the files that name the card: %q, the plan: %v", files, r.kept().Plan)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	words, _ := r.endStopped()
+	r.holdsTheWayBack(words, "day-b")
 }
 
 // A certificate root, a first GPG key and the key of a project that are ended before their keys: the cards that only got a PIN
