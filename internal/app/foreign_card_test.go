@@ -4,6 +4,7 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -175,6 +176,43 @@ func TestACardThatCouldNotBeReadGetsAnotherLook(t *testing.T) {
 	r.unwritten("root-a")
 }
 
+// The card is out and back again while the page that asks for that is still open.
+func TestACardThatIsBackBeforeThePageIsLeftGetsAnotherLook(t *testing.T) {
+	t.Parallel()
+	card, other := openpgpapp.Serial(serials["root-a"]), openpgpapp.Serial(serials["root-b"])
+	port := func(p int) usbreader.Plug { return usbreader.Plug{Port: strconv.Itoa(p)} }
+	tab := newTable(func(p usbreader.Plug) (mgmtapp.Identity, error) {
+		if p.Port == "1" {
+			return mgmtapp.Identity{Serial: card}, nil
+		}
+		return mgmtapp.Identity{Serial: other}, nil
+	}, func() {})
+	in := func(p int) {
+		tab.told(usbreader.Change{Kind: usbreader.Came, Plug: port(p)})
+		for _, s := range tab.unread() {
+			tab.ask(s)
+		}
+	}
+	in(1)
+	in(2)
+	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]int{}}
+	ch.refuse(tab, card, errUnread)
+	ch.refuse(tab, other, errHoldsKey)
+	if ch.again(tab); ch.refused[uint32(card)] == "" {
+		t.Fatal("a card that stayed is not refused any more")
+	}
+	for p := 1; p <= 2; p++ {
+		tab.told(usbreader.Change{Kind: usbreader.Left, Plug: port(p)})
+		in(p)
+	}
+	if ch.again(tab); ch.refused[uint32(card)] != "" {
+		t.Error("the card that is back is still refused")
+	}
+	if ch.refused[uint32(other)] == "" {
+		t.Error("a card that holds a key is not refused any more")
+	}
+}
+
 // answersWith has the named card give err when it is asked which one it is, until over is set.
 func (r *rig) answersWith(name string, err error, over *bool) {
 	old := r.s.cards.identify
@@ -215,19 +253,20 @@ func TestACardThatDoesNotSayWhichItIsCountsAsASecondOne(t *testing.T) {
 				if v.Goal.Now.Phase == PhaseLook || v.Goal.Now.Phase == PhasePIN {
 					t.Fatalf("the other card was taken by itself: %+v", v.Goal.Now)
 				}
-				return v.Goal.Now.Phase == PhasePick && len(v.Goal.Now.Pick) == 2
-			})
-			var odd, good int
-			for _, p := range v.Goal.Now.Pick {
-				if p.Why == tc.why && p.Reading == tc.reading {
-					odd++
-				} else if pickable(p) {
-					good++
+				if v.Goal.Now.Phase != PhasePick || len(v.Goal.Now.Pick) != 2 {
+					return false
 				}
-			}
-			if odd != 1 || good != 1 {
-				t.Errorf("the list: %+v", v.Goal.Now.Pick)
-			}
+				// the list can come before both cards were read
+				var odd, good int
+				for _, p := range v.Goal.Now.Pick {
+					if p.Why == tc.why && p.Reading == tc.reading {
+						odd++
+					} else if pickable(p) {
+						good++
+					}
+				}
+				return odd == 1 && good == 1
+			})
 			r.take(idOf(t, v, "root-b"))
 			// a busy card that says at last which it is can be picked too
 			if tc.reading {

@@ -47,7 +47,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		return err
 	}
 	const after = " Then go on with this plan: it asks for a card again."
-	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}, looked: map[openpgpapp.Serial]bool{}}
+	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]int{}, looked: map[openpgpapp.Serial]bool{}}
 	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
@@ -89,9 +89,10 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 // is kept by its whole serial number, never by its port or its order.
 type cardChoice struct {
 	// refused says why a card is not taken, in a few words for its box in the list. unread are those of them that could not
-	// be read to the end, or that have a part switched off: such a card is looked at again once it was pulled out and put back.
+	// be read to the end, or that have a part switched off, each with how many times it was plugged in until then: such a card is
+	// looked at again once it was pulled out and put back.
 	refused map[uint32]string
-	unread  map[openpgpapp.Serial]bool
+	unread  map[openpgpapp.Serial]int
 	// picked is the card that the person picked in the list, 0 for none. held is the card that the step is about before it
 	// has the name, picked or the only one: when it is pulled out, the step stops and goes back to the list.
 	picked, held openpgpapp.Serial
@@ -111,15 +112,20 @@ func (ch *cardChoice) drop() {
 	ch.picked, ch.held, ch.listed, ch.lost = 0, 0, true, true
 }
 
-// refuse keeps that the card is not taken.
-func (ch *cardChoice) refuse(serial openpgpapp.Serial, err error) {
-	ch.refused[uint32(serial)], ch.unread[serial] = greyWords(err), isAny(err, errUnread, errPIVOff, errGPGOff)
+// refuse keeps that the card of the table is not taken.
+func (ch *cardChoice) refuse(t *table, serial openpgpapp.Serial, err error) {
+	ch.refused[uint32(serial)] = greyWords(err)
+	delete(ch.unread, serial)
+	if isAny(err, errUnread, errPIVOff, errGPGOff) {
+		ch.unread[serial] = t.times(serial)
+	}
 }
 
-// again forgets the refusal of the cards that could not be read and were pulled out since.
+// again forgets the refusal of the cards that could not be read and were pulled out since, also when they are back already: a
+// person can do both while a page is open.
 func (ch *cardChoice) again(t *table) {
-	for serial, unread := range ch.unread {
-		if unread && !t.here(serial) {
+	for serial, times := range ch.unread {
+		if !t.here(serial) || t.times(serial) != times {
 			delete(ch.unread, serial)
 			delete(ch.refused, uint32(serial))
 		}
@@ -251,7 +257,7 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 				return 0, false, ctx.Err()
 			}
 			if l.s.cards.here(serial) { // else it was pulled out while it was read
-				ch.refuse(serial, err)
+				ch.refuse(l.s.cards, serial, err)
 				ch.picked, ch.other = 0, ch.other || assigned
 				sentence := refusedWords(err)
 				if assigned && c.Role == RoleDay && errors.Is(err, rootcard.ErrTriesLow) {
@@ -721,7 +727,7 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 			continue
 		}
 		if isAny(err, errHasPIN, errOneTry, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrTriesLow) || isAny(err, notEmpty...) {
-			ch.refuse(serial, err)
+			ch.refuse(l.s.cards, serial, err)
 			ch.other = ch.other || assigned
 		}
 		words := refusedWords(err)
@@ -790,7 +796,7 @@ func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpa
 		return l.noKeys(ctx, RoleRoot, serial)
 	}
 	refused := func(err error) (bool, error) {
-		ch.refuse(serial, err)
+		ch.refuse(l.s.cards, serial, err)
 		ch.other = true
 		return false, l.Say(ctx, "The PIN of "+name+" is not set", refusedWords(err))
 	}

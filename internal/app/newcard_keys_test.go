@@ -113,7 +113,7 @@ func TestAStoppedRootCardThatGotAKeyIsSentNothing(t *testing.T) {
 			}
 			// and right before the typed PIN is checked
 			l := &Leader{s: r.s}
-			ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}}
+			ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]int{}}
 			if ok, err := l.finishRootPIN(t.Context(), "root-a", openpgpapp.Serial(serials["root-a"]), ch); ok || err != nil || !ch.other {
 				t.Errorf("finishRootPIN: %v, %v, %+v", ok, err, ch)
 			}
@@ -409,7 +409,7 @@ func TestARootCardThatGetsAKeyWhileItsPINIsAskedIsSentNothing(t *testing.T) {
 		writes, atAnswer = r.writes("root-a"), verifies()
 		return wrongPIN, nil, true // a PIN that reaches the card costs a try, so it is seen
 	}
-	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}}
+	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]int{}}
 	if ok, err := l.finishRootPIN(t.Context(), "root-a", openpgpapp.Serial(serials["root-a"]), ch); ok || err != nil || !ch.other {
 		t.Errorf("finishRootPIN: %v, %v, %+v", ok, err, ch)
 	}
