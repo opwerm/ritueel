@@ -161,6 +161,12 @@ func Run(ctx context.Context, s Setup) error {
 	if errors.Is(err, owners.ErrNewer) {
 		return owners.ErrNewer
 	}
+	var unread *app.FolderError
+	if errors.As(err, &unread) {
+		if hint := forgetHint(ctx, store, practice.store, unread.Dir); hint != nil {
+			return hint
+		}
+	}
 	if err != nil {
 		return errRead
 	}

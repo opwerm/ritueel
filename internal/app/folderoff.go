@@ -27,11 +27,27 @@ const (
 )
 
 const (
-	folderOffTitle = "Take this folder off the list"
-	// folderOffWord is typed in the place of a name that the question page cannot show.
-	folderOffWord   = "take it off"
+	folderOffTitle  = "Take this folder off the list"
 	folderOffFailed = "ritueel could not change its list. Nothing was changed."
 )
+
+// asItIs leaves a name or a path for a page that writes it safely itself.
+func asItIs(text string) string { return text }
+
+// FolderError is the error of [New] when the folder of the plan that was not finished cannot be read. The caller can
+// then say how that folder is taken off the list.
+type FolderError struct {
+	Dir string
+	Err error
+}
+
+// Error says no path.
+func (e *FolderError) Error() string {
+	return "app: the folder of the plan that was not finished cannot be read"
+}
+
+// Unwrap returns what reading the folder said.
+func (e *FolderError) Unwrap() error { return e.Err }
 
 // forgetter is a [Keeper] whose list a folder can be taken off.
 type forgetter interface {
@@ -95,6 +111,8 @@ func (s *Sitting) folderOffAct(ctx context.Context, a act) (handled bool, err er
 		return true, window.ErrNotNow
 	}
 	if a.word == actFolderOffLook {
+		// the page of the folder before goes first, so that no button of it is left when this look fails
+		s.update(func() { s.off, s.offFacts = nil, nil })
 		found, err := keeper.LookFolder(ctx, a.folder)
 		if err != nil {
 			s.cfg.Fault(err)
@@ -102,13 +120,13 @@ func (s *Sitting) folderOffAct(ctx context.Context, a act) (handled bool, err er
 		}
 		s.update(func() {
 			s.offFacts = found
-			s.off = &FolderOff{Owner: found.Owner, Path: found.Path, Lines: found.Lines(), Why: string(found.Refused)}
+			s.off = &FolderOff{Owner: found.Owner, Path: found.Path, Lines: found.Lines(asItIs), Why: string(found.Refused)}
 		})
 		return true, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if facts == nil || s.off == nil || s.off.Why != "" || s.off.Done != nil || s.job != nil || s.lead != nil {
+	if facts == nil || facts.Path != a.folder || s.off == nil || s.off.Why != "" || s.off.Done != nil || s.job != nil || s.lead != nil {
 		return true, window.ErrNotNow
 	}
 	run, cancel := context.WithCancelCause(s.life)
@@ -123,14 +141,11 @@ func (s *Sitting) folderOffAct(ctx context.Context, a act) (handled bool, err er
 
 // folderOff asks for the yes, takes the folder off the list and says what follows. A no changes nothing.
 func (s *Sitting) folderOff(ctx context.Context, facts *folderoff.Facts) {
-	name, words := facts.Owner, facts.Lines()
-	if !question.Typable(name) {
-		name = folderOffWord
-		words = append(words, "This page cannot show the name of the owner, so you type “"+folderOffWord+"” in its place.")
-	}
+	// the question page writes the words safely itself
+	words := facts.Lines(asItIs)
 	sum := sha256.Sum256([]byte("folder-off\n" + facts.Path + "\n" + strings.Join(words, "\n")))
 	digest := hex.EncodeToString(sum[:])
-	err := s.cfg.Window.Confirm(ctx, question.Plan{Title: folderOffTitle, Name: name, Words: words, Digest: digest,
+	err := s.cfg.Window.Confirm(ctx, question.Plan{Title: folderOffTitle, Name: facts.Answer(), Words: words, Digest: digest,
 		Again: func(context.Context) (string, error) { return digest, nil }})
 	switch {
 	case ctx.Err() != nil, errors.Is(err, question.ErrNo):
@@ -139,10 +154,13 @@ func (s *Sitting) folderOff(ctx context.Context, facts *folderoff.Facts) {
 		s.cfg.Fault(err)
 		return
 	}
-	err = facts.Forget(ctx, facts.Owner)
+	err = facts.Forget(ctx, facts.Answer())
 	var refused folderoff.Refused
 	why := ""
 	switch {
+	case errors.Is(err, folderoff.ErrHalf):
+		s.cfg.Fault(err)
+		why = folderoff.ErrHalf.Error()
 	case errors.Is(err, folderoff.ErrChanged), errors.As(err, &refused):
 		why = err.Error()
 	case err != nil:
@@ -164,7 +182,7 @@ func (s *Sitting) folderOff(ctx context.Context, facts *folderoff.Facts) {
 		if why != "" {
 			next.Why = why
 		} else {
-			next.Done = facts.Done()
+			next.Done = facts.Done(asItIs)
 		}
 		s.off = &next
 	})

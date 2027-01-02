@@ -38,7 +38,8 @@ function Practice({ folders, cards }: PracticeView) {
         part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is.
       </p>
       <p>
-        When you do not need the files, delete their {folders.length > 1 ? 'folders' : 'folder'}:{' '}
+        When you do not need the files, first take {folders.length > 1 ? 'each folder' : 'the folder'} off ritueel’s list, with “ritueel files forget FOLDER” in a terminal. Then delete{' '}
+        {folders.length > 1 ? 'the folders' : 'the folder'}:{' '}
         {folders.map((folder) => (
           <Mono key={folder}>{folder}</Mono>
         ))}

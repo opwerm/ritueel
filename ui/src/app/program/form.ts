@@ -236,7 +236,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'open-folder': {},
   'open-keys': {},
   'folder-off-look': { path: text },
-  'folder-off': {},
+  'folder-off': { path: text },
   'root-name': { name: text },
   'root-certificate-place': {},
   'root-certificate-save': {},

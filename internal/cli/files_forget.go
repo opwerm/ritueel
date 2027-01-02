@@ -58,16 +58,24 @@ func runFilesForget(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	facts, err := folderoff.Look(ctx, store, c.Args[0])
+	practice, err := owners.OpenPractice(c.Env.Home, c.Env.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	facts, err := folderoff.LookBoth(ctx, store, practice, c.Args[0])
 	if err != nil {
 		return nil, forgetError(err)
 	}
-	said := strings.Join(facts.Lines(), "\n") + "\n"
+	said := strings.Join(facts.Lines(jsonset.Escape), "\n") + "\n"
 	if facts.Refused != "" {
 		_, _ = io.WriteString(c.Env.Stderr, said)
 		return nil, forgetError(facts.Refused)
 	}
-	_, _ = fmt.Fprintf(c.Env.Stderr, "%s\nType the name of the owner, %s, to take the folder off the list: ", said, jsonset.Escape(facts.Owner))
+	ask := "Type the name of the owner, " + jsonset.Escape(facts.Owner) + ","
+	if facts.Answer() != facts.Owner {
+		ask = "Type " + facts.Answer()
+	}
+	_, _ = fmt.Fprintf(c.Env.Stderr, "%s\n%s to take the folder off the list: ", said, ask)
 	line, err := bufio.NewReaderSize(io.LimitReader(c.Env.Stdin, maxTyped), maxTyped).ReadString('\n')
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -78,7 +86,7 @@ func runFilesForget(ctx context.Context, c *Call) (*Result, error) {
 	if err := facts.Forget(ctx, strings.TrimSpace(line)); err != nil {
 		return nil, forgetError(err)
 	}
-	return &Result{ExitCode: ExitOK, Text: strings.Join(facts.Done(), "\n") + "\n"}, nil
+	return &Result{ExitCode: ExitOK, Text: strings.Join(facts.Done(jsonset.Escape), "\n") + "\n"}, nil
 }
 
 // forgetError gives an error of package folderoff its exit code.

@@ -126,7 +126,7 @@ export type ChangesAct =
   | { do: 'open-keys' }
   // "Take this folder off the list": look at it, and then ask for the yes on the question page.
   | { do: 'folder-off-look'; path: string }
-  | { do: 'folder-off' };
+  | { do: 'folder-off'; path: string };
 
 /** `owner` is set when there are several. */
 export type ChangesLeft =

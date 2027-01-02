@@ -50,7 +50,7 @@ func (p *plans) Confirm(ctx context.Context, q question.Plan) error {
 
 func TestAFolderGoesOffTheListOnlyAfterTheYes(t *testing.T) {
 	t.Parallel()
-	for name, typed := range map[string]string{"Eve Example": "Eve Example", "Évé Example": folderOffWord} {
+	for name, typed := range map[string]string{"Eve Example": "Eve Example", "Évé Example": "take it off"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
@@ -84,7 +84,8 @@ func TestAFolderGoesOffTheListOnlyAfterTheYes(t *testing.T) {
 			if f := v.Changes.Folders[0]; f.Path != dir || !f.Off {
 				t.Fatalf("%+v", f)
 			}
-			r.refused(window.ErrNotNow, `{"do":"folder-off"}`) // nothing was looked at
+			off := `{"do":"folder-off","path":"` + dir + `"}`
+			r.refused(window.ErrNotNow, off) // nothing was looked at
 			look := `{"do":"folder-off-look","path":"` + dir + `"}`
 			v = r.press(look, func(v View) bool { return v.Changes != nil && v.Changes.Off != nil })
 			if off := v.Changes.Off; off.Owner != name || off.Why != "" || !strings.Contains(strings.Join(off.Lines, " "), "no longer warns") {
@@ -95,7 +96,8 @@ func TestAFolderGoesOffTheListOnlyAfterTheYes(t *testing.T) {
 			asked := &plans{person0: r.person}
 			r.s.cfg.Window = asked
 			r.person.instead = func(string) (string, error, bool) { return "", question.ErrNo, true }
-			if err := r.do(`{"do":"folder-off"}`); err != nil {
+			r.refused(window.ErrNotNow, `{"do":"folder-off","path":"/another"}`)
+			if err := r.do(off); err != nil {
 				t.Fatal(err)
 			}
 			r.s.goals.Wait()
@@ -104,7 +106,7 @@ func TestAFolderGoesOffTheListOnlyAfterTheYes(t *testing.T) {
 			}
 
 			r.person.instead = nil
-			v = r.press(`{"do":"folder-off"}`, func(v View) bool { return v.Changes != nil && v.Changes.Off != nil && v.Changes.Off.Done != nil })
+			v = r.press(off, func(v View) bool { return v.Changes != nil && v.Changes.Off != nil && v.Changes.Off.Done != nil })
 			r.s.goals.Wait()
 			if len(asked.shown) != 2 || asked.shown[1].Name != typed {
 				t.Errorf("the person types: %+v", asked.shown)
@@ -115,7 +117,36 @@ func TestAFolderGoesOffTheListOnlyAfterTheYes(t *testing.T) {
 			if _, err := os.Stat(dir); !os.IsNotExist(err) {
 				t.Errorf("the folder: %v", err)
 			}
-			r.refused(window.ErrNotNow, `{"do":"folder-off"}`) // it is done
+			r.refused(window.ErrNotNow, off) // it is done
 		})
+	}
+}
+
+// A look that fails leaves no page of the folder before, whose button would ask about that one.
+func TestALookThatFailsLeavesNoOldPage(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	store, err := owners.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := filepath.Join(t.TempDir(), "one")
+	l := &owners.List{}
+	if _, err := l.AddOwner("Eve Example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AddBundle("Eve Example", one); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(l); err != nil {
+		t.Fatal(err)
+	}
+	r.stored = func() Keeper { return listKeeper{r.keeper, store} }
+	r.start()
+	r.wait(func(v View) bool { return v.Changes != nil && len(v.Changes.Folders) == 1 })
+	r.press(`{"do":"folder-off-look","path":"`+one+`"}`, func(v View) bool { return v.Changes.Off != nil })
+	r.refused(window.ErrNotNow, `{"do":"folder-off-look","path":"/not/on/the/list"}`, `{"do":"folder-off","path":"`+one+`"}`)
+	if _, v := r.view(0); v.Changes.Off != nil {
+		t.Errorf("the page stays: %+v", v.Changes.Off)
 	}
 }

@@ -71,15 +71,21 @@ A card:
 
 ## Taking a folder off the list
 
-`ritueel files forget DIR`, and "Take this folder off the list" at the foot of "Files and settings" in `ritueel app`, remove one folder from the list. **No file is deleted.** The names, looks and notes of cards stay, because the cards still exist. An owner stays in the list, also with no folder.
+`ritueel files forget DIR`, and "Take this folder off the list" at the foot of "Files and settings" in `ritueel app`, remove one folder from the list. **No file of the folder is deleted.** The names, looks and notes of cards stay, because the cards still exist. An owner stays in the list, also with no folder.
 
-**What it costs.** ritueel empties no card that a folder of the list needs ([record 0037](../decisions/0037-a-card-is-emptied-by-a-goal-of-its-own.md), rules 8 and 9). For a folder that is off the list, ritueel no longer knows its keys and no longer warns about them. Take a folder off only when you know that its keys are not needed, or when they can never be ended.
+**What it costs.** ritueel empties no card that a folder of the list needs ([record 0037](../decisions/0037-a-card-is-emptied-by-a-goal-of-its-own.md), rules 8 and 9). For a folder that is off the list, ritueel no longer knows its keys and no longer warns about them. ritueel can then empty these cards, after a longer yes. That deletes the keys for ever. Take a folder off only when you know that its keys are not needed, or when they can never be ended.
 
-**Before the yes** you see the owner, the folder, the names of its cards and how many keys in use it holds (test keys are not counted). A folder that is not there or cannot be read can be taken off too; ritueel then says that it cannot tell what it holds. The yes is the name of the owner. At a terminal you type it after the words. In the app you type it on the question page; when that page cannot show the name, it asks for the words `take it off`.
+**Before the yes** you see the owner, the folder, the names of its cards and how many keys in use it holds (test keys are not counted). A folder that is not there or cannot be read can be taken off too. Of a folder that cannot be read whole, ritueel says why, and what it could read: "at least" so many keys, and a ceremony that is not closed. The yes is the name of the owner. At a terminal you type it after the words. In the app you type it on the question page. For a name that cannot be typed safely, both ask for the words `take it off`.
 
-**When it is refused.** While a plan that you did not finish, or a ceremony that stopped and is not closed, belongs to the folder: go on with it or end it first. This is checked only for a folder that can be read. Also when the list changed since you saw the facts.
+**An unfinished plan** of a folder that is not there or cannot be read ends with it, because nobody can go on with it. ritueel says so before the yes. A plan that cannot be read is not deleted: ritueel names the file `plan.json`, which you move away by hand first. A plan of another folder stays.
+
+**When it is refused.** While a plan that you did not finish, or a ceremony that stopped and is not closed, belongs to a folder that can be read: go on with it or end it first. Also while the plan of the owner cannot be read, and when the list changed since you saw the facts.
 
 **A folder in the default place** is still read before a card is emptied, also after it is off the list. To end that too, move the folder out of the default place.
+
+**A folder of a practice** is on the list of practising. `ritueel files forget` looks there too. Take it off before you delete it.
+
+**When the app does not start** because the folder of an unfinished plan is damaged, it names the `ritueel files forget` command for that folder.
 
 **To add a folder again**, use "Use my keys on another computer" in `ritueel app`.
 

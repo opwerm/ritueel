@@ -165,11 +165,12 @@ func readAct(m window.Message) (act, error) {
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
-		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther, actFolderOff:
+		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
-	case actFolderOffLook:
+	case actFolderOffLook, actFolderOff:
+		// both name the folder, so that a button of an old page asks about no other folder
 		var in struct {
 			Do   string `json:"do"`
 			Path string `json:"path"`

@@ -168,6 +168,11 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 		s.dir = book.Plan.Dir
 	}
 	if err := s.look(ctx); err != nil {
+		if s.job != nil && s.dir != "" {
+			if _, unread := readFacts(ctx, book, s.dir); unread != nil {
+				return nil, &FolderError{Dir: s.dir, Err: err}
+			}
+		}
 		return nil, err
 	}
 	if s.job != nil {

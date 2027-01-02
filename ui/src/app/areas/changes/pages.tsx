@@ -115,10 +115,10 @@ export function FilesPage() {
           <Line key={i}>
             {many ? `${owner}: folder ` : 'Your keys: folder '}
             <Path>{path}</Path>
-            {many ? '.' : ', locked with your passphrase.'}
+            .
           </Line>
         ))}
-        {many && <Line>Each folder is locked with your passphrase. Nothing of one owner is in the folder of another.</Line>}
+        {many && <Line>Nothing of one owner is in the folder of another.</Line>}
         <Line>
           The list of your owners, the names of your cards and these settings: <Path>{settings}</Path>. No key is in it.
         </Line>
@@ -195,7 +195,7 @@ export function FolderOffPage() {
       {off && !off.why && !off.done && <Quiet>You say yes on the next page: you type a name there. Before that, nothing changes.</Quiet>}
       <Actions>
         {off && !off.why && !off.done && (
-          <Button tone="danger" onClick={() => void engine.act({ do: 'folder-off' })}>
+          <Button tone="danger" onClick={() => void engine.act({ do: 'folder-off', path: off.path })}>
             Take this folder off the list
           </Button>
         )}

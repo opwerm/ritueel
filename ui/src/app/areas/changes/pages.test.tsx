@@ -166,6 +166,9 @@ describe('taking a folder off the list', () => {
     expect(page(withFolder(), <FilesPage />)).toContain('Take this folder off the list');
     expect(page(withFolder(undefined, false), <FilesPage />)).not.toContain('Take this folder off the list');
   });
+  it('does not say of a whole folder that it is locked', () => {
+    expect(page(withFolder(), <FilesPage />)).not.toContain('locked with your passphrase');
+  });
   it('says what follows before the button', () => {
     const text = page(withFolder(facts), <FolderOffPage />);
     expect(text).toContain('no longer knows the keys');
