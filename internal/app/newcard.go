@@ -486,28 +486,16 @@ func (l *Leader) keyless(ctx context.Context, serial openpgpapp.Serial, after st
 // keylessOnly gives the ways of c to a card that is readied, each with noKeys right before it. A run opens its card again after
 // it asked the person something, and the card can have been out until then. The run holds the cards.
 func (l *Leader) keylessOnly(c next.Cards) next.Cards {
-	day, root := c.Day, c.Root
-	if root == nil { // the driver of the computer, as the run would take it
-		root = func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error) {
-			card, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Job: rootcard.JobAdopt})
-			if err != nil {
-				return nil, err
-			}
-			return card, nil
-		}
-	}
+	day := c.Day
 	c.Day = func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error) {
 		if err := l.noKeys(ctx, RoleDay, serial); err != nil {
 			return nil, err
 		}
 		return day(ctx, serial)
 	}
-	c.Root = func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error) {
-		if err := l.noKeys(ctx, RoleRoot, openpgpapp.Serial(serial)); err != nil {
-			return nil, err
-		}
-		return root(ctx, serial, row)
-	}
+	c.Root = ceremony.BeforeRootCard(c.Root, func(ctx context.Context, serial uint32) error {
+		return l.noKeys(ctx, RoleRoot, openpgpapp.Serial(serial))
+	})
 	return c
 }
 
@@ -796,14 +784,20 @@ func (l *Leader) knows(name string) {
 // when the step begins again.
 func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpapp.Serial, ch *cardChoice) (ok bool, err error) {
 	first := "The set-up of " + name + " stopped before it was done. Type the PIN that you chose for it: ritueel sends it to the card once."
-	for wrong := false; ; {
+	look := func() error {
 		l.s.cards.use.Lock()
-		err := l.noKeys(ctx, RoleRoot, serial)
-		l.s.cards.use.Unlock()
+		defer l.s.cards.use.Unlock()
+		return l.noKeys(ctx, RoleRoot, serial)
+	}
+	refused := func(err error) (bool, error) {
+		ch.refuse(serial, err)
+		ch.other = true
+		return false, l.Say(ctx, "The PIN of "+name+" is not set", refusedWords(err))
+	}
+	for wrong := false; ; {
+		err := look()
 		if isAny(err, notEmpty...) {
-			ch.refuse(serial, err)
-			ch.other = true
-			return false, l.Say(ctx, "The PIN of "+name+" is not set", refusedWords(err))
+			return refused(err)
 		}
 		if err != nil {
 			return false, l.haltIf(ctx, err)
@@ -816,11 +810,19 @@ func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpa
 			ch.refused[uint32(serial)], ch.other = "Too few tries left for its PIN.", true
 			return false, l.Say(ctx, haltTitle, halfReadyWords(name, state))
 		}
-		err = l.askRootPIN(ctx, name, serial.String(), first, wrong)
+		var after error // of the look after the answer
+		err = l.askRootPIN(ctx, name, serial.String(), first, wrong, func(context.Context) error {
+			after = look()
+			return after
+		})
 		var backend *ceremony.BackendError
 		switch {
 		case ctx.Err() != nil:
 			return false, ctx.Err()
+		case isAny(after, notEmpty...):
+			return refused(after)
+		case after != nil:
+			return false, l.haltIf(ctx, after)
 		case err == nil:
 			return true, nil
 		case errors.Is(err, question.ErrNo):

@@ -168,7 +168,7 @@ func TestADayCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
 	}
 }
 
-// The same for a root card, which is pulled out at its touch or before it gets its management key.
+// The same for a root card, which is pulled out before its touch or before it gets its management key.
 func TestARootCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -176,10 +176,9 @@ func TestARootCardThatGotAKeyBeforeTryAgainIsSentNothing(t *testing.T) {
 		says string
 		pull func(r *rig)
 	}{
-		"a GPG key, pulled out at its touch": {aGPGKey, cardHoldsGPG, func(r *rig) {
-			r.walk(at("new-card", PhaseTouch, func(n Now) bool { return n.Waits != nil }))
-			r.roots[serials["root-a"]].PullBefore(rootcardtest.Point{})
-			r.unplug("root-a")
+		"a GPG key, pulled out before its touch": {aGPGKey, cardHoldsGPG, func(r *rig) {
+			r.roots[serials["root-a"]].PullAfter(rootcardtest.Point{Command: rootcardtest.SetManagementKey}) // the next command needs the touch
+			r.walk(at("new-card", PhaseMissed))
 		}},
 		"a GPG key, pulled out before its management key": {aGPGKey, cardHoldsGPG, beforeItsManagementKey},
 		"a PIV key, pulled out before its management key": {aPIVKey, cardHoldsKeys, beforeItsManagementKey},
@@ -384,5 +383,46 @@ func TestACardWithAPINOfItsOwnIsToldOfTheSpentTry(t *testing.T) {
 				t.Errorf("the card has %d tries", n)
 			}
 		})
+	}
+}
+
+// The card goes on after a restart, and gets a GPG key while the page that asks for its PIN is open: the typed PIN is not sent.
+func TestARootCardThatGetsAKeyWhileItsPINIsAskedIsSentNothing(t *testing.T) {
+	r := newRig(t)
+	r.start()
+	r.endAfterThePIN("root-a")
+	card := r.roots[serials["root-a"]]
+	l := &Leader{s: r.s}
+	verifies := func() int { return card.Received(rootcardtest.Verify) }
+	n := verifies()
+	if err := l.noKeys(t.Context(), RoleRoot, openpgpapp.Serial(serials["root-a"])); err != nil {
+		t.Fatal(err)
+	}
+	look := verifies() - n // the Verify commands of one look, which carry no PIN
+	var writes, atAnswer int
+	tries := r.rootTriesNow()
+	r.person.instead = func(title string) (string, error, bool) {
+		if title != "PIN of root-a" {
+			return "", nil, false
+		}
+		aGPGKey(r, "root-a")
+		writes, atAnswer = r.writes("root-a"), verifies()
+		return wrongPIN, nil, true // a PIN that reaches the card costs a try, so it is seen
+	}
+	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}}
+	if ok, err := l.finishRootPIN(t.Context(), "root-a", openpgpapp.Serial(serials["root-a"]), ch); ok || err != nil || !ch.other {
+		t.Errorf("finishRootPIN: %v, %v, %+v", ok, err, ch)
+	}
+	if got := verifies() - atAnswer; got != look {
+		t.Errorf("the card got %d Verify commands after the answer, and a look has %d", got, look)
+	}
+	if got := r.rootTriesNow(); got != tries {
+		t.Errorf("the PIN reached the card: %d tries left, before %d", got, tries)
+	}
+	if after := r.writes("root-a"); after != writes {
+		t.Errorf("the card got %d commands that change it", after-writes)
+	}
+	if n := r.person.count("Check the PIN of root-a"); n != 1 || !r.person.read(cardHoldsGPG+nothingChanged) {
+		t.Errorf("the PIN was asked %d times; said %q", n, r.person.said)
 	}
 }

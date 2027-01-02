@@ -36,6 +36,10 @@ type PINCheckIn struct {
 	// Ask asks the person for the PIN, after the card said that it has tries for one. words are what they read before they
 	// type, and tries what the card says is left. The PIN is wiped here.
 	Ask func(ctx context.Context, words []string, tries int) ([]byte, error)
+	// Again, when it is not nil, judges the card once more after the answer: the question can stand for long, and the card can
+	// have been out. The card is closed for it and opened again after it. An error keeps the PIN from the card, and is returned
+	// as it is.
+	Again func(ctx context.Context) error
 	// NoSerial keeps the serial number of the card out of the words, for a caller that shows none: the app.
 	NoSerial bool
 }
@@ -149,28 +153,54 @@ func CheckRootPIN(ctx context.Context, in PINCheckIn) (int, error) {
 		open = defaultPINCheckCard
 	}
 	var card PINCheckCard
-	if err := guardCard(func() (e error) { card, e = open(ctx, uint32(serial), in.Row); return e }); err != nil {
-		return -1, rootCardOpenError(name, in.Serial, err, pinCheckNothing)
+	shut := func() error {
+		if isNilValue(card) {
+			return nil
+		}
+		c := card
+		card = nil
+		return guardCard(c.Close)
 	}
-	if isNilValue(card) {
-		return -1, ownf("the root card %s was not opened; %s", name, pinCheckNothing)
+	defer func() { _ = shut() }()
+	// look opens the card and returns what it says and the tries that it has, or the error of a card that gets no PIN.
+	look := func() (st rootcard.State, left int, err error) {
+		if err := guardCard(func() (e error) { card, e = open(ctx, uint32(serial), in.Row); return e }); err != nil {
+			return st, -1, rootCardOpenError(name, in.Serial, err, pinCheckNothing)
+		}
+		if isNilValue(card) {
+			return st, -1, ownf("the root card %s was not opened; %s", name, pinCheckNothing)
+		}
+		if err := guardCard(func() (e error) { st, e = card.Look(ctx); return e }); err != nil {
+			return st, -1, rootCardOpenError(name, in.Serial, err, pinCheckNothing)
+		}
+		left = st.PIN.TriesLeft
+		switch {
+		case st.Serial != uint32(serial):
+			return st, -1, rootCardOpenError(name, in.Serial, rootcard.ErrWrongCard, pinCheckNothing)
+		case left < PINCheckTries:
+			return st, left, &BackendError{Reasons: []string{triesReason(left)}, Msg: pinCheckRemains(name, left, st, in.NoSerial) + "; " + pinCheckNothing}
+		}
+		return st, left, nil
 	}
-	defer func() { _ = guardCard(card.Close) }()
-	var st rootcard.State
-	if err := guardCard(func() (e error) { st, e = card.Look(ctx); return e }); err != nil {
-		return -1, rootCardOpenError(name, in.Serial, err, pinCheckNothing)
-	}
-	left := st.PIN.TriesLeft
-	switch {
-	case st.Serial != uint32(serial):
-		return -1, rootCardOpenError(name, in.Serial, rootcard.ErrWrongCard, pinCheckNothing)
-	case left < PINCheckTries:
-		return left, &BackendError{Reasons: []string{triesReason(left)}, Msg: pinCheckRemains(name, left, st, in.NoSerial) + "; " + pinCheckNothing}
+	st, left, err := look()
+	if err != nil {
+		return left, err
 	}
 	pin, err := in.Ask(ctx, PINCheckWords(name, left), left)
 	defer clear(pin)
 	if err != nil {
 		return left, err
+	}
+	if in.Again != nil {
+		if err := shut(); err != nil {
+			return left, rootCardOpenError(name, in.Serial, err, pinCheckNothing)
+		}
+		if err := in.Again(ctx); err != nil {
+			return left, err
+		}
+		if st, left, err = look(); err != nil {
+			return left, err
+		}
 	}
 	if err := guardCard(func() error { return card.CheckPIN(ctx, pin) }); err != nil {
 		return left, pinCheckRefusal(name, in.Serial, err, st, in.NoSerial)

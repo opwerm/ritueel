@@ -281,7 +281,7 @@ func wantStandbyCard(dir, name string, serial openpgpapp.Serial, f *Facts, p per
 			return err
 		}
 		return editRoot(w, dir, func(text string) (string, error) {
-			if strings.Contains(text, "card: "+name+",") {
+			if namesCard(name).MatchString(comments.ReplaceAllString(text, "")) { // wherever the person put it in its line
 				return text, nil
 			}
 			for label := 'B'; label <= 'Z'; label++ {
