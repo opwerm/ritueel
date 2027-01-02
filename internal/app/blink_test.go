@@ -185,14 +185,14 @@ func TestATouchPicksTheCardOfTheStep(t *testing.T) {
 }
 
 func TestTheClickEndsTheBlink(t *testing.T) {
-	r, p, v := threeNew(t)
+	r, p, _ := threeNew(t)
 	r.blinks(`{"do":"blink-pick"}`)
 	p.blinking("root-a", "root-b", "day-a")
-	if v = r.blinks(`{"do":"pick","card":"` + idOfCard(r, "root-a") + `"}`); v.Blink != nil {
+	if v := r.blinks(`{"do":"pick","card":"` + idOfCard(r, "root-a") + `"}`); v.Blink != nil {
 		t.Errorf("the blink stayed: %s", asJSON(t, v.Blink))
 	}
 	p.quiet() // at once: the click waited for the end of the blink
-	v = r.wait(func(v View) bool { return v.Goal != nil && v.Goal.Now.Fresh != "" })
+	v := r.wait(func(v View) bool { return v.Goal != nil && v.Goal.Now.Fresh != "" })
 	if v.Goal.Now.Fresh != idOfCard(r, "root-a") {
 		t.Errorf("after the click: %s", asJSON(t, v.Goal.Now))
 	}
