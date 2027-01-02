@@ -115,6 +115,8 @@ type Facts struct {
 	Cards map[string]CardFacts
 	// Published and Standby are the names of the cards with the main keys, "" while there are none.
 	Published, Standby string
+	// standbyMade is when the standby key was made.
+	standbyMade time.Time
 	// Company is a made certificate root of a bundle of a root or of a company, on two cards or in a cloud key service, as the
 	// renewal judges it. It is nil for a person's bundle and while no root is made.
 	Company *ceremony.CompanyState
@@ -454,7 +456,7 @@ func (f *Facts) keys(st *personalstate.State) {
 			}
 		case personalstate.RoleStandby:
 			if live := st.LiveStandby(); live != nil && live.Label == k.Label { // not the one behind a key that a new pair replaced
-				f.Standby = name
+				f.Standby, f.standbyMade = name, k.MadeAt
 			}
 		}
 	}

@@ -129,6 +129,14 @@ func (j *lostRootJob) see(s sight) {
 			j.gpg = f
 		}
 	}
+	if j.gpg != nil && j.newRoot == "" && j.gpgDone(j.gpg) {
+		// an earlier plan made the GPG key whole: a card that it is on takes the new root key too
+		for _, name := range j.gpg.mainCards() {
+			if j.root != nil && j.root.rootKey(name) == nil {
+				j.newRoot = name
+			}
+		}
+	}
 	if j.gpg != nil && j.newRoot == "" {
 		if free := j.gpg.Book.free("root", 1); len(free) == 1 {
 			j.newRoot = free[0]
@@ -196,6 +204,18 @@ func (j *lostRootJob) gpgDone(f *Facts) bool {
 	})
 }
 
+// endedBefore says whether the root key on the lost card was ended before this goal came to it, while the GPG main key on the card still
+// signed. The goal ends the root key after it made the new standby key, so the records tell the two apart, also after a restart.
+func (j *lostRootJob) endedBefore() bool {
+	if j.gpg == nil || !j.rootEnded() {
+		return false
+	}
+	return !j.gpgDone(j.gpg) || slices.ContainsFunc(j.root.Company.Revoked, func(k ceremony.CompanyRevokedKey) bool {
+		// the folder of a ceremony starts with its time
+		return k.Card == j.card && k.Ceremony < j.gpg.standbyMade.UTC().Format("20060102T150405Z")
+	})
+}
+
 // finishesRoot says whether the end of the root key on the lost card stopped half way, so that this goal finishes it. The other keys
 // signed already then.
 func (j *lostRootJob) finishesRoot() bool {
@@ -226,11 +246,15 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 	if (j.gpg == nil || j.gpgDone(j.gpg)) && j.rootWhole() {
 		return p.cannot("The keys of " + j.card + " are ended already."), nil
 	}
-	if g := j.gpg; g != nil {
-		rows = append(rows, ChangeRow{Title: "End the main key on " + j.card,
-			Does: "You need the folder with the files that can end a key. No card and no touch. " +
-				"Programs that read this stop believing every signature that this key and the keys below it made, older ones too."})
-		ready = append(ready, "the files that can end a key")
+	const endFiles = "the files that can end a key"
+	gpg, ended := j.gpg != nil && !j.gpgDone(j.gpg), j.rootEnded()
+	if g := j.gpg; gpg {
+		if g.Ended[j.card] == "" {
+			rows = append(rows, ChangeRow{Title: "End the main key on " + j.card,
+				Does: "You need the folder with the files that can end a key. No card and no touch. " +
+					"Programs that read this stop believing every signature that this key and the keys below it made, older ones too."})
+			ready = append(ready, endFiles)
+		}
 		survivor := j.survivor(g)
 		if survivor == "" {
 			return p.cannot("There is no standby key that could take over. ritueel does not do this yet."), nil
@@ -250,9 +274,14 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		ready = append(ready, "one new card for the root")
 	}
 	if r := j.root; r != nil {
-		if j.gpg != nil {
+		switch {
+		case gpg && ended:
+			p.Lead += " The root key on " + j.card + " is ended already."
+		case gpg:
 			p.Lead = j.card + " holds a main key of your GPG key and a root key of " + r.Name + ". The GPG key comes first, then the certificate root."
-		} else {
+		case ended:
+			p.Lead = fmt.Sprintf("The root key on %s is ended already. %s gets a new one in its place.", j.card, r.Name)
+		default:
 			p.Lead = fmt.Sprintf("%s holds a root key of %s. The key goes off the list of your root.", j.card, r.Name)
 		}
 		if k := r.rootKey(j.card); k != nil && len(r.Company.Keys) < 2 {
@@ -274,7 +303,9 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 				p.Warn += " " + whatStolenMeans + " If the key was only replaced, go back and choose that under “Left to do”."
 			}
 		}
-		rows = append(rows, end)
+		if !ended {
+			rows = append(rows, end)
+		}
 		if j.needsKey() { // two that stay are a whole set again
 			if !canWriteRootKeys(r.Dir) {
 				return p.cannot(handEditedKeys), nil
@@ -290,6 +321,10 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 				row = ChangeRow{Title: "The same card for your root",
 					Does: fmt.Sprintf("%s, your new card, gets a new root key too, which %s signs for. No second new card. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))}
 				card = ""
+				if !gpg { // an earlier plan made that card
+					row.Does = fmt.Sprintf("%s, a root card of your GPG key, gets a new root key too, which %s signs for. No other card. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))
+					ready = append(ready, "your passphrase for ritueel")
+				}
 			}
 			rows = append(rows, row)
 			if card != "" {
@@ -297,10 +332,10 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 			}
 			ready = append(ready, "two places for files")
 		}
-		if j.gpg == nil {
-			ready = append(ready, "the files that can end a key")
+		if !ended && !slices.Contains(ready, endFiles) {
+			ready = append(ready, endFiles)
 		}
-		if !j.finishesRoot() || j.needsKey() {
+		if !ended && !j.finishesRoot() || j.needsKey() {
 			ready = append(ready, cardsOf(stay)+" and "+with)
 		}
 		p.Guide = &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}
@@ -399,8 +434,12 @@ func (j *lostRootJob) Outline(f *Facts) Outline {
 		j.gpgSteps(&out, j.gpg)
 	}
 	if j.root != nil {
-		j.rootSteps(&out, len(out.Parts))
-		out.Parts = append(out.Parts, "Certificate root")
+		// A step that is done counts every step before it as done. The end of the root key proves nothing about the GPG key when it was
+		// there before this goal, so it is no step then.
+		before, steps := gpg && j.endedBefore(), len(out.Steps)
+		if j.rootSteps(&out, len(out.Parts), before); len(out.Steps) > steps {
+			out.Parts = append(out.Parts, "Certificate root")
+		}
 	}
 	return out
 }
@@ -508,9 +547,16 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 		}})
 }
 
-func (j *lostRootJob) rootSteps(out *Outline, part int) {
+// rootSteps are the steps for the certificate root. before is true when its key on the lost card was ended before this goal.
+func (j *lostRootJob) rootSteps(out *Outline, part int, before bool) {
 	r := j.root
 	stay := j.signers(r)
+	if before {
+		if j.needsKey() {
+			j.newKeySteps(out, part, stay)
+		}
+		return
+	}
 	with := " and its PIN"
 	if len(stay) > 1 {
 		with = " with their PINs"
