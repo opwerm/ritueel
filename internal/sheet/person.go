@@ -81,7 +81,7 @@ func (r *reader) person(insp *history.Inspection) bool {
 		doing("renew", guide.GoalRenew, guide.KeyGPG, place),
 		doing("add-card", guide.GoalAddCard, guide.KeyGPG, place),
 		doing("replace", guide.GoalReplace, guide.KeyGPG, place),
-		doing("end", guide.GoalEnd, guide.KeyGPG, place),
+		doing("end", guide.GoalEnd, guide.KeyGPG, ""), // the goal ends only a key that was brought along
 		doing("publish", guide.GoalPublish, guide.KeyGPG, place),
 	}
 	lost := doing("lost-card", guide.GoalLostCard, guide.KeyGPG, place)
@@ -101,7 +101,7 @@ func (r *reader) person(insp *history.Inspection) bool {
 			Until: NotKnown, RenewBy: NotKnown,
 			Fingerprints: []Fingerprint{{Name: "old key", Text: brought.Fingerprint}},
 			Signs:        []string{mainID},
-			Doings:       []Doing{doing("end", guide.GoalEnd, guide.KeyGPG, "file")},
+			Doings:       []Doing{doing("end", guide.GoalEnd, guide.KeyGPG, place)},
 		}
 		if brought.HasEnd {
 			old.Until = day(brought.End)
@@ -140,7 +140,7 @@ func (r *reader) replaced(st *personalstate.State, k *personalstate.MainKey, mai
 	id := r.id("old")
 	old := Key{
 		ID: id, Kind: "old", Way: string(guide.KeyGPG), Place: "cards", Test: st.Test, Until: NotKnown, RenewBy: NotKnown,
-		Signs: []string{mainID}, Doings: []Doing{doing("end", guide.GoalEnd, guide.KeyGPG, "cards")},
+		Signs: []string{mainID}, Doings: []Doing{doing("end", guide.GoalEnd, guide.KeyGPG, "")},
 	}
 	if k.HasEnd {
 		old.Until = day(k.End)
