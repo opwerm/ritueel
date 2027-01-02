@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"ritueel.id/ritueel/internal/cardfacts"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/next"
@@ -377,7 +378,7 @@ func noPart(who mgmtapp.Identity, role string) string {
 	case !who.HasUSB:
 		return ""
 	case who.USB.Supported&(mgmtapp.AppPIV|mgmtapp.AppOpenPGP) == 0 && who.USB.Supported&mgmtapp.AppFIDO2 != 0:
-		return "This YubiKey holds passkeys only. It has no place for a root key or a GPG key."
+		return cardfacts.PasskeysOnly
 	case who.USB.Supported&need == 0:
 		return "This card has no place for " + place + "."
 	case who.USB.Enabled&need == 0:

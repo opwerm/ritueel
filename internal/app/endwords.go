@@ -176,6 +176,9 @@ func emptyWords(cards []KnownCard, practising bool) []string {
 			first = fmt.Sprintf("To use %s for anything else, empty %s first.", strings.Join(names, " and "), it)
 		}
 		out = append(out, fmt.Sprintf("%s A YubiKey is emptied with its program ykman, by “%s”: it erases every key in that part for ever.", first, part.command))
+		if part.role == RoleDay {
+			out[len(out)-1] += " ritueel does this too: the page of the card, or “ritueel cards reset NAME gpg”."
+		}
 	}
 	if len(out) > 0 {
 		out = append(out, emptyCaution)

@@ -64,6 +64,14 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 - **What to do:** Set your own PIN, PUK and management key as the message says. Then run the step again. Keep them where you will find them.
 - **Reason names:** `pin-default`
 
+## pin-not-sent
+
+**ritueel did not send a PIN or a PUK to the card.**
+
+- **What is unchanged:** This stop used no try. Your keys are still there.
+- **What to do:** Read the message: it says why, such as two new values that differ, a value that the card does not take, or a value that ritueel keeps in a locked file and you never type.
+- **Reason names:** `pin-not-sent`
+
 ## card-missing
 
 **ritueel did not find the card that it needs.**

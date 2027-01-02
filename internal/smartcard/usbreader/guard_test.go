@@ -23,7 +23,7 @@ const (
 // opens names what reaches the USB devices of the machine: the calls and constants of the two packages.
 var opens = map[string]map[string]bool{
 	usbPath:    {"DiscoverHost": true, "Open": true, "DefaultSysfsDir": true, "DefaultDevDir": true},
-	readerPath: {"Open": true, "OpenManagement": true, "OpenForReset": true, "List": true, "Watch": true, "Identify": true},
+	readerPath: {"Open": true, "OpenManagement": true, "OpenForReset": true, "List": true, "Watch": true, "Identify": true, "Plugs": true},
 }
 
 // findings returns what one source file does that this package forbids: an import of the USB transport outside of

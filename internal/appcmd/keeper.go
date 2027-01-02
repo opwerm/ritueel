@@ -399,11 +399,10 @@ func (k *keeper) NameCard(serial openpgpapp.Serial, name string) error {
 	defer k.mu.Unlock()
 	key := wanted.SerialKey(serial.String())
 	return k.edit(func(l *owners.List) error {
-		c, _ := l.Card(key)
-		if c.Name != "" || slices.ContainsFunc(l.Cards, func(o owners.Card) bool { return o.Name == name }) {
-			return app.ErrNameTaken
+		if err := l.NameCard(key, name); !errors.Is(err, owners.ErrNameTaken) {
+			return err
 		}
-		return l.SetCard(key, name, c.Colour)
+		return app.ErrNameTaken
 	})
 }
 

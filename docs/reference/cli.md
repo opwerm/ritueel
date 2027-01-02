@@ -435,6 +435,18 @@ Three other second words of `cards` are not words that only show. `ritueel cards
 - **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
 - **`ritueel cards unlock CARD`** gives a root card that is locked a new PIN. It asks for the passphrase of the sealed file of the card, the new PIN twice and the name of the card as the yes ([a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)).
 
+**One card in the computer.** *Tested on simulated cards only.* These words work on a plugged card and do what [its page in the app does](/reference/cards/#one-card-show-test-change-empty). They have no `--yes`, no `--dir` and no JSON output, and they print no serial number. Without `CARD` they take the only plugged card.
+
+- **`ritueel cards show [CARD]`** says what is on the card, what ritueel cannot see and what can be done. No PIN is sent. With several cards and no `CARD`, you pick one by its number. A line that begins with `NOT KNOWN:` is a key that ritueel does not know, or a place that it could not see.
+- **`ritueel cards test [CARD] pin|puk|gpg-pin|gpg-admin-pin`** sends the value that you type once, and says whether it is right.
+- **`ritueel cards change [CARD] pin|puk|gpg-pin|gpg-admin-pin`** asks the old value, then the new one twice.
+- **`ritueel cards reset [CARD] gpg`** empties the GPG part, after every line of what is lost, the name of the card and, when ritueel does not know a key on it, a second line. From the yes on, Ctrl-C does not stop it. `piv` and `passkeys` are not built: the code is `part-not-built`.
+- **`ritueel cards name NAME`** gives the plugged card that has no name this name, in your list. `test`, `change` and `reset` ask for a name first when the card has none.
+- **`ritueel cards keep [CARD]`** marks the card "Never empty this card": ritueel then empties no part of it.
+- **`ritueel cards keep [CARD] --off`** takes the mark away, after you typed the name of the card.
+
+`test`, `change`, `reset` and `keep --off` ask at a terminal only. The exit codes are 0 done; 2 a usage error, also no terminal; 3 refused; 4 the card, its tries or a PIN; 5 no yes, also an empty or wrong typed line; 70 swap appeared; 1 another fault. `show`, `test`, `change`, `reset`, `name`, and `keep` without `CARD`, [protect their memory](#protection-of-secrets) before they touch a card.
+
 **Which folder they read.** With `--dir`, that folder. Without it, the bundle in which you are. Outside a bundle, every folder in [the list of your owners](/reference/owners/). When the list is missing or damaged they show what is in the default place, say so, and write no new list.
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).

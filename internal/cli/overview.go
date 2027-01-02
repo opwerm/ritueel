@@ -31,7 +31,7 @@ var cardsSpec = spec{
 	usage:   "show your cards and which keys each one holds, as the folders of your keys say it; no card is needed",
 	run:     runCards,
 	secrets: opensNothing,
-	subs:    []spec{checkPINSpec, lostCardSpec, unlockSpec, cardLookSpec},
+	subs:    []spec{checkPINSpec, lostCardSpec, unlockSpec, cardLookSpec, cardShowSpec, cardTestSpec, cardChangeSpec, cardResetSpec, cardNameSpec, cardKeepSpec},
 }
 
 var filesSpec = spec{
@@ -66,11 +66,9 @@ func notBuiltGoal(words []string) error {
 		}
 		return UsageError{Msg: msg}
 	}
-	// these have a name in record 0022 and are no goal of the list, and practice is the other spelling
-	for _, c := range []string{"practice", "cards name"} {
-		if c := programName + " " + c; typed == c || strings.HasPrefix(typed, c+" ") {
-			return UsageError{Msg: c + " is not built"}
-		}
+	// the other spelling of practise
+	if c := programName + " practice"; typed == c || strings.HasPrefix(typed, c+" ") {
+		return UsageError{Msg: c + " is not built"}
 	}
 	return nil
 }

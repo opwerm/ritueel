@@ -150,6 +150,14 @@ var table = []Entry{
 		Reasons: []string{"pin-default"},
 	},
 	{
+		Code: "pin-not-sent",
+		What: "ritueel did not send a PIN or a PUK to the card.",
+		Kept: "This stop used no try. Your keys are still there.",
+		Do: "Read the message: it says why, such as two new values that differ, a value that the card does not take, or a value " +
+			"that ritueel keeps in a locked file and you never type.",
+		Reasons: []string{"pin-not-sent"},
+	},
+	{
 		Code:    "card-missing",
 		What:    "ritueel did not find the card that it needs.",
 		Kept:    "Your keys are still there. Another card is only asked which card it is, and gets no PIN.",

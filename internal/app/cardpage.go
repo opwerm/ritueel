@@ -6,21 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
+	"ritueel.id/ritueel/internal/cardfacts"
 	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/ceremony"
-	"ritueel.id/ritueel/internal/daycard"
-	"ritueel.id/ritueel/internal/handoff"
-	"ritueel.id/ritueel/internal/handoff/evidence/attest"
-	"ritueel.id/ritueel/internal/handoff/evidence/yubico"
-	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
-	"ritueel.id/ritueel/internal/wanted"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -45,10 +38,10 @@ const (
 
 // The PINs that the page knows, as an act names them.
 const (
-	pinPIV   = "piv"
-	pinPUK   = "puk"
-	pinGPG   = "gpg"
-	pinAdmin = "gpg-admin"
+	pinPIV   = ceremony.HandPIV
+	pinPUK   = ceremony.HandPUK
+	pinGPG   = ceremony.HandGPG
+	pinAdmin = ceremony.HandGPGAdmin
 )
 
 // CardLine is one line of the card page. Warn marks a line that stands out.
@@ -70,7 +63,7 @@ type CardPINRow struct {
 	Text   string `json:"text"`
 	Test   bool   `json:"test,omitempty"`
 	Change bool   `json:"change,omitempty"`
-	tries  int    // of the GPG admin PIN, for the program
+	tries  int    // the tries left, for the program
 }
 
 // CardPart is one part of the card: what is on it, and whether it can be emptied. Act is "empty", "gpg-on" or "".
@@ -116,20 +109,26 @@ type CardPage struct {
 	Said   *CardSaid      `json:"said,omitempty"`
 }
 
-// The words of the page.
+// The words of the page. Those that the command line says too are in package cardfacts.
 const (
 	markWords     = "You marked this card: never empty it. Take the mark away at the top of this page first: that is a step of its own."
-	markLostWords = "ritueel built your list again, so the marks “Never empty this card” are gone. Set them again."
-	waitingWords  = "A plan that you did not finish may name this card, so nothing is offered here. Go on with the plan, or end it."
-	passkeyWords  = "ritueel does not empty passkeys in this version. A card that holds a key in use keeps all its parts."
-	busyWords     = "Another program may be using this card. GnuPG lets go of it with: gpgconf --kill scdaemon"
-	oldWords      = "This card is too old for ritueel (it needs 5.7.4). ritueel does not read its keys and does not empty it. Use Yubico’s tool."
-	noActWords    = "ritueel cannot use it. To set it up, use Yubico’s tool."
+	markLostWords = cardfacts.MarkLostWords
+	waitingWords  = cardfacts.WaitingWords
+	oldWords      = cardfacts.OldWords
 	unplugged     = "Plug the card in to see what is on it."
-	otherTool     = "One-time codes and the other parts: use Yubico’s tool."
-	factoryPIVOff = "ritueel does not read the factory certificate of the PIV part in this version."
-	keptWords     = "ritueel keeps it in a locked file. You never type it."
-	unsureWords   = "ritueel cannot tell whether it keeps this one in a locked file, so it does not test or change it here."
+)
+
+// The ends of an act on a PIN.
+const (
+	saidRight   = ceremony.SaidRight
+	saidChanged = ceremony.SaidChanged
+	saidMoved   = ceremony.SaidMoved
+	saidBefore  = ceremony.SaidBefore
+	saidTyped   = ceremony.SaidTyped
+	saidNothing = ceremony.SaidNothing
+	saidFailed  = ceremony.SaidFailed
+
+	saidFewForEmpty = ceremony.SaidFewForEmpty
 )
 
 // cardSeen is what the sitting keeps of the card of the page, for the acts.
@@ -183,23 +182,6 @@ func (s *Sitting) portOf(serial openpgpapp.Serial) (string, bool) {
 	return "", false
 }
 
-// cardRefusal are the words of an error of package cardreset, one line for each reason. busy is true when the card could
-// not be read.
-func cardRefusal(err error) (out []string, busy bool) {
-	var e *cardreset.Error
-	if !errors.As(err, &e) {
-		return []string{"ritueel could not do it. Nothing was changed."}, false
-	}
-	for _, r := range e.Refusals {
-		out = append(out, r.Words+" "+r.WayOut)
-		busy = busy || r.Reason == cardview.ReasonNotReadable
-	}
-	for _, n := range e.NotRead {
-		out = append(out, "Not read: "+n.Path+": "+n.Why)
-	}
-	return out, busy
-}
-
 // readCard reads the card for its page. The caller holds no lock.
 func (s *Sitting) readCard(ctx context.Context, id string, serial openpgpapp.Serial) (*CardPage, *cardSeen) {
 	// from here until the end no card is asked which one it is
@@ -231,7 +213,7 @@ func (s *Sitting) readCardHeld(ctx context.Context, id string, serial openpgpapp
 	p := seats[at]
 	page.Number = lastDigits(serial, seats)
 	if why := noPart(p.who, RoleDay); why != "" && p.who.USB.Supported&(mgmtapp.AppPIV|mgmtapp.AppOpenPGP) == 0 {
-		page.Why, page.Markable = List[string]{why, noActWords}, false
+		page.Why, page.Markable = List[string]{why, cardfacts.NoActWords}, false
 		return page, seen
 	}
 	if oldFirmware(p.who.Firmware) {
@@ -240,37 +222,26 @@ func (s *Sitting) readCardHeld(ctx context.Context, id string, serial openpgpapp
 	}
 	got, err := cardreset.See(ctx, s.cardOptions(serial, p.plug.Port, 0))
 	if err != nil {
-		why, busy := cardRefusal(err)
+		why, busy := cardreset.Lines(err)
 		if busy {
-			why = append(why, busyWords)
+			why = append(why, cardfacts.BusyWords)
 		}
 		page.Why = why
 		return page, seen
 	}
 	in := got.Facts.Input
-	seen.info, seen.known = got.Info, in.ListRead
-	for _, f := range in.Folders {
-		seen.known = seen.known && f.Readable
-		has := slices.ContainsFunc(f.Cards, func(c cardview.CardRecord) bool {
-			return wanted.SerialKey(c.Serial) == wanted.SerialKey(serial.String())
-		})
-		has = has || slices.ContainsFunc(f.Keys, func(k cardview.Key) bool {
-			return slices.ContainsFunc(k.Homes, func(h cardview.Home) bool { return wanted.SerialKey(h.Serial) == wanted.SerialKey(serial.String()) })
-		})
-		if has {
-			seen.kept = true
-			seen.owners = append(seen.owners, f.Owner)
-		}
-	}
+	seen.info = got.Info
+	seen.kept, seen.known, seen.owners = cardview.KeptBy(in, serial.String())
 	seen.unknown = got.View.PIV.Verdict.Unknown+got.View.OpenPGP.Verdict.Unknown > 0
 	page.Marked = page.Marked || got.Facts.NeverEmpty == cardview.Yes
-	inPlan := !in.PlansRead || slices.ContainsFunc(slices.Concat(got.View.PIV.Verdict.Refusals, got.View.OpenPGP.Verdict.Refusals),
-		func(r cardview.Refusal) bool { return r.Reason == cardview.ReasonInPlan })
+	inPlan := cardview.Waiting(in, got.View)
 	if inPlan {
 		page.Waiting, page.Markable = waitingWords, false
 	}
 	page.Nameable = page.Name == "" && !inPlan
-	page.About = aboutRows(got, page.Number, s.cfg.Now)
+	for _, r := range cardfacts.About(got.Info, got.Part, firmwareText(got.Info.Firmware), page.Number, s.cfg.Now) {
+		page.About = append(page.About, CardRow(r))
+	}
 	page.Parts = s.partRows(ctx, serial, page, got)
 	page.PINs = s.pinRows(ctx, serial, got, seen)
 	if inPlan {
@@ -282,60 +253,6 @@ func (s *Sitting) readCardHeld(ctx context.Context, id string, serial openpgpapp
 		}
 	}
 	return page, seen
-}
-
-var modelWords = map[byte]string{1: "USB-A", 2: "USB-A, small", 3: "USB-C", 4: "USB-C, small", 5: "USB-C and Lightning", 6: "USB-A, with a fingerprint reader", 7: "USB-C, with a fingerprint reader"}
-
-func aboutRows(got *cardreset.Seen, number string, now func() time.Time) List[CardRow] {
-	i := got.Info
-	model := modelWords[i.FormFactor]
-	if model != "" {
-		model += ". "
-	}
-	model += "Firmware " + firmwareText(i.Firmware) + ". Number ends " + number + "."
-	on := func(app mgmtapp.Apps, name string) string {
-		if i.USB.Supported&app == 0 {
-			return name + ": not on this card."
-		}
-		if i.USB.Enabled&app != 0 {
-			return name + ": on."
-		}
-		return name + ": switched off."
-	}
-	gpg := on(mgmtapp.AppOpenPGP, "GPG")
-	if got.Part.Off {
-		gpg = "GPG: switched off."
-	}
-	return List[CardRow]{
-		{Name: "Model", Text: model},
-		{Name: "Parts", Text: strings.Join([]string{on(mgmtapp.AppPIV, "PIV"), gpg, on(mgmtapp.AppFIDO2, "Passkeys")}, " ")},
-		{Name: "Not for ritueel", Text: otherTool},
-		{Name: "Factory key, PIV", Text: factoryPIVOff},
-		{Name: "Factory key, GPG", Text: factoryGPG(got.Part, now)},
-	}
-}
-
-// factoryGPG says how far the certificate of the maker in the GPG part was checked (plan 3.3). A proof of the key behind
-// it needs the PIN, so it is never said.
-func factoryGPG(p daycard.Part, now func() time.Time) string {
-	switch {
-	case p.Off:
-		return "ritueel could not read the certificate."
-	case len(p.FactoryCertificate) == 0:
-		return "This card has no factory certificate. It was deleted or never there."
-	}
-	bundle, err := yubico.Bundle()
-	if err == nil {
-		_, err = bundle.VerifyToken(attest.AppletOpenPGP, p.FactoryCertificate, now())
-	}
-	var refused *handoff.CodeError
-	switch {
-	case err == nil:
-		return "The certificate is Yubico’s. It is not proven that the key behind it is still the one of the factory. That needs a key that was made on this card."
-	case errors.As(err, &refused):
-		return "This certificate does not lead to Yubico’s root. Somebody replaced it, or ritueel does not know this root. Do not use this card for a root key."
-	}
-	return "ritueel could not check the certificate."
 }
 
 func linesOfPart(v cardview.PartView) List[CardLine] {
@@ -350,13 +267,13 @@ func (s *Sitting) partRows(ctx context.Context, serial openpgpapp.Serial, page *
 	piv := CardPart{Name: "PIV part", Lines: linesOfPart(got.View.PIV), Summary: got.View.PIV.Summary, Why: List[string]{}}
 	// A part that is not built refuses before anything is read, with the words of the engine.
 	if _, err := cardreset.Look(ctx, s.cardOptions(serial, "", cardview.PartPIV)); err != nil {
-		why, _ := cardRefusal(err)
+		why, _ := cardreset.Lines(err)
 		piv.Why = why
 	}
 	gpg := CardPart{Name: "GPG part", Lines: linesOfPart(got.View.OpenPGP), Summary: got.View.OpenPGP.Summary, Why: List[string]{}}
 	if got.Part.Off {
 		// a part that is switched off says nothing of its places
-		gpg.Lines, gpg.Summary = List[CardLine]{}, capital(got.Part.Words())+"."
+		gpg.Lines, gpg.Summary = List[CardLine]{}, cardfacts.SummaryOfOff(got.Part.Words())
 	}
 	if page.Marked {
 		gpg.Why = append(gpg.Why, markWords)
@@ -374,104 +291,25 @@ func (s *Sitting) partRows(ctx context.Context, serial openpgpapp.Serial, page *
 	default:
 		gpg.Act = "empty"
 	}
-	passkeys := CardPart{Name: "Passkeys", Lines: List[CardLine]{}, Summary: got.View.Passkeys.Summary, Why: List[string]{passkeyWords}}
+	passkeys := CardPart{Name: "Passkeys", Lines: List[CardLine]{}, Summary: got.View.Passkeys.Summary, Why: List[string]{cardfacts.PasskeyWords}}
 	return List[CardPart]{piv, gpg, passkeys}
-}
-
-func capital(s string) string {
-	if s == "" {
-		return ""
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
-
-// triesText says the tries of a PIN, and can reports whether a PIN is sent to the card.
-func triesText(left int) (text string, can bool) {
-	switch {
-	case left < 0:
-		return "The card does not say how many tries are left.", false
-	case left == 0:
-		return "Locked.", false
-	case left == 1:
-		return "One try left. ritueel does not send a PIN to this card. Look it up first.", false
-	}
-	return strconv.Itoa(left) + " tries left.", true
 }
 
 func (s *Sitting) pinRows(ctx context.Context, serial openpgpapp.Serial, got *cardreset.Seen, seen *cardSeen) List[CardPINRow] {
 	out := List[CardPINRow]{}
 	i := got.Info
+	var rows []ceremony.HandRow
 	if i.USB.Supported&i.USB.Enabled&mgmtapp.AppPIV != 0 {
-		out = append(out, s.pivRows(ctx, serial, seen)...)
+		rows = ceremony.HandPIVRows(ctx, s.cfg.Readers.HandPIV, uint32(serial), seen.kept, seen.known)
 	}
-	if got.Part.Off || i.USB.Supported&i.USB.Enabled&mgmtapp.AppOpenPGP == 0 {
-		return out
+	if !got.Part.Off && i.USB.Supported&i.USB.Enabled&mgmtapp.AppOpenPGP != 0 {
+		byHand := s.cfg.Readers.DayHand != nil // a program that cannot open a card for it offers neither
+		rows = append(rows, ceremony.HandGPGRows(got.Part.Tries.User, got.Part.Tries.Admin, byHand, seen.kept, seen.known)...)
 	}
-	const noWord = " The card does not say whether it is the factory PIN."
-	byHand := s.cfg.Readers.DayHand != nil // a program that cannot open a card for it offers neither
-	text, can := triesText(got.Part.Tries.User)
-	can = can && byHand
-	out = append(out, CardPINRow{PIN: pinGPG, Name: "GPG PIN", Text: text + noWord, Test: can, Change: can})
-	text, can = triesText(got.Part.Tries.Admin)
-	can = can && byHand
-	row := CardPINRow{PIN: pinAdmin, Name: "GPG admin PIN", Text: text + noWord, Test: can, Change: can, tries: got.Part.Tries.Admin}
-	switch {
-	case seen.kept:
-		row.Text, row.Test, row.Change = text+" "+keptWords, false, false
-	case !seen.known:
-		row.Text, row.Test, row.Change = text+" "+unsureWords, false, false
+	for _, r := range rows {
+		out = append(out, CardPINRow{PIN: r.PIN, Name: r.Name, Text: r.Text, Test: r.Test, Change: r.Change, tries: r.Left})
 	}
-	return append(out, row)
-}
-
-func (s *Sitting) pivRows(ctx context.Context, serial openpgpapp.Serial, seen *cardSeen) []CardPINRow {
-	unread := []CardPINRow{{PIN: pinPIV, Name: "PIV PIN", Text: "ritueel could not read the PIV PIN of this card."}}
-	state, err := ceremony.LookHandPIN(ctx, s.cfg.Readers.HandPIV, uint32(serial))
-	if err != nil {
-		return unread
-	}
-	secret := func(pin, name string, x rootcard.Secret) CardPINRow {
-		text, can := triesText(x.TriesLeft)
-		row := CardPINRow{PIN: pin, Name: name, Text: text, Test: can, Change: can}
-		switch x.Factory {
-		case rootcard.Yes:
-			row.Text += " Still the factory " + pinWord(pin) + "."
-			if can {
-				row.Text, row.Test = row.Text+" It is not tested. Change it.", false
-			}
-		case rootcard.No:
-			row.Text += " Your own " + pinWord(pin) + "."
-		default:
-			row.Text, row.Test, row.Change = row.Text+" The card does not say whether it is the factory "+pinWord(pin)+".", false, false
-		}
-		return row
-	}
-	pin := secret(pinPIV, "PIV PIN", state.PIN)
-	puk := secret(pinPUK, "PUK", state.PUK)
-	text, _ := triesText(state.PUK.TriesLeft)
-	switch {
-	case seen.kept:
-		puk.Text, puk.Test, puk.Change = text+" "+keptWords, false, false
-	case !seen.known:
-		puk.Text, puk.Test, puk.Change = text+" "+unsureWords, false, false
-	}
-	key := "Its own. ritueel does not know it."
-	switch {
-	case state.ManagementKeyFactory == rootcard.Yes:
-		key = "Still that of the factory."
-	case state.ManagementKeyFactory != rootcard.No:
-		key = "The card does not say whether it is that of the factory."
-	case seen.kept:
-		key = "ritueel keeps it in a locked file."
-	}
-	return []CardPINRow{pin, puk, {PIN: "management", Name: "Management key", Text: key}}
-}
-
-func pinWord(pin string) string {
-	if pin == pinPUK {
-		return "PUK"
-	}
-	return "PIN"
+	return out
 }
 
 // setCard changes the page of the card with the ID, when it is still the one that is shown.
@@ -616,26 +454,16 @@ func (s *Sitting) cardAct(a act) (handled bool, err error) {
 // ErrNameTaken is what [Keeper.NameCard] gives when the list has the name for a card, or a name for this card.
 var ErrNameTaken = errors.New("app: the name is taken, or the card has one")
 
-const nameTaken = "Another card has that name, or this card got one meanwhile. Nothing was changed."
+const nameTaken = cardfacts.NameTakenWords
 
 // nameProblem says in one sentence why a name cannot be given to a card here, or "". The caller holds the lock.
 func (s *Sitting) nameProblem(name string) string {
-	if wanted.ValidName(name) != nil {
-		return "A name has 1 to 63 lower-case letters, digits and hyphens, and starts with a letter or a digit. Nothing was changed."
-	}
-	// these begin the names that ritueel gives, and say the role of a card
-	if strings.HasPrefix(name, RoleRoot) || strings.HasPrefix(name, RoleDay) || strings.HasPrefix(name, "sign-") {
-		return "Names that begin with root, day or sign- are those of the cards that ritueel makes. Nothing was changed."
-	}
 	taken := slices.ContainsFunc(s.facts.Book.Cards, func(c KnownCard) bool { return c.Name == name })
 	for _, f := range s.bundles {
 		_, there := f.Cards[name]
 		taken = taken || there
 	}
-	if taken {
-		return nameTaken
-	}
-	return ""
+	return cardfacts.NameProblem(name, taken)
 }
 
 // onlyNamed is true for a card that the list has a name for and nothing else: no role, and no folder has it. It can become a
@@ -656,15 +484,14 @@ func (s *Sitting) onlyNamed(card KnownCard) bool {
 // unmark asks for the typed word and takes the mark away.
 func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.Serial, name string) *CardSaid {
 	said := func(words string) *CardSaid { return &CardSaid{Words: words, Why: List[string]{}} }
-	const stays = "The mark stays."
+	const stays = cardfacts.MarkStays
 	if name == "" {
-		return said("This card has no name, and nobody knows its role, so the mark stays: give the card a name first.")
+		return said(cardfacts.MarkNoName)
 	}
-	words := []string{"ritueel takes the mark “Never empty this card” away from " + name + ".", "Nothing on the card changes now."}
-	_, err := s.confirm(ctx, "Take away the mark of "+name, name, words, nil, false)
+	_, err := s.confirm(ctx, "Take away the mark of "+name, name, cardfacts.UnmarkWords(name), nil, false)
 	switch {
 	case errors.Is(err, question.ErrWrongName):
-		return said("What you typed is not the name of the card, so the mark stays.")
+		return said(cardfacts.MarkWrongName)
 	case ctx.Err() != nil, errors.Is(err, question.ErrNo):
 		return said(stays)
 	case err != nil:
@@ -675,7 +502,7 @@ func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.S
 		s.cfg.Fault(err)
 		return said(stays)
 	}
-	return said("The mark is taken away.")
+	return said(cardfacts.MarkTakenAway)
 }
 
 // confirm asks for a typed word on the question page and returns what was typed. destroys marks the yes to a deletion:
@@ -697,7 +524,7 @@ func (s *Sitting) lookEmpty(ctx context.Context, id string, serial openpgpapp.Se
 	q, err := cardreset.Look(ctx, s.cardOptions(serial, port, cardview.PartOpenPGP))
 	s.cards.use.Unlock()
 	if err != nil {
-		why, _ := cardRefusal(err)
+		why, _ := cardreset.Lines(err)
 		s.showCard(ctx, id, serial, &CardSaid{Words: nothingDeleted, Why: why})
 		return
 	}
@@ -787,7 +614,7 @@ func (s *Sitting) empty(ctx context.Context, serial openpgpapp.Serial, ask *card
 	})
 	var why []string
 	if err != nil {
-		why, _ = cardRefusal(err)
+		why, _ = cardreset.Lines(err)
 	}
 	end(result.Words, why)
 }

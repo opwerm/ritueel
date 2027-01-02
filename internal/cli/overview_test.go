@@ -696,7 +696,6 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"keys make":           "keys make needs a second word",
 		"keys sign":           "keys sign needs a second word",
 		"keys replace x":      "keys replace takes no argument",
-		"cards name day-a":    "cards name is not built",
 		"practise anything":   "practise takes no argument",
 		"practice":            "practice is not built",
 		"keys colour":         `keys: unknown command "colour"`,
