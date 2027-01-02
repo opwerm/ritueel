@@ -41,7 +41,7 @@
       "kind": "card",
       "role": "root",
       "colour": "blue",
-      "id": "card-2",
+      "id": "card-1",
       "plugged": false,
       "holds": [
         "A root key of Quokka Lab Root"
@@ -54,13 +54,14 @@
       "kind": "card",
       "role": "root",
       "colour": "gold",
-      "id": "card-3",
+      "id": "card-2",
       "plugged": true,
       "holds": [
         "A root key of Quokka Lab Root"
       ],
       "state": "The end of the key on root-a stopped half way, and comes first.",
-      "good": false
+      "good": false,
+      "number": "0202"
     }
   ],
   "left": [
@@ -69,7 +70,7 @@
       "card": "root-a",
       "key": "owner-1/root-main",
       "why": "lost",
-      "on": "card-2",
+      "on": "card-1",
       "either": true
     }
   ],
@@ -111,12 +112,12 @@
         "out": [],
         "cards": [
           {
-            "id": "card-2",
+            "id": "card-1",
             "name": "root-a",
             "others": []
           },
           {
-            "id": "card-3",
+            "id": "card-2",
             "name": "root-b",
             "others": []
           }
@@ -126,7 +127,7 @@
     ],
     "cards": [
       {
-        "id": "card-2",
+        "id": "card-1",
         "keys": [
           {
             "id": "owner-1/root-main",
@@ -141,7 +142,7 @@
         }
       },
       {
-        "id": "card-3",
+        "id": "card-2",
         "keys": [
           {
             "id": "owner-1/root-main",

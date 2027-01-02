@@ -153,10 +153,12 @@ type table struct {
 	// back last.
 	gone map[openpgpapp.Serial]bool
 	back openpgpapp.Serial
+	// came counts how many times each card was plugged in.
+	came map[openpgpapp.Serial]int
 }
 
 func newTable(identify func(usbreader.Plug) (mgmtapp.Identity, error), moved func()) *table {
-	return &table{identify: identify, moved: moved, ids: map[openpgpapp.Serial]string{}, gone: map[openpgpapp.Serial]bool{}, wake: make(chan struct{}, 1)}
+	return &table{identify: identify, moved: moved, ids: map[openpgpapp.Serial]string{}, gone: map[openpgpapp.Serial]bool{}, came: map[openpgpapp.Serial]int{}, wake: make(chan struct{}, 1)}
 }
 
 // forgetGone begins anew to keep which cards are pulled out and put back.
@@ -241,6 +243,7 @@ func (t *table) ask(s *seat) (again bool) {
 	case err == nil:
 		s.asked, s.serial = true, who.Serial
 		s.who = who
+		t.came[who.Serial]++
 		if t.gone[who.Serial] {
 			delete(t.gone, who.Serial)
 			t.back = who.Serial
@@ -273,6 +276,13 @@ func (t *table) plugged() []seat {
 // here reports whether the card is plugged in.
 func (t *table) here(serial openpgpapp.Serial) bool {
 	return slices.ContainsFunc(t.plugged(), func(s seat) bool { return s.serial == serial && serial != 0 })
+}
+
+// times is how many times the card was plugged in until now.
+func (t *table) times(serial openpgpapp.Serial) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.came[serial]
 }
 
 // lacks reports whether the card said that it does not have the application, and off whether it said that it has it and that it
