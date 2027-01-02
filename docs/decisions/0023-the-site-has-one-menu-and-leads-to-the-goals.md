@@ -1,6 +1,6 @@
 # 0023 — The site has one menu and leads to the goals
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0041
 **Date:** 2026-12-30
 
 ## Decision
