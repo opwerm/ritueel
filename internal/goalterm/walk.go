@@ -279,7 +279,7 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	case app.StepRootName:
 		return w.rootName(ctx, step.(*app.RootNameStep))
 	case app.StepOverlapDay:
-		return w.overlapDay(ctx)
+		return w.overlapDay(ctx, step.(*app.OverlapDayStep))
 	case app.StepProject:
 		return w.project(ctx)
 	case app.StepKeyring:
@@ -610,10 +610,6 @@ func (w *walker) left(all []app.Left) {
 				by = "The command ritueel revoke finishes it."
 			}
 			w.c.say("Left to do: the end of %s stopped half way. Finish that end before any other work with these keys. %s", key, by)
-			continue
-		}
-		if l.Kind == "publish-ended" {
-			w.c.say("Left to do: publish the new files. Until others have them, they still trust the key that ended.")
 			continue
 		}
 		if l.Card == "" {

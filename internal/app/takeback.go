@@ -104,11 +104,13 @@ func (f *Facts) blank(fsys fsx.FS) {
 	}
 }
 
-// goneCard is a card whose files go with the plan. entry is true when its line in the file of the main keys goes too.
+// goneCard is a card whose files go with the plan. home are the facts of the bundle that names it, and entry is true when its
+// line in the file of the main keys goes too.
 type goneCard struct {
-	dir, name string
-	serial    openpgpapp.Serial
-	entry     bool
+	home   *Facts
+	name   string
+	serial openpgpapp.Serial
+	entry  bool
 }
 
 // goneCard gives the card when the bundle proves that nothing was done for it, and every file that names it is as ritueel
@@ -119,36 +121,45 @@ func (f *Facts) goneCard(name string) (goneCard, bool) {
 		return goneCard{}, false
 	}
 	entry, ok := f.asWritten(name)
-	return goneCard{dir: f.Dir, name: name, serial: c.Serial, entry: entry}, ok
+	return goneCard{home: f, name: name, serial: c.Serial, entry: entry}, ok
 }
 
-// goes are the cards of the plan whose files the end of it takes back. home are the facts of the bundle that names them, nil
-// for none. Nothing is taken out of a file that is not as ritueel wrote it. The caller holds the lock.
-func (s *Sitting) goes(job Job, f *Facts) (home *Facts, out []goneCard) {
-	home = f
-	if j, ok := job.(*lostRootJob); ok { // the job may be in the bundle of a root by now
-		home = j.gpg
+// goes are the cards of the plan whose files the end of it takes back. Nothing is taken out of a file that is not as ritueel
+// wrote it. The caller holds the lock.
+func (s *Sitting) goes(job Job, f *Facts) (out []goneCard) {
+	if s.practising { // the folder of a practice is for the bin as a whole
+		return nil
 	}
-	if home == nil || s.practising { // the folder of a practice is for the bin as a whole
-		return home, nil
-	}
-	for _, name := range madeCards(job, f) {
-		if g, ok := home.goneCard(name); ok && !holdsKey(s.bundles, KnownCard{Serial: g.serial}) {
-			out = append(out, g)
+	look := func(home *Facts, names ...string) {
+		if home == nil {
+			return
+		}
+		for _, name := range names {
+			if g, ok := home.goneCard(name); ok && !holdsKey(s.bundles, KnownCard{Serial: g.serial}) {
+				out = append(out, g)
+			}
 		}
 	}
-	return home, out
+	if j, ok := job.(*lostRootJob); ok { // its two kinds of keys are in two bundles, and it works in one of them now
+		look(j.gpg, append(slices.Clone(j.days), j.newRoot)...)
+		look(j.root, j.newKey)
+		return out
+	}
+	look(f, madeCards(job, f)...)
+	return out
 }
 
-// without are the facts after the files of the cards are gone.
+// without are the facts after the files of the cards are gone. Cards of another bundle change nothing.
 func (f *Facts) without(gone []goneCard) *Facts {
-	if len(gone) == 0 {
+	if f == nil || !slices.ContainsFunc(gone, func(g goneCard) bool { return g.home == f }) {
 		return f
 	}
 	out := *f
 	out.Cards, out.taken = maps.Clone(f.Cards), true
 	for _, g := range gone {
-		delete(out.Cards, g.name)
+		if g.home == f {
+			delete(out.Cards, g.name)
+		}
 	}
 	return &out
 }
@@ -184,8 +195,12 @@ var comments = regexp.MustCompile(`(?m)(?:^|[ \t])#.*$`)
 var keyLine = regexp.MustCompile(`^  - \{label: [A-Z], role: (?:published|standby), card: [^ ,]+, .*\}$`)
 
 // asWritten reports whether every wanted file that names the card is as ritueel wrote it, and whether the file of the main keys
-// has a line for it that came with the card.
+// has a line for it that came with the card. The entry of a new root key in ritueel.yaml goes before the card: see
+// [dropRootKey].
 func (f *Facts) asWritten(name string) (entry, ok bool) {
+	if entryStays(f, name) != "" {
+		return false, false
+	}
 	text := func(rel string) (string, bool) {
 		b, err := fromBundle(f.Dir, rel)
 		return string(b), err == nil
@@ -237,19 +252,20 @@ const overtakenWords = "The files of your keys changed just now, in another prog
 // that hold together: the next end of the plan goes on, and so does the plan, which writes the missing ones again. Everything
 // is judged again here, where no other program can change the bundle.
 func (g goneCard) take(ctx context.Context) error {
-	return change(g.dir, func(w *fsx.Writer) error {
-		f, err := readFacts(ctx, Book{}, g.dir)
+	dir := g.home.Dir
+	return change(dir, func(w *fsx.Writer) error {
+		f, err := readFacts(ctx, Book{}, dir)
 		if err != nil {
 			return err
 		}
-		if now, ok := f.goneCard(g.name); !ok || now != g {
+		if now, ok := f.goneCard(g.name); !ok || now.serial != g.serial || now.entry != g.entry {
 			return errOvertaken
 		}
 		if g.entry {
 			if err := w.Ready(); err != nil {
 				return err
 			}
-			if err := editRoot(w, g.dir, func(text string) (string, error) {
+			if err := editRoot(w, dir, func(text string) (string, error) {
 				lines := namesCard(g.name).FindAllString(text, -1)
 				if len(lines) != 1 {
 					return "", errHandEdited
@@ -267,12 +283,12 @@ func (g goneCard) take(ctx context.Context) error {
 			if err := w.Ready(); err != nil {
 				return err
 			}
-			if err := os.Remove(filepath.Join(g.dir, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); errors.Is(err, fs.ErrNotExist) {
 				continue
 			} else if err != nil {
 				return errNotWritten
 			}
-			if err := syncDir(filepath.Join(g.dir, filepath.FromSlash(filepath.Dir(rel)))); err != nil {
+			if err := syncDir(filepath.Join(dir, filepath.FromSlash(filepath.Dir(rel)))); err != nil {
 				return err
 			}
 		}

@@ -173,7 +173,7 @@ function top(key: KeyFacts, changes: ChangesView, label: Label): Said {
       ? [
           ...key.cards.map((card) => ({
             to: link.key(id, 'replace', card.id),
-            title: `Replace the key on ${card.name}`,
+            title: `Replace the key on ${label(card.name)}`,
             text: 'A new root key on a new card, beside the others. Until a day that you choose, both sign. You need a new card and your root cards.',
           })),
           { to: link.key(id, 'end'), title: 'End a replaced root key', text: 'After its last day. The page says first what still needs it. This cannot be taken back.' },

@@ -94,6 +94,9 @@ func (j *replaceRootJob) settle(f *Facts) {
 		}
 	}
 	if j.name == "" {
+		j.name = begunRootCard(f)
+	}
+	if j.name == "" {
 		j.name = freeRootName(f)
 	}
 }
@@ -164,14 +167,18 @@ func (j *replaceRootJob) Preview(f *Facts) (any, error) {
 	if d := j.overlap(f); d != "" {
 		day = "The old key signs until " + d + ", as ritueel.yaml says."
 	}
+	need, card := fmt.Sprintf("You need one new card, %s. It gets its PIN and is set up. 1 touch.", j.name), "one new card"
+	if f.begunRoot(j.name) {
+		need, card = fmt.Sprintf("You need %s, %s.", j.name, begunWords), j.name
+	}
 	p.Rows = List[ChangeRow]{
 		{Title: "The last day", Does: day},
-		{Title: "The new card", Does: fmt.Sprintf("You need one new card, %s. It gets its PIN and is set up. 1 touch.", j.name)},
+		{Title: "The new card", Does: need},
 		{Title: "The new root key", Does: fmt.Sprintf("You need %s and %s with their PINs. %s", j.name, strings.Join(stay, " and "), touchesOfEach(cards, touches))},
 		{Title: "The new files", Does: "Every machine and person that trusts your root needs them, and each service a new certificate, before the old key ends."},
 	}
 	p.Warn = "A key that signs once cannot be taken back. Ending the old key comes later."
-	p.Ready, p.CanStart = strings.Join(slices.Concat([]string{"one new card"}, stay), ", ")+", their PINs and two places for files.", true
+	p.Ready, p.CanStart = strings.Join(slices.Concat([]string{card}, stay), ", ")+", their PINs and two places for files.", true
 	return p, nil
 }
 
@@ -282,13 +289,9 @@ func (j *replaceRootJob) ending(f *Facts) ending {
 		return e
 	}
 	e.stays = []string{"No new root key is made, and your root keys are as they were."}
+	e.stays = append(e.stays, newRootCardEnding(f, j.name)...)
 	return e
 }
 
 // abandon takes the entry of a key that is not made out of ritueel.yaml, so that no later apply makes it.
-func (j *replaceRootJob) abandon(f *Facts) error {
-	if k := pendingRootKey(f); k != nil && k.Card == j.name && f.Open == "" {
-		return dropRootKey(f, k.Label)
-	}
-	return nil
-}
+func (j *replaceRootJob) abandon(f *Facts) error { return dropNewKey(f, j.name) }

@@ -73,7 +73,7 @@ const leftEndStopped = "end-stopped"
 func (w *walker) finishEnd(ctx context.Context, l app.Left) error {
 	why := l.Why
 	if l.Either {
-		i, err := w.pick("The end of this key stopped half way, and its files do not say why it ends. The record keeps what you say for ever. Why does it end?",
+		i, err := w.pick("The end of the root key on "+w.labels(ctx, []string{l.Card})[0]+" stopped half way, and its files do not say why it ends. The record keeps what you say for ever. Why does it end?",
 			[]string{"it is lost or stolen: somebody else may have it", "it was only replaced: nothing was wrong with it"})
 		if err != nil {
 			return err
@@ -98,7 +98,7 @@ func rootKeys(v app.View) (out []rootKeyChoice) {
 			continue
 		}
 		for _, c := range k.Cards {
-			out = append(out, rootKeyChoice{k.ID, c.ID, "the root key of " + k.Title + " on the card " + c.Name})
+			out = append(out, rootKeyChoice{k.ID, c.ID, "the root key of " + k.Title + " on the card " + v.Label(c.Name)})
 		}
 	}
 	return out
@@ -123,8 +123,8 @@ func (w *walker) rootKey(ctx context.Context, v app.View, goal, question string)
 }
 
 // overlapDay asks the last day on which the old root key signs beside the new one. There is no usual day.
-func (w *walker) overlapDay(ctx context.Context) error {
-	w.c.say("Until which day shall the old root key sign too? Your slowest machine must have the new files by then.")
+func (w *walker) overlapDay(ctx context.Context, step *app.OverlapDayStep) error {
+	w.c.say("Until which day shall the old root key on %s sign too? Your slowest machine must have the new files by then.", w.labels(ctx, []string{step.Card})[0])
 	for range tries {
 		w.c.say("Type the day as year-month-day, for example 2028-03-01, or type stop.")
 		line, err := w.c.line()

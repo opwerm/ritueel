@@ -59,7 +59,11 @@ func madeCards(job Job, f *Facts) []string {
 	case *lostCardJob:
 		return []string{j.name}
 	case *lostRootJob:
-		return append(slices.Clone(j.days), j.newRoot, j.newKey)
+		names := append(slices.Clone(j.days), j.newRoot)
+		if !slices.Contains(names, j.newKey) {
+			names = append(names, j.newKey) // one card often takes both keys
+		}
+		return names
 	case *replaceRootJob:
 		return []string{j.name}
 	}
@@ -87,23 +91,24 @@ func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free [
 	}
 	// a practised goal is led as the goal inside, so the sitting says that it is practice
 	practising := s.practising
-	home, gone := s.goes(job, f)
-	after := f
-	if j, ok := job.(*lostRootJob); ok && home != nil {
-		j.gpg = home.without(gone)
-		defer func() { j.gpg = home }()
-	} else if !ok {
-		after = f.without(gone)
+	gone = s.goes(job, f)
+	after := f.without(gone)
+	if j, ok := job.(*lostRootJob); ok {
+		gpg, root := j.gpg, j.root
+		j.gpg, j.root = gpg.without(gone), root.without(gone)
+		defer func() { j.gpg, j.root = gpg, root }()
 	}
 	if e, ok := job.(ender); ok {
 		words = e.ending(after)
 	}
 	for _, name := range madeCards(job, f) {
 		i := slices.IndexFunc(f.Book.Cards, func(k KnownCard) bool { return k.Name == name })
-		goes := slices.ContainsFunc(gone, func(g goneCard) bool { return g.name == name })
+		at := slices.IndexFunc(gone, func(g goneCard) bool { return g.name == name })
+		goes := at >= 0
 		if goes {
+			home := gone[at].home
 			known := i >= 0 && f.Book.Cards[i].Serial == home.Cards[name].Serial
-			words.stays = append(words.stays, goneWords(name, known, home.MainKeys() || home.hasSoftwareKeys()))
+			words.stays = append(words.stays, goneWords(name, known, home.MainKeys() || home.hasSoftwareKeys() || home.Company != nil))
 		}
 		if i < 0 {
 			continue
@@ -141,11 +146,11 @@ func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free [
 }
 
 // filesWaitFor reports whether the files of a bundle with main keys ask for keys on the card, which holds none: the command
-// ritueel apply makes them, so the card is not to be emptied.
+// ritueel apply makes them, so the card is not to be emptied. A new card of a certificate root waits for the next new root key.
 func filesWaitFor(bundles []*Facts, k KnownCard) bool {
 	return slices.ContainsFunc(bundles, func(f *Facts) bool {
 		c, ok := f.Cards[k.Name]
-		return ok && c.Serial == k.Serial && (f.MainKeys() || f.hasSoftwareKeys()) && f.waits()
+		return ok && c.Serial == k.Serial && ((f.MainKeys() || f.hasSoftwareKeys()) && f.waits() || f.begunRoot(k.Name))
 	})
 }
 
@@ -316,6 +321,21 @@ func newCardEnding(f *Facts, name string) []string {
 	return nil
 }
 
+// newRootCardEnding says what the card of a new root key is left as, when that key is not made.
+func newRootCardEnding(f *Facts, name string) []string {
+	if said := entryStays(f, name); said != "" {
+		return []string{said}
+	}
+	switch {
+	case !f.begunRoot(name):
+		return nil
+	case f.Cards[name].Ready:
+		return []string{name + " is set up, and it has no root key. The next new root key of this window goes on it. Do not empty it."}
+	}
+	return []string{fmt.Sprintf("%s is not set up to its end, and until then this window does not renew your root. The next new root key of this window goes on it, and sets it up first. "+
+		"If %s is not to get a key, take %s out of the folder of your keys.", name, name, cardPath(name))}
+}
+
 func (j *addCardJob) ending(f *Facts) ending {
 	e := ending{stays: newCardEnding(f, j.name)}
 	if len(e.stays) > 0 {
@@ -332,12 +352,10 @@ func (j *addCardJob) ending(f *Facts) ending {
 
 // abandon takes the entry of a new root key that is not made out of ritueel.yaml, so that no later apply makes it.
 func (j *lostRootJob) abandon(*Facts) error {
-	if r := j.root; r != nil && r.Open == "" {
-		if k := pendingRootKey(r); k != nil && k.Card == j.newKey {
-			return dropRootKey(r, k.Label)
-		}
+	if j.root == nil {
+		return nil
 	}
-	return nil
+	return dropNewKey(j.root, j.newKey)
 }
 
 // ending reads the two bundles of the job, not the facts of the one that it works in now: see takes them.
@@ -384,6 +402,7 @@ func (j *lostRootJob) ending(*Facts) ending {
 			if !j.rootWhole() {
 				e.stays = append(e.stays, oneRootKey)
 			}
+			e.stays = append(e.stays, newRootCardEnding(r, j.newKey)...)
 			e.left = append(e.left, Left{Kind: leftPublishEnded, Key: wayRoot})
 			if e.later == "" {
 				e.later = noMore
