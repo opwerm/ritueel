@@ -235,8 +235,8 @@ func strandedRevocation(t *testing.T) (*rig, string) {
 	done := false
 	stop := fsx.OnChange(func() {
 		if !done && len(r.glob("trust/*")) > sets && len(r.glob("history/*-revoke/record.json")) == 0 {
-			done = true
 			r.kill()
+			done = true // after the kill: the walker takes it as the word that the program starts again
 		}
 	})
 	defer stop()
@@ -271,8 +271,8 @@ func (r *rig) strandAtTheNextSet() (happened func() bool) {
 	done := false
 	stop := fsx.OnChange(func() {
 		if !done && len(r.glob("trust/*")) > sets && len(r.glob("history/*/record.json")) == records {
-			done = true
 			r.kill()
+			done = true // after the kill, as above
 		}
 	})
 	r.t.Cleanup(stop)
@@ -335,8 +335,8 @@ func TestEveryEndOfTheProgramOfTheEndOfTheOldKey(t *testing.T) {
 			stop := fsx.OnChange(func() {
 				if !ended {
 					if writes++; writes == n {
-						ended = true
 						r.kill()
+						ended = true // after the kill, as above
 					}
 				}
 			})

@@ -250,6 +250,28 @@ type WouldEnd struct {
 	Root bool `json:"root,omitempty"`
 }
 
+// bothSheets is the sheet of a card that holds keys of two bundles: its loss takes all of them. Either can be nil. A sheet without a key,
+// of a key that ended, says nothing while the other has one.
+func bothSheets(a, b *CardSheet) *CardSheet {
+	switch {
+	case a == nil || len(a.Keys) == 0 && b != nil:
+		return b
+	case b == nil || len(b.Keys) == 0:
+		return a
+	}
+	out := *a
+	out.Keys = slices.Concat(a.Keys, b.Keys)
+	switch {
+	case a.Lost == nil:
+		out.Lost = b.Lost
+	case b.Lost != nil:
+		lost := *a.Lost
+		lost.Keys += b.Lost.Keys
+		out.Lost = &lost
+	}
+	return &out
+}
+
 // changesView draws the sheets from the bundles. It is nil while no bundle has main keys on cards. The caller holds the lock.
 func (s *Sitting) changesView() *ChangesView {
 	if s.facts == nil {
@@ -261,18 +283,27 @@ func (s *Sitting) changesView() *ChangesView {
 	sheets := map[string]*CardSheet{}
 	for _, f := range s.bundles {
 		owner := at.owner(f.Dir)
+		// another card can have the same name in another folder, and its keys are not those of this one
+		ours := func(name string) bool {
+			k, ok := s.facts.Book.card(f.Cards[name].Serial)
+			return ok && k.Name == name
+		}
 		if owner != "" && f.Company != nil {
 			key, roots := rootSheet(f, owner, at)
 			v.Keys = append(v.Keys, key)
 			for name, sheet := range roots {
-				sheets[name] = sheet
+				if ours(name) {
+					sheets[name] = bothSheets(sheets[name], sheet)
+				}
 			}
 		}
 		if owner != "" && f.hasSoftwareKeys() {
 			keys, software := softwareSheets(f, owner, at)
 			v.Keys = append(v.Keys, keys...)
 			for name, sheet := range software {
-				sheets[name] = sheet
+				if ours(name) {
+					sheets[name] = bothSheets(sheets[name], sheet)
+				}
 			}
 		}
 		if owner == "" || f.Published == "" {
@@ -288,12 +319,10 @@ func (s *Sitting) changesView() *ChangesView {
 			}
 			sheet := &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: main.ID, Text: "Your GPG key"}},
 				Lost: &WouldEnd{Keys: 1, Cards: "A new root card takes its place.", Root: true}}
-			// A card can hold a root key of a certificate root as well. Its loss takes both.
-			if also := sheets[name]; also != nil && also.Lost != nil {
-				sheet.Keys = append(sheet.Keys, also.Keys...)
-				sheet.Lost.Keys += also.Lost.Keys
+			// A card can hold a root key of a certificate root as well. The GPG key stands first, whichever folder was read first.
+			if ours(name) {
+				sheets[name] = bothSheets(sheet, sheets[name])
 			}
-			sheets[name] = sheet
 		}
 		v.Keys = append(v.Keys, main)
 		if b := f.Brought; b != nil && !b.Ended {
