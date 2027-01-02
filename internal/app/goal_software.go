@@ -401,8 +401,7 @@ func wantSigningCard(dir, name string, serial openpgpapp.Serial, test bool) erro
 		if err := put(w, dir, cardPath(name), cardText(serial, kind, "openpgp")); err != nil {
 			return err
 		}
-		text := "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: " + name + "\ntouch: on\n"
-		return put(w, dir, "want/delegations/"+delegationOf(signing, name)+".yaml", text)
+		return put(w, dir, delegationDir+"/"+delegationOf(signing, name)+".yaml", delegationText(capabilities[signing], name))
 	})
 }
 
@@ -497,10 +496,8 @@ func (j *softwareJob) ending(f *Facts) ending {
 		e.stays = append(e.stays, stays)
 		e.later += " " + later
 	}
-	if card != "" && !f.Cards[card].Keys {
-		if due, err := dueNow(f); err == nil && due != next.Nothing {
-			e.stays = append(e.stays, "The files of your keys still wait for a step. "+waitsFor+"does it.")
-		}
+	if card != "" && !f.Cards[card].Keys && f.waits() {
+		e.stays = append(e.stays, filesWait+f.takeOut(card))
 	}
 	return e
 }

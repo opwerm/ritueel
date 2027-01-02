@@ -28,6 +28,9 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 		open, _, halted := w.c.state()
 		if v.Goal == nil {
 			switch {
+			case v.Just != nil && v.Just.Ended != nil:
+				w.left(v.Left)
+				return Done{}, ErrEnded
 			case v.Just != nil:
 				return w.end(v), nil
 			case w.practising && seen && v.Practice != nil && !open:
@@ -100,18 +103,26 @@ func (w *walker) enter(ctx context.Context, ask string, words ...string) (string
 
 // stop ends the goal and waits until it holds nothing any more.
 func (w *walker) stop(ctx context.Context) error {
-	if err := w.act(ctx, `{"do":"stop"}`); err != nil {
+	if _, err := w.halt(ctx); err != nil {
 		return err
+	}
+	return ErrStopped
+}
+
+// halt stops the goal, waits until it holds nothing any more, and gives the stopped goal, nil when nothing of it was kept.
+func (w *walker) halt(ctx context.Context) (*app.GoalView, error) {
+	if err := w.act(ctx, `{"do":"stop"}`); err != nil {
+		return nil, err
 	}
 	var n int64
 	for {
 		next, state, err := w.s.View(ctx, n)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		n = next
 		if v := state.(app.View); v.Goal == nil || !v.Goal.Open {
-			return ErrStopped
+			return v.Goal, nil
 		}
 	}
 }
@@ -151,11 +162,7 @@ func (w *walker) once(line string) {
 // react does the one thing that a state asks for.
 func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 	if !g.Open {
-		if _, err := w.enter(ctx, "Press Enter to go on, or type stop."); err != nil {
-			return err
-		}
-		w.step = -1
-		return w.act(ctx, `{"do":"continue"}`)
+		return w.stopped(ctx, g)
 	}
 	step, now := g.Steps[g.At], g.Now
 	w.about(g)
@@ -170,10 +177,14 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 			why = "The session in AWS has ended."
 		}
 		if run, ok := step.(*app.CloudRunStep); ok && run.Run == app.RunCloudRoot {
-			w.c.say("If the account, a Region or a role is wrong, do not try again: stop, end this plan and begin again.")
+			w.c.say("If the account, a Region or a role is wrong, do not try again: type end, and begin again with the same command.")
 		}
-		if _, err := w.enter(ctx, why+" Press Enter to try the step again, or type stop."); err != nil {
+		line, err := w.enter(ctx, why+" Press Enter to try the step again, type end to end this plan, or type stop.", typeEnd)
+		if err != nil {
 			return err
+		}
+		if line == typeEnd {
+			return w.stopAndEnd(ctx)
 		}
 		return w.act(ctx, `{"do":"again"}`)
 	case now.Ask != nil && now.Ask.Kind == app.AskOldKey:
@@ -546,7 +557,21 @@ func (w *walker) end(v app.View) Done {
 		done = "Done. With real keys you would now publish your public key again yourself."
 	}
 	w.c.say("\n%s These are TEST keys: never rely on them%s.", done, never)
-	for _, l := range v.Left {
+	w.left(v.Left)
+	return w.same(v.Just.Made == "")
+}
+
+// left says what is left to do.
+func (w *walker) left(all []app.Left) {
+	for _, l := range all {
+		if l.Kind == "publish-ended" {
+			if l.Key == wayRoot {
+				w.c.say("Left to do: give the new files of your root to every machine that trusts it.")
+			} else {
+				w.c.say("Left to do: publish your public key again, so that others see which key is ended: ritueel keys publish")
+			}
+			continue
+		}
 		if l.Kind == "no-day-card" {
 			w.c.say("Left to do: you have no day-to-day card. ritueel keys add makes one.")
 			continue
@@ -581,5 +606,4 @@ func (w *walker) end(v app.View) Done {
 		}
 		w.c.say("Left to do: put %s in its place%s.", l.Card, apart)
 	}
-	return w.same(v.Just.Made == "")
 }

@@ -16,7 +16,7 @@ export const PlanWaits = ({ some }: { some?: boolean }) => (
 );
 
 /** Under what stays after a plan is ended. It is true for every plan. */
-export const NOTHING_ERASED = 'ritueel erases no card and deletes no file of yours. A card keeps its keys and its PIN.';
+export const NOTHING_ERASED = 'ritueel erases no card and deletes no file that holds a key. A card keeps its keys and its PIN.';
 
 /**
  * What stays when a plan is ended, on the page before it is ended and on the page after: what its finished steps leave behind,

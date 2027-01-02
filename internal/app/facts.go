@@ -141,6 +141,8 @@ type Facts struct {
 	now           func() time.Time
 	env           ceremony.Env
 	realRootCards bool
+	// taken is true for the facts after the end of a plan took the files of a card back: see [Facts.without].
+	taken bool
 }
 
 // RootFacts are what the bundle of a certificate root says beside its cards.
@@ -169,6 +171,8 @@ type CardFacts struct {
 	Ready, Keys, Loaded bool
 	// Lost is true when the keys of the card were ended.
 	Lost bool
+	// Blank is true when the journal proves that the card got no key and no secret of ritueel: see [Facts.blank].
+	Blank bool
 }
 
 // SealedFile is a file that a passphrase opens. PIV is true for the secrets of a root card.
@@ -230,6 +234,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	if err := f.cards(fsys); err != nil {
 		return nil, err
 	}
+	f.blank(fsys)
 	insp, err := history.Inspect(ctx, fsys)
 	if err != nil {
 		return nil, err

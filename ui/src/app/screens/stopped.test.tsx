@@ -45,7 +45,7 @@ describe('a stopped plan', () => {
     expect(page).toContain('End this plan?');
     expect(page.indexOf('What stays')).toBeGreaterThan(-1);
     expect(page.indexOf('What is lost')).toBeGreaterThan(page.indexOf('What stays'));
-    expect(page).toContain('ritueel erases no card and deletes no file');
+    expect(page).toContain('ritueel erases no card and deletes no file that holds a key');
     expect(page).toContain('Back to the plan');
     // The same lines as after it: what really stays, never a question that was answered.
     const stays = page.slice(page.indexOf('What stays'), page.indexOf('What is lost'));

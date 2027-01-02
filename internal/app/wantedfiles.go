@@ -417,8 +417,7 @@ func wantDayCard(dir, name string, serial openpgpapp.Serial, p person) error {
 	}
 	return change(dir, func(w *fsx.Writer) error {
 		for what, capability := range capabilities {
-			text := "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: " + capability + "\ncard: " + name + "\ntouch: on\n"
-			if err := put(w, dir, "want/delegations/"+delegationOf(what, name)+".yaml", text); err != nil {
+			if err := put(w, dir, delegationDir+"/"+delegationOf(what, name)+".yaml", delegationText(capability, name)); err != nil {
 				return err
 			}
 		}

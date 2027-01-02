@@ -236,7 +236,7 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		if w.practising {
 			again = wayPractise
 		}
-		err = fmt.Errorf("%w, and %s goes on from there", ErrStopped, command(again))
+		err = fmt.Errorf("%w, and %s goes on from there, or ends the plan", ErrStopped, command(again))
 	}
 	return done, err
 }

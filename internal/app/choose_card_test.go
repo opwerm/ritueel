@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ritueel.id/ritueel/internal/rootcard"
@@ -239,8 +240,20 @@ func TestAStepThatStoppedAsksForItsOwnCardAlone(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.start()
-	r.walk(at("new-card", PhaseTouch, func(n Now) bool { return n.Waits != nil }))
-	r.press(`{"do":"stop"}`, func(v View) bool { return v.Goal != nil && !v.Goal.Open })
+	// The made-up touch is over in a moment, and a walk sees only the newest state: it can miss it and stop at the next card.
+	touches := at("new-card", PhaseTouch, func(n Now) bool { return n.Waits != nil })
+	var stopped atomic.Bool
+	r.mu.Lock()
+	r.on = func(v View) { // the sitting is locked here
+		if touches(v) && stopped.CompareAndSwap(false, true) {
+			r.s.lead(errStopped)
+		}
+	}
+	r.mu.Unlock()
+	r.walk(func(v View) bool { return stopped.Load() && v.Goal != nil && !v.Goal.Open })
+	if cards := r.kept().Cards; len(cards) != 1 || cards[0].Name != "root-a" {
+		t.Fatalf("it did not stop at the first card: %+v", cards)
+	}
 	r.plug("day-a")
 	r.plug("day-b")
 	from := len(r.states)
