@@ -39,7 +39,7 @@ interface LaneProps {
   card: Card;
   size: Size;
   /** Draw the new card as the one that it becomes. */
-  as?: Thing;
+  as?: Thing & Pick<Card, 'look' | 'shape' | 'form'>;
   waitsUntil?: number;
   done?: boolean;
   /** What the person must do with this card first. */
@@ -109,7 +109,7 @@ export function NewCardDesk({ step, now }: { step: Extract<Step, { kind: 'new-ca
   const plugged = blank.filter((c) => c.plugged);
   const fresh = cards.find((c) => c.id === now.fresh);
   const lead = fresh ?? (plugged.length ? undefined : blank[0]);
-  const becomes: Thing = { name: step.card, kind: 'card', role: step.role, colour: step.colour };
+  const becomes = { name: step.card, kind: 'card' as const, role: step.role, colour: step.colour, look: fresh?.look, shape: fresh?.shape, form: fresh?.form };
   return (
     <Desk close={now.phase === 'touch'}>
       {known.map((c) =>
@@ -120,16 +120,17 @@ export function NewCardDesk({ step, now }: { step: Extract<Step, { kind: 'new-ca
         ) : null,
       )}
       {blank.map((c) => {
-        const tooMany = plugged.length > 1 && c.plugged;
         if (c !== lead && !c.plugged) return null;
+        // Once the card of the step is known, the other new ones stand small beside it.
+        const other = !!fresh && c !== fresh;
         return (
           <Lane
             key={c.id}
             card={c}
-            size="big"
-            as={fresh ? becomes : undefined}
+            size={other ? 'small' : 'big'}
+            as={fresh && !other ? becomes : undefined}
             waitsUntil={now.phase === 'touch' && c.id === now.waits?.id ? now.waits.until : undefined}
-            must={tooMany ? 'leave only one new card plugged in' : undefined}
+            extra={other ? 'not needed now' : c.number && `number ends ${c.number}, firmware ${c.firmware ?? 'unknown'}`}
           />
         );
       })}

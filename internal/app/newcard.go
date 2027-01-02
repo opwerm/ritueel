@@ -43,19 +43,20 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		_, err := l.refused(ctx, errRealCard)
 		return err
 	}
-	refused := allowed{} // cards that are not new, or cannot be used
+	ch := &cardChoice{refused: map[uint32]string{}, looked: map[openpgpapp.Serial]bool{}}
 	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
+	l.s.cards.forgetGone()
 	for {
-		serial, assigned, err := l.takeCard(ctx, c, refused)
+		serial, assigned, err := l.takeCard(ctx, c, ch)
 		if err != nil {
 			return err
 		}
 		held := func() {}
 		if !l.known[c.Name] {
 			var done bool
-			if held, done, err = l.newPIN(ctx, c, serial, assigned, refused); err != nil {
+			if held, done, err = l.newPIN(ctx, c, serial, assigned, ch); err != nil {
 				return err
 			}
 			if !done {
@@ -78,41 +79,116 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 	}
 }
 
-// takeCard waits for the one new card, or for the card that has the name already because the step stopped before. It returns when the
-// person pressed the button for the PIN, or at once when the PIN is known.
-func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (serial openpgpapp.Serial, assigned bool, err error) {
+// cardChoice is what the step of a new card keeps of which card it takes, from one look at the cards to the next. A card
+// is kept by its whole serial number, never by its port or its order.
+type cardChoice struct {
+	// refused says why a card is not taken, in a few words for its box in the list.
+	refused map[uint32]string
+	// picked is the card that the person picked in the list, 0 for none. held is the card that the step is about before it
+	// has the name, picked or the only one: when it is pulled out, the step stops and goes back to the list.
+	picked, held openpgpapp.Serial
+	// lost is true after the card of the step was pulled out, until the person picks again.
+	lost bool
+	// looked are the cards whose page of the look the person left, and change is the card whose page the person asked for.
+	looked map[openpgpapp.Serial]bool
+	change openpgpapp.Serial
+	// listed is true once the list was shown: it stays, so that the page does not jump under the pointer. other is true once
+	// the card that has the name was refused, so that another one is picked.
+	listed, other bool
+}
+
+// drop forgets the card of the step, which was pulled out. The person picks again, also when one card is left: the step
+// never goes on with another card by itself.
+func (ch *cardChoice) drop() {
+	ch.picked, ch.held, ch.listed, ch.lost = 0, 0, true, true
+}
+
+// takeCard waits for the card of the step: the only new card, the one that the person picks in the list when there are
+// several, or the card that has the name already because the step stopped before. It returns when the person pressed the
+// button for the PIN, or at once when the PIN is known. Nothing is written to a card before that press.
+func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (serial openpgpapp.Serial, assigned bool, err error) {
 	defer l.s.update(func() { l.s.awaits = false })
 	tries := map[openpgpapp.Serial]int{}
 	for {
 		f := l.Facts()
 		file, named := f.Cards[c.Name]
-		assigned = named && !refused[uint32(file.Serial)]
+		assigned = named && ch.refused[uint32(file.Serial)] == ""
 		l.s.update(func() { l.s.awaits = !assigned })
-		var fresh []seat
+		var pickable []seat
 		var unread bool
 		a, err := l.Until(ctx, func() (Now, []string, bool) {
-			fresh, unread = nil, false
+			pickable, unread = nil, false
+			var fresh []seat
+			var list []PickCard
+			var untried, partless bool
 			now := Now{Phase: PhasePlug}
+			if !assigned && ch.held != 0 && !l.s.cards.here(ch.held) {
+				delete(tries, ch.held) // it is looked at again when it comes back
+				ch.drop()
+			}
+			gone, back := l.s.cards.pulled()
 			for _, p := range l.s.cards.plugged() {
 				known, inBook := f.Book.card(p.serial)
+				item := PickCard{ID: p.id, Back: p.serial != 0 && p.serial == back}
 				switch {
 				case assigned && p.serial == file.Serial:
 					fresh = append(fresh, p)
-				case p.serial == 0 || refused[uint32(p.serial)]:
+					continue
+				case p.serial == 0 && p.asked:
+					continue // a card that cannot say which it is
+				case p.serial == 0:
+					item.Reading, untried = true, untried || !p.tried
 				case inBook:
 					now.Wrong = append(now.Wrong, known.Name)
-				case !assigned:
+					item.InUse = known.Name
+				case assigned:
+					continue
+				case ch.refused[uint32(p.serial)] != "":
+					item.Why = ch.refused[uint32(p.serial)]
+				// a card without the part for this role is no new card of this step, and it is listed with the reason
+				case noPart(p.who, c.Role) != "":
+					item.Why, partless = noPart(p.who, c.Role), true
+				default:
 					fresh = append(fresh, p)
+					if oldFirmware(p.who.Firmware) {
+						item.Why = greyFirmware
+					} else {
+						pickable = append(pickable, p)
+					}
 				}
+				list = append(list, item)
 			}
-			if len(fresh) != 1 {
+			if assigned {
+				pickable = fresh
+			} else {
+				ch.listed = ch.listed || len(fresh) > 1 || ch.other && len(fresh) == 1
+			}
+			i := slices.IndexFunc(pickable, func(p seat) bool { return p.serial == ch.picked })
+			if i < 0 {
+				ch.picked = 0
+			}
+			var p seat
+			switch {
+			case !assigned && ch.listed && i >= 0:
+				p = pickable[i]
+			case !assigned && (ch.listed || len(fresh) == 0 && partless) && len(list) > 0:
+				ch.held = 0
+				now = Now{Phase: PhasePick, Pick: list, Gone: gone, Stop: ch.stop(c.Name)}
+				return now, []string{actPick}, false
+			// a card that is being read may be a second new one
+			case len(fresh) == 1 && (assigned || !ch.listed && !untried):
+				p = fresh[0]
+			default:
 				if assigned {
 					now.Missing = []string{c.Name}
 				}
-				now.FreshSeen = len(fresh)
+				now.FreshSeen, now.Stop = len(fresh), ch.stop(c.Name)
 				return now, nil, false
 			}
-			serial = fresh[0].serial
+			serial = p.serial
+			if !assigned {
+				ch.held = serial
+			}
 			if assigned && l.known[c.Name] {
 				return now, nil, true
 			}
@@ -121,8 +197,16 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 				unread = true
 				return now, nil, true
 			}
-			now = Now{Phase: PhasePIN, Fresh: fresh[0].id, FreshSeen: 1, Ask: &Ask{Kind: AskNewPIN, PIN: c.pin(left)}}
-			return now, []string{asks(AskNewPIN)}, false
+			now = Now{Phase: PhasePIN, Fresh: p.id, FreshSeen: 1, Ask: &Ask{Kind: AskNewPIN, PIN: c.pin(left)}}
+			takes := []string{asks(AskNewPIN)}
+			// How the card looks is asked once, before its PIN, and not for a step that goes on with its own card.
+			if !assigned && (ch.change == serial || !ch.looked[serial] && f.Book.Looks[serial] == (Look{})) {
+				now, takes = Now{Phase: PhaseLook, Fresh: p.id, FreshSeen: 1}, []string{actLook}
+			}
+			if !assigned && ch.listed {
+				now.Chose, takes = true, append(takes, actPick)
+			}
+			return now, takes, false
 		})
 		switch {
 		case err != nil:
@@ -137,7 +221,8 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 				return 0, false, ctx.Err()
 			}
 			if l.s.cards.here(serial) { // else it was pulled out while it was read
-				refused[uint32(serial)] = true
+				ch.refused[uint32(serial)] = greyWords(err)
+				ch.picked, ch.other = 0, ch.other || assigned
 				sentence := newCardSentence(err)
 				if assigned && c.Role == RoleDay && errors.Is(err, rootcard.ErrTriesLow) {
 					sentence = oneTryWords
@@ -154,10 +239,58 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 					return 0, false, err
 				}
 			}
+		case a != nil && a.word == actPick:
+			ch.picked, ch.held = 0, 0
+			if i := slices.IndexFunc(pickable, func(p seat) bool { return p.id == a.card }); i >= 0 {
+				ch.picked, ch.lost = pickable[i].serial, false
+				if a.change {
+					ch.change = ch.picked
+				}
+			}
+		case a != nil && a.word == actLook:
+			if !l.s.cards.here(serial) {
+				continue
+			}
+			if a.look != (Look{}) {
+				if err := l.s.cfg.Keeper.KeepLook(serial, a.look); err != nil {
+					return 0, false, err
+				}
+				if err := l.s.look(ctx); err != nil {
+					return 0, false, err
+				}
+			}
+			ch.looked[serial], ch.change = true, 0
 		case a != nil, l.known[c.Name]:
 			return serial, assigned, nil
 		}
 	}
+}
+
+// stop says that the card of the step was pulled out.
+func (ch *cardChoice) stop(name string) *StopView {
+	if !ch.lost {
+		return nil
+	}
+	return &StopView{Why: StopUnplugged, Card: name}
+}
+
+// The few words on the box of a card of the list that cannot be taken.
+const greyFirmware = "Its firmware is too old."
+
+func greyWords(err error) string {
+	switch {
+	case errors.Is(err, errCardInUse):
+		return "It is a card in use."
+	case errors.Is(err, errHoldsKey):
+		return "It holds a key."
+	case isAny(err, errOneTry, rootcard.ErrTriesLow, daycard.ErrTriesLow):
+		return "Too few tries left for its PIN."
+	case isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew, rootcard.ErrNeither, daycard.ErrNeitherUserPIN):
+		return "It has a PIN already."
+	case isAny(err, rootcard.ErrFirmware, daycard.ErrFirmwareOld):
+		return greyFirmware
+	}
+	return "ritueel could not use it."
 }
 
 func (c NewCard) pin(tries int) *PINWanted {
@@ -290,7 +423,7 @@ func (l *Leader) dayTries(ctx context.Context, serial openpgpapp.Serial) (int, e
 // newPIN asks for the PIN, writes the wanted files and sets the PIN. The files come first: when the program ends in the middle, they say which
 // card it was. held gives the window back; it is held for the questions of the ceremony that follows. done is false when the step begins
 // again.
-func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool, refused allowed) (held func(), done bool, err error) {
+func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool, ch *cardChoice) (held func(), done bool, err error) {
 	release, err := l.s.cfg.Window.Hold(ctx)
 	if err != nil {
 		return nil, false, err
@@ -314,7 +447,7 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 				return nil, false, l.haltIf(ctx, err)
 			}
 			if state.PIN.Factory == rootcard.No {
-				if ok, err := l.finishRootPIN(ctx, c.Name, serial, refused); err != nil || !ok {
+				if ok, err := l.finishRootPIN(ctx, c.Name, serial, ch); err != nil || !ok {
 					return nil, false, err
 				}
 				l.knows(c.Name)
@@ -329,6 +462,11 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 		pin, err = l.s.cfg.Window.Choose(ctx, q)
 		if yes, err := said(ctx, err); err != nil || !yes {
 			return nil, false, err
+		}
+		// pulled out while the PIN was typed: nothing is written, and no other card takes its place
+		if !l.s.cards.here(serial) {
+			ch.drop()
+			return nil, false, nil
 		}
 		if !wanted {
 			wanted = true
@@ -347,6 +485,10 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
+		if !l.s.cards.here(serial) { // pulled out in the set-up: the step stops and says so
+			ch.drop()
+			return nil, false, nil
+		}
 		if isAny(err, errAskRefused, errAskBefore) {
 			q.Note = pinRefusedNote
 			if errors.Is(err, errAskBefore) {
@@ -356,7 +498,7 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 			continue
 		}
 		if isAny(err, errHasPIN, errOneTry, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrTriesLow) {
-			refused[uint32(serial)] = true
+			ch.refused[uint32(serial)], ch.other = greyWords(err), ch.other || assigned
 		}
 		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", newCardSentence(err))
 	}
@@ -376,7 +518,7 @@ func (l *Leader) knows(name string) {
 // key can be those of the factory still: the adoption that follows changes them. The typed PIN goes to the card with the
 // check of the PIN, so a card with one try is sent nothing, and after a wrong PIN the person is asked again. ok is false
 // when the step begins again.
-func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpapp.Serial, refused allowed) (ok bool, err error) {
+func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpapp.Serial, ch *cardChoice) (ok bool, err error) {
 	first := "The set-up of " + name + " stopped before it was done. Type the PIN that you chose for it: ritueel sends it to the card once."
 	for wrong := false; ; {
 		state, err := l.lockedRootState(ctx, serial)
@@ -384,7 +526,7 @@ func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpa
 			return false, l.haltIf(ctx, err)
 		}
 		if state.PIN.TriesLeft < ceremony.PINCheckTries {
-			refused[uint32(serial)] = true
+			ch.refused[uint32(serial)], ch.other = "Too few tries left for its PIN.", true
 			return false, l.Say(ctx, haltTitle, halfReadyWords(name, state))
 		}
 		err = l.askRootPIN(ctx, name, serial.String(), first, wrong)
@@ -405,7 +547,7 @@ func (l *Leader) finishRootPIN(ctx context.Context, name string, serial openpgpa
 				return false, err
 			}
 		default:
-			refused[uint32(serial)] = true
+			ch.refused[uint32(serial)], ch.other = "ritueel could not use it.", true
 			return false, l.Say(ctx, haltTitle, checkSentence(err))
 		}
 	}

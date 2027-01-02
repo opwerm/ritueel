@@ -121,6 +121,8 @@ for (const [name, open] of Object.entries(SIDES)) {
       if (!card) throw new Error('there is no such card');
       side.made.controls.plug(card.id);
       await side.settle();
+      // A new card is asked how it looks before its PIN, and the person skips that here.
+      if (view().goal?.now.phase === 'look') await act({ do: 'look', look: '', note: '' });
     };
     const begin = () => answer('begin', (ask) => (ask.kind === 'begin' ? beginFields(ask) : {}));
 

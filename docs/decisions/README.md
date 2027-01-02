@@ -78,5 +78,6 @@ Every record has these parts, in this order:
 | [0035](0035-a-person-replaces-their-main-keys-in-the-same-bundle.md) | A person replaces their main keys in the same bundle, one replacement at a time | Accepted |
 | [0036](0036-one-root-card-may-sign-every-year.md) | One root card may sign every year, and the other one is the spare | Accepted |
 | [0037](0037-ritueel-shows-one-card-and-empties-a-part-of-it.md) | ritueel shows one card, tests and changes its PINs, and empties a part of it | Accepted; amended by 0039 |
+| [0038](0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md) | A person picks among several new cards, and gives each one a look | Proposed |
 | [0039](0039-ritueel-sets-up-a-security-key-for-the-logins-of-an-ordinary-person.md) | ritueel sets up a security key for the logins of an ordinary person | Accepted |
 | [0041](0041-the-site-teaches-first-and-is-entered-by-five-doors.md) | The site teaches first, and a reader enters it by five doors | Accepted |

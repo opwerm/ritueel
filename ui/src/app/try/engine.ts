@@ -60,6 +60,10 @@ export function createTryEngine(): TryEngine {
     open = { ritueel: false, oldKey: false, pins: new Set() };
   };
 
+  /** What the step of a new card keeps of which card it takes: the same rules as the program has. */
+  const noChoice = () => ({ picked: '', held: '', listed: false, lost: false, gone: false, back: '', change: '', looked: new Set<string>(), out: new Set<string>() });
+  let choice = noChoice();
+
   let beat: ReturnType<typeof setTimeout> | undefined;
   let wait: ReturnType<typeof setTimeout> | undefined;
   const stopBeat = () => {
@@ -79,7 +83,10 @@ export function createTryEngine(): TryEngine {
     // The part "changes" fills in the owners with their keys, and what each card holds.
     const view: View = {
       owners: [],
-      cards:[...world.cards].sort(inOrder).map(({ id, name, role, plugged }) => ({
+      cards:[...world.cards].sort(inOrder).map(({ id, name, role, plugged, number, firmware, form, shape, look, note }) => ({
+        ...(plugged ? { number, firmware, form, shape } : {}),
+        ...(look ? { look } : {}),
+        ...(note ? { note } : {}),
         id,
         name,
         kind: 'card',
@@ -140,6 +147,7 @@ export function createTryEngine(): TryEngine {
     if (step.kind === 'new-card') {
       if (world.cards.every((c) => c.name)) world.cards.push(newCard());
       world.goal.now = { phase: 'plug' };
+      choice = noChoice();
       seeNewCard();
     } else if (step.kind === 'touch') {
       world.goal.now = { phase: 'cards' };
@@ -184,9 +192,24 @@ export function createTryEngine(): TryEngine {
       gone = { why: 'unplugged', card: made.step.card };
     }
     const plugged = world.cards.filter((c) => !c.name && c.plugged);
-    const [fresh] = plugged;
-    if (plugged.length === 1 && fresh) show({ phase: 'pin', fresh: fresh.id, ask: { kind: 'new-pin', pin: pinOf(made.step.card, made.step.role, 3) } });
-    else show({ phase: 'plug', freshSeen: plugged.length, stop: gone ?? (plugged.length ? undefined : now.stop) });
+    // The card of the step was taken out: the person picks again, also when one card is left.
+    if (choice.held && !plugged.some((c) => c.id === choice.held)) Object.assign(choice, { picked: '', held: '', listed: true, lost: true });
+    choice.listed ||= plugged.length > 1;
+    const stop: Now['stop'] = choice.lost ? { why: 'unplugged', card: made.step.card } : gone;
+    const taken = choice.listed ? plugged.find((c) => c.id === choice.picked) : plugged[0];
+    if (taken) {
+      choice.held = taken.id;
+      // How the card looks is asked once, before its PIN.
+      if (choice.change === taken.id || (!choice.looked.has(taken.id) && !taken.look && !taken.note)) {
+        return show({ phase: 'look', fresh: taken.id, chose: choice.listed || undefined });
+      }
+      const ask: Ask = { kind: 'new-pin', pin: pinOf(made.step.card, made.step.role, 3) };
+      return show({ phase: 'pin', fresh: taken.id, chose: choice.listed || undefined, ask });
+    }
+    choice.held = '';
+    if (!plugged.length) return show({ phase: 'plug', freshSeen: 0, stop: stop ?? now.stop });
+    const pick = plugged.map(({ id }) => ({ id, back: id === choice.back || undefined }));
+    show({ phase: 'pick', pick, gone: choice.gone || undefined, stop });
   }
 
   /** A card came or went while a step waits for known cards, or uses them. */
@@ -254,6 +277,13 @@ export function createTryEngine(): TryEngine {
     card.plugged = !card.plugged;
     if (card.plugged) card.placed = false;
     const kind = current()?.step.kind;
+    if (!card.plugged) {
+      choice.out.add(id);
+      choice.gone = true;
+    } else if (choice.out.delete(id)) {
+      choice.back = id;
+      choice.gone = choice.out.size > 0;
+    }
     if (kind === 'new-card') seeNewCard();
     else if (kind === 'touch') seeCards();
     else changed();
@@ -351,6 +381,21 @@ export function createTryEngine(): TryEngine {
       }
       case 'stop':
         return stop();
+      case 'pick':
+        if (current()?.step.kind !== 'new-card' || !['pick', 'look', 'pin'].includes(goal?.now.phase ?? '')) return;
+        choice.picked = what.card;
+        choice.change = what.change ? what.card : '';
+        if (what.card) choice.lost = false;
+        choice.held = '';
+        return seeNewCard();
+      case 'look': {
+        const card = world.cards.find((c) => c.id === goal?.now.fresh);
+        if (!card || goal?.now.phase !== 'look') return;
+        if (what.look || what.note) Object.assign(card, { look: what.look, note: what.note });
+        choice.looked.add(card.id);
+        choice.change = '';
+        return seeNewCard();
+      }
       case 'end-plan':
         return endPlan();
       case 'stop-practising':

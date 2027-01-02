@@ -102,14 +102,19 @@ try {
 
   await see('Plug in a new card.');
   await shot('08-plug-root-a');
-  await newCard();
+  await plug('new card', 'not plugged in');
   await press('Plug in one more new card');
-  await see('Plug in a new card.');
-  await has('ritueel sees two new cards', 'two new cards at once are not taken');
-  await shot('09-two-new-cards');
-  await plug('new card', 'plugged in');
+  await see('Which card becomes root-a?');
+  await shot('09-which-card');
+  await click('main input[type=radio]');
+  await evalJs(`[...document.querySelectorAll('main button')].find((x) => x.textContent.trim().startsWith('Use ')).click()`);
+  await see('How does this card look?');
+  await shot('09b-how-it-looks');
+  await press('Skip');
   await see('This card becomes root-a.');
-  expect(await focused('#pin-root-a'), 'the focus is on the PIN when the card is there');
+  expect(await focused('h1'), 'after the page about the look, the focus is on the heading of the page with the PIN');
+  // The card that was not picked is taken out: it is the second of the two.
+  await evalJs(`[...document.querySelectorAll('.plugbtn[aria-label^="new card, plugged in"]')].at(-1).click()`);
   await has('6 to 8 characters: the card accepts no other length. This is not the PIN you use for websites.', 'the PIN of a root card says its size and which PIN it is');
   await shot('10-pin');
   await type('#pin-root-a', '1234');
@@ -140,6 +145,8 @@ try {
   await press('Continue with root-b');
   await see('Plug in a second new card.');
   await newCard();
+  await see('How does this card look?');
+  await press('Skip');
   await see('This card becomes root-b.');
   await type('#pin-root-b', '654321');
   await press('Make root-b ready');
@@ -195,6 +202,8 @@ try {
   await see('Saved in both places.');
   await see('Plug in a third new card.');
   await newCard();
+  await see('How does this card look?');
+  await press('Skip');
   await see('This card becomes day-a.');
   await has('At least 6 characters: gpg accepts no shorter one. Letters too.', 'the GPG PIN says its size and who wants it');
   await shot('26-day-pin');

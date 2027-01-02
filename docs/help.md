@@ -9,7 +9,7 @@ The app is built in part and is in no release yet, and the commands of ritueel 0
 **The touch came too late. A card waits about 15 seconds for a touch.**
 
 - **What is unchanged:** Nothing that you use is lost, and nothing is published. The plans that are done stay done.
-- **What to do:** Go on with the same step if ritueel offers it: it starts again from its first touch. If ritueel says that a plan is open, end that plan as the message says, and make it again. Touch the card that blinks, on its round contact.
+- **What to do:** Go on with the same step if ritueel offers it: it starts again from its first touch. If ritueel says that a plan is open, end that plan as the message says, and make it again. Touch the card that blinks, on its gold contact.
 
 ## card-unplugged
 

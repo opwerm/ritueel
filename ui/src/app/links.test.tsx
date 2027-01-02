@@ -114,10 +114,10 @@ describe('every link leads to a page', () => {
     }
   });
 
-  it('a link out of the app leads to a page of the site that is there, or to GitHub', () => {
+  it('a link out of the app leads to a page of the site that is there, to GitHub or to the shop with the covers', () => {
     const site = 'https://ritueel.id/';
     expect(outside).toContain(`${site}guides/openpgp-sign-releases/`);
-    expect([...outside].filter((href) => !href.startsWith(site) && !href.startsWith('https://github.com/'))).toEqual([]);
+    expect([...outside].filter((href) => !href.startsWith(site) && !href.startsWith('https://github.com/') && !href.startsWith('https://www.yubico.com/product/'))).toEqual([]);
     expect([...outside].flatMap((href) => (href.startsWith(site) ? (deadEnd(href.slice(site.length)) ?? []) : []))).toEqual([]);
   });
 

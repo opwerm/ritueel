@@ -31,7 +31,7 @@ var cardsSpec = spec{
 	usage:   "show your cards and which keys each one holds, as the folders of your keys say it; no card is needed",
 	run:     runCards,
 	secrets: opensNothing,
-	subs:    []spec{checkPINSpec, lostCardSpec, unlockSpec},
+	subs:    []spec{checkPINSpec, lostCardSpec, unlockSpec, cardLookSpec},
 }
 
 var filesSpec = spec{
@@ -481,6 +481,12 @@ func (l *looked) writeCard(w *strings.Builder, c oneCard) {
 	}
 	if c.colour != "" {
 		line += ", " + c.colour
+	}
+	if c.look != "" {
+		line += ", looks " + jsonset.EscapeExact(c.look)
+	}
+	if c.note != "" {
+		line += ", \u201c" + jsonset.EscapeExact(c.note) + "\u201d"
 	}
 	fmt.Fprintf(w, "  %s\n", line)
 	if len(c.held) == 0 {

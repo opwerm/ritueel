@@ -103,6 +103,30 @@ func TestTheKeeperKeepsOwnersCardsAndThePlan(t *testing.T) {
 	}
 }
 
+// How a card looks is on the card, so it stays when a new practice forgets the names of the cards.
+func TestTheKeeperKeepsHowACardLooks(t *testing.T) {
+	t.Parallel()
+	k := newKeeper(t, t.TempDir())
+	if err := k.KeepLook(20000101, app.Look{Name: "Red"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []app.KnownCard{
+		{Serial: 20000101, Name: "root-a", Colour: "blue", Role: app.RoleRoot},
+		{Serial: 20000303, Name: "day-a", Colour: "rose", Role: app.RoleDay},
+	} {
+		if err := k.KeepCard(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := k.ForgetCards(); err != nil {
+		t.Fatal(err)
+	}
+	b := read(t, k)
+	if len(b.Cards) != 0 || len(b.Looks) != 1 || b.Looks[20000101] != (app.Look{Name: "Red"}) {
+		t.Errorf("cards %+v, looks %+v", b.Cards, b.Looks)
+	}
+}
+
 func TestTheKeeperKeepsThePlanOfACertificateRoot(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

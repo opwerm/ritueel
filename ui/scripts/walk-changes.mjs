@@ -75,7 +75,12 @@ const focused = (selector) => evalJs(`document.activeElement === ${q(selector)}`
 /** Whether an element is in the window without scrolling, above the strip of "Try it". */
 const inSight = (selector) => evalJs(`(() => { const r = ${q(selector)}.getBoundingClientRect(); return r.top >= 0 && r.bottom <= (document.querySelector('.bar')?.getBoundingClientRect().top ?? innerHeight); })()`);
 const plug = (name, state = 'not plugged in') => click(`.plugbtn[aria-label^="${name}, ${state}"]`);
-const newCard = () => plug('new card');
+// A new card is asked how it looks, and the walk skips that.
+const newCard = async () => {
+  await plug('new card');
+  await sleep(100);
+  if ((await heading()) === 'How does this card look?') await press('Skip');
+};
 const touch = () => evalJs(`document.querySelector('.is-wait').closest('.lane-art').querySelector('.touchbtn').click()`);
 const PHRASE = 'made up words only here';
 const PIN = '123456';

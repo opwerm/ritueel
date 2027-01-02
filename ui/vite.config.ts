@@ -19,6 +19,8 @@ export default defineConfig({
     __SITE_URL__: JSON.stringify(process.env.SITE_URL ?? 'https://ritueel.id/'),
     // Only "Try it" (vite.try.config.ts) links there. Its tests run with this file.
     __GITHUB_URL__: JSON.stringify('https://github.com/'),
+    // The maker's shop with the covers of cards. Only "Try it" links there; the program opens it by its name.
+    __SHOP_URL__: JSON.stringify('https://www.yubico.com/'),
     // Who maintains ritueel: a link in the footer of the demo, and of the demo only.
     __MAINTAINER_URL__: JSON.stringify('https://tsarev.id'),
   },

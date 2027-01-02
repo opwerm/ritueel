@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -122,8 +123,11 @@ type seat struct {
 	plug   usbreader.Plug
 	serial openpgpapp.Serial
 	id     string
-	// asked is true when the card was read, or will not be read any more.
-	asked bool
+	// asked is true when the card was read, or will not be read any more. tried is true once it was asked, also when
+	// it was busy.
+	asked, tried bool
+	// who is what the card said of itself, zero when it said nothing.
+	who mgmtapp.Identity
 }
 
 // readAgain is the time between two looks at a card that another program holds.
@@ -142,10 +146,29 @@ type table struct {
 	ids   map[openpgpapp.Serial]string
 	count int
 	wake  chan struct{}
+	// gone are the cards that were pulled out since the last forgetGone and are not back, and back the one that was put
+	// back last.
+	gone map[openpgpapp.Serial]bool
+	back openpgpapp.Serial
 }
 
 func newTable(identify func(usbreader.Plug) (mgmtapp.Identity, error), moved func()) *table {
-	return &table{identify: identify, moved: moved, ids: map[openpgpapp.Serial]string{}, wake: make(chan struct{}, 1)}
+	return &table{identify: identify, moved: moved, ids: map[openpgpapp.Serial]string{}, gone: map[openpgpapp.Serial]bool{}, wake: make(chan struct{}, 1)}
+}
+
+// forgetGone begins anew to keep which cards are pulled out and put back.
+func (t *table) forgetGone() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	clear(t.gone)
+	t.back = 0
+}
+
+// pulled reports whether a card was pulled out since forgetGone and is not back, and which card was put back last.
+func (t *table) pulled() (gone bool, back openpgpapp.Serial) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.gone) > 0, t.back
 }
 
 // newID is an ID for the page. It says nothing about the card.
@@ -158,7 +181,12 @@ func (t *table) newID() string {
 func (t *table) told(c usbreader.Change) {
 	t.mu.Lock()
 	if c.Kind == usbreader.Left {
-		t.seats = slices.DeleteFunc(t.seats, func(s *seat) bool { return s.plug == c.Plug })
+		t.seats = slices.DeleteFunc(t.seats, func(s *seat) bool {
+			if s.plug == c.Plug && s.serial != 0 {
+				t.gone[s.serial] = true
+			}
+			return s.plug == c.Plug
+		})
 	} else {
 		t.seats = append(t.seats, &seat{plug: c.Plug, id: t.newID()})
 	}
@@ -205,9 +233,15 @@ func (t *table) ask(s *seat) (again bool) {
 	who, err := t.identify(s.plug)
 	t.use.Unlock()
 	t.mu.Lock()
+	s.tried = true
 	switch {
 	case err == nil:
 		s.asked, s.serial = true, who.Serial
+		s.who = who
+		if t.gone[who.Serial] {
+			delete(t.gone, who.Serial)
+			t.back = who.Serial
+		}
 		if id := t.ids[who.Serial]; id != "" {
 			s.id = id
 		}
@@ -246,6 +280,100 @@ func (t *table) idOf(serial openpgpapp.Serial) string {
 		t.ids[serial] = t.newID()
 	}
 	return t.ids[serial]
+}
+
+// firmwareText is the firmware as a person reads it, "" when the card gave none.
+func firmwareText(v [3]byte) string {
+	if v == ([3]byte{}) {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2])
+}
+
+// oldFirmware reports whether the card says a firmware that no card of a key may have.
+func oldFirmware(v [3]byte) bool {
+	return v != ([3]byte{}) && slices.Compare(v[:], mgmtapp.MinFirmware[:]) < 0
+}
+
+// formWord is the size and the plug of a card, by the form factor byte of its maker's tools. "" is a code that ritueel does
+// not know, and then nothing is said.
+func formWord(form byte) string {
+	words := []string{1: "a", 2: "a-nano", 3: "c", 4: "c-nano", 5: "c-lightning", 6: "a-bio", 7: "c-bio"}
+	if int(form) >= len(words) {
+		return ""
+	}
+	return words[form]
+}
+
+// The shapes of a card, which decide how it is drawn and where it is touched.
+const (
+	shapeFull = "full" // full size with a round contact
+	shape5C   = "5c"   // USB-C without NFC, with a contact on each long edge
+	shapeNano = "nano"
+	shapeBio  = "bio" // with a reader of fingerprints
+)
+
+// shapeOf is the shape of a card, and "" when what the card said does not give it.
+func shapeOf(who mgmtapp.Identity) string {
+	switch formWord(who.FormFactor) {
+	case "a-nano", "c-nano":
+		return shapeNano
+	case "a-bio", "c-bio":
+		return shapeBio
+	case "a":
+		if who.HasNFC {
+			return shapeFull
+		}
+	case "c":
+		switch {
+		case who.HasNFC:
+			return shapeFull
+		case who.NoNFC:
+			return shape5C
+		}
+	}
+	return ""
+}
+
+// noPart says in one sentence why a card cannot have the role, by the applications that it has and that are switched on
+// over USB. "" is a card that can, or one that says nothing of them.
+func noPart(who mgmtapp.Identity, role string) string {
+	need, place, part := mgmtapp.AppPIV, "a root key", "a root key (PIV)"
+	if role == RoleDay {
+		need, place, part = mgmtapp.AppOpenPGP, "a GPG key", "GPG keys (OpenPGP)"
+	}
+	switch {
+	case !who.HasUSB:
+		return ""
+	case who.USB.Supported&(mgmtapp.AppPIV|mgmtapp.AppOpenPGP) == 0 && who.USB.Supported&mgmtapp.AppFIDO2 != 0:
+		return "This YubiKey holds passkeys only. It has no place for a root key or a GPG key."
+	case who.USB.Supported&need == 0:
+		return "This card has no place for " + place + "."
+	case who.USB.Enabled&need == 0:
+		return "Its part for " + part + " is switched off."
+	}
+	return ""
+}
+
+// shownDigits is how many digits of a serial number are shown.
+const shownDigits = 4
+
+// lastDigits are the digits by which a person tells a plugged card from the others: the last four, and more only while
+// another plugged card ends the same way. They are for the screen of the person and stand in no error and no file.
+func lastDigits(serial openpgpapp.Serial, seats []seat) string {
+	if serial == 0 {
+		return ""
+	}
+	own := serial.String()
+	n := min(shownDigits, len(own))
+	for ; n < len(own); n++ {
+		if !slices.ContainsFunc(seats, func(p seat) bool {
+			return p.serial != serial && strings.HasSuffix(p.serial.String(), own[len(own)-n:])
+		}) {
+			break
+		}
+	}
+	return own[len(own)-n:]
 }
 
 // serialOf is the number in a card file.

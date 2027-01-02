@@ -2,6 +2,7 @@
 // happen to it. "Lost or stolen" is here, because what a person loses is a card.
 import type { ReactNode } from 'react';
 import { useEngine, useView } from '../../engine/context';
+import { useLabel } from '../../lib/useLabel';
 import type { CardFacts } from '../../engine/changes';
 import type { Card, Thing } from '../../engine/types';
 import { cameFrom, to, useHash } from '../../lib/route';
@@ -49,6 +50,7 @@ const allKeys = (n: number) => (n === 1 ? 'the key on it' : n === 2 ? 'both keys
 
 export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFacts | undefined; waiting?: boolean }) {
   const engine = useEngine();
+  const label = useLabel();
   const { id, name, role } = card;
   const keys = facts?.keys ?? [];
   const owners = facts?.owners ?? [];
@@ -90,7 +92,7 @@ export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFac
   return (
     <Sheet
       kicker="Your cards"
-      title={`The ${KIND[role]} ${name}.`}
+      title={`The ${KIND[role]} ${label(name)}.`}
       things={[card]}
       facts={[
         ['What it is', WHAT[role] ?? 'A card'],

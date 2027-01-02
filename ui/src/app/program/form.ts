@@ -75,6 +75,12 @@ const card = members<App.Card>({
   state: text,
   good: flag,
   use: maybe(members<NonNullable<App.Card['use']>>({ address: text, file: text, saved: maybe(members<{ folder: string; files: string[] }>({ folder: text, files: texts })) })),
+  number: maybe(text),
+  firmware: maybe(text),
+  form: maybe(word<App.Form>({ a: 1, 'a-nano': 1, c: 1, 'c-nano': 1, 'c-lightning': 1, 'a-bio': 1, 'c-bio': 1 })),
+  shape: maybe(word<App.Shape>({ full: 1, '5c': 1, nano: 1, bio: 1 })),
+  look: maybe(text),
+  note: maybe(text),
 });
 
 const owner = members<App.Owner>({
@@ -126,6 +132,7 @@ const linkName = kinds<App.LinkName, 'page'>('page', {
   learn: { slug: text },
   help: { code: text },
   github: { kind: word<'keys' | 'gpg' | 'ssh'>({ keys: 1, gpg: 1, ssh: 1 }) },
+  shop: { kind: word<'full' | '5c'>({ full: 1, '5c': 1 }) },
   try: {},
   'another-card': {},
 });
@@ -196,6 +203,8 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'places-chosen': {},
   'save-files': {},
   'card-placed': { card: text },
+  pick: { card: text, change: maybe(flag) },
+  look: { look: text, note: text },
   unlock: { card: text },
   'save-calendar': {},
   'use-save': { card: text },
@@ -495,13 +504,16 @@ const signNow = members<Sign.SignNow>({
 });
 
 const now = members<App.Now>({
-  phase: word<App.Phase>({ form: 1, plug: 1, pin: 1, touch: 1, cards: 1, ready: 1, run: 1, work: 1, missed: 1, done: 1 }),
+  phase: word<App.Phase>({ form: 1, plug: 1, pick: 1, look: 1, pin: 1, touch: 1, cards: 1, ready: 1, run: 1, work: 1, missed: 1, done: 1 }),
   ask: maybe(ask),
   missing: maybe(texts),
   extra: maybe(texts),
   wrong: maybe(texts),
   fresh: maybe(text),
   freshSeen: maybe(count),
+  pick: maybe(list(members<App.PickCard>({ id: text, inUse: maybe(text), why: maybe(text), reading: maybe(flag), back: maybe(flag) }))),
+  gone: maybe(flag),
+  chose: maybe(flag),
   waits: maybe(members<NonNullable<App.Now['waits']>>({ id: text, name: text, until: count })),
   touched: maybe(count),
   lines: maybe(list(line)),

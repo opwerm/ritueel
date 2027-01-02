@@ -46,6 +46,8 @@
 //   - A root card that is no test card is refused ([Config].RealRootCards), when it is chosen and again before a run opens it.
 //   - A PIN is asked for one ceremony and wiped with it. The one passphrase of the owner is held until the plan ends or stops
 //     (record 0026), in the memory that the program protects. The passphrase of the locked old key is another one, and is not held after its ceremony.
-//   - No secret, no serial number and no path stands in a View, in an error or in the plan file. The one exception is the page that
-//     chooses a folder or a file (choose.go): it has the paths of the places, and sends one of them back.
+//   - No secret, no serial number and no path stands in a View, in an error or in the plan file. Two exceptions are made for the
+//     person's own screen. The page that chooses a folder or a file (choose.go) has the paths of the places, and sends one of them
+//     back. A card that is plugged in has the last digits of its serial number in the View (cards.go, lastDigits), so that a person
+//     tells two equal cards apart; they stand in no error, plan, log or file.
 package app

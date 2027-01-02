@@ -366,8 +366,10 @@ func personalCards(cards []heldCard, fsys fsx.FS, st *personalstate.State, res *
 // one is a card of all bundles together: the same serial number is the same card (record 0020, rule 13).
 type oneCard struct {
 	serial, name, colour string
-	kind                 wanted.CardKind
-	held                 []heldBy
+	// look and note say how the card looks, as the person said it. Only the list has them.
+	look, note string
+	kind       wanted.CardKind
+	held       []heldBy
 }
 
 type heldBy struct {
@@ -405,7 +407,7 @@ func (l *looked) cards() []oneCard {
 			at = len(out) - 1
 		}
 		x := &out[at]
-		x.colour = c.Colour
+		x.colour, x.look, x.note = c.Colour, c.Look, c.Note
 		// two bundles can call one card by two names, and the list says which one the person uses
 		used := len(x.held) == 0 || slices.ContainsFunc(x.held, func(h heldBy) bool { return h.card.name == c.Name })
 		if c.Name != "" && (used || x.name == "") {

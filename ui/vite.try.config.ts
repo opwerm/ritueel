@@ -24,6 +24,8 @@ export default defineConfig({
     __SITE_URL__: JSON.stringify(process.env.SITE_URL ?? 'https://ritueel.id/'),
     // The Publish page links to the settings of GitHub, where a person adds a key by hand.
     __GITHUB_URL__: JSON.stringify('https://github.com/'),
+    // The page of a new card links to the maker's shop with the covers.
+    __SHOP_URL__: JSON.stringify('https://www.yubico.com/'),
   },
   server: { fs: { allow: [here('.')] } },
   build: {

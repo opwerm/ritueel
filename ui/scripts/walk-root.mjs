@@ -73,6 +73,8 @@ const PHRASE = 'made up words only here';
 const NAME = 'Example Lab Root';
 const newCard = async (name, pin) => {
   await plug('new card', 'not plugged in');
+  await see('How does this card look?');
+  await press('Skip');
   await see(`This card becomes ${name}.`);
   await type(`#pin-${name}`, pin);
   await press(`Make ${name} ready`);

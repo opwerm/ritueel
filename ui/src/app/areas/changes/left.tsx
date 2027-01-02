@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { ChangesLeft } from '../../engine/changes';
 import { useEngine } from '../../engine/context';
+import { useLabel } from '../../lib/useLabel';
 import { to } from '../../lib/route';
 import { Button, GoTo, OutLink } from '../../ui/bits';
 import { Mono, T } from '../../ui/T';
@@ -76,6 +77,7 @@ export const NoDayCardLine = ({ left }: LeftOf<'no-day-card'>) => (
 
 export function LoginLine({ left }: LeftOf<'old-login'>) {
   const engine = useEngine();
+  const label = useLabel();
   return (
     <TaskBox
       button={
@@ -85,7 +87,7 @@ export function LoginLine({ left }: LeftOf<'old-login'>) {
       }
     >
       {'Take the old login key of '}
-      <Name>{left.card}</Name>
+      <Name>{label(left.card)}</Name>
       {' off GitHub and off each server.'}
       <span className="block text-small text-dim">
         <OutLink to={{ page: 'github', kind: 'keys' }} />
@@ -119,9 +121,12 @@ export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
   </TaskBox>
 );
 
-export const BehindLine =({ left }: LeftOf<'card-behind'>) => (
-  <Line owner={left.owner} to={link.card(left.card, 'up')} button="Bring it up to date">
-    <Name>{left.name}</Name>
-    {` has no ${left.lacks}. It was not there at the last renewal.`}
-  </Line>
-);
+export function BehindLine({ left }: LeftOf<'card-behind'>) {
+  const label = useLabel();
+  return (
+    <Line owner={left.owner} to={link.card(left.card, 'up')} button="Bring it up to date">
+      <Name>{label(left.name)}</Name>
+      {` has no ${left.lacks}. It was not there at the last renewal.`}
+    </Line>
+  );
+}

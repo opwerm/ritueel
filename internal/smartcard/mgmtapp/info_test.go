@@ -110,9 +110,9 @@ func TestIdentifyReadsAsFewPagesAsItCan(t *testing.T) {
 		err   error
 		reads int
 	}{
-		"both on the first": {[][]byte{slices.Concat(serial, version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{1, [3]byte{5, 7, 4}}, nil, 1},
-		"one on each":       {[][]byte{slices.Concat(serial, []byte{more, 1, 1}), slices.Concat(version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{1, [3]byte{5, 7, 4}}, nil, 2},
-		"no firmware":       {[][]byte{serial}, Identity{Serial: 1}, nil, 1},
+		"both on the first": {[][]byte{slices.Concat(serial, version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{Serial: 1, Firmware: [3]byte{5, 7, 4}}, nil, 1},
+		"one on each":       {[][]byte{slices.Concat(serial, []byte{more, 1, 1}), slices.Concat(version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{Serial: 1, Firmware: [3]byte{5, 7, 4}}, nil, 2},
+		"no firmware":       {[][]byte{serial}, Identity{Serial: 1, NoNFC: true}, nil, 1},
 		"firmware cut":      {[][]byte{slices.Concat(serial, []byte{tagVersion, 2, 5, 7})}, Identity{}, ErrUnexpectedData, 1},
 		"no serial number":  {[][]byte{slices.Concat(version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{}, ErrNoSerial, 2},
 	} {

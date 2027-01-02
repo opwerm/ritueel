@@ -52,7 +52,7 @@ export const makeBar = (controls: Controls) =>
       <aside ref={strip} className={STRIP} aria-label="Controls of Try it, not part of the app">
         <span className="bg-(--strip-gold) px-[7px] py-0.5 font-bold text-(color:--strip-dark)">Try it</span>
         <span className="min-w-0 flex-1">
-          <span className="max-sm:hidden">Made-up cards: click a drawn card to plug it in or out. Click its round contact to touch it. Type no real PIN or passphrase.</span>
+          <span className="max-sm:hidden">Made-up cards: click a drawn card to plug it in or out. Click its gold contact to touch it. Type no real PIN or passphrase.</span>
           <span className="sm:hidden">Made-up cards. Click a card: plug. Its contact: touch. Type no real PIN.</span>
         </span>
         <details ref={box} className="relative">

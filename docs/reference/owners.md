@@ -53,6 +53,10 @@ A card:
 | `serial` | The serial number, in digits with no zero at the start. One card has one entry, also when it holds keys of several owners. |
 | `name` | Your name for the card. Absent when it has none. |
 | `colour` | `blue`, `gold`, `rose`, `teal`, `slate`, `olive` or `plum`. Absent when it has none. |
+| `look` | The name of the cover on the card, as you picked it. Absent when you said none. |
+| `note` | Your own words about the card. Absent when you said none. |
+
+`look` and `note` are each 1 to 30 characters that can be seen, with single spaces inside and no six digits in a row. They help you to tell your cards apart and prove nothing ([record 0038](../decisions/0038-a-person-picks-among-new-cards-and-gives-each-one-a-look.md)). You say them when a new card is set up, or with `ritueel cards look NAME`. A card can have them without a name. They do not come back when the list is built again.
 
 ## When something is wrong
 

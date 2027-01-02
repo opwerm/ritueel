@@ -194,18 +194,16 @@ func TestARefusalCostsNothingAndTheGoalGoesOn(t *testing.T) {
 		return true
 	}
 
-	// two new cards at once: the person takes one of them out, and the one that stays is not new
+	// two new cards at once: the person takes one of them out, and picks the one that stays, which is not new
 	r.walk(at("new-card", PhasePlug))
 	r.plug("root-a")
 	r.plug("strange")
-	for n, v := r.view(0); v.Goal.Now.FreshSeen != 2; n, v = r.view(n) {
-	}
-	if _, v := r.view(0); v.Goal.Now.Phase != PhasePlug || v.Goal.Now.Ask != nil {
+	if v := r.wait(picks(2)); v.Goal.Now.Ask != nil {
 		t.Errorf("one of two new cards was chosen: %+v", v.Goal.Now)
 	}
 	r.unplug("root-a")
-	for n, _ := r.view(0); !r.person.read("has a PIN already"); n, _ = r.view(n) {
-	}
+	v := r.wait(picks(1))
+	r.press(`{"do":"pick","card":"`+v.Goal.Now.Pick[0].ID+`"}`, func(View) bool { return r.person.read("has a PIN already") })
 
 	var held *fsx.Writer
 	r.walk(func(v View) bool {

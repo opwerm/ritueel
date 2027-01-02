@@ -81,7 +81,8 @@ func TestIdentifyAsksOneCardOnce(t *testing.T) {
 	p := m.seen(chosenPort)
 
 	got, err := m.system().identify(p)
-	if want := (mgmtapp.Identity{Serial: 12345678, Firmware: [3]byte{5, 7, 4}}); err != nil || got != want {
+	all := mgmtapp.Interface{Supported: mgmtapp.Apps(mgmtcardtest.Supported), Enabled: mgmtapp.Apps(mgmtcardtest.Supported)}
+	if want := (mgmtapp.Identity{Serial: 12345678, Firmware: [3]byte{5, 7, 4}, FormFactor: 1, HasNFC: true, HasUSB: true, USB: all}); err != nil || got != want {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if got := commands(card); !slices.Equal(got, theOneRead) {

@@ -426,7 +426,9 @@ One second word of `files` writes a file: **`ritueel files calendar [--out FILE]
 
 The app offers the same file after it made or renewed keys, and saves it into your folder Documents.
 
-Three second words of `cards` are not words that only show. `ritueel cards lost` is a goal: it ends the keys of a lost or stolen card. The other two are of the PIN of a root card:
+A fourth second word, **`ritueel cards look CARD [--look NAME] [--note WORDS]`**, says or shows how a card looks: the name of its cover and up to 30 characters of your own. Only [the list](/reference/owners/#the-list) keeps them, no card is needed and nothing is decided by them. Without a flag it shows what is said and the names of the covers. It does not work with `--dir`, and changes nothing when the list is missing or damaged.
+
+Three other second words of `cards` are not words that only show. `ritueel cards lost` is a goal: it ends the keys of a lost or stolen card. The other two are of the PIN of a root card:
 
 - **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
 - **`ritueel cards unlock CARD`** gives a root card that is locked a new PIN. It asks for the passphrase of the sealed file of the card, the new PIN twice and the name of the card as the yes ([a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)).
@@ -763,7 +765,7 @@ And these where they apply:
 | `saved` | `keys publish` with `--save` | `{ "name", "sha256" }` of the file that was written. |
 | `records` | `status ceremonies` | A list of `{ "ceremony", "command", "outcome", "sha256" }`, in chain order. |
 | `owners` | `ritueel` alone, `keys`, `files` | A list of `{ "name", "github", "bundles", "unfinished_plan" }`, `[]` when there is none. [Below](#the-members-of-the-words-that-only-show). |
-| `cards` | `cards` | A list of `{ "serial", "name", "colour", "kind", "holds" }`, `[]` when there is none. [Below](#the-members-of-the-words-that-only-show). |
+| `cards` | `cards` | A list of `{ "serial", "name", "colour", "look", "note", "kind", "holds" }`, `[]` when there is none. `look` and `note` are absent when you said none. [Below](#the-members-of-the-words-that-only-show). |
 | `files` | `ritueel` alone, `keys`, `cards`, `files` | `{ "list", "list_state", "default" }`: the path of the list, `read`, `missing`, `damaged` or `newer`, and the default place. Absent when the list was not looked at: with `--dir`, and in a bundle. |
 
 The members are named with lower-case words and underscores, times and digests are written as in the [hand-off contract](/reference/hand-off-contract/#messages-and-files), and the object is not in canonical form. A new member is not a new version, so a reader ignores a member it does not know; a member renamed, removed or changed in meaning is version 2.

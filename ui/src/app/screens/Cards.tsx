@@ -22,6 +22,7 @@ const CardPicture = ({ card, kind }: { card: Card; kind: string }) => (
     name={
       <>
         <Mono>{card.name}</Mono>
+        {(card.look || card.note) && <span className="text-small"> ({<T>{card.look || card.note || ''}</T>})</span>}
         {card.plugged && <Badge>Plugged in</Badge>}
       </>
     }
