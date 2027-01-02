@@ -160,7 +160,9 @@ func (j *lostRootJob) see(s sight) {
 		case j.gpg != nil:
 			j.newKey = j.newRoot // a person who lost one card gets one new card
 		default:
-			j.newKey = freeRootName(j.root, j.newRoot)
+			if j.newKey = begunRootCard(j.root); j.newKey == "" {
+				j.newKey = freeRootName(j.root, j.newRoot)
+			}
 		}
 	}
 }
@@ -346,6 +348,10 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 			row := ChangeRow{Title: "A new card in its place",
 				Does: fmt.Sprintf("You need one new card, %s. It is set up, and gets a new root key, which %s signs for. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))}
 			card := "one new card for the new root key"
+			if r.begunRoot(j.newKey) {
+				row.Does = fmt.Sprintf("You need %s, %s. It gets a new root key, which %s signs for. About these. %s", j.newKey, begunWords, cardsOf(stay), touchesOfEach(cards, each))
+				card = j.newKey + " for the new root key"
+			}
 			if j.oneCard() {
 				row = ChangeRow{Title: "The same card for your root",
 					Does: fmt.Sprintf("%s, your new card, gets a new root key too, which %s signs for. No second new card. About these. %s", j.newKey, cardsOf(stay), touchesOfEach(cards, each))}

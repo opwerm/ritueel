@@ -121,7 +121,7 @@ func JudgeAdoptedEnd(ctx context.Context, fsys fsx.FS, reason openpgp.Reason, at
 	case reason.Text != openpgp.Superseded.Text:
 		return nil
 	}
-	_, err = judgeEndDay(fsys, st, at)
+	_, err = judgeEndDay(fsys, st, a, at)
 	return err
 }
 

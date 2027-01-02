@@ -165,7 +165,7 @@ func TestEndingOneMoreCardWithALockedFile(t *testing.T) { // not beside others: 
 		t.Error("nothing waits, so the page says too much")
 	}
 	// and when another program locked the file just after the end of the plan judged the card
-	judged := goneCard{dir: r.bundle(), name: "day-b", serial: openpgpapp.Serial(serials["day-b"])}
+	judged := goneCard{home: &Facts{Dir: r.bundle()}, name: "day-b", serial: openpgpapp.Serial(serials["day-b"])}
 	if err := judged.take(t.Context()); !errors.Is(err, errOvertaken) || len(r.named("day-b")) != len(files) {
 		t.Errorf("take: %v; the files that name the card: %q", err, r.named("day-b"))
 	}

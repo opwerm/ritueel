@@ -114,6 +114,32 @@ func freeRootName(f *Facts, taken ...string) string {
 	return ""
 }
 
+// begunRoot reports whether the card got its PIN and its name for a root key that is not made: its plan ended before that. The
+// folder of the root still names it, and no other key is on it.
+func (f *Facts) begunRoot(name string) bool {
+	c, here := f.Cards[name]
+	k, known := f.Book.card(c.Serial)
+	if !here || !known || k.Name != name || f.Company == nil || f.rootKey(name) != nil || f.Ended[name] != "" {
+		return false
+	}
+	text, err := fromBundle(f.Dir, cardPath(name))
+	return err == nil && string(text) == cardText(c.Serial, c.Kind, "piv") && !exists(filepath.Join(f.Dir, filepath.FromSlash(openpgpRootPath)))
+}
+
+// begunRootCard is the first card of [Facts.begunRoot], "" when there is none. The next new root key goes on it, because the
+// folder asks for its set-up before anything else.
+func begunRootCard(f *Facts) string {
+	for _, name := range slices.Sorted(maps.Keys(f.Cards)) {
+		if f.begunRoot(name) {
+			return name
+		}
+	}
+	return ""
+}
+
+// begunWords say of such a card what the plan of the next new root key needs to say.
+const begunWords = "the card that an earlier plan began to set up. It has its PIN"
+
 // addRootKey writes the entry of a new root key. drop is the label of a key that signs no more, whose entry goes; a list of
 // three entries loses the entry of a key that signs no more, since it takes three at most.
 func addRootKey(f *Facts, card, replaces, day, drop string) error {
@@ -337,6 +363,27 @@ func canWriteRootKeys(dir string) bool {
 	return err == nil
 }
 
+// dropNewKey takes the entry of a root key on the card that is not made out of ritueel.yaml, so that no later apply makes it. A
+// file that was changed by hand stays as it is, and [entryStays] says so.
+func dropNewKey(f *Facts, card string) error {
+	if k := pendingRootKey(f); k != nil && k.Card == card && f.Open == "" && canWriteRootKeys(f.Dir) {
+		return dropRootKey(f, k.Label)
+	}
+	return nil
+}
+
+// entryStays says how a person takes the entry of a root key on the card that is not made out of a ritueel.yaml that ritueel
+// does not change. It is "" when there is no such entry, and when the end of a plan takes it out by itself.
+func entryStays(f *Facts, card string) string {
+	k := pendingRootKey(f)
+	if k == nil || k.Card != card || canWriteRootKeys(f.Dir) {
+		return ""
+	}
+	return fmt.Sprintf("ritueel.yaml was changed by hand, so ritueel leaves it as it is, and it still asks for a new root key on %s. %smakes that key. "+
+		"If %s is not to get a key, take the entry with %s out of root_keys in ritueel.yaml, and then %s out of the folder of your keys.",
+		card, applyMakes, card, card, cardPath(card))
+}
+
 // addTouches are the touches of each card in the ceremony that adds a root key on the card name, by the plan of the engine: the
 // new card first. The card of the year vouches for the new key.
 func addTouches(f *Facts, without, name string) (cards []string, touches []int) {
@@ -470,7 +517,14 @@ func (a rootAdd) otherWork(f *Facts) string {
 	switch {
 	case err != nil:
 		return sentence(err)
-	case kind == next.Nothing || kind == next.CompanyAdd || kind == next.RootCardAdoption:
+	case kind == next.RootCardAdoption:
+		for name, c := range f.Cards { // another card that waits for its set-up comes first, and this goal does not do that
+			if name != a.name && !c.Ready && f.rootKey(name) == nil && f.Ended[name] == "" {
+				return otherStepFirst
+			}
+		}
+		return ""
+	case kind == next.Nothing || kind == next.CompanyAdd:
 		return ""
 	case a.from != "" && (kind == next.CardRequests || kind == next.CardAnswer):
 		return "" // the hand-over of the card of the new key is under way
@@ -545,26 +599,31 @@ func (a rootAdd) steps(out *Outline, part int, f *Facts, cards []string) {
 			if a.day != nil {
 				day = a.day()
 			}
-			if err := l.NewCard(ctx, NewCard{Name: name, Role: RoleRoot, Colour: colour, Later: true, Want: func(serial openpgpapp.Serial) error {
+			// a card that has its PIN already, from a plan before this one, gets its entry only
+			if l.Facts().begunRoot(name) {
+				return addRootKey(l.Facts(), name, a.replaces, day, a.drop)
+			}
+			return l.NewCard(ctx, NewCard{Name: name, Role: RoleRoot, Colour: colour, Later: true, Want: func(serial openpgpapp.Serial) error {
 				if err := wantOwnRootCard(l.s.dir, name, serial, !l.s.cfg.RealRootCards); err != nil {
 					return err
 				}
 				return addRootKey(l.Facts(), name, a.replaces, day, a.drop)
-			}}); err != nil {
-				return err
-			}
-			// a card that has its PIN already, from a plan before this one, gets its entry here
-			return addRootKey(l.Facts(), name, a.replaces, day, a.drop)
+			}})
 		}}
 	adopt := &NewCardStep{Base: Base{Kind: "new-card", Part: part, Title: "Set up " + name, Needs: name + ", 1 touch"}, Card: name, Role: RoleRoot, Colour: colour, Nth: 1}
-	setUp := Work{View: adopt, Done: func(f *Facts) bool { return f.Cards[name].Ready }, Do: func(ctx context.Context, l *Leader) error {
-		if err := a.check(ctx, l); err != nil {
+	// a card that an earlier plan set up is ready before this goal asks for its key, and the steps before this one are still to do
+	setUp := Work{View: adopt, Done: func(f *Facts) bool { return a.asked(f) && f.Cards[name].Ready }, Do: func(ctx context.Context, l *Leader) error {
+		if err := a.check(ctx, l); err != nil || l.Facts().Cards[name].Ready {
 			return err
 		}
 		if err := a.unlock(ctx, l); err != nil {
 			return err
 		}
 		if err := l.back(ctx, name); err != nil {
+			return err
+		}
+		// it can have been put to use since it got its PIN, and the adoption sees one part of it only
+		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, " Or end this plan, and start the goal again with another card."); err != nil {
 			return err
 		}
 		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true})
