@@ -55,8 +55,8 @@ describe('the page of one card', () => {
   it('shows an end that is not good as a warning', async () => {
     const { view, id } = await after('card-page');
     const with_ = (warn: boolean): View => ({ ...view, cardPage: { ...(view.cardPage as CardPage), said: { words: 'Wrong.', why: [], warn } } });
-    expect(drawn(with_(true), <OnCardPage rest={[id]} />)).toContain('MuiAlert-standardWarning');
-    expect(drawn(with_(false), <OnCardPage rest={[id]} />)).toContain('MuiAlert-standardSuccess');
+    expect(drawn(with_(true), <OnCardPage rest={[id]} />)).toContain('MuiAlert-colorWarning');
+    expect(drawn(with_(false), <OnCardPage rest={[id]} />)).toContain('MuiAlert-colorSuccess');
   });
 
   it('offers no emptying of a marked card', async () => {
