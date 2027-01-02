@@ -70,7 +70,7 @@ func TestTheMarkIsReadRightBeforeASetUp(t *testing.T) {
 	pin := []byte("482915")
 	serial := openpgpapp.Serial(serials["root-a"])
 	choice := func() *cardChoice {
-		return &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}}
+		return &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]int{}}
 	}
 	root, day := NewCard{Name: "root-a", Role: RoleRoot}, NewCard{Name: "day-x", Role: RoleDay}
 	for name, try := range map[string]func(l *Leader) error{

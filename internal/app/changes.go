@@ -353,7 +353,7 @@ func (s *Sitting) changesView() *ChangesView {
 			}
 		}
 	}
-	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" && s.off == nil && !s.unread {
+	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" && s.off == nil && !s.offered {
 		return nil
 	}
 	// in the order of the list of cards, so that the state is the same each time

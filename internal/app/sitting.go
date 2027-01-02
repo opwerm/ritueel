@@ -107,11 +107,11 @@ type Sitting struct {
 	// opened is the folder with keys that lies elsewhere and was chosen, and refusedFolder why one was not taken. See openkeys.go.
 	opened        *openedFolder
 	refusedFolder string
-	// off is the page of a folder that can be taken off the list, offFacts what was read for it, and unread is true while a
+	// off is the page of a folder that can be taken off the list, offFacts what was read for it, and offered is true while a
 	// folder of the list is not there or was not read. See folderoff.go.
 	off      *FolderOff
 	offFacts *folderoff.Facts
-	unread   bool
+	offered  bool
 	// cardPage is the page of one card, cardSeen what was read for it, and cardAsk an emptying that waits for its yes.
 	// The two memories keep no PIN: a digest only, so that the same wrong PIN is not sent twice. See cardpage.go.
 	cardPage *CardPage
@@ -283,12 +283,12 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 		practice = s.practiceSummary(ctx)
 	}
 	_, forgets := keeper.(forgetter)
-	unread := forgets && !practising && idle && folderNotRead(book, dirs)
+	offered := forgets && !practising && idle && folderNotRead(book, dirs)
 	nameOwners(owners)
 	tellApart(bundles)
 	s.update(func() {
 		if stale = s.dir != dir || s.practising != practising; !stale {
-			s.facts, s.owners, s.bundles, s.practice, s.unread = f, owners, bundles, practice, unread
+			s.facts, s.owners, s.bundles, s.practice, s.unread, s.offered = f, owners, bundles, practice, unread, offered
 			if idle {
 				s.order = pages
 			}
