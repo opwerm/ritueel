@@ -212,7 +212,7 @@ func TestAMainKeyBirthThroughTheCommandRuns(t *testing.T) {
 	for _, want := range []string{
 		"The passphrase of the key file A, your main key of today", "The passphrase of the sealed file of the root card root-a, serial 101",
 		"The passphrase of the sealed file of the root card root-b, serial 202", "The PIN of the root card root-a, serial 101",
-		"The PIN of the root card root-b, serial 202", "are asked and checked before any key is made", "ends the run and is not asked again",
+		"The PIN of the root card root-b, serial 202", "The PIN of each root card of this birth is asked and checked before any key is made", "ends the run and is not asked again",
 		"key B, on the root card root-a, serial 101: ", "key C, on the root card root-b, serial 202: ", "Nothing has been signed yet",
 		"Any other answer stops the run", "(it is not shown)",
 	} {

@@ -835,6 +835,8 @@ func (r *rig) react(v View) {
 		}
 	case now.Phase == PhaseDone && (step.base().Kind == "root-certificate" || step.base().Kind == StepKeyring):
 		act(`{"do":"next"}`)
+	case now.Phase == PhaseDone && step.base().Kind == "publish": // a server has every key that is sent: nothing is left but to go on
+		act(`{"do":"publish-next"}`)
 	case now.Phase == PhaseForm:
 		switch step.base().Kind {
 		case StepRootName:
