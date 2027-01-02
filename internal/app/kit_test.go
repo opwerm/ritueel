@@ -1195,7 +1195,7 @@ func (r *rig) clean() {
 	}
 	seen := map[string]bool{}
 	for _, v := range states {
-		// the page that chooses is the one place of a state with full paths: of the places, and of the place that is looked at
+		// two pages of a state have full paths. The page that chooses: of the places, and of the place that is looked at
 		if c := v.Choose; c != nil {
 			other := *c
 			other.Places, other.Folder = nil, nil
@@ -1205,6 +1205,20 @@ func (r *rig) clean() {
 				other.Folder = &f
 			}
 			v.Choose = &other
+		}
+		// and the page of the files: the folders of the list, and the one that is taken off it
+		if c := v.Changes; c != nil {
+			other := *c
+			other.Folders = slices.Clone(c.Folders)
+			for i := range other.Folders {
+				other.Folders[i].Path = ""
+			}
+			if c.Off != nil {
+				off := *c.Off
+				off.Path = ""
+				other.Off = &off
+			}
+			v.Changes = &other
 		}
 		if strings.Contains(asJSON(r.t, v), r.computer.home) {
 			r.t.Fatalf("a path of the person stands in a state: %s", asJSON(r.t, v))

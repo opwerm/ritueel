@@ -258,7 +258,11 @@ func TestAnEntryOfALostReplacementDoesNotCount(t *testing.T) {
 	r.wish(r.lostRoot("root-c"))
 	r.unplug("root-c")
 	r.goesOn()
-	if err := os.WriteFile(path, before, 0o600); err != nil {
+	// a whole new file, as ritueel writes it: the window can read the folder at this moment
+	if err := os.WriteFile(path+".new", before, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
 		t.Fatal(err)
 	}
 	if why := openReplacement(r.rootFacts(), "root-d"); why != "" {
