@@ -59,7 +59,8 @@ const (
 type Options struct {
 	// Serial is the serial number of the card, from its card file. Required.
 	Serial uint32
-	// Row is the row of the bundle on the card, 2 to 6 (record 0003, rule 3). Required.
+	// Row is the row of the bundle on the card, 2 to 6 (record 0003, rule 3). Required. For an act by hand on a card
+	// that has no row, any of them does.
 	Row int
 	// Purpose is the key of the row, a purpose of [port.CardPurposeNamed]. Empty: [port.PurposeOpenPGPPrimary].
 	Purpose string
@@ -180,7 +181,7 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // ([ErrNotReported]) and a factory PIN ([ErrFactory]). For a birth and a signature it also refuses a factory PUK or
 // management key (record 0003, rule 14). [JobCheckPIN] takes a card with a factory PUK or management key, because a
 // set-up that stopped leaves such a card with the PIN of its person. Only [JobSetPIN] takes a card with any factory
-// value, the PIN too, and so do the jobs of the acts by hand, from [JobTestPIN] on. A secret is factory when its present value is the factory one, also after a change back to it.
+// value, the PIN too, and so do the four jobs of the acts by hand. A secret is factory when its present value is the factory one, also after a change back to it.
 // A card that is not found is [ErrNoCard]. It sends no secret. The caller closes the card.
 //
 // The card is opened for one key: that of the row and the purpose of the options. The driver is told of no other. A
@@ -243,6 +244,16 @@ func Open(ctx context.Context, o Options) (*Card, error) {
 	return c, nil
 }
 
+// byHandJob reports whether the job is that of an act by hand. The jobs are named one by one: a job that is added later
+// is not by hand unless it is named here.
+func byHandJob(job Job) bool {
+	switch job {
+	case JobTestPIN, JobChangePIN, JobTestPUK, JobChangePUK:
+		return true
+	}
+	return false
+}
+
 // admit judges what a card says of itself for a job.
 func admit(d yubikey.CardDescription, job Job) error {
 	var major, minor, patch int
@@ -251,7 +262,7 @@ func admit(d yubikey.CardDescription, job Job) error {
 		return ErrFirmware
 	}
 	// An act by hand takes a card that ritueel did not set up, and judges the value of its own secret itself.
-	byHand := job >= JobTestPIN
+	byHand := byHandJob(job)
 	secrets := []struct {
 		name    string
 		factory yubikey.CardAnswer

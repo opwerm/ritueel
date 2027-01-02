@@ -10,12 +10,12 @@ import (
 )
 
 var (
-	// ErrPINLength marks a new PIN that the PIV application of the card does not take. Its text names the limits and
+	// ErrPINLength marks a PIN or a PUK that the PIV application of a card does not take. Its text names the limits and
 	// not the length that was typed. Nothing was sent, so no try is spent.
-	ErrPINLength = errors.New("rootcard: the PIN of a root card has 6 to 8 characters: the card accepts no other length, and no try is spent")
-	// ErrPINCharacter marks a new PIN with a character that is not one of the plain letters, digits and signs of a
-	// keyboard. Nothing was sent, so no try is spent.
-	ErrPINCharacter = errors.New("rootcard: the PIN of a root card has only digits, signs, spaces and letters without accents, and no try is spent")
+	ErrPINLength = errors.New("rootcard: a PIN or a PUK of a card has 6 to 8 characters: the card accepts no other length, and no try is spent")
+	// ErrPINCharacter marks a value with a character that a PIN or a PUK cannot have: a new PIN has only the plain
+	// letters, digits and signs of a keyboard. Nothing was sent, so no try is spent.
+	ErrPINCharacter = errors.New("rootcard: a PIN of a card has only digits, signs, spaces and letters without accents, and no try is spent")
 	// ErrNotCalledNew marks a set-up of the PIN without the word of the person that this card is new. Nothing was
 	// sent.
 	ErrNotCalledNew = errors.New("rootcard: nobody said that this card is new, and the factory PIN is sent to no other card")

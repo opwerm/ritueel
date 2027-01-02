@@ -17,7 +17,17 @@ var (
 	handPUKNew = []byte("86429753")
 	handWrong  = []byte("55555555")
 	notKept    = NotKeptByRitueel(serial)
+	alone      = PINAloneOf(serial, 3, false)
 )
+
+// aloneOf is the word for the card that c is open for: a USB-C key that is not of the FIPS series.
+func aloneOf(c *Card) PINAlone { return PINAloneOf(c.o.Serial, 3, false) }
+
+// has reports whether a value is not free to be sent.
+func (m *PINMemory) has(serial uint32, kind byte, value []byte) bool {
+	mark := m.mark(serial, kind, value)
+	return mark == markRefused || mark == markDoubtful
+}
 
 // handCase is one act by hand on a card of ready().
 type handCase struct {
@@ -33,16 +43,20 @@ type handCase struct {
 
 var handCases = []handCase{
 	{name: "test the PIN", job: JobTestPIN, right: pin, command: yubikeytest.Verify,
-		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) { return c.TestPINByHand(ctx, m, v) }},
+		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) {
+			return c.TestPINByHand(ctx, m, aloneOf(c), v)
+		}},
 	{name: "change the PIN", job: JobChangePIN, right: pin, newer: handPINNew, command: yubikeytest.ChangeReference,
 		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) {
-			return c.ChangePINByHand(ctx, m, v, handPINNew)
+			return c.ChangePINByHand(ctx, m, aloneOf(c), v, handPINNew)
 		}},
 	{name: "test the PUK", job: JobTestPUK, puk: true, right: puk, command: yubikeytest.ChangeReference,
-		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) { return c.TestPUKByHand(ctx, m, v) }},
+		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) {
+			return c.TestPUKByHand(ctx, m, aloneOf(c), v)
+		}},
 	{name: "change the PUK", job: JobChangePUK, puk: true, right: puk, newer: handPUKNew, command: yubikeytest.ChangeReference,
 		do: func(c *Card, m *PINMemory, v []byte) (PINReport, error) {
-			return c.ChangePUKByHand(ctx, m, v, handPUKNew, notKept)
+			return c.ChangePUKByHand(ctx, m, aloneOf(c), v, handPUKNew, notKept)
 		}},
 }
 
@@ -242,7 +256,7 @@ func TestByHandThePINIsVerifiedOnce(t *testing.T) {
 	b := newBench(t, ready())
 	c := b.open(JobTestPIN)
 	before := b.received(yubikeytest.Verify)
-	if _, err := c.TestPINByHand(ctx, new(PINMemory), pin); err != nil {
+	if _, err := c.TestPINByHand(ctx, new(PINMemory), alone, pin); err != nil {
 		t.Fatal(err)
 	}
 	if n := b.received(yubikeytest.Verify) - before; n != 3 {
@@ -286,7 +300,7 @@ func TestByHandAnotherCard(t *testing.T) {
 			before := b.sentOfAll()
 			var err error
 			if h.job == JobChangePUK {
-				_, err = c.ChangePUKByHand(ctx, new(PINMemory), h.right, handPUKNew, NotKeptByRitueel(serial+1))
+				_, err = c.ChangePUKByHand(ctx, new(PINMemory), aloneOf(c), h.right, handPUKNew, NotKeptByRitueel(serial+1))
 			} else {
 				_, err = h.do(c, new(PINMemory), h.right)
 			}
@@ -345,13 +359,17 @@ func TestByHandTheCardIsPulledAtEachCommand(t *testing.T) {
 							if !errors.As(err, &e) || !e.TryMayBeSpent {
 								t.Errorf("command %d: %v", n, err)
 							}
-							// A test keeps the value that was not answered. A change forgets both, to find out.
+							// The typed value is not free after a lost answer: a test keeps it refused, and a change doubtful.
 							kind := byte(kindPIN)
 							if h.puk {
 								kind = kindPUK
 							}
-							if m.has(serial, kind, current) != (h.newer == nil) {
-								t.Errorf("command %d: what is remembered after a lost answer", n)
+							mark := markRefused
+							if h.newer != nil {
+								mark = markDoubtful
+							}
+							if got := m.mark(serial, kind, current); got != mark {
+								t.Errorf("command %d: what is remembered after a lost answer: %d", n, got)
 							}
 						}
 						if !pulled {
@@ -383,10 +401,10 @@ func TestByHandOtherAnswers(t *testing.T) {
 		"a rule for the new PIN":        {1, 0x6985, false, ErrPINRule, Unchanged, false},
 		"a rule for the new PUK":        {3, 0x6985, false, ErrPUKRule, Unchanged, false},
 		"no such instruction, change":   {1, 0x6D00, false, ErrChangeRefused, Unchanged, false},
-		"blocked, change":               {1, 0x6983, false, ErrPINBlocked, Unchanged, true},
-		"a word that says nothing":      {1, 0x6F00, true, ErrChangeUnknown, Unknown, false},
-		"a word that says nothing, PUK": {3, 0x6F00, true, ErrChangeUnknown, Unknown, false},
-		"blocked, test of the PUK":      {2, 0x6983, false, ErrPUKBlocked, Unchanged, true},
+		"blocked, change":               {1, 0x6983, false, ErrSaysBlocked, Unchanged, true},
+		"a word that says nothing":      {1, 0x6F00, true, ErrChangeUnknown, Unknown, true},
+		"a word that says nothing, PUK": {3, 0x6F00, true, ErrChangeUnknown, Unknown, true},
+		"blocked, test of the PUK":      {2, 0x6983, false, ErrSaysBlocked, Unchanged, true},
 		"a rule at a test of the PUK":   {2, 0x6985, false, ErrNotChecked, Unchanged, true},
 		"no answer to a test of it":     {2, 0x6F00, true, ErrUnanswered, Unchanged, true},
 	} {
@@ -437,7 +455,7 @@ func TestByHandTakeOutWhenTheVerificationIsNotEnded(t *testing.T) {
 		b := newBench(t, ready())
 		c := b.open(JobTestPIN)
 		b.sim.Answer(yubikeytest.Point{Command: yubikeytest.Verify, N: n}, 0x6F00, false)
-		r, err := c.TestPINByHand(ctx, new(PINMemory), pin)
+		r, err := c.TestPINByHand(ctx, new(PINMemory), alone, pin)
 		if err == nil && r.TakeOut && r.After >= 0 {
 			seen = true
 		}
@@ -493,13 +511,13 @@ func TestByHandWithoutTheCard(t *testing.T) {
 			var err error
 			switch h.job {
 			case JobTestPIN:
-				r, err = c.TestPINByHand(ctx, new(PINMemory), current)
+				r, err = c.TestPINByHand(ctx, new(PINMemory), alone, current)
 			case JobTestPUK:
-				r, err = c.TestPUKByHand(ctx, new(PINMemory), current)
+				r, err = c.TestPUKByHand(ctx, new(PINMemory), alone, current)
 			case JobChangePIN:
-				r, err = c.ChangePINByHand(ctx, new(PINMemory), current, replacement)
+				r, err = c.ChangePINByHand(ctx, new(PINMemory), alone, current, replacement)
 			default:
-				r, err = c.ChangePUKByHand(ctx, new(PINMemory), current, replacement, notKept)
+				r, err = c.ChangePUKByHand(ctx, new(PINMemory), alone, current, replacement, notKept)
 			}
 			wantError(t, err, tc.want, Unchanged, false, -1)
 			if r != (PINReport{Before: -1, After: -1, Total: -1, Outcome: Unchanged}) {
@@ -523,21 +541,21 @@ func TestByHandTheFactoryValue(t *testing.T) {
 		b.onlyCommand(before, h.command, 0, 1)
 	}
 	before := b.sentOfAll()
-	r, err := b.open(JobChangePIN).ChangePINByHand(ctx, m, nil, handPINNew)
+	r, err := b.open(JobChangePIN).ChangePINByHand(ctx, m, alone, nil, handPINNew)
 	if err != nil || r.Outcome != Changed || !b.sim.PINIs(handPINNew) {
 		t.Fatal(r, err)
 	}
 	b.onlyCommand(before, yubikeytest.ChangeReference, 1, 1)
 	before = b.sentOfAll()
-	r, err = b.open(JobChangePUK).ChangePUKByHand(ctx, m, []byte{}, handPUKNew, notKept)
+	r, err = b.open(JobChangePUK).ChangePUKByHand(ctx, m, alone, []byte{}, handPUKNew, notKept)
 	if err != nil || r.Outcome != Changed || !b.sim.PUKIs(handPUKNew) {
 		t.Fatal(r, err)
 	}
 	b.onlyCommand(before, yubikeytest.ChangeReference, 1, 1)
 	before = b.sentOfAll()
-	_, err = b.open(JobChangePIN).ChangePINByHand(ctx, m, nil, pin)
+	_, err = b.open(JobChangePIN).ChangePINByHand(ctx, m, alone, nil, pin)
 	wantError(t, err, ErrNotFactory, Unchanged, false, 3)
-	_, err = b.open(JobChangePUK).ChangePUKByHand(ctx, m, nil, puk, notKept)
+	_, err = b.open(JobChangePUK).ChangePUKByHand(ctx, m, alone, nil, puk, notKept)
 	wantError(t, err, ErrNotFactory, Unchanged, false, 3)
 	b.onlyCommand(before, yubikeytest.ChangeReference, 0, 2)
 }
@@ -547,7 +565,7 @@ func TestByHandAKeptPUKIsNotChanged(t *testing.T) {
 	for name, said := range map[string]NotKept{"nobody said": {}, "of another card": NotKeptByRitueel(serial + 1), "of card 0": NotKeptByRitueel(0)} {
 		c := b.open(JobChangePUK)
 		before := b.received(yubikeytest.AnyCommand)
-		_, err := c.ChangePUKByHand(ctx, new(PINMemory), puk, handPUKNew, said)
+		_, err := c.ChangePUKByHand(ctx, new(PINMemory), alone, puk, handPUKNew, said)
 		wantError(t, err, ErrKept, Unchanged, false, -1)
 		if b.received(yubikeytest.AnyCommand) != before {
 			t.Errorf("%s: the card got a command", name)
@@ -555,7 +573,7 @@ func TestByHandAKeptPUKIsNotChanged(t *testing.T) {
 	}
 	b.asBefore()
 	// A kept PUK may be tested.
-	if _, err := b.open(JobTestPUK).TestPUKByHand(ctx, new(PINMemory), puk); err != nil {
+	if _, err := b.open(JobTestPUK).TestPUKByHand(ctx, new(PINMemory), alone, puk); err != nil {
 		t.Error(err)
 	}
 }
@@ -608,21 +626,21 @@ func TestByHandTheJobsSendNothingElse(t *testing.T) {
 func TestByHandTheMemoryOfTheRun(t *testing.T) {
 	b, m := newBench(t, pivtest.Options{PIN: string(pin), PUK: string(puk), ManagementKey: oldKey}), new(PINMemory)
 	// A value that was refused as the PIN is not refused as the PUK.
-	_, err := b.open(JobTestPIN).TestPINByHand(ctx, m, handWrong)
+	_, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handWrong)
 	if !WrongSecret(err) {
 		t.Fatal(err)
 	}
-	if _, err := b.open(JobTestPUK).TestPUKByHand(ctx, m, handWrong); !WrongSecret(err) {
+	if _, err := b.open(JobTestPUK).TestPUKByHand(ctx, m, alone, handWrong); !WrongSecret(err) {
 		t.Error(err)
 	}
 	// Refused at a test, it is not sent as the old value of a change.
-	_, err = b.open(JobChangePIN).ChangePINByHand(ctx, m, handWrong, handPINNew)
+	_, err = b.open(JobChangePIN).ChangePINByHand(ctx, m, alone, handWrong, handPINNew)
 	wantError(t, err, ErrSentBefore, Unchanged, false, 2)
 	// Refused at a test, then chosen as the new value: it is right after the change.
-	if _, err := b.open(JobChangePIN).ChangePINByHand(ctx, m, pin, handWrong); err != nil {
+	if _, err := b.open(JobChangePIN).ChangePINByHand(ctx, m, alone, pin, handWrong); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.open(JobTestPIN).TestPINByHand(ctx, m, handWrong); err != nil {
+	if _, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handWrong); err != nil {
 		t.Error("the new PIN cannot be tested:", err)
 	}
 	for _, text := range []string{fmt.Sprintf("%v %+v %#v %s", m, m, m, m), fmt.Sprintf("%v %#v", struct{ M *PINMemory }{m}, struct{ M *PINMemory }{m})} {
@@ -632,8 +650,8 @@ func TestByHandTheMemoryOfTheRun(t *testing.T) {
 	}
 	// Two runs do not share a salt.
 	other := new(PINMemory)
-	other.note(serial, kindPIN, pin)
-	m.note(serial, kindPIN, pin)
+	other.set(serial, kindPIN, pin, markRefused)
+	m.set(serial, kindPIN, pin, markRefused)
 	if m.digest(serial, kindPIN, pin) == other.digest(serial, kindPIN, pin) {
 		t.Error("two memories have one digest")
 	}
@@ -643,7 +661,7 @@ func TestByHandTheMemoryOfTheRun(t *testing.T) {
 	m.Wipe()
 	before := b.sentOfAll()
 	for _, memory := range []*PINMemory{m, nil} {
-		_, err := b.open(JobTestPIN).TestPINByHand(ctx, memory, pin)
+		_, err := b.open(JobTestPIN).TestPINByHand(ctx, memory, alone, pin)
 		wantError(t, err, ErrOptions, Unchanged, false, -1)
 	}
 	b.onlyCommand(before, yubikeytest.Verify, 0, 2)
@@ -665,7 +683,7 @@ func TestByHandAPanicKeepsTheValue(t *testing.T) {
 				t.Error("no panic")
 			}
 		}()
-		_, _ = c.ChangePUKByHand(ctx, m, puk, handPUKNew, notKept)
+		_, _ = c.ChangePUKByHand(ctx, m, alone, puk, handPUKNew, notKept)
 	}()
 	if !m.has(serial, kindPUK, puk) {
 		t.Error("the value is not remembered")
@@ -689,11 +707,11 @@ func TestByHandACallThatWasGivenUp(t *testing.T) {
 		var err error
 		switch h.job {
 		case JobChangePIN:
-			r, err = c.ChangePINByHand(gone, m, pin, handPINNew)
+			r, err = c.ChangePINByHand(gone, m, alone, pin, handPINNew)
 		case JobTestPUK:
-			r, err = c.TestPUKByHand(gone, m, puk)
+			r, err = c.TestPUKByHand(gone, m, alone, puk)
 		default:
-			r, err = c.ChangePUKByHand(gone, m, puk, handPUKNew, notKept)
+			r, err = c.ChangePUKByHand(gone, m, alone, puk, handPUKNew, notKept)
 		}
 		if !errors.Is(err, context.Canceled) || r.Outcome != Unchanged || r.TakeOut {
 			t.Errorf("%s: %+v, %v", h.name, r, err)
