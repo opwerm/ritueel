@@ -54,8 +54,8 @@ func runGoal(ctx context.Context, c *Call, word string, lead func(context.Contex
 	case errors.As(err, &notBuilt):
 		return nil, UsageError{Msg: notBuilt.Msg}
 	case errors.Is(err, goalterm.ErrStopped):
-		return nil, goalStopped{errors.New("you stopped before the end; what was done stays, and ritueel " + word + " goes on from there")}
-	case errors.Is(err, goalterm.ErrNoStart):
+		return nil, goalStopped{errors.New("you stopped before the end; what was done stays, and ritueel " + word + " goes on from there, or ends the plan")}
+	case errors.Is(err, goalterm.ErrNoStart), errors.Is(err, goalterm.ErrEnded):
 		return nil, goalStopped{err}
 	case err != nil:
 		return nil, err

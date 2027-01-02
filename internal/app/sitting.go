@@ -595,7 +595,8 @@ func (s *Sitting) begin() {
 }
 
 // endPlan ends the goal that is stopped, on a goroutine of its own: a ceremony that was begun is closed first, and the person says
-// yes to that. Then the plan is forgotten (record 0028). No card is opened and no file is deleted. The caller holds the lock.
+// yes to that. Then the plan is forgotten (record 0028). No card is opened. The only files that go are wanted files of this
+// plan that nothing was done for: see [abandoner] and takeback.go. The caller holds the lock.
 func (s *Sitting) endPlan() {
 	ctx, cancel := context.WithCancelCause(s.life)
 	s.lead = cancel
@@ -646,13 +647,19 @@ func (l *Leader) drop(ctx context.Context) error {
 	}
 	// the words are asked before a file is taken back, because they say what was there
 	s.mu.Lock()
-	words, free := s.endingOf(s.job, f, out)
+	words, free, gone := s.endingOf(s.job, f, out)
 	s.mu.Unlock()
 	if beyond {
 		words.stays = append(words.stays, newFolderStays)
 	}
 	if a, ok := s.job.(abandoner); ok {
 		if err := a.abandon(f); err != nil {
+			return err
+		}
+	}
+	// before the plan is forgotten: an end that fails here is asked for again, and goes on
+	for _, g := range gone {
+		if err := g.take(); err != nil {
 			return err
 		}
 	}
@@ -796,7 +803,7 @@ func (s *Sitting) rest(now Now) {
 		}
 		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))
 		s.goal.Open, s.goal.Stopped = false, dayText(s.cfg.Now())
-		words, _ := s.endingOf(s.job, s.facts, out)
+		words, _, _ := s.endingOf(s.job, s.facts, out)
 		s.goal.End = &EndWords{Stays: append(List[string]{}, words.stays...), Later: words.later}
 		now.Phase = PhaseForm
 		if s.facts.Open != "" && now.Stop == nil { // the program ended in the middle of a ceremony

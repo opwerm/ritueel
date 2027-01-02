@@ -275,12 +275,18 @@ func (t *table) here(serial openpgpapp.Serial) bool {
 	return slices.ContainsFunc(t.plugged(), func(s seat) bool { return s.serial == serial && serial != 0 })
 }
 
-// lacks reports whether the card said that it does not have the application, or that it is switched off over USB. A card that
-// says nothing of its applications lacks none.
-func (t *table) lacks(serial openpgpapp.Serial, app mgmtapp.Apps) bool {
-	return slices.ContainsFunc(t.plugged(), func(s seat) bool {
-		return s.serial == serial && serial != 0 && s.who.HasUSB && s.who.USB.Supported&s.who.USB.Enabled&app == 0
-	})
+// lacks reports whether the card said that it does not have the application, and off whether it said that it has it and that it
+// is switched off over USB. Such a part cannot be seen, and it keeps its keys. A card that says nothing of its applications is
+// taken to have them all.
+func (t *table) lacks(serial openpgpapp.Serial, app mgmtapp.Apps) (lacks, off bool) {
+	for _, s := range t.plugged() {
+		if s.serial != serial || serial == 0 || !s.who.HasUSB {
+			continue
+		}
+		there := s.who.USB.Supported&app != 0
+		return !there, there && s.who.USB.Enabled&app == 0
+	}
+	return false, false
 }
 
 // idOf is the ID of a card for the page, which it keeps when it is pulled out and put back.

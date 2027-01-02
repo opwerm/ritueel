@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/handoff"
-	"ritueel.id/ritueel/internal/next"
 )
 
 // What "End this plan" leaves behind, goal by goal. The page shows the steps by itself; these are the sentences that the titles of
@@ -33,6 +32,7 @@ const (
 	applyMakes   = "The command ritueel apply, with the folder of your keys as --dir, "
 	noMore       = "This window does not make the rest of this plan later."
 	waitsFor     = "Until then this window does not add a card or renew. " + applyMakes
+	filesWait    = "The files of your keys still wait for a step. " + waitsFor + "does it."
 )
 
 const (
@@ -77,24 +77,37 @@ func holdsKey(bundles []*Facts, k KnownCard) bool {
 }
 
 // endingOf is what the plan of the job leaves when it is ended now. free are the cards that the plan set up and that hold no
-// finished key: ending the plan takes them off the list of cards, so that they can be used again once they are empty. The caller
-// holds the lock.
-func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free []KnownCard) {
+// finished key: ending the plan takes them off the list of cards, so that they can be used again once they are empty. gone are
+// the cards whose files it takes back. The caller holds the lock.
+func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free []KnownCard, gone []goneCard) {
 	if j, ok := job.(seer); ok {
 		j.see(s.sight())
 	}
 	// a practised goal is led as the goal inside, so the sitting says that it is practice
 	practising := s.practising
+	home, gone := s.goes(job, f)
+	after := f
+	if j, ok := job.(*lostRootJob); ok && home != nil {
+		j.gpg = home.without(gone)
+		defer func() { j.gpg = home }()
+	} else if !ok {
+		after = f.without(gone)
+	}
 	if e, ok := job.(ender); ok {
-		words = e.ending(f)
+		words = e.ending(after)
 	}
 	for _, name := range madeCards(job, f) {
 		i := slices.IndexFunc(f.Book.Cards, func(k KnownCard) bool { return k.Name == name })
+		goes := slices.ContainsFunc(gone, func(g goneCard) bool { return g.name == name })
+		if goes {
+			known := i >= 0 && f.Book.Cards[i].Serial == home.Cards[name].Serial
+			words.stays = append(words.stays, goneWords(name, known, home.MainKeys() || home.hasSoftwareKeys()))
+		}
 		if i < 0 {
 			continue
 		}
 		k := f.Book.Cards[i]
-		if !practising && (holdsKey(s.bundles, k) || filesWaitFor(s.bundles, k)) {
+		if !practising && !goes && (holdsKey(s.bundles, k) || filesWaitFor(s.bundles, k)) {
 			continue
 		}
 		free = append(free, k)
@@ -102,7 +115,7 @@ func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free [
 	if practising {
 		words = ending{stays: []string{ownKeysKept}, later: "To practise again, start “Practise with test cards” again."}
 		words.stays = append(words.stays, emptyWords(free, true)...)
-		return words, free
+		return words, free, nil
 	}
 	// the goal of a lost root card has no step "Publish" of its own: the line in "Left to do" leads to the page
 	_, lostRoot := job.(*lostRootJob)
@@ -122,19 +135,15 @@ func (s *Sitting) endingOf(job Job, f *Facts, out Outline) (words ending, free [
 		}
 	}
 	words.stays = append(words.stays, emptyWords(free, false)...)
-	return words, free
+	return words, free, gone
 }
 
-// filesWaitFor reports whether the files of a bundle with main keys ask for keys on the day-to-day card: the command ritueel apply
-// makes them, so the card is not to be emptied.
+// filesWaitFor reports whether the files of a bundle with main keys ask for keys on the card, which holds none: the command
+// ritueel apply makes them, so the card is not to be emptied.
 func filesWaitFor(bundles []*Facts, k KnownCard) bool {
-	return k.Role == RoleDay && slices.ContainsFunc(bundles, func(f *Facts) bool {
+	return slices.ContainsFunc(bundles, func(f *Facts) bool {
 		c, ok := f.Cards[k.Name]
-		if !ok || c.Serial != k.Serial || !f.MainKeys() && !f.hasSoftwareKeys() {
-			return false
-		}
-		due, err := dueNow(f)
-		return err == nil && due != next.Nothing
+		return ok && c.Serial == k.Serial && (f.MainKeys() || f.hasSoftwareKeys()) && f.waits()
 	})
 }
 
@@ -211,8 +220,16 @@ func (j *gpgJob) ending(f *Facts) ending {
 		stays: []string{"Your main keys are made, and they stay."},
 		later: fmt.Sprintf("This window does not offer this goal again. Put %s in two different places, and look that the files that can end a key are in both of your places.", strings.Join(roots, " and ")),
 	}
-	if due, err := dueNow(f); err == nil && due != next.Nothing {
-		e.stays = append(e.stays, "The files of your keys still wait for a step. "+waitsFor+"does it.")
+	if f.waits() {
+		said := filesWait
+		if _, days := j.names(f); len(days) > 0 {
+			for _, name := range days {
+				if c, there := f.Cards[name]; there && !c.Keys {
+					said += f.takeOut(name)
+				}
+			}
+		}
+		e.stays = append(e.stays, said)
 	} else if len(f.dayCards()) == 0 {
 		e.later += " “Add a day-to-day card” makes your day-to-day card."
 	}
@@ -291,8 +308,8 @@ func newCardEnding(f *Facts, name string) []string {
 	case c.Keys:
 		return []string{name + " has its keys, and your main key signed for them: they are part of your key now. " + publishLater}
 	}
-	if due, err := dueNow(f); err == nil && due != next.Nothing {
-		return []string{fmt.Sprintf("%s has no key yet. The files of your keys ask for keys on it. %smakes them.", name, waitsFor)}
+	if _, there := f.Cards[name]; there && f.waits() {
+		return []string{fmt.Sprintf("%s has no key yet. The files of your keys ask for keys on it. %smakes them.", name, waitsFor) + f.takeOut(name)}
 	}
 	return nil
 }
@@ -323,10 +340,13 @@ func (j *lostRootJob) ending(*Facts) ending {
 			if g.Standby == "" || g.Standby == j.card {
 				e.stays = append(e.stays, "There is no new standby key yet. Keep "+g.Published+" safe.")
 			}
-			for _, name := range j.days {
-				if _, there := g.Cards[name]; there {
+			for _, name := range append(slices.Clone(j.days), j.newRoot) {
+				if _, there := g.Cards[name]; there && name != g.Standby {
 					e.stays = append(e.stays, newCardEnding(g, name)...)
 				}
+			}
+			if g.waits() && !slices.ContainsFunc(e.stays, func(said string) bool { return strings.Contains(said, waitsFor) }) {
+				e.stays = append(e.stays, filesWait)
 			}
 			e.later = noMore
 			e.left = append(e.left, publishEndedLeft(g.Book, g.Dir, g.Publishes))

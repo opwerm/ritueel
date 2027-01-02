@@ -142,7 +142,7 @@ func runMake(ctx context.Context, c *Call, name string, lead func(context.Contex
 	switch {
 	case errors.As(err, &notBuilt):
 		return nil, UsageError{Msg: notBuilt.Msg}
-	case errors.Is(err, goalterm.ErrStopped), errors.Is(err, goalterm.ErrNoStart), errors.Is(err, goalterm.ErrNotSigned):
+	case errors.Is(err, goalterm.ErrStopped), errors.Is(err, goalterm.ErrNoStart), errors.Is(err, goalterm.ErrNotSigned), errors.Is(err, goalterm.ErrEnded):
 		return nil, goalStopped{err}
 	case err != nil:
 		return nil, err

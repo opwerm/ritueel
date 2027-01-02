@@ -3,7 +3,6 @@
 package app
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -112,21 +111,22 @@ func TestAPickedDayCardOfSomebodyIsNotMadeARootCard(t *testing.T) {
 	r.unwritten("root-b")
 }
 
-// A part that the card does not have, or that is switched off, is no reason against it. A part that gives an error is never
-// called empty.
+// A part that the card does not have is no reason against it. A part that gives an error, or that is switched off, is never
+// called empty: it can hold a key.
 func TestThePartThatIsNotNeeded(t *testing.T) {
 	t.Parallel()
 	const all = mgmtapp.AppU2F | mgmtapp.AppFIDO2 | mgmtapp.AppPIV | mgmtapp.AppOpenPGP
 	for name, tc := range map[string]struct {
 		supported, enabled mgmtapp.Apps
 		role               string
-		unread             bool
+		says               string
 	}{
-		"no GPG part":            {all &^ mgmtapp.AppOpenPGP, all &^ mgmtapp.AppOpenPGP, RoleRoot, false},
-		"GPG part switched off":  {all, all &^ mgmtapp.AppOpenPGP, RoleRoot, false},
-		"PIV part switched off":  {all, all &^ mgmtapp.AppPIV, RoleDay, false},
-		"GPG part gives no word": {all, all, RoleRoot, true},
-		"PIV part gives no word": {all, all, RoleDay, true},
+		"no GPG part":            {all &^ mgmtapp.AppOpenPGP, all &^ mgmtapp.AppOpenPGP, RoleRoot, ""},
+		"no PIV part":            {all &^ mgmtapp.AppPIV, all &^ mgmtapp.AppPIV, RoleDay, ""},
+		"GPG part switched off":  {all, all &^ mgmtapp.AppOpenPGP, RoleRoot, cardGPGOff},
+		"PIV part switched off":  {all, all &^ mgmtapp.AppPIV, RoleDay, cardPIVOff},
+		"GPG part gives no word": {all, all, RoleRoot, cardUnread},
+		"PIV part gives no word": {all, all, RoleDay, cardUnread},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -141,11 +141,8 @@ func TestThePartThatIsNotNeeded(t *testing.T) {
 			r.plug("strange")
 			r.seated("strange")
 			_, err := (&Leader{s: s}).lookAtNew(t.Context(), NewCard{Name: "new", Role: tc.role}, openpgpapp.Serial(serials["strange"]), false)
-			if tc.unread != errors.Is(err, errUnread) || !tc.unread && err != nil {
+			if tc.says == "" && err != nil || tc.says != "" && (err == nil || refusedWords(err) != tc.says+nothingChanged) {
 				t.Errorf("lookAtNew: %v", err)
-			}
-			if tc.unread && refusedWords(err) != cardUnread+nothingChanged {
-				t.Errorf("the words: %q", refusedWords(err))
 			}
 		})
 	}

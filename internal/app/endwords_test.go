@@ -53,7 +53,7 @@ func (r *rig) endAt(here func(View) bool) (EndWords, View) {
 func atStep(word string) func(View) bool {
 	return func(v View) bool {
 		g := v.Goal
-		return strings.Contains(g.Steps[g.At].base().Title, word) && (g.Now.Phase == PhaseForm || g.Now.Ask != nil)
+		return g != nil && strings.Contains(g.Steps[g.At].base().Title, word) && (g.Now.Phase == PhaseForm || g.Now.Ask != nil)
 	}
 }
 

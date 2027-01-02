@@ -23,7 +23,7 @@ func TestAPracticeRefusesACardWithAForeignKeyInRowOne(t *testing.T) {
 			r.start()
 			r.plug("root-a")
 			leader := &Leader{s: r.s}
-			if err := leader.spare(t.Context(), openpgpapp.Serial(serials["root-a"])); err == nil || !strings.Contains(err.Error(), "holds a key") {
+			if err := leader.spare(t.Context(), RoleDay, openpgpapp.Serial(serials["root-a"])); err == nil || !strings.Contains(err.Error(), "holds a key") {
 				t.Errorf("spare: %v", err)
 			}
 			if !card.State().ManagementKeyFactory {

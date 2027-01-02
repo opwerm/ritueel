@@ -78,3 +78,5 @@ The file holds what you answered, so that you can go on another day. It is no ap
 | `answers` | The goal, the places of the keys in words, and the names of the cards. For a signature also the program and the name of the service. |
 
 What is done is not in it, because the folder of keys says that. It holds no secret, no serial number and no path. A name with six digits or more in a row is refused, because it could be a serial number. There is one plan for each owner.
+
+Ending a plan deletes this file. When a new card of the plan got no key, its files in `want/` go too, as long as they are as ritueel wrote them and the journal shows that no key was made on the card and no file was locked for it. Otherwise they stay, and ritueel says which files to take out.
