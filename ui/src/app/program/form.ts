@@ -71,7 +71,7 @@ const cardPage = members<Cards.CardPage>({
   waiting: maybe(text),
   ask: list(cardLine),
   askAct: maybe(cardEmptying),
-  said: maybe(members<Cards.CardSaid>({ words: text, why: list(text) })),
+  said: maybe(members<Cards.CardSaid>({ words: text, why: list(text), warn: maybe(flag) })),
 });
 
 /* ---- cards and keys ---- */

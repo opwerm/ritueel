@@ -60,16 +60,23 @@ type HandPINIn struct {
 	// PUK is an act on the PUK, and not on the PIN. Change gives the card New in place of Current, and without it Current is
 	// tested only.
 	PUK, Change bool
-	Alone       rootcard.PINAlone
-	Memory      *rootcard.PINMemory
-	Open        HandPINOpen
+	// NotKept is the caller's word, from what it knows of the list and the folders, that no sealed file keeps the PUK of
+	// this card. An act on the PUK is refused without it: the zero value is the word of nobody.
+	NotKept rootcard.NotKept
+	Alone   rootcard.PINAlone
+	Memory  *rootcard.PINMemory
+	Open    HandPINOpen
 	// Current and New are the caller's, who wipes them. An empty Current is the factory value of a card that says that it has it.
 	Current, New []byte
 }
 
 // HandPIN opens the card and does the act, once. The error is one of the opening or of package rootcard.
 func HandPIN(ctx context.Context, in HandPINIn) (report rootcard.PINReport, err error) {
-	report = rootcard.PINReport{Before: -1, After: -1}
+	// nothing is sent until the card is open
+	report = rootcard.PINReport{Before: -1, After: -1, Outcome: rootcard.Unchanged}
+	if in.PUK && !in.NotKept.Covers(in.Serial) {
+		return report, rootcard.ErrKept
+	}
 	job := rootcard.JobTestPIN
 	switch {
 	case in.PUK && in.Change:
@@ -84,18 +91,24 @@ func HandPIN(ctx context.Context, in HandPINIn) (report rootcard.PINReport, err 
 		return report, err
 	}
 	defer func() { _ = guardCard(card.Close) }()
+	returned := false
 	err = guardCard(func() (e error) {
+		var r rootcard.PINReport
 		switch {
 		case in.PUK && in.Change:
-			report, e = card.ChangePUKByHand(ctx, in.Memory, in.Alone, in.Current, in.New, rootcard.NotKeptByRitueel(in.Serial))
+			r, e = card.ChangePUKByHand(ctx, in.Memory, in.Alone, in.Current, in.New, in.NotKept)
 		case in.PUK:
-			report, e = card.TestPUKByHand(ctx, in.Memory, in.Alone, in.Current)
+			r, e = card.TestPUKByHand(ctx, in.Memory, in.Alone, in.Current)
 		case in.Change:
-			report, e = card.ChangePINByHand(ctx, in.Memory, in.Alone, in.Current, in.New)
+			r, e = card.ChangePINByHand(ctx, in.Memory, in.Alone, in.Current, in.New)
 		default:
-			report, e = card.TestPINByHand(ctx, in.Memory, in.Alone, in.Current)
+			r, e = card.TestPINByHand(ctx, in.Memory, in.Alone, in.Current)
 		}
+		report, returned = r, true
 		return e
 	})
+	if !returned { // a panic: nobody knows how far it came
+		report.Outcome, report.TakeOut = rootcard.Unknown, true
+	}
 	return report, err
 }

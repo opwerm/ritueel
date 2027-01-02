@@ -71,6 +71,9 @@ type Plan struct {
 	// for the bytes that Again hashed: the engine keeps them and runs exactly those. It must not read the plan a third
 	// time, because the file can change after Again.
 	Again func(context.Context) (string, error)
+	// Typed, when it is set, gets what the person typed, once and just before the yes: for an engine that compares it
+	// itself. It is a name and no secret, and the window keeps it nowhere.
+	Typed func(string)
 }
 
 // Typable reports whether a name can be the Name of a [Plan] that the person types: see canBeTyped.

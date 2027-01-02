@@ -68,7 +68,7 @@ export function OnCardPage({ rest }: { rest: string[] }) {
       {page?.waiting && <Note>{page.waiting}</Note>}
       {page?.markLost && <Note>{page.markLost}</Note>}
       {page?.said && (
-        <Note kind={page.said.why.length ? 'warn' : 'ok'}>
+        <Note kind={page.said.why.length || page.said.warn ? 'warn' : 'ok'}>
           {[page.said.words, ...page.said.why].map((line, i) => (
             <span key={i} className="block">
               <T>{line}</T>

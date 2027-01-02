@@ -33,6 +33,9 @@ func (NotKept) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("rootcard.Not
 
 func (w NotKept) of(serial uint32) bool { return w.serial != nil && serial != 0 && *w.serial == serial }
 
+// Covers is true when the word is that for the card with the serial number.
+func (w NotKept) Covers(serial uint32) bool { return w.of(serial) }
+
 // The form factors of the management application (yubikit/core: FORM_FACTOR) that have a PIV PIN of their own: the
 // keychain and nano keys with USB-A, USB-C or Lightning. 6 and 7 are the Bio keys.
 const (

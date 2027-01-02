@@ -70,6 +70,7 @@ type CardPINRow struct {
 	Text   string `json:"text"`
 	Test   bool   `json:"test,omitempty"`
 	Change bool   `json:"change,omitempty"`
+	tries  int    // of the GPG admin PIN, for the program
 }
 
 // CardPart is one part of the card: what is on it, and whether it can be emptied. Act is "empty", "gpg-on" or "".
@@ -85,6 +86,8 @@ type CardPart struct {
 type CardSaid struct {
 	Words string       `json:"words"`
 	Why   List[string] `json:"why"`
+	// Warn is an end that is not good, also without a reason.
+	Warn bool `json:"warn,omitempty"`
 }
 
 // CardPage is the page of one card. Number is for the person's own screen only.
@@ -291,7 +294,10 @@ func aboutRows(got *cardreset.Seen, number string, now func() time.Time) List[Ca
 	}
 	model += "Firmware " + firmwareText(i.Firmware) + ". Number ends " + number + "."
 	on := func(app mgmtapp.Apps, name string) string {
-		if i.USB.Supported&i.USB.Enabled&app != 0 {
+		if i.USB.Supported&app == 0 {
+			return name + ": not on this card."
+		}
+		if i.USB.Enabled&app != 0 {
 			return name + ": on."
 		}
 		return name + ": switched off."
@@ -408,7 +414,7 @@ func (s *Sitting) pinRows(ctx context.Context, serial openpgpapp.Serial, got *ca
 	out = append(out, CardPINRow{PIN: pinGPG, Name: "GPG PIN", Text: text + noWord, Test: can, Change: can})
 	text, can = triesText(got.Part.Tries.Admin)
 	can = can && byHand
-	row := CardPINRow{PIN: pinAdmin, Name: "GPG admin PIN", Text: text + noWord, Test: can, Change: can}
+	row := CardPINRow{PIN: pinAdmin, Name: "GPG admin PIN", Text: text + noWord, Test: can, Change: can, tries: got.Part.Tries.Admin}
 	switch {
 	case seen.kept:
 		row.Text, row.Test, row.Change = text+" "+keptWords, false, false
@@ -519,7 +525,12 @@ func (s *Sitting) cardAct(a act) (handled bool, err error) {
 			page.Name = k.Name
 		}
 		s.cardSeen = nil
-		work = func(ctx context.Context) { s.showCard(ctx, a.card, serial, nil) }
+		// the card is read again when it comes or leaves: what the last act said of it is not lost
+		var kept *CardSaid
+		if s.cardPage != nil && s.cardPage.ID == a.card {
+			kept = s.cardPage.Said
+		}
+		work = func(ctx context.Context) { s.showCard(ctx, a.card, serial, kept) }
 	case actCardMark:
 		if !shown || !page.Markable || page.Marked {
 			return true, window.ErrNotNow
@@ -627,6 +638,21 @@ func (s *Sitting) nameProblem(name string) string {
 	return ""
 }
 
+// onlyNamed is true for a card that the list has a name for and nothing else: no role, and no folder has it. It can become a
+// new card of a step, which gives it the name of the step; whether it is empty is judged as for a card without a name.
+func (s *Sitting) onlyNamed(card KnownCard) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.bundles {
+		for _, c := range f.Cards {
+			if c.Serial == card.Serial {
+				return false
+			}
+		}
+	}
+	return card.Role == RoleNew
+}
+
 // unmark asks for the typed word and takes the mark away.
 func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.Serial, name string) *CardSaid {
 	said := func(words string) *CardSaid { return &CardSaid{Words: words, Why: List[string]{}} }
@@ -635,7 +661,7 @@ func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.S
 		return said("This card has no name, and nobody knows its role, so the mark stays: give the card a name first.")
 	}
 	words := []string{"ritueel takes the mark “Never empty this card” away from " + name + ".", "Nothing on the card changes now."}
-	err := s.confirm(ctx, "Take away the mark of "+name, name, words, nil, false)
+	_, err := s.confirm(ctx, "Take away the mark of "+name, name, words, nil, false)
 	switch {
 	case errors.Is(err, question.ErrWrongName):
 		return said("What you typed is not the name of the card, so the mark stays.")
@@ -652,12 +678,14 @@ func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.S
 	return said("The mark is taken away.")
 }
 
-// confirm asks for a typed word on the question page. destroys marks the yes to a deletion: nothing can be pasted there.
-func (s *Sitting) confirm(ctx context.Context, title, word string, words []string, warn []bool, destroys bool) error {
+// confirm asks for a typed word on the question page and returns what was typed. destroys marks the yes to a deletion:
+// nothing can be pasted there.
+func (s *Sitting) confirm(ctx context.Context, title, word string, words []string, warn []bool, destroys bool) (typed string, err error) {
 	sum := sha256.Sum256([]byte(title + "\n" + word + "\n" + strings.Join(words, "\n")))
 	digest := hex.EncodeToString(sum[:])
-	return s.cfg.Window.Confirm(ctx, question.Plan{Title: title, Name: word, Words: words, Warn: warn, Destroys: destroys, Digest: digest,
-		Again: func(context.Context) (string, error) { return digest, nil }})
+	err = s.cfg.Window.Confirm(ctx, question.Plan{Title: title, Name: word, Words: words, Warn: warn, Destroys: destroys, Digest: digest,
+		Again: func(context.Context) (string, error) { return digest, nil }, Typed: func(entry string) { typed = entry }})
+	return typed, err
 }
 
 const nothingDeleted = "Nothing was deleted."
@@ -711,41 +739,52 @@ func (s *Sitting) empty(ctx context.Context, serial openpgpapp.Serial, ask *card
 		title = "Switch the GPG part of " + page.Card + " on again?"
 	}
 	refused := func(err error, wrong string) {
+		var why []string
 		switch {
 		case errors.Is(err, question.ErrWrongName):
 			end(wrong, nil)
 			return
 		case !errors.Is(err, question.ErrNo) && ctx.Err() == nil:
 			s.cfg.Fault(err)
+			why = []string{"ritueel could not ask you on a page of its own."}
 		}
-		end(nothingDeleted, nil)
+		end(nothingDeleted, why)
 	}
-	if err := s.confirm(ctx, title, page.Card, words, warn, true); err != nil {
+	// package cardreset gets what the person typed, and compares it itself
+	name, err := s.confirm(ctx, title, page.Card, words, warn, true)
+	if err != nil {
 		refused(err, "What you typed is not the name of the card, so nothing was changed on it.")
 		return
 	}
-	named, err := ask.question.Name(page.Card)
+	named, err := ask.question.Name(name)
 	if err != nil {
 		end(nothingDeleted, nil)
 		return
 	}
+	var second string
 	if page.SecondLine != "" {
-		if err := s.confirm(ctx, title, page.SecondLine, words, warn, true); err != nil {
+		if second, err = s.confirm(ctx, title, page.SecondLine, words, warn, true); err != nil {
 			refused(err, "What you typed is not the second line that was asked for, so nothing was changed on the card.")
 			return
 		}
 	}
-	yes, err := named.Yes(page, page.SecondLine)
+	yes, err := named.Yes(page, second)
 	if err != nil {
 		end(nothingDeleted, nil)
 		return
 	}
 	s.setCard(id, func(p *CardPage) { p.Busy, p.Ask = "emptying", List[CardLine]{} })
 	// no stop button from here on
-	s.update(func() { s.lead = func(error) {} })
+	s.update(func() { s.lead, s.emptying = func(error) {}, true })
 	s.cards.use.Lock()
 	result, err := yes.Do(context.WithoutCancel(ctx))
 	s.cards.use.Unlock()
+	s.update(func() {
+		s.emptying = false
+		if s.life.Err() != nil { // the window is gone: only the terminal can say how it ended
+			s.lateWords = result.Words
+		}
+	})
 	var why []string
 	if err != nil {
 		why, _ = cardRefusal(err)

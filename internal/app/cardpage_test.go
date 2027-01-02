@@ -39,6 +39,9 @@ type typing struct {
 	shown   []question.Plan
 	secrets int
 	during  func()
+	// lines are those of each secret that was asked. silent is a window that says yes without what was typed.
+	lines  [][]string
+	silent bool
 }
 
 func (p *typing) Confirm(ctx context.Context, q question.Plan) error {
@@ -52,11 +55,15 @@ func (p *typing) Confirm(ctx context.Context, q question.Plan) error {
 	if len(p.shown) == p.wrong {
 		return question.ErrWrongName
 	}
+	if q.Typed != nil && !p.silent {
+		q.Typed(q.Name)
+	}
 	return nil
 }
 
 func (p *typing) Secret(ctx context.Context, q question.Secret) ([]byte, error) {
 	p.secrets++
+	p.lines = append(p.lines, q.Lines)
 	p.can(q.Title, func(ctx context.Context) error { _, err := p.desk.Secret(ctx, q); return err })
 	if p.during != nil {
 		p.during()
@@ -614,7 +621,9 @@ func TestAnOldCardIsNotRead(t *testing.T) {
 	r.says[r.serial] = mgmtcardtest.New(mgmtcardtest.Options{Serial: r.serial, Firmware: [3]byte{5, 4, 3}, SaysAll: true, FormFactor: 3})
 	r.mu.Unlock()
 	r.plug("day-a")
-	r.wait(func(v View) bool { return slices.ContainsFunc(v.Cards, func(c Card) bool { return c.Plugged }) })
+	r.wait(func(v View) bool {
+		return slices.ContainsFunc(v.Cards, func(c Card) bool { return c.Plugged && c.Number != "" })
+	})
 	verify, change := pivCounts(piv)
 	p := r.act(actCardPage)
 	if len(p.Why) != 1 || p.Why[0] != oldWords || len(p.Parts) != 0 || len(p.PINs) != 0 {

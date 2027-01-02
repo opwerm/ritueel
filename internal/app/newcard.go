@@ -174,7 +174,7 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 					if p.tried {
 						item.Why = busyCard
 					}
-				case inBook:
+				case inBook && !l.s.onlyNamed(known):
 					now.Wrong = append(now.Wrong, known.Name)
 					item.InUse = known.Name
 				case assigned:

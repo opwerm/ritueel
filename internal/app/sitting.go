@@ -114,9 +114,12 @@ type Sitting struct {
 	unread   bool
 	// cardPage is the page of one card, cardSeen what was read for it, and cardAsk an emptying that waits for its yes.
 	// The two memories keep no PIN: a digest only, so that the same wrong PIN is not sent twice. See cardpage.go.
-	cardPage      *CardPage
-	cardSeen      *cardSeen
-	cardAsk       *cardAsk
+	cardPage *CardPage
+	cardSeen *cardSeen
+	cardAsk  *cardAsk
+	// emptying is true while a card is emptied, and lateWords is how one ended after the window was closed.
+	emptying      bool
+	lateWords     string
 	dayPINMemory  *daycard.PINMemory
 	rootPINMemory *rootcard.PINMemory
 	// job is the goal that is started, and lead ends it while it is led.

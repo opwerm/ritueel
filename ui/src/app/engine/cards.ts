@@ -35,6 +35,8 @@ export interface CardPart {
 export interface CardSaid {
   words: string;
   why: string[];
+  /** An end that is not good, also without a reason. */
+  warn?: boolean;
 }
 
 export interface CardPage {

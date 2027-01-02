@@ -38,6 +38,12 @@ const (
 	saidTakeOut   = " Take the card out and put it back before you go on."
 	saidNotAlone  = "This card shares its PIN with other parts, or ritueel cannot tell, so nothing was sent."
 	saidUnchecked = "The card took the new one, and the check of it failed. Test it before you rely on it."
+	// saidFewForEmpty is the end of an empty old Admin PIN on a card with two tries or fewer.
+	saidFewForEmpty = "The card has two tries or fewer left, so ritueel sends no factory PIN that you did not type. " + saidNothing
+	saidKept        = "A sealed file may keep this one, so ritueel does not send it. " + saidNothing
+	saidReadTries   = " Read the tries on this page."
+	// emptyWords stand above the field of the old Admin PIN, before anything is typed.
+	factoryAdminWords = "Leave it empty only for a card that still has the factory Admin PIN. On another card that costs one try."
 )
 
 // pinSaid is how an act on a PIN ended, as both engines say it.
@@ -93,8 +99,13 @@ func (r pinSaid) words() string {
 		out = saidNotAlone
 	case is(daycard.ErrTriesLow, rootcard.ErrLastTry, rootcard.ErrPINBlocked, rootcard.ErrPUKBlocked):
 		out = "The card has too few tries left. " + saidNothing
+	case is(rootcard.ErrKept, daycard.ErrAdminPINKept):
+		out = saidKept
+	case r.before < 0 && !r.takeOut:
+		// both engines read the tries before they send anything
+		out = saidFailed + " " + saidNothing
 	default:
-		out = saidFailed
+		out = saidFailed + saidReadTries
 	}
 	if r.takeOut {
 		out += saidTakeOut
@@ -147,7 +158,7 @@ func (s *Sitting) pinAct(ctx context.Context, id string, serial openpgpapp.Seria
 	row := page.PINs[i]
 	card := name
 	if card == "" {
-		card = "this card"
+		card = "this card, number ends " + page.Number // two cards without a name can be plugged in
 	}
 	what := pinNames[pin]
 	said, err := s.runPIN(ctx, serial, seen, row, card, what, change)
@@ -164,7 +175,7 @@ func (s *Sitting) pinAct(ctx context.Context, id string, serial openpgpapp.Seria
 	}
 	var out *CardSaid
 	if said != "" {
-		out = &CardSaid{Words: said, Why: List[string]{}}
+		out = &CardSaid{Words: said, Why: List[string]{}, Warn: said != saidRight && said != saidChanged}
 	}
 	s.showCard(ctx, id, serial, out)
 }
@@ -188,6 +199,9 @@ func (s *Sitting) runPIN(ctx context.Context, serial openpgpapp.Serial, seen *ca
 			}
 		}
 	}
+	if factory {
+		lines[0] = tries + " tries left." // no old one is typed
+	}
 	title := "Test the " + what + " of " + card
 	if change {
 		title = "Change the " + what + " of " + card
@@ -197,22 +211,26 @@ func (s *Sitting) runPIN(ctx context.Context, serial openpgpapp.Serial, seen *ca
 	var err error
 	// A PIV value that the card says is the factory one is not typed (record 0003, rule 14). A card does not say it of a
 	// GPG PIN.
-	emptyAllowed := change && (row.PIN == pinAdmin)
+	oldAdmin := change && row.PIN == pinAdmin
 	if !factory {
 		label := what + " of " + card
 		if change {
 			label = "Old " + label
 		}
 		l := lines
-		if emptyAllowed {
-			l = append(slices.Clip(l), "Leave it empty for a card that still has the factory one.")
+		if oldAdmin {
+			l = append(slices.Clip(l), factoryAdminWords)
 		}
-		if current, err = s.typed(ctx, title, label, l, emptyAllowed); err != nil {
+		if current, err = s.typed(ctx, title, label, l, oldAdmin); err != nil {
 			return "", err
 		}
 		// What a YubiKey typed is not sent, and the new value is not asked for.
 		if typedByAYubiKey(current) {
 			return saidTyped, nil
+		}
+		// An empty field sends the factory PIN: not to a card with few tries.
+		if oldAdmin && len(current) == 0 && row.tries <= daycard.MinTries {
+			return saidFewForEmpty, nil
 		}
 	}
 	if change {
@@ -236,10 +254,13 @@ func (s *Sitting) runPIN(ctx context.Context, serial openpgpapp.Serial, seen *ca
 	if i < 0 || change && !page.PINs[i].Change || !change && !page.PINs[i].Test || factory != strings.Contains(page.PINs[i].Text, "Still the factory") {
 		return saidMoved, nil
 	}
+	if oldAdmin && len(current) == 0 && page.PINs[i].tries <= daycard.MinTries {
+		return saidFewForEmpty, nil
+	}
 	if row.PIN == pinPIV || row.PIN == pinPUK {
 		return s.runPIV(ctx, serial, now, row.PIN, current, next, change).words(), nil
 	}
-	return s.runGPG(ctx, serial, row.PIN, current, next, change).words(), nil
+	return s.runGPG(ctx, serial, now, row.PIN, current, next, change).words(), nil
 }
 
 func typedByAYubiKey(value []byte) bool {
@@ -250,9 +271,13 @@ func typedByAYubiKey(value []byte) bool {
 
 // runPIV does the act on the PIV part.
 func (s *Sitting) runPIV(ctx context.Context, serial openpgpapp.Serial, seen *cardSeen, pin string, current, next []byte, change bool) pinSaid {
-	out := pinSaid{change: change, after: -1}
+	out := pinSaid{change: change, before: -1, after: -1}
 	i := seen.info
-	r, err := ceremony.HandPIN(ctx, ceremony.HandPINIn{Serial: uint32(serial), PUK: pin == pinPUK, Change: change,
+	var notKept rootcard.NotKept
+	if seen.known && !seen.kept {
+		notKept = rootcard.NotKeptByRitueel(uint32(serial))
+	}
+	r, err := ceremony.HandPIN(ctx, ceremony.HandPINIn{Serial: uint32(serial), PUK: pin == pinPUK, Change: change, NotKept: notKept,
 		Alone:  rootcard.PINAloneOf(uint32(serial), i.FormFactor, i.FIPSSeries, i.FIPSCapable),
 		Memory: s.rootPINMemory, Open: s.cfg.Readers.HandPIV, Current: current, New: next})
 	out.err, out.before, out.after, out.takeOut = err, r.Before, r.After, r.TakeOut
@@ -262,8 +287,8 @@ func (s *Sitting) runPIV(ctx context.Context, serial openpgpapp.Serial, seen *ca
 }
 
 // runGPG does the act on the GPG part. The values are copied into secrets of the engine, which wipes them.
-func (s *Sitting) runGPG(ctx context.Context, serial openpgpapp.Serial, pin string, current, next []byte, change bool) pinSaid {
-	out := pinSaid{change: change, after: -1}
+func (s *Sitting) runGPG(ctx context.Context, serial openpgpapp.Serial, seen *cardSeen, pin string, current, next []byte, change bool) pinSaid {
+	out := pinSaid{change: change, before: -1, after: -1}
 	session, err := s.cfg.Readers.DayHand(ctx, serial)
 	if err != nil {
 		out.err = err
@@ -287,8 +312,12 @@ func (s *Sitting) runGPG(ctx context.Context, serial openpgpapp.Serial, pin stri
 		if len(current) == 0 {
 			known = daycard.EmptyAnswer()
 		}
-		// The page offers this only when every folder was read and none keeps the Admin PIN of this card.
-		r, err = act.ChangeAdminPIN(known, apdu.NewSecret(next), daycard.NotKeptByRitueel(serial))
+		// The word that no sealed file keeps it: only when every folder was read and none does.
+		var notKept daycard.NotKept
+		if seen.known && !seen.kept {
+			notKept = daycard.NotKeptByRitueel(serial)
+		}
+		r, err = act.ChangeAdminPIN(known, apdu.NewSecret(next), notKept)
 	default:
 		r, err = act.TestAdminPIN(old)
 	}
