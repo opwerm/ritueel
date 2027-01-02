@@ -20,6 +20,10 @@ import (
 // Result is what [Read] found.
 type Result struct {
 	Input cardview.Input
+	// NeverEmpty says whether a list marks the card as one that is never emptied. It is Unknown when one of the two lists
+	// was not read, and the zero value is Unknown too. Only [cardview.No] lets a caller empty a part, whatever the verdict
+	// of package cardview is: that package does not know the mark.
+	NeverEmpty cardview.Tri
 	// NotRead is everything that could not be read, for the person's own screen: it holds paths and names.
 	NotRead []NotRead
 	// Folders is every bundle folder that was asked for, whether it could be read or not. A caller that is about to empty
@@ -48,6 +52,7 @@ func Read(ctx context.Context, home, settings string, card cardview.Card) Result
 	r.out.Input.Card = card
 	in := &r.out.Input
 	in.ListRead, in.PlansRead = true, true
+	r.out.NeverEmpty = cardview.No
 	key := wanted.SerialKey(strconv.FormatUint(uint64(card.Serial), 10))
 	for _, s := range []struct {
 		open     func(home, settings string) (*owners.Store, error)
@@ -75,8 +80,20 @@ func (r *reader) notRead(owner, path, why string) {
 // noList says that a list, or the default place, was not read. Nobody then knows which folders and plans there are.
 func (r *reader) noList(path string, err error) {
 	r.out.Input.ListRead, r.out.Input.PlansRead = false, false
+	r.mark(cardview.Unknown)
 	r.notRead("", path, err.Error())
 }
+
+// mark takes the answer of one list. A mark of any list counts, and "no mark" only when every list says so.
+func (r *reader) mark(says cardview.Tri) {
+	if r.out.NeverEmpty != cardview.Yes && says != cardview.No {
+		r.out.NeverEmpty = says
+	}
+}
+
+// neverEmpty says whether a list that was read marks the card with the serial number key as one that is never emptied
+// (record 0042). No list has such a member yet, so this is the one place that changes with it.
+func neverEmpty(_ *owners.List, _ string) cardview.Tri { return cardview.No }
 
 // owner is an owner of a list, or a folder of the default place that no list names.
 type owner struct {
@@ -99,6 +116,7 @@ func (r *reader) store(s *owners.Store, practice bool, key string) {
 		r.noList(s.ListPath(), err)
 		list = &owners.List{}
 	}
+	r.mark(neverEmpty(list, key))
 	names := map[string]string{}
 	for _, c := range list.Cards {
 		if _, twice := names[c.Serial]; twice {

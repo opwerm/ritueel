@@ -78,7 +78,8 @@ type Session struct {
 	// off is set while the card says that the application is switched off (terminated): its selection was answered so,
 	// or the termination was. While it is set, send sends the activation without a selection that succeeded.
 	off bool
-	// offRead: off comes from the first read after a selection that succeeded, and not from the card's word for it.
+	// offRead: off comes from the answer 6985, to the selection or to the first read after it, and not from the card's own
+	// word for it, which is 6285.
 	offRead bool
 	// powered is set while the card has power from this session, so that Close takes it away.
 	powered bool

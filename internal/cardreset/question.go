@@ -7,6 +7,7 @@ import (
 	"encoding/gob"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,9 +15,7 @@ import (
 	"ritueel.id/ritueel/internal/cardfacts"
 	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/daycard"
-	"ritueel.id/ritueel/internal/fsx"
-	evidencepiv "ritueel.id/ritueel/internal/handoff/evidence/piv"
-	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
+	"ritueel.id/ritueel/internal/pivread"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 )
 
@@ -25,52 +24,20 @@ type Options struct {
 	// Home and Settings are those of owners.Open.
 	Home, Settings string
 	// Serial is the serial number of the card, and Port the USB port that it is in, as package usbreader names it.
-	Serial uint32
+	Serial Serial
 	Port   string
 	// Part is the part to empty. This version empties [cardview.PartOpenPGP] only.
 	Part cardview.Part
-	// NeverEmpty says whether the card is marked in the list as one that is never emptied. It is asked at the question and
-	// again under the locks, so it reads the list each time. Only [cardview.No] lets a card through; nil is unknown.
-	NeverEmpty func(serial uint32) cardview.Tri
 	// PINs is what this run remembers of refused PINs, nil when it remembers none.
 	PINs *daycard.PINMemory
-	// ReadPIV reads the PIV part of the card with the serial number from the card itself, at each call, and lets go of the
-	// card before it returns. It sends reads only. A key in use there stops the reset of every part, so nil refuses
-	// every card.
-	ReadPIV func(ctx context.Context, serial uint32) (PIVReading, error)
-	// OpenGPG is nil for the cards of this computer. Only a test sets it. It claims the card at the port alone, as
-	// mgmtapp.OpenForReset does.
-	OpenGPG func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error)
+
+	doubles Doubles // set by [ForTest] alone
 }
 
 const notShown = "(not shown)"
 
-// Format prints a fixed text for every verb: the options hold a serial number.
+// Format prints a fixed text for every verb.
 func (Options) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("cardreset.Options" + notShown)) }
-
-// Page is what a person reads before they say yes. All of it is shown.
-type Page struct {
-	// Card is the name of the card, the first thing to type.
-	Card string
-	// Lines are the places that hold a key, the unknown keys first, and Summary is the sentence after them, "" when there
-	// is none.
-	Lines   []cardview.Line
-	Summary string
-	// State says which PINs are blocked, whether the part is switched off, and what that means for its keys.
-	State string
-	// Deletes says what is lost and what stays.
-	Deletes string
-	Notes   []string
-	// Unknown is the number of keys that ritueel does not know.
-	Unknown int
-	// SecondLine is the second thing to type, "" for the normal yes.
-	SecondLine string
-	// CardFiles are the card files in which admin_pin_generation goes up before the reset.
-	CardFiles []CardFile
-}
-
-// CardFile is a card file in the folder of an owner.
-type CardFile struct{ Owner, Folder, Card string }
 
 // Question is one card as it was read, with the yes that it needs. Make it with [Look].
 type Question struct {
@@ -81,7 +48,7 @@ type Question struct {
 }
 
 // Format prints a fixed text for every verb.
-func (*Question) Format(f fmt.State, _ rune) {
+func (Question) Format(f fmt.State, _ rune) {
 	_, _ = f.Write([]byte("cardreset.Question" + notShown))
 }
 
@@ -100,37 +67,43 @@ func Look(ctx context.Context, o Options) (*Question, error) {
 	return &Question{o: o, page: r.page, digest: r.digest, folders: r.folders}, nil
 }
 
-// Page is what the person reads.
-func (q *Question) Page() Page {
-	p := q.page
-	p.Lines, p.Notes, p.CardFiles = slices.Clone(p.Lines), slices.Clone(p.Notes), slices.Clone(p.CardFiles)
-	return p
-}
-
 var (
-	// ErrName is the answer of [Question.Yes] to a first line that is not the name of the card.
+	// ErrName is the answer of [Question.Name] to a first line that is not the name of the card.
 	ErrName = errors.New("cardreset: this is not the name of the card, and nothing was deleted")
-	// ErrSecondLine is the answer to a second line that is not the one of the page.
+	// ErrSecondLine is the answer of [Named.Yes] to a second line that is not the one of the page.
 	ErrSecondLine = errors.New("cardreset: the second line is not the one that is asked for, and nothing was deleted")
+	// ErrPage is the answer of [Named.Yes] to a page that is not the one of the question: a fault of the caller, who showed
+	// another one or none.
+	ErrPage = errors.New("cardreset: this is not the page of the question, and nothing was deleted")
 )
 
-// IsName reports whether the typed text is the name of the card, to the letter. A terminal asks for the second line only
-// then.
-func (q *Question) IsName(typed string) bool { return q.page.Card != "" && typed == q.page.Card }
+// Named is a question whose first line the person typed right. Only it takes the second one.
+type Named struct{ q *Question }
 
-// Yes compares what the person typed with the page, to the letter, and gives the yes. second is "" when the page asks for no
-// second line. Nothing is sent.
-func (q *Question) Yes(name, second string) (*Yes, error) {
-	if !q.IsName(name) {
+// Name compares what the person typed first with the name of the card, to the letter. Nothing is sent.
+func (q *Question) Name(typed string) (*Named, error) {
+	if q.page.Card == "" || typed != q.page.Card {
 		return nil, ErrName
 	}
-	if second != q.page.SecondLine {
-		return nil, ErrSecondLine
-	}
-	return &Yes{q: q}, nil
+	return &Named{q: q}, nil
 }
 
-// Yes is the yes of a person to one question: one card, one part, and all that was read then. It is used once.
+// Yes takes the page back that the person read, which is [Question.Page] as it was, and compares the second line with it, to
+// the letter. second is "" when the page asks for none. Nothing is sent.
+func (n *Named) Yes(page Page, second string) (*Yes, error) {
+	if n == nil || n.q == nil {
+		return nil, ErrName
+	}
+	if page.of != n.q || !reflect.DeepEqual(page, n.q.Page()) {
+		return nil, ErrPage
+	}
+	if second != n.q.page.SecondLine {
+		return nil, ErrSecondLine
+	}
+	return &Yes{q: n.q}, nil
+}
+
+// Yes is the yes of a person to one question: one card, one part, one act, and all that was read then. It is used once.
 type Yes struct {
 	q    *Question
 	used atomic.Bool
@@ -145,7 +118,11 @@ type reading struct {
 	page    Page
 	digest  [sha256.Size]byte
 	folders []cardfacts.Place
-	raises  []raise
+	// card is what facts were asked for, and facts is the digest of the answer.
+	card  cardview.Card
+	facts [sha256.Size]byte
+	// raises are the card files to change, and stale those that an act which deletes nothing leaves as they are.
+	raises, stale []raise
 }
 
 // reading reads the card and the folders and judges them. The question and the act use this one way, so that the two can be
@@ -159,15 +136,16 @@ func (o Options) reading(ctx context.Context) (out *reading, err error) {
 			err = ctx.Err()
 		}
 	}()
-	if o.Serial == 0 || o.ReadPIV == nil {
+	serial := o.Serial.number()
+	if serial == 0 {
 		return nil, refused(refuseNotRead)
 	}
-	piv, err := o.ReadPIV(ctx, o.Serial)
+	piv, err := o.readPIV(ctx)
 	switch {
 	case err == nil:
-	case errors.Is(err, ErrNoCard):
+	case errors.Is(err, pivread.ErrNoCard):
 		return nil, &Error{Refusals: []cardview.Refusal{refuseNotThere}, judged: true}
-	case errors.Is(err, ErrOldCard):
+	case errors.Is(err, pivread.ErrOldCard):
 		return nil, refused(refuseTooOld)
 	default:
 		return nil, refused(refuseNotRead)
@@ -181,27 +159,24 @@ func (o Options) reading(ctx context.Context) (out *reading, err error) {
 			held.close()
 		}
 	}()
-	card := cardview.Card{Serial: o.Serial, PIV: piv.Places}
+	card := cardview.Card{Serial: serial, PIV: piv.Places()}
 	// Both readings came to their end without an error, and both are of this card.
-	card.Whole = held.facts(&card) && piv.Serial == o.Serial && hasEveryPlace(piv.Places)
+	card.Whole = held.facts(&card) && piv.Serial() == serial && piv.Whole()
 
-	facts := cardfacts.Read(ctx, o.Home, o.Settings, card)
-	never := cardview.Unknown
-	if o.NeverEmpty != nil {
-		never = o.NeverEmpty(o.Serial)
-	}
+	facts := o.readFacts(ctx, card)
 	view := cardview.Of(facts.Input)
 	part := view.Part(o.Part)
 
+	// The mark comes first: it stops the card whatever else is wrong with it.
 	var refusals []cardview.Refusal
-	switch never {
-	case cardview.No:
-	case cardview.Yes:
+	if facts.NeverEmpty == cardview.Yes {
 		refusals = append(refusals, refuseNeverEmpty)
-	default:
-		refusals = append(refusals, refuseMarkUnknown)
 	}
 	refusals = append(refusals, part.Verdict.Refusals...)
+	if facts.NeverEmpty != cardview.Yes && facts.NeverEmpty != cardview.No &&
+		!slices.ContainsFunc(refusals, func(r cardview.Refusal) bool { return r.Reason == cardview.ReasonRecords }) {
+		refusals = append(refusals, refuseMarkUnknown) // the list was not read, and nothing else said so
+	}
 	if len(refusals) == 0 {
 		refusals = held.judge()
 	}
@@ -214,37 +189,30 @@ func (o Options) reading(ctx context.Context) (out *reading, err error) {
 	if len(refusals) > 0 {
 		return nil, &Error{Refusals: refusals, NotRead: withoutNumbers(facts.NotRead), judged: true}
 	}
-	files, err := raises(ctx, facts.Folders, o.Serial)
+	files, err := cardFilesOf(ctx, facts.Folders, serial)
 	if err != nil {
 		return nil, refused(refuseRecords)
 	}
 
-	r := &reading{held: held, folders: facts.Folders, raises: files}
+	r := &reading{held: held, folders: facts.Folders, card: card, raises: files.raises}
+	if !held.deletes() {
+		r.raises, r.stale = nil, files.raises
+	}
 	r.page = Page{
 		Card: facts.Input.CardName, Lines: part.Lines, Summary: part.Summary, Notes: part.Verdict.Notes,
-		Unknown: part.Verdict.Unknown, SecondLine: part.Verdict.SecondLine, CardFiles: cardFiles(files),
+		Unknown: part.Verdict.Unknown, SecondLine: part.Verdict.SecondLine, CardFiles: cardFiles(r.raises),
 	}
-	held.show(&r.page)
+	held.show(&r.page, files.ahead)
+	r.facts, err = digestOf(facts)
+	if err != nil {
+		return nil, refused(refuseNotRead)
+	}
 	r.digest, err = digestOf(
-		[]any{o.Serial, o.Port, o.Part, never, piv, held.read(), facts, view.Digest, part, r.page, files}...)
+		[]any{serial, o.Port, o.Part, piv.Serial(), piv.Places(), held.read(), facts, view.Digest, part, r.page, files.raises, files.ahead}...)
 	if err != nil {
 		return nil, refused(refuseNotRead)
 	}
 	return r, nil
-}
-
-// hasEveryPlace reports whether each of the 24 places of the PIV part is there once. The verdict of the GPG part does not
-// look for a place that is left out, and a key in use can be in it.
-func hasEveryPlace(places []cardview.Place) bool {
-	ids := evidencepiv.Slots()
-	for _, p := range places {
-		i := slices.Index(ids, p.ID)
-		if i < 0 {
-			return false
-		}
-		ids = slices.Delete(ids, i, i+1)
-	}
-	return len(ids) == 0
 }
 
 func cardFiles(list []raise) []CardFile {
@@ -268,7 +236,7 @@ func digestOf(values ...any) (out [sha256.Size]byte, err error) {
 	return [sha256.Size]byte(h.Sum(nil)), nil
 }
 
-// Outcome is what is known of the part after [Yes.Empty].
+// Outcome is what is known of the part after [Yes.Do].
 type Outcome int
 
 // The outcomes. The zero value is the careful one.
@@ -277,28 +245,31 @@ const (
 	OutcomeNotKnown Outcome = iota
 	// OutcomeNothingSent: no command that changes the card was sent.
 	OutcomeNothingSent
-	// OutcomeUnfinished: the part was read again and is not empty.
+	// OutcomeUnfinished: the part was read again, and the act did not come to its end.
 	OutcomeUnfinished
-	// OutcomeEmpty: the part was read again and holds no key.
+	// OutcomeEmpty: the part was emptied, and read again: it holds no key.
 	OutcomeEmpty
+	// OutcomeSwitchedOn: the part was switched on and nothing else, and read again. The words say what it holds.
+	OutcomeSwitchedOn
 )
 
-// Result is what [Yes.Empty] did, whatever its error is.
+// Result is what [Yes.Do] did, whatever its error is.
 type Result struct {
 	Outcome Outcome
 	// Words say it to the person: what the part is now, as it was read, and what the changed card files mean.
 	Words string
-	// CardFiles are the card files in which admin_pin_generation went up.
+	// CardFiles are the card files whose admin_pin_generation is higher now than before.
 	CardFiles []CardFile
 }
 
-// Empty deletes everything in the part, when nothing differs from what the person read. The steps are in the documentation
-// of the package.
+// Do does the act of the page, when nothing differs from what the person read: it deletes everything in the part, or, for a
+// part whose keys could not be read, it only switches the part on. The steps are in the documentation of the package.
 //
-// Nil means that the part was read again and is empty. Any other answer is an [*Error], or the error of ctx when it ended
-// before the first command that changes the card. The result is filled in with every error, and is read first.
-func (y *Yes) Empty(ctx context.Context) (Result, error) {
-	out := Result{Outcome: OutcomeNothingSent, Words: "Nothing was deleted."}
+// Nil means that the part was read again and the act is done. Any other answer is an [*Error], or the error of ctx when it
+// ended before the first command that changes the card. From that command on the end of ctx is not heeded. The result is
+// filled in with every error, and is read first.
+func (y *Yes) Do(ctx context.Context) (Result, error) {
+	out := Result{Outcome: OutcomeNothingSent, Words: wordsNothing}
 	if y == nil || y.q == nil || !y.used.CompareAndSwap(false, true) {
 		return out, refused(refuseUsed)
 	}
@@ -323,74 +294,88 @@ func (y *Yes) Empty(ctx context.Context) (Result, error) {
 	if now.digest != q.digest {
 		return out, refused(refuseChanged)
 	}
-	type file struct {
-		in   *fsx.Writer
-		name string
+
+	var files raised
+	// stop ends the work before the first command: the card is as it was, so the card files get their old number again.
+	stop := func(err error) (Result, error) {
+		left := files.takeBack()
+		out.CardFiles, out.Words = cardFiles(left), wordsNothing+stillRaised(left)
+		return out, err
 	}
-	written := map[file]bool{} // the list can hold one folder under two paths
 	for _, r := range now.raises {
 		if ctx.Err() != nil {
 			break
 		}
-		at := file{folders.writer(r.Folder), r.Name}
-		if written[at] {
-			continue
+		if files.write(r, folders.writer(r.Folder)) != nil {
+			return stop(refused(refuseCardFile))
 		}
-		if at.in == nil || r.write(at.in) != nil {
-			out.Words = nothingSent(out.CardFiles)
-			return out, refused(refuseCardFile)
-		}
-		written[at] = true
-		out.CardFiles = append(out.CardFiles, cardFiles([]raise{r})...)
 	}
-	if err := ctx.Err(); err != nil {
-		out.Words = nothingSent(out.CardFiles)
-		return out, err
+	// The lists have no lock, and the steps above took time: a folder or a mark that came in the meantime counts. The numbers
+	// that were raised here are not in the facts.
+	facts, err := digestOf(q.o.readFacts(ctx, now.card))
+	if ctx.Err() != nil {
+		return stop(ctx.Err())
+	}
+	if err != nil || facts != now.facts {
+		return stop(refused(refuseChanged))
 	}
 
-	end := now.held.empty(ctx)
-	out.Outcome, out.Words = end.outcome, end.words
-	switch end.outcome {
-	case OutcomeNothingSent:
-		out.Words = nothingSent(out.CardFiles)
-		if err := ctx.Err(); err != nil {
-			return out, err
-		}
-	case OutcomeEmpty:
-		if q.o.PINs != nil {
-			q.o.PINs.ForgetCard(openpgpapp.Serial(q.o.Serial))
-		}
-		out.Words += asks(out.CardFiles)
-	default:
-		out.Words += asks(out.CardFiles)
+	// A stop between two tries of a PIN leaves the worst card, so from here on nothing but the card ends the work.
+	end := now.held.act(context.WithoutCancel(ctx))
+	if end.outcome == OutcomeNothingSent {
+		return stop(refused(end.refusal...))
 	}
-	if end.refusal != nil {
-		return out, refused(*end.refusal)
+	out.Outcome, out.Words, out.CardFiles = end.outcome, end.words+asks(files.list), cardFiles(files.list)
+	if end.noKey {
+		if q.o.PINs != nil {
+			q.o.PINs.ForgetCard(openpgpapp.Serial(q.o.Serial.number()))
+		}
+		out.Words += sendsOld(now.stale)
+	}
+	if len(end.refusal) > 0 {
+		return out, refused(end.refusal...)
 	}
 	return out, nil
 }
 
-// nothingSent says that the card is as it was, and what a card file that was changed already means.
-func nothingSent(changed []CardFile) string {
-	words := "Nothing was deleted." + asks(changed)
-	if len(changed) > 0 {
-		words += " The card still has the Admin PIN of before."
+const wordsNothing = "Nothing was deleted."
+
+// stillRaised names the card files whose old number could not be written back, with that number. The card still has the Admin
+// PIN of before, and only the old number finds every locked file of it.
+func stillRaised(list []raise) string {
+	var b strings.Builder
+	for _, r := range list {
+		fmt.Fprintf(&b, " ritueel could not write the old number back into %s. It may say admin_pin_generation: %d now. Write %d there again, "+
+			"because the card still has the Admin PIN of before.", cardFiles([]raise{r})[0].where(), r.To, r.From)
 	}
-	return words
+	return b.String()
 }
 
 // asks says what the next ceremony does in the folders whose card file was changed.
-func asks(changed []CardFile) string {
+func asks(changed []raise) string {
 	if len(changed) == 0 {
 		return ""
 	}
-	var owners []string
-	for _, c := range changed {
-		if !slices.Contains(owners, c.Owner) {
-			owners = append(owners, c.Owner)
+	return " The next ceremony for " + ownersOf(changed) + " asks which Admin PIN this card has, before it uses the card."
+}
+
+// sendsOld is for a part that was switched on and holds no key. Somebody emptied it before, and no number went up for it.
+func sendsOld(stale []raise) string {
+	if len(stale) == 0 {
+		return ""
+	}
+	return " ritueel changed no card file. The next ceremony for " + ownersOf(stale) + " would send the Admin PIN of before. " +
+		"Look at this page again and empty the part: then that ceremony asks first."
+}
+
+func ownersOf(list []raise) string {
+	var out []string
+	for _, r := range list {
+		if !slices.Contains(out, r.Owner) {
+			out = append(out, r.Owner)
 		}
 	}
-	return " The next ceremony for " + strings.Join(owners, ", ") + " asks which Admin PIN this card has, before it uses the card."
+	return strings.Join(out, ", ")
 }
 
 // sentence makes a sentence of words of a lower layer.

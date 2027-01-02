@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/cardfacts"
 	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/ceremony/companytest"
@@ -29,6 +30,7 @@ import (
 	evidencepiv "ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/owners"
+	"ritueel.id/ritueel/internal/pivread"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
@@ -192,8 +194,11 @@ type world struct {
 	// wire changes the transport of a card that is opened, and atPIV runs at each read of the PIV part, before it.
 	wire  func(*model, *openpgpcardtest.Transport) openpgpapp.Transport
 	atPIV func()
-	// readings are the PIV reads, and open the GPG parts that are claimed now.
-	readings, open int
+	// atFacts runs before each reading of the list and the folders, with its number since facts was set to 0: an act has
+	// one while it holds the card, and one after the card files were raised.
+	atFacts func(n int)
+	// readings are the PIV reads, facts those of the folders, and open the GPG parts that are claimed now.
+	readings, facts, open int
 }
 
 func newWorld(t *testing.T, cards ...*model) *world {
@@ -236,11 +241,18 @@ func put(t testing.TB, dir, name string, data []byte) {
 	must(t, os.WriteFile(p, data, 0o600))
 }
 
+// options are those of the program, with the simulated cards in the place of real ones.
 func (w *world) options() cardreset.Options {
-	return cardreset.Options{
-		Home: w.home, Serial: mine, Port: w.port, Part: cardview.PartOpenPGP, PINs: w.pins,
-		NeverEmpty: func(uint32) cardview.Tri { return w.never },
-		ReadPIV: func(_ context.Context, serial uint32) (cardreset.PIVReading, error) {
+	return cardreset.ForTest(w.t, w.bare(), w.doubles())
+}
+
+func (w *world) bare() cardreset.Options {
+	return cardreset.Options{Home: w.home, Serial: cardreset.SerialOf(mine), Port: w.port, Part: cardview.PartOpenPGP, PINs: w.pins}
+}
+
+func (w *world) doubles() cardreset.Doubles {
+	return cardreset.Doubles{
+		ReadPIV: func(_ context.Context, serial uint32) (pivread.Reading, error) {
 			w.readings++
 			if w.open != 0 {
 				w.t.Error("the PIV part is read while the GPG part is claimed")
@@ -250,10 +262,21 @@ func (w *world) options() cardreset.Options {
 			}
 			for _, c := range w.ports {
 				if c != nil && c.serial == serial {
-					return cardreset.PIVReading{Serial: serial, Places: slices.Clone(c.piv)}, nil
+					return pivread.ForTest(w.t, serial, slices.Clone(c.piv)), nil
 				}
 			}
-			return cardreset.PIVReading{}, cardreset.ErrNoCard
+			return pivread.Reading{}, pivread.ErrNoCard
+		},
+		ReadFacts: func(ctx context.Context, home, settings string, card cardview.Card) cardfacts.Result {
+			w.facts++
+			if w.atFacts != nil {
+				w.atFacts(w.facts)
+			}
+			r := cardfacts.Read(ctx, home, settings, card)
+			if w.never != cardview.No { // the list has no such member yet
+				r.NeverEmpty = w.never
+			}
+			return r
 		},
 		OpenGPG: func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error) {
 			c := w.ports[port]
@@ -302,10 +325,21 @@ func (b *before) Transmit(command []byte, budget time.Duration) ([]byte, error) 
 }
 
 // refusesFirstRead answers as a card whose GPG part is switched off, and the part is in operation.
-type refusesFirstRead struct{ openpgpapp.Transport }
+type refusesFirstRead struct {
+	openpgpapp.Transport
+	selection bool        // the selection is refused, and not the first read
+	until     func() bool // nil: always
+}
 
 func (r *refusesFirstRead) Transmit(command []byte, budget time.Duration) ([]byte, error) {
-	if command[1] == 0xCA && command[3] == 0x4F {
+	if r.until != nil && r.until() {
+		return r.Transport.Transmit(command, budget)
+	}
+	switch {
+	case r.selection && command[1] == 0xA4 && bytes.Contains(command, []byte{0xD2, 0x76}):
+		_, _ = r.Transport.Transmit(command, budget) // the card itself has the application selected
+		return []byte{0x69, 0x85}, nil
+	case !r.selection && command[1] == 0xCA && command[3] == 0x4F:
 		return []byte{0x69, 0x85}, nil
 	}
 	return r.Transport.Transmit(command, budget)
@@ -366,15 +400,25 @@ func (w *world) look() *cardreset.Question {
 func (w *world) yes() *cardreset.Yes {
 	w.t.Helper()
 	q := w.look()
-	y, err := q.Yes(q.Page().Card, q.Page().SecondLine)
+	y, err := answer(q, q.Page().Card, q.Page().SecondLine)
 	must(w.t, err)
+	w.facts = 0
 	return y
+}
+
+// answer gives both answers to the page of the question.
+func answer(q *cardreset.Question, name, second string) (*cardreset.Yes, error) {
+	n, err := q.Name(name)
+	if err != nil {
+		return nil, err
+	}
+	return n.Yes(q.Page(), second)
 }
 
 // empty is the act, and holds what is true of every one.
 func (w *world) empty(y *cardreset.Yes) (cardreset.Result, error) {
 	w.t.Helper()
-	r, err := y.Empty(w.t.Context())
+	r, err := y.Do(w.t.Context())
 	if w.open != 0 {
 		w.t.Error("the card is still held after the act")
 	}

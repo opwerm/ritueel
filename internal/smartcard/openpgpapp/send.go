@@ -106,6 +106,7 @@ func (s *Session) exchange(cmd apdu.Command, permanent bool) ([]byte, error) {
 			if spec.name == nameSelectApplication {
 				s.selected = false // what is selected on the card is no longer known
 				s.off = s.renews && saysOff(st)
+				s.offRead = s.off && st != switchedOff
 			}
 			return nil, &StatusError{Op: spec.name, SW: uint16(st)}
 		}

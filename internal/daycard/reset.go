@@ -58,7 +58,8 @@ import (
 // [Part.Words] does.
 //
 // From each state a later [Reset.Empty] goes on with the steps that are left, and nothing else of this package takes a card
-// out of PartAdminBlocked, PartBothBlocked or PartOff. To leave the card as it is stays possible in every state.
+// out of PartAdminBlocked or PartBothBlocked. PartOff with [Part.Unread] is the exception: [Reset.SwitchOn] is the one act
+// for it. To leave the card as it is stays possible in every state.
 type PartState int
 
 // The states. The zero value is the careful one.
@@ -113,8 +114,9 @@ type Part struct {
 	Firmware openpgpapp.Firmware
 	// Off says that the part is switched off. A card then says nothing else, and the members below are zero.
 	Off bool
-	// Unread says, of a part with Off, that the card did not say so in its own words: it only refused the first read. Its
-	// keys are then not called gone ([openpgpapp.ResetSession.OffByRead]).
+	// Unread says, of a part with Off, that the card did not say so in its own words: it only refused the selection or the
+	// first read. Its keys are then not called gone ([openpgpapp.ResetSession.OffByRead]), and [Reset.SwitchOn] is the one
+	// act for it.
 	Unread bool
 	Tries  openpgpapp.PINTries
 	// Renewable says that the card says that the part can be switched off and on again, which the last step needs.
@@ -232,11 +234,18 @@ var (
 	// part was switched off and on. The text says which PINs are blocked, and the error of the context is in the chain.
 	ErrStoppedEarly = errors.New("daycard: the work was stopped before the GPG part was emptied")
 	// ErrResetUnchecked marks a reset that the card said it had done, after which the card could not be read.
-	ErrResetUnchecked = errors.New("daycard: the card said that the GPG part was emptied, and reading it again failed")
+	ErrResetUnchecked = errors.New("daycard: the card said that it did the last step, and reading it again failed")
 	// ErrNotEmptied marks a card that said that it did the reset and that still shows a key, or no try of a PIN.
 	ErrNotEmptied = errors.New("daycard: the card said that the GPG part was emptied, and it does not look so")
 	// ErrFactoryKeyChanged marks a card that shows another certificate of the factory after the reset than before it.
 	ErrFactoryKeyChanged = errors.New("daycard: the certificate of the factory is not the same after the reset")
+	// ErrOnlySwitchOn marks a [Reset.Empty] of a part that only answers as if it is switched off ([Part.Unread]). Nobody
+	// knows its keys, so there is no yes to their deletion. Nothing was sent, and [Reset.SwitchOn] is the act for it.
+	ErrOnlySwitchOn = errors.New("daycard: the GPG part answers as if it is switched off, and it can only be switched on")
+	// ErrNotOff marks a [Reset.SwitchOn] of a part that is not switched off. Nothing was sent.
+	ErrNotOff = errors.New("daycard: the GPG part is not switched off")
+	// ErrStillOff marks a part that answers as if it is switched off after a [Reset.SwitchOn] too.
+	ErrStillOff = errors.New("daycard: the GPG part was switched on, and it still answers as if it is switched off")
 )
 
 // ResetSession is what a reset needs of an open session. It has no call that takes a PIN, or that makes or uses a key.
@@ -252,6 +261,7 @@ type ResetSession interface {
 	FactoryCertificate() ([]byte, error)
 	SpendTry(openpgpapp.PINRef) error
 	Renew() error
+	SwitchOn() error
 	Reopen() error
 	Close() error
 }
@@ -269,7 +279,7 @@ const (
 	FactoryChanged
 )
 
-// ResetResult is what a [Reset.Empty] did, whatever its error is.
+// ResetResult is what a [Reset.Empty] or a [Reset.SwitchOn] did, whatever its error is.
 type ResetResult struct {
 	// State is what the part is now. PartUnknown asks the caller to open the card again and look.
 	State PartState
@@ -283,8 +293,8 @@ type ResetResult struct {
 	Factory FactoryCheck
 }
 
-// Reset is the work of emptying the GPG part of one card. Make it with [NewReset]. One call of [Reset.Empty] ends it,
-// whatever that call returns. It is not for several goroutines.
+// Reset is the work of emptying the GPG part of one card, or of switching it on. Make it with [NewReset]. One call of
+// [Reset.Empty] or of [Reset.SwitchOn] ends it, whatever that call returns. It is not for several goroutines.
 type Reset struct {
 	s      ResetSession
 	info   mgmtapp.Info
@@ -401,8 +411,9 @@ func JudgeReset(info mgmtapp.Info, p Part) error {
 // shown. It also goes on with a reset that was cut: seen is then a reading of the card as the cut left it, and only the steps
 // that are left are done.
 //
-// Before the first step it refuses, and the card is as it was: a card that cannot be read, every refusal of [JudgeReset], and
-// another serial number, a key, a counter or a certificate that differs ([ErrPartChanged]).
+// Before the first step it refuses, and the card is as it was: a card that cannot be read, every refusal of [JudgeReset],
+// another serial number, a key, a counter or a certificate that differs ([ErrPartChanged]), and a part whose keys could
+// not be read ([ErrOnlySwitchOn]).
 //
 // Later errors: [ErrTryNotCounted], [openpgpapp.ErrSpentValueTaken], [ErrStoppedEarly], [ErrResetUnchecked],
 // [ErrNotEmptied], [ErrFactoryKeyChanged], and the errors of the session. Nothing is sent a second time to repair a
@@ -418,27 +429,82 @@ func (c *Reset) Empty(ctx context.Context, seen Part) (ResetResult, error) {
 	return c.Result(), err
 }
 
-// Result is what this work did until now, as [Reset.Empty] returns it. A caller that recovers from a panic of Empty reads it
-// here: a command that was on its way then counts as sent, and the state is PartUnknown. Before Empty it says that nothing
-// was sent. It sends nothing.
+// SwitchOn switches a part on that is switched off, and nothing else: no try of a PIN and no termination goes to the card.
+// It is the act for a part with [Part.Unread], whose keys nobody could read, and it asks for no deletion. By the
+// specification the command changes nothing on a part that is in operation; that a YubiKey holds to it is not proven.
+//
+// It refuses what [Reset.Empty] refuses before its first step, and a part that is not switched off ([ErrNotOff]). A context
+// that ended is looked at once, before the command.
+//
+// After a nil error the part was read again, and [ResetResult.Part] says what it holds: it can be empty, and it can hold
+// keys. [ErrStillOff] is a part that gives the same answer as before. Every other error is as with [Reset.Empty].
+func (c *Reset) SwitchOn(ctx context.Context, seen Part) (ResetResult, error) {
+	if c.ended {
+		return c.Result(), ErrEnded
+	}
+	c.ended = true
+	err := c.switchOn(ctx, seen, &c.result)
+	return c.Result(), err
+}
+
+func (c *Reset) switchOn(ctx context.Context, seen Part, r *ResetResult) error {
+	now, err := c.asSeen(seen, r)
+	switch {
+	case err != nil:
+		return err
+	case !now.Off:
+		return ErrNotOff
+	}
+	if err := stopped(ctx, now); err != nil {
+		return err
+	}
+	r.Part, r.Sent = Part{}, true
+	if err := c.s.SwitchOn(); err != nil {
+		r.Part = c.afterRefusal(now, err)
+		return err
+	}
+	if r.Part, err = c.readAgain(); err != nil {
+		return err
+	}
+	if r.Part.Off {
+		return ErrStillOff
+	}
+	return nil
+}
+
+// Result is what this work did until now, as [Reset.Empty] and [Reset.SwitchOn] return it. A caller that recovers from a
+// panic of one of them reads it here: a command that was on its way then counts as sent, and the state is PartUnknown.
+// Before them it says that nothing was sent. It sends nothing.
 func (c *Reset) Result() ResetResult {
 	r := c.result
 	r.State = r.Part.State()
 	return r
 }
 
-// empty does the steps and keeps in r.Part the last thing that is known: the zero value while nobody knows.
-func (c *Reset) empty(ctx context.Context, seen Part, r *ResetResult) error {
+// asSeen reads the part before the first step, judges it and holds it to what the person saw.
+func (c *Reset) asSeen(seen Part, r *ResetResult) (Part, error) {
 	now, err := c.read()
 	if err != nil {
-		return err
+		return Part{}, err
 	}
 	r.Part = now
 	if err := c.Judge(now); err != nil {
-		return err
+		return Part{}, err
 	}
 	if seen.Serial == 0 || !now.same(seen) {
-		return ErrPartChanged
+		return Part{}, ErrPartChanged
+	}
+	return now, nil
+}
+
+// empty does the steps and keeps in r.Part the last thing that is known: the zero value while nobody knows.
+func (c *Reset) empty(ctx context.Context, seen Part, r *ResetResult) error {
+	now, err := c.asSeen(seen, r)
+	if err != nil {
+		return err
+	}
+	if now.Unread {
+		return ErrOnlySwitchOn
 	}
 	if !now.Off {
 		for _, ref := range []openpgpapp.PINRef{openpgpapp.PINAdmin, openpgpapp.PINSignature} {
@@ -523,12 +589,9 @@ func (c *Reset) renew(before Part, r *ResetResult) error {
 		r.Part = c.afterRefusal(known, err)
 		return err
 	}
-	if err := c.s.Reopen(); err != nil {
-		return fmt.Errorf("%w: %w", ErrResetUnchecked, err)
-	}
-	now, err := c.read()
+	now, err := c.readAgain()
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrResetUnchecked, err)
+		return err
 	}
 	r.Part = now
 	if !before.Off && !now.Off && (before.FactoryCertificate != nil || now.FactoryCertificate != nil) {
@@ -544,6 +607,18 @@ func (c *Reset) renew(before Part, r *ResetResult) error {
 		return ErrFactoryKeyChanged
 	}
 	return nil
+}
+
+// readAgain opens the card again and reads the part, after the last command.
+func (c *Reset) readAgain() (Part, error) {
+	if err := c.s.Reopen(); err != nil {
+		return Part{}, fmt.Errorf("%w: %w", ErrResetUnchecked, err)
+	}
+	p, err := c.read()
+	if err != nil {
+		return Part{}, fmt.Errorf("%w: %w", ErrResetUnchecked, err)
+	}
+	return p, nil
 }
 
 // afterRefusal is what is known of the part after a step of the reset that did not succeed. known is the reading before

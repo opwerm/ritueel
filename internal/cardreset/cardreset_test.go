@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +24,7 @@ import (
 	evidencepiv "ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
+	"ritueel.id/ritueel/internal/pivread"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -55,15 +58,15 @@ func TestACardIsEmptied(t *testing.T) {
 	// A card whose certificate of the maker is another one after the reset is emptied, and says so.
 	c = plain(mine).threeKeys()
 	w = newWorld(t, c)
-	o := w.options()
-	open := o.OpenGPG
-	o.OpenGPG = func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error) {
+	d := w.doubles()
+	open := d.OpenGPG
+	d.OpenGPG = func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error) {
 		info, s, err := open(port, serial)
 		return info, &otherMaker{ResetSession: s}, err
 	}
-	q, err := cardreset.Look(t.Context(), o)
+	q, err := cardreset.Look(t.Context(), cardreset.ForTest(t, w.bare(), d))
 	must(t, err)
-	y, err := q.Yes(blue, "delete 3 unknown keys")
+	y, err := answer(q, blue, "delete 3 unknown keys")
 	must(t, err)
 	r, err = w.empty(y)
 	w.refusedFor("another certificate", err, cardreset.ReasonMakerKey)
@@ -94,8 +97,11 @@ func TestAResetNamesEveryKeyAndAnUnknownOneNeedsTheSecondAnswer(t *testing.T) {
 	ended := ownKey(t, b)
 	wrong := func(t *testing.T, q *cardreset.Question, name, second string, want error) {
 		t.Helper()
-		if y, err := q.Yes(name, second); y != nil || !errors.Is(err, want) {
+		if y, err := answer(q, name, second); y != nil || !errors.Is(err, want) {
 			t.Errorf("%q and %q: %v, want %v", name, second, err, want)
+		}
+		if n, err := q.Name(name); (n == nil) != errors.Is(want, cardreset.ErrName) || (err != nil) != errors.Is(want, cardreset.ErrName) {
+			t.Errorf("%q as the name: %v", name, err)
 		}
 	}
 	for i, slot := range gpgPlaces {
@@ -118,9 +124,6 @@ func TestAResetNamesEveryKeyAndAnUnknownOneNeedsTheSecondAnswer(t *testing.T) {
 			}
 			for _, n := range []string{"", "Blue-card", "blue-card ", " blue-card", "blue", "yes", "delete 1 unknown key", fmt.Sprint(mine)} {
 				wrong(t, q, n, p.SecondLine, cardreset.ErrName)
-				if q.IsName(n) {
-					t.Errorf("%q is taken as the name", n)
-				}
 			}
 			for _, s := range []string{"", "delete 1 unknown key ", "Delete 1 unknown key", "delete 2 unknown keys", "delete", blue} {
 				wrong(t, q, blue, s, cardreset.ErrSecondLine)
@@ -128,7 +131,7 @@ func TestAResetNamesEveryKeyAndAnUnknownOneNeedsTheSecondAnswer(t *testing.T) {
 			if len(c.acts(0)) != 0 {
 				t.Fatalf("a wrong answer sent %v", c.acts(0))
 			}
-			y, err := q.Yes(blue, p.SecondLine)
+			y, err := answer(q, blue, p.SecondLine)
 			must(t, err)
 			r, err := w.empty(y)
 			must(t, err)
@@ -307,11 +310,9 @@ func TestOnlyThePluggedCardWithTheSerialIsReset(t *testing.T) {
 	// Two things that say different serial numbers are not one card.
 	c := plain(mine)
 	w := newWorld(t, c)
-	o := w.options()
-	o.ReadPIV = func(context.Context, uint32) (cardreset.PIVReading, error) {
-		return cardreset.PIVReading{Serial: second, Places: c.piv}, nil
-	}
-	w.notLooked("PIV of another card", o, cardview.ReasonNotReadable)
+	d := w.doubles()
+	d.ReadPIV = func(context.Context, uint32) (pivread.Reading, error) { return pivread.ForTest(t, second, c.piv), nil }
+	w.notLooked("PIV of another card", cardreset.ForTest(t, w.bare(), d), cardview.ReasonNotReadable)
 }
 
 // The card is taken out before, and after, every command of the act, the reads included. Every time the next question says
@@ -320,7 +321,7 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 	var mu sync.Mutex
 	found := map[daycard.PartState]int{}
 	for name, o := range map[string]openpgpcardtest.Options{
-		"a card that says it is off": {}, "a card that only answers so": {OffAnswer: 0x9000},
+		"a card that says it is off": {}, "a card that only answers so": {OffAnswer: 0x9000}, "a card that refuses the selection": {OffAnswer: 0x6985},
 	} {
 		for _, delivered := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, delivered %v", name, delivered), func(t *testing.T) {
@@ -373,21 +374,30 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 					q := w.look()
 					p := q.Page()
 					// A card that only answers so is not said to have lost its keys.
-					doubt := after == daycard.PartOff && o.OffAnswer == 0x9000
+					doubt := after == daycard.PartOff && o.OffAnswer != 0
 					if want := map[daycard.PartState]string{
 						daycard.PartWorking: "the keys work with the user PIN", daycard.PartAdminBlocked: "the keys still work with the user PIN",
 						daycard.PartBothBlocked: "the keys can never be used again", daycard.PartOff: "its keys are gone", daycard.PartEmpty: "holds no key",
 					}[after]; doubt == strings.Contains(p.State, want) || doubt != strings.Contains(p.State, "could not read") {
 						t.Fatalf("cut %d: the card is %q, and the page says %q", n, after, p.State)
 					}
-					gone := after == daycard.PartOff && !doubt || after == daycard.PartEmpty
-					if gone != (p.SecondLine == "") || gone != (len(p.Lines) == 0) || (after == daycard.PartOff) != strings.Contains(p.Deletes, "switched on again") {
+					gone := after == daycard.PartOff || after == daycard.PartEmpty
+					if gone != (p.SecondLine == "") || gone != (len(p.Lines) == 0) || (after == daycard.PartOff && !doubt) != strings.Contains(p.Deletes, "Only the last step is left") ||
+						doubt != strings.Contains(p.Deletes, "This deletes nothing.") || doubt != (p.Act == "Switch the GPG part on again.") {
 						t.Errorf("cut %d: the card is %q, and the page is %+v", n, after, p)
 					}
-					if yes, err := q.Yes("", ""); yes != nil || err == nil {
+					// A number that the cut left too high is named while the Admin PIN can still be the one of before.
+					if left := b.generation("daily") == 2 && after == daycard.PartWorking; left != strings.Contains(strings.Join(p.Notes, " "), "write 1 there again") {
+						t.Errorf("cut %d: the generation is %d, the card is %q, and the notes are %q", n, b.generation("daily"), after, p.Notes)
+					}
+					if yes, err := answer(q, "", ""); yes != nil || err == nil {
 						t.Errorf("cut %d: the next run needs no yes", n)
 					}
-					if r, err = w.empty(w.yes()); err != nil || r.Outcome != cardreset.OutcomeEmpty || c.truth() != daycard.PartEmpty {
+					want := cardreset.OutcomeEmpty
+					if doubt {
+						want = cardreset.OutcomeSwitchedOn
+					}
+					if r, err = w.empty(w.yes()); err != nil || r.Outcome != want || c.truth() != daycard.PartEmpty || !strings.Contains(r.Words, "no place holds a key") {
 						t.Fatalf("cut %d: the next run stops: %v, %+v", n, err, r)
 					}
 					if b.generation("daily") != 2 {
@@ -406,28 +416,133 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 	})
 }
 
-// A card that answers as if it is switched off, and does not say so itself: nobody calls its keys gone, and the reset sends
-// only the command that switches on.
+// A card that answers as if it is switched off, and does not say so itself: nobody calls its keys gone, nobody is asked to
+// delete them, and the act sends the one command that switches on. It is in operation all the time here.
 func TestAPartThatIsNotReadIsNeverCalledEmpty(t *testing.T) {
-	c := plain(mine).threeKeys()
-	w := newWorld(t, c)
+	const on = "00440000 Lc 0: 9000"
+	for _, selection := range []bool{false, true} {
+		c := plain(mine).threeKeys()
+		b := newSetUps(t)
+		b.setUp("daily", mine, 1)
+		w := newWorld(t, c)
+		w.owner("Ada", b.dir)
+		w.pins = new(daycard.PINMemory)
+		activated := func() bool { return slices.Contains(c.acts(0), on) }
+		var until func() bool
+		w.wire = func(_ *model, tr *openpgpcardtest.Transport) openpgpapp.Transport {
+			return &refusesFirstRead{Transport: tr, selection: selection, until: until}
+		}
+		page := func() {
+			t.Helper()
+			q := w.look()
+			p := q.Page()
+			if p.Act != "Switch the GPG part on again." || !strings.HasPrefix(p.Deletes, "This deletes nothing. ritueel could not read whether keys are there.") ||
+				!strings.Contains(p.State, "could not read") || strings.Contains(p.State, "gone") ||
+				len(p.Lines) != 0 || p.Unknown != 0 || p.Summary != "" || len(p.Notes) != 0 || p.SecondLine != "" || len(p.CardFiles) != 0 {
+				t.Errorf("the page is %+v", p)
+			}
+			if y, err := answer(q, blue, "delete 3 unknown keys"); y != nil || !errors.Is(err, cardreset.ErrSecondLine) {
+				t.Errorf("a yes to a deletion is taken: %v", err)
+			}
+		}
+		// It goes on answering so.
+		page()
+		triesPIN(t, w.pins, c)
+		c.SetTries(3, 0, 3)
+		r, err := w.empty(w.yes())
+		w.refusedFor("a part that stays so", err, cardview.ReasonNotReadable)
+		if r.Outcome != cardreset.OutcomeUnfinished || !strings.Contains(r.Words, "deleted nothing") || !strings.Contains(r.Words, "could not read") ||
+			c.truth() != daycard.PartWorking || b.generation("daily") != 1 || len(r.CardFiles) != 0 {
+			t.Errorf("%+v, the card is %q, the generation is %d", r, c.truth(), b.generation("daily"))
+		}
+		if sent := c.acts(0); len(sent) != 2 || sent[1] != on { // the first is the PIN of triesPIN
+			t.Errorf("the card got %v", sent)
+		}
+		// After the command it shows its keys: they are there, and nobody says that something was deleted.
+		n := len(c.Log())
+		until = func() bool { return slices.Contains(c.acts(n), on) }
+		r, err = w.empty(w.yes())
+		must(t, err)
+		if r.Outcome != cardreset.OutcomeSwitchedOn || !strings.Contains(r.Words, "deleted nothing") || !strings.Contains(r.Words, "the keys work with the user PIN") ||
+			strings.Contains(r.Words, "no place holds a key") || !slices.Equal(c.acts(n), []string{on}) || c.truth() != daycard.PartWorking {
+			t.Errorf("%+v, the card is %q and got %v", r, c.truth(), c.acts(n))
+		}
+		if triesPIN(t, w.pins, c) {
+			t.Error("the memory of refused PINs was cleared, and the part was not empty")
+		}
+		if !activated() || b.generation("daily") != 1 {
+			t.Errorf("the generation is %d", b.generation("daily"))
+		}
+	}
+	// A record places a key in use on the card: that refusal stays on this road.
+	b := person(t, fmt.Sprint(mine))
+	b.BindCard("B", "sign", "day", severaltest.Card{Name: "day", Serial: fmt.Sprint(mine)}, true, severaltest.Born.AddDate(0, 0, 10))
+	root, ok := b.Signer("B").Public().(*ecdsa.PublicKey)
+	if !ok {
+		t.Fatal("the key B is of another kind")
+	}
+	w := newWorld(t, plain(mine).threeKeys().pivKey("83", spki(t, root)))
+	w.owner("Ada", b.Dir)
 	w.wire = func(_ *model, tr *openpgpcardtest.Transport) openpgpapp.Transport {
 		return &refusesFirstRead{Transport: tr}
 	}
-	p := w.look().Page()
-	if len(p.Lines) != 3 || p.Unknown != 3 || p.SecondLine != "delete 3 unknown keys" || p.Summary != "" || !strings.Contains(p.State, "could not read") {
-		t.Errorf("the page is %+v", p)
-	}
-	for _, l := range p.Lines {
-		if l.Answer != cardview.CouldNotSee || !strings.Contains(l.Text, "could not read whether a key is there") {
-			t.Errorf("a line is %+v", l)
-		}
-	}
-	from := len(c.Log())
+	w.notLooked("a key in use", w.options(), cardview.ReasonInUse, cardview.ReasonKeyGone)
+}
+
+// A part that was emptied with another tool and not switched on again: to switch it on raises no number, so the words say that
+// a folder still has the Admin PIN of before.
+func TestTheSwitchingOnSaysWhichFolderSendsAnOldPIN(t *testing.T) {
+	c := newModel(mine, openpgpcardtest.Options{OffAnswer: 0x6985}, mgmtcardtest.Options{}).threeKeys().switchedOff()
+	b := newSetUps(t)
+	b.setUp("daily", mine, 1)
+	w := newWorld(t, c)
+	w.owner("Ada", b.dir)
 	r, err := w.empty(w.yes())
-	w.refusedFor("a part that was not off", err, cardreset.ReasonUnfinished)
-	if r.Outcome == cardreset.OutcomeEmpty || c.truth() != daycard.PartWorking || !slices.Equal(c.acts(from), []string{"00440000 Lc 0: 9000"}) {
-		t.Errorf("%+v, the card is %q and got %v", r, c.truth(), c.acts(from))
+	must(t, err)
+	if r.Outcome != cardreset.OutcomeSwitchedOn || b.generation("daily") != 1 || len(r.CardFiles) != 0 ||
+		!strings.Contains(r.Words, "The next ceremony for Ada would send the Admin PIN of before") {
+		t.Errorf("%+v, the generation is %d", r, b.generation("daily"))
+	}
+	r, err = w.empty(w.yes())
+	must(t, err)
+	if r.Outcome != cardreset.OutcomeEmpty || b.generation("daily") != 2 {
+		t.Errorf("%+v, the generation is %d", r, b.generation("daily"))
+	}
+}
+
+// What comes after the last comparison of everything else, and before the first command, stops the act too: the lists have no
+// lock. The card files get their old number again.
+func TestAChangeAfterTheCardFilesWereRaised(t *testing.T) {
+	// The card holds a key that no folder on the list knows, until the folder of Bob comes.
+	used := person(t, fmt.Sprint(mine))
+	used.BindCard("B", "sign", "day", severaltest.Card{Name: "day", Serial: fmt.Sprint(mine)}, true, severaltest.Born.AddDate(0, 0, 10))
+	key := parseKey(t, used.LastSubkey())
+	for name, change := range map[string]func(t *testing.T, w *world){
+		"a folder that names the key as in use": func(_ *testing.T, w *world) { w.owner("Bob", used.Dir) },
+		"the mark is set":                       func(_ *testing.T, w *world) { w.never = cardview.Yes },
+		"the mark is not read":                  func(_ *testing.T, w *world) { w.never = cardview.Unknown },
+		"another name":                          func(t *testing.T, w *world) { must(t, w.list.SetCard(fmt.Sprint(mine), "red", "")); w.save() },
+		"the list is broken":                    func(t *testing.T, w *world) { must(t, os.WriteFile(w.store.ListPath(), []byte("{"), 0o600)) },
+	} {
+		b := newSetUps(t)
+		b.setUp("daily", mine, 1)
+		old := b.text("daily")
+		c := plain(mine).p384(key)
+		w := newWorld(t, c)
+		w.owner("Ada", b.dir)
+		y := w.yes()
+		w.atFacts = func(n int) {
+			if n == 2 {
+				if b.generation("daily") != 2 {
+					t.Errorf("%s: the last reading is not after the raise", name)
+				}
+				change(t, w)
+			}
+		}
+		r := w.notEmptied(name, y, cardreset.ReasonChanged)
+		if w.facts != 2 || b.text("daily") != old || r.Words != "Nothing was deleted." || len(r.CardFiles) != 0 {
+			t.Errorf("%s: %d readings, %+v, the file is %q", name, w.facts, r, b.text("daily"))
+		}
 	}
 }
 
@@ -556,42 +671,118 @@ func TestTheCardFilesThatStay(t *testing.T) {
 	cards := filepath.Join(b.dir, "want/cards")
 	must(t, os.Chmod(cards, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(cards, 0o700) })
-	w.notEmptied("a folder that cannot be written", y, cardview.ReasonRecords)
-	if b.generation("daily") != 1 {
-		t.Error("the file was changed")
+	if r := w.notEmptied("a folder that cannot be written", y, cardview.ReasonRecords); b.generation("daily") != 1 || r.Words != "Nothing was deleted." {
+		t.Errorf("the generation is %d, %+v", b.generation("daily"), r)
 	}
 }
 
-// The context ends after the card file was changed: nothing is sent, and the result says what the file means.
+// The context ends after the card file was changed: nothing is sent, and the file gets its old number again. When that fails,
+// the words name the file and the old number.
 func TestAStopBeforeTheFirstCommand(t *testing.T) {
-	b := newSetUps(t)
+	b, second := newSetUps(t), newSetUps(t)
 	b.setUp("daily", mine, 1)
+	second.setUp("spare", mine, 3)
+	old := b.text("daily") + second.text("spare")
 	c := plain(mine).threeKeys()
 	w := newWorld(t, c)
 	w.owner("Ada", b.dir)
+	w.owner("Bob", second.dir)
 	y := w.yes()
 	ctx, cancel := context.WithCancel(t.Context())
-	w.wire = func(_ *model, tr *openpgpcardtest.Transport) openpgpapp.Transport {
-		return &before{Transport: tr, f: func([]byte) {
-			if b.generation("daily") == 2 {
-				cancel()
+	w.atFacts = func(n int) {
+		if n == 2 {
+			if b.generation("daily") != 2 || second.generation("spare") != 4 {
+				t.Error("the card files were not raised, so the test shows nothing")
 			}
-		}}
+			cancel()
+		}
 	}
 	from := len(c.Log())
-	r, err := y.Empty(ctx)
+	r, err := y.Do(ctx)
 	if !errors.Is(err, context.Canceled) || r.Outcome != cardreset.OutcomeNothingSent || len(c.acts(from)) != 0 ||
-		!strings.Contains(r.Words, "asks which Admin PIN") || !strings.Contains(r.Words, "still has the Admin PIN of before") {
-		t.Errorf("%v, %+v, sent %v", err, r, c.acts(from))
+		r.Words != "Nothing was deleted." || len(r.CardFiles) != 0 || b.text("daily")+second.text("spare") != old {
+		t.Errorf("%v, %+v, sent %v, the file is %q", err, r, c.acts(from), b.text("daily"))
 	}
 	// Ended before all.
-	w.wire = nil
+	w.atFacts = nil
 	y = w.yes()
-	if r, err := y.Empty(ctx); !errors.Is(err, context.Canceled) || r.Outcome != cardreset.OutcomeNothingSent {
+	if r, err := y.Do(ctx); !errors.Is(err, context.Canceled) || r.Outcome != cardreset.OutcomeNothingSent {
 		t.Errorf("%v, %+v", err, r)
+	}
+
+	// The part itself refuses before its first command, because the card changed after the last reading of the folders.
+	w.atFacts = func(n int) {
+		if n == 2 {
+			c.SetKey(openpgpcardtest.Decryption, openpgpcardtest.Key{Fingerprint: [20]byte{77}, Created: made})
+		}
+	}
+	r = w.notEmptied("another key at the last moment", w.yes(), cardreset.ReasonChanged)
+	if w.facts != 2 || r.Words != "Nothing was deleted." || len(r.CardFiles) != 0 || b.text("daily")+second.text("spare") != old {
+		t.Errorf("%+v, the file is %q", r, b.text("daily"))
+	}
+	w.atFacts = nil
+
+	// The second file cannot be written: the first one gets its old number again.
+	y = w.yes()
+	locked := filepath.Join(second.dir, "want/cards")
+	must(t, os.Chmod(locked, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	r = w.notEmptied("the second file", y, cardview.ReasonRecords)
+	if r.Words != "Nothing was deleted." || len(r.CardFiles) != 0 || b.text("daily")+second.text("spare") != old {
+		t.Errorf("%+v, the file is %q", r, b.text("daily"))
+	}
+	must(t, os.Chmod(locked, 0o700))
+
+	// The old number cannot be written back into one of the two.
+	y = w.yes()
+	w.atFacts = func(n int) {
+		if n == 2 {
+			must(t, os.Chmod(locked, 0o500))
+			w.never = cardview.Yes
+		}
+	}
+	r = w.notEmptied("the way back", y, cardreset.ReasonChanged)
+	if want := []cardreset.CardFile{{Owner: "Bob", Folder: second.dir, Card: "spare"}}; !slices.Equal(r.CardFiles, want) ||
+		!strings.Contains(r.Words, "want/cards/spare.yaml in the folder "+second.dir+" of Bob") || !strings.Contains(r.Words, "Write 3 there again") ||
+		strings.Contains(r.Words, "daily") || b.generation("daily") != 1 || second.generation("spare") != 4 {
+		t.Errorf("%+v, the generations are %d and %d", r, b.generation("daily"), second.generation("spare"))
+	}
+	// The next question names it too, as after a crash at that moment, and no number goes up a second time.
+	must(t, os.Chmod(locked, 0o700))
+	w.atFacts, w.never = nil, cardview.No
+	p := w.look().Page()
+	notes := strings.Join(p.Notes, "\n")
+	if !strings.Contains(notes, "want/cards/spare.yaml in the folder "+second.dir+" of Bob") || !strings.Contains(notes, "write 3 there again") || len(p.CardFiles) != 1 {
+		t.Errorf("the page is %+v", p)
 	}
 	if q, err := cardreset.Look(ctx, w.options()); q != nil || !errors.Is(err, context.Canceled) {
 		t.Error(err)
+	}
+}
+
+// The context ends at any command that changes the card: the work goes on to its end, because a card with one blocked PIN is
+// the worst one.
+func TestAStopAfterTheFirstCommandIsNotHeeded(t *testing.T) {
+	for at := 1; at <= 8; at++ {
+		c := plain(mine).threeKeys()
+		w := newWorld(t, c)
+		y := w.yes()
+		ctx, cancel := context.WithCancel(t.Context())
+		n := 0
+		w.wire = func(_ *model, tr *openpgpcardtest.Transport) openpgpapp.Transport {
+			return &before{Transport: tr, f: func(b []byte) {
+				if writes(b) {
+					if n++; n == at {
+						cancel()
+					}
+				}
+			}}
+		}
+		r, err := y.Do(ctx)
+		if err != nil || ctx.Err() == nil || r.Outcome != cardreset.OutcomeEmpty || c.truth() != daycard.PartEmpty {
+			t.Errorf("an end at command %d: %v, %+v, the card is %q", at, err, r, c.truth())
+		}
+		cancel()
 	}
 }
 
@@ -725,12 +916,11 @@ func TestEveryRefusalNamesItsWayOut(t *testing.T) {
 		"no part":               {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Part = 0 }, reasons: []string{cardreset.ReasonNotBuilt}},
 		"marked as never":       {change: func(_ *testing.T, w *world, _ *cardreset.Options) { w.never = cardview.Yes }, reasons: []string{cardreset.ReasonNeverEmpty}},
 		"the mark is not known": {change: func(_ *testing.T, w *world, _ *cardreset.Options) { w.never = cardview.Unknown }, reasons: []string{cardview.ReasonRecords}},
-		"nobody asks the mark":  {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.NeverEmpty = nil }, reasons: []string{cardview.ReasonRecords}},
-		"nobody reads PIV":      {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.ReadPIV = nil }, reasons: []string{cardview.ReasonNotReadable}},
-		"no serial number":      {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Serial = 0 }, reasons: []string{cardview.ReasonNotReadable}},
+		"no serial number":      {change: func(_ *testing.T, _ *world, o *cardreset.Options) { o.Serial = cardreset.Serial{} }, reasons: []string{cardview.ReasonNotReadable}},
 		"PIV is not read":       {change: pivError(errors.New("busy")), reasons: []string{cardview.ReasonNotReadable}},
-		"PIV says too old":      {change: pivError(cardreset.ErrOldCard), reasons: []string{cardview.ReasonTooOld}},
-		"PIV finds no card":     {change: pivError(cardreset.ErrNoCard), reasons: []string{cardview.ReasonNotReadable}},
+		"PIV says too old":      {change: pivError(pivread.ErrOldCard), reasons: []string{cardview.ReasonTooOld}},
+		"PIV finds no card":     {change: pivError(pivread.ErrNoCard), reasons: []string{cardview.ReasonNotReadable}},
+		"PIV gives nothing":     {change: pivError(nil), reasons: []string{cardview.ReasonNotReadable}},
 		"no name": {change: func(t *testing.T, w *world, _ *cardreset.Options) {
 			w.list.Cards = nil
 			w.save()
@@ -793,14 +983,14 @@ func TestEveryRefusalNamesItsWayOut(t *testing.T) {
 	}
 	for form, want := range map[byte]string{6: cardview.ReasonResetBlock, 7: cardview.ReasonResetBlock, 8: cardview.ReasonNotReadable} {
 		w := newWorld(t, plain(mine))
-		o := w.options()
-		open := o.OpenGPG
-		o.OpenGPG = func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error) {
+		d := w.doubles()
+		open := d.OpenGPG
+		d.OpenGPG = func(port string, serial uint32) (mgmtapp.Info, daycard.ResetSession, error) {
 			info, s, err := open(port, serial)
 			info.FormFactor = form
 			return info, s, err
 		}
-		w.notLooked(fmt.Sprintf("the form factor %d", form), o, want)
+		w.notLooked(fmt.Sprintf("the form factor %d", form), cardreset.ForTest(t, w.bare(), d), want)
 	}
 	// A yes that nobody gave.
 	w := newWorld(t, plain(mine))
@@ -810,10 +1000,15 @@ func TestEveryRefusalNamesItsWayOut(t *testing.T) {
 }
 
 func pivError(err error) func(*testing.T, *world, *cardreset.Options) {
-	return func(_ *testing.T, _ *world, o *cardreset.Options) {
-		o.ReadPIV = func(context.Context, uint32) (cardreset.PIVReading, error) {
-			return cardreset.PIVReading{}, fmt.Errorf("the card %d: %w", mine, err)
+	return func(t *testing.T, w *world, o *cardreset.Options) {
+		d := w.doubles()
+		d.ReadPIV = func(context.Context, uint32) (pivread.Reading, error) {
+			if err == nil {
+				return pivread.Reading{}, nil
+			}
+			return pivread.Reading{}, fmt.Errorf("the card %d: %w", mine, err)
 		}
+		*o = cardreset.ForTest(t, w.bare(), d)
 	}
 }
 
@@ -838,7 +1033,7 @@ func TestTheSameCardGivesTheSameQuestion(t *testing.T) {
 				}
 			}}
 		}
-		_, err := y.Empty(ctx)
+		_, err := y.Do(ctx)
 		cancel()
 		w.wire = nil
 		w.refusedFor("cut at the first command", err, cardreset.ReasonUnfinished) // and never card-changed
@@ -846,14 +1041,37 @@ func TestTheSameCardGivesTheSameQuestion(t *testing.T) {
 }
 
 func TestNothingPrintsASerialNumber(t *testing.T) {
-	w := newWorld(t, plain(mine).threeKeys())
+	c := plain(mine).threeKeys()
+	w := newWorld(t, c)
+	w.pins = new(daycard.PINMemory)
+	triesPIN(t, w.pins, c) // so that the memory names the card
 	o := w.options()
 	q := w.look()
-	y, err := q.Yes(blue, q.Page().SecondLine)
+	n, err := q.Name(blue)
 	must(t, err)
-	for _, v := range []any{o, &o, q, y, q.Page()} {
-		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x"} {
-			w.quiet(fmt.Sprintf(verb, v))
+	y, err := n.Yes(q.Page(), q.Page().SecondLine)
+	must(t, err)
+	serial, piv := cardreset.SerialOf(mine), pivread.ForTest(t, mine, plain(mine).piv)
+	// The caller keeps them in members of its own that are not exported: there fmt calls no method of them.
+	inside := struct {
+		o cardreset.Options
+		p *cardreset.Options
+		q *cardreset.Question
+		d cardreset.Question
+		n *cardreset.Named
+		y *cardreset.Yes
+		s cardreset.Serial
+		r pivread.Reading
+		m map[string]cardreset.Options
+	}{o, &o, q, *q, n, y, serial, piv, map[string]cardreset.Options{"card": o}}
+	for _, v := range []any{o, &o, q, *q, n, *n, y, q.Page(), serial, &serial, piv, &piv, inside, &inside} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x", "%X", "%q"} {
+			w.quiet(strings.ToLower(fmt.Sprintf(verb, v)))
+		}
+	}
+	for _, v := range []any{o, *q, q, y, serial, piv} { // and no address or digest either
+		if text := fmt.Sprintf("%+v", v); !strings.HasSuffix(text, "(not shown)") {
+			t.Errorf("a %T prints %q", v, text)
 		}
 	}
 	// What the caller gets is a copy.
@@ -867,7 +1085,116 @@ func TestNothingPrintsASerialNumber(t *testing.T) {
 // A test binary reaches no card of the machine.
 func TestTheRealCardsAreNotOpenedByATest(t *testing.T) {
 	w := newWorld(t, plain(mine))
-	o := w.options()
-	o.OpenGPG = nil
-	w.notLooked("the cards of this computer", o, cardview.ReasonNotReadable)
+	d := w.doubles()
+	d.OpenGPG = nil
+	w.notLooked("the GPG parts of this computer", cardreset.ForTest(t, w.bare(), d), cardview.ReasonNotReadable)
+	d = w.doubles()
+	d.ReadPIV = nil
+	w.notLooked("the PIV parts of this computer", cardreset.ForTest(t, w.bare(), d), cardview.ReasonNotReadable)
+	w.notLooked("the options of a program", w.bare(), cardview.ReasonNotReadable)
+}
+
+// The second step takes the page back that the person read, and no other one.
+func TestAYesIsForThePageThatWasShown(t *testing.T) {
+	b := newSetUps(t)
+	b.setUp("daily", mine, 1)
+	w := newWorld(t, plain(mine).threeKeys())
+	w.owner("Ada", b.dir)
+	q, other := w.look(), w.look()
+	n, err := q.Name(blue)
+	must(t, err)
+	line := q.Page().SecondLine
+	for name, change := range map[string]func(p *cardreset.Page){
+		"no page":                         func(p *cardreset.Page) { *p = cardreset.Page{} },
+		"the page of an earlier question": func(p *cardreset.Page) { *p = other.Page() },
+		"a page made by hand": func(p *cardreset.Page) {
+			*p = cardreset.Page{Card: p.Card, Act: p.Act, State: p.State, Unknown: p.Unknown, Lines: p.Lines, Summary: p.Summary,
+				Deletes: p.Deletes, Notes: p.Notes, CardFiles: p.CardFiles, SecondLine: p.SecondLine}
+		},
+		"a line less":      func(p *cardreset.Page) { p.Lines = p.Lines[1:] },
+		"another text":     func(p *cardreset.Page) { p.Lines[0].Text = "changed" },
+		"no card file":     func(p *cardreset.Page) { p.CardFiles = nil },
+		"no second answer": func(p *cardreset.Page) { p.SecondLine = "" },
+		"another number":   func(p *cardreset.Page) { p.Unknown-- },
+	} {
+		p := q.Page()
+		change(&p)
+		for _, second := range []string{line, p.SecondLine} {
+			if y, err := n.Yes(p, second); y != nil || !errors.Is(err, cardreset.ErrPage) {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+	// A question whose name nobody typed takes no page.
+	for _, n := range []*cardreset.Named{nil, {}} {
+		if y, err := n.Yes(q.Page(), line); y != nil || !errors.Is(err, cardreset.ErrName) {
+			t.Error(err)
+		}
+	}
+	if y, err := n.Yes(q.Page(), line); y == nil || err != nil {
+		t.Errorf("the page as it was: %v", err)
+	}
+}
+
+// Whatever a page holds is in its text: a member that is added and not shown fails here.
+func TestTheTextOfAPageLeavesNothingOut(t *testing.T) {
+	var page cardreset.Page
+	var want []string
+	fill(t, reflect.ValueOf(&page).Elem(), "Page", &want)
+	if len(want) < 15 {
+		t.Fatalf("only %d members were filled, so the test shows nothing", len(want))
+	}
+	var all strings.Builder
+	for _, l := range page.Text() {
+		all.WriteString(l.Text + "\n")
+	}
+	for _, v := range want {
+		if !strings.Contains(all.String(), v) {
+			t.Errorf("the text leaves out %s:\n%s", v, all.String())
+		}
+	}
+	// What the lines of a real page carry beside their text: the place is in the text, and the answer makes the line stand out.
+	w := newWorld(t, plain(mine).threeKeys())
+	p := w.look().Page()
+	if len(p.Lines) != 3 || p.Unknown != 3 {
+		t.Fatalf("%+v", p)
+	}
+	text := p.Text()
+	for _, l := range p.Lines {
+		if !strings.Contains(l.Text, l.Place) || l.Answer != cardview.UnknownKey || !slices.Contains(text, cardreset.TextLine{Text: l.Text, Warning: true}) {
+			t.Errorf("the line %+v is not in the text as a warning", l)
+		}
+	}
+	if last := text[len(text)-2:]; !strings.HasSuffix(last[0].Text, p.Card) || !strings.HasSuffix(last[1].Text, p.SecondLine) {
+		t.Errorf("the page ends with %+v", last)
+	}
+}
+
+// fill gives every exported member of a value one of its own, and adds it to want. The place and the answer of a line have a
+// check of their own: [cardview.Line] says both in its text.
+func fill(t *testing.T, v reflect.Value, name string, want *[]string) {
+	t.Helper()
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := range v.NumField() {
+			f := v.Type().Field(i)
+			if !f.IsExported() || v.Type() == reflect.TypeFor[cardview.Line]() && (f.Name == "Place" || f.Name == "Answer") {
+				continue
+			}
+			fill(t, v.Field(i), name+"-"+f.Name, want)
+		}
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 2, 2))
+		for i := range 2 {
+			fill(t, v.Index(i), fmt.Sprintf("%s-%d", name, i), want)
+		}
+	case reflect.String:
+		v.SetString("<" + name + ">")
+		*want = append(*want, v.String())
+	case reflect.Int, reflect.Int64:
+		v.SetInt(int64(70001 + len(*want)))
+		*want = append(*want, strconv.FormatInt(v.Int(), 10))
+	default:
+		t.Fatalf("%s is a %s: say here how the text shows it", name, v.Kind())
+	}
 }

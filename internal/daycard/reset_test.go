@@ -273,7 +273,11 @@ func TestACutResetIsSeenAndCanOnlyBeFinished(t *testing.T) {
 					}
 					lines = len(c.Log())
 					r, seen = plugged(t, c.Transport())
-					got, err = r.Empty(t.Context(), seen)
+					finish := r.Empty
+					if seen.Unread {
+						finish = r.SwitchOn
+					}
+					got, err = finish(t.Context(), seen)
 					if err != nil || got.State != daycard.PartEmpty {
 						t.Fatalf("cut %d: the next run stops: %v, %+v", n, err, got)
 					}
@@ -749,24 +753,45 @@ func TestTheCardRefusesAStep(t *testing.T) {
 }
 
 // A card in operation refuses the read of its application identifier with 6985, at every opening. It looks switched off, and
-// its keys are there: nothing says that they are gone, and no try is sent.
+// its keys are there: nothing says that they are gone, it cannot be emptied, and to switch it on sends that one command. The
+// same with 6985 to the selection.
 func TestACardThatRefusesItsFirstRead(t *testing.T) {
-	c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
-	r, seen := plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
-		if b[1] == 0xCA && b[3] == 0x4F {
-			return []byte{0x69, 0x85}
+	for where, refuses := range map[string]func(b []byte) bool{
+		"the first read": func(b []byte) bool { return b[1] == 0xCA && b[3] == 0x4F },
+		"the selection":  func(b []byte) bool { return b[1] == 0xA4 && bytes.Contains(b, []byte{0xD2, 0x76}) },
+	} {
+		c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+		open := func() (*daycard.Reset, daycard.Part) {
+			return plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, pass func([]byte)) []byte {
+				if refuses(b) {
+					pass(b) // the card itself has the application selected
+					return []byte{0x69, 0x85}
+				}
+				return nil
+			}})
 		}
-		return nil
-	}})
-	got, err := r.Empty(t.Context(), seen)
-	if !errors.Is(err, daycard.ErrNotEmptied) || !slices.Equal(acts(c, 0), []string{switchOn}) || truth(c) != daycard.PartWorking {
-		t.Errorf("%v, sent %v", err, acts(c, 0))
-	}
-	for name, p := range map[string]daycard.Part{"before": seen, "after": got.Part} {
-		if p.State() != daycard.PartOff || !p.Unread || strings.Contains(p.State().String()+p.Words(), "gone") || !strings.Contains(p.Words(), "could not read") {
-			t.Errorf("%s: %q, %q", name, p.State(), p.Words())
+		r, seen := open()
+		got, err := r.Empty(t.Context(), seen)
+		if !errors.Is(err, daycard.ErrOnlySwitchOn) || got.Sent || len(acts(c, 0)) != 0 {
+			t.Errorf("%s: emptying: %v, sent %v", where, err, acts(c, 0))
+		}
+		must(t, r.Done())
+		r, seen = open()
+		got, err = r.SwitchOn(t.Context(), seen)
+		if !errors.Is(err, daycard.ErrStillOff) || !got.Sent || !slices.Equal(acts(c, 0), []string{switchOn}) || truth(c) != daycard.PartWorking {
+			t.Errorf("%s: %v, sent %v", where, err, acts(c, 0))
+		}
+		if again, err := r.SwitchOn(t.Context(), seen); !errors.Is(err, daycard.ErrEnded) || !reflect.DeepEqual(again, got) || len(acts(c, 0)) != 1 {
+			t.Errorf("%s: a second call: %v", where, err)
+		}
+		for name, p := range map[string]daycard.Part{"before": seen, "after": got.Part} {
+			if p.State() != daycard.PartOff || !p.Unread || strings.Contains(p.State().String()+p.Words(), "gone") || !strings.Contains(p.Words(), "could not read") {
+				t.Errorf("%s, %s: %q, %q", where, name, p.State(), p.Words())
+			}
 		}
 	}
+	var c *openpgpcardtest.Card
+	var r *daycard.Reset
 	// A card that says it in its own words, at the selection.
 	c = resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
 	c.SetTries(0, 0, 0)
@@ -777,6 +802,67 @@ func TestACardThatRefusesItsFirstRead(t *testing.T) {
 	c.Exchange([]byte{0x00, 0xE6, 0x00, 0x00})
 	if _, seen := plugged(t, c.Transport()); !seen.Off || seen.Unread || !strings.Contains(seen.Words(), "its keys are gone") {
 		t.Errorf("%q", seen.Words())
+	}
+}
+
+// A card that looked switched off for one moment shows its keys after it was switched on: the result has them, and nothing
+// calls the part empty. What is not switched off, what changed and what was stopped gets no command.
+func TestSwitchOn(t *testing.T) {
+	refusals := 0
+	card := func(first int) (*openpgpcardtest.Card, *daycard.Reset, daycard.Part) {
+		c := resettable(openpgpcardtest.Options{}, mgmtcardtest.Options{})
+		refusals = first
+		r, seen := plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
+			if b[1] == 0xCA && b[3] == 0x4F && refusals > 0 {
+				refusals--
+				return []byte{0x69, 0x85}
+			}
+			return nil
+		}})
+		return c, r, seen
+	}
+	c, r, seen := card(1)
+	got, err := r.SwitchOn(t.Context(), seen)
+	if err != nil || !seen.Unread || got.State != daycard.PartWorking || !got.Sent || got.Part.Keys[0].Fingerprint != oldFingerprint ||
+		!slices.Equal(acts(c, 0), []string{switchOn}) || truth(c) != daycard.PartWorking {
+		t.Errorf("%v, %+v, sent %v", err, got, acts(c, 0))
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, tc := range map[string]struct {
+		first int
+		ctx   context.Context
+		seen  func(daycard.Part) daycard.Part
+		err   error
+	}{
+		"in operation":      {0, t.Context(), func(p daycard.Part) daycard.Part { return p }, daycard.ErrNotOff},
+		"nothing was shown": {1, t.Context(), func(daycard.Part) daycard.Part { return daycard.Part{} }, daycard.ErrPartChanged},
+		"shown as off":      {1, t.Context(), func(p daycard.Part) daycard.Part { p.Unread = false; return p }, daycard.ErrPartChanged},
+		"stopped":           {1, ended, func(p daycard.Part) daycard.Part { return p }, daycard.ErrStoppedEarly},
+	} {
+		c, r, seen := card(tc.first)
+		if got, err := r.SwitchOn(tc.ctx, tc.seen(seen)); !errors.Is(err, tc.err) || got.Sent || len(acts(c, 0)) != 0 {
+			t.Errorf("%s: %v, sent %v", name, err, acts(c, 0))
+		}
+	}
+	// The card refuses the command, and it is not sent again.
+	c = resettable(openpgpcardtest.Options{OffAnswer: 0x6985}, mgmtcardtest.Options{})
+	c.SetTries(0, 0, 0)
+	c.PowerOn()
+	c.Exchange([]byte{0x00, 0xA4, 0x04, 0x00, 0x06, 0xD2, 0x76, 0x00, 0x01, 0x24, 0x01})
+	c.Exchange([]byte{0x00, 0xE6, 0x00, 0x00})
+	n := 0
+	r, seen = plugged(t, &judgedCard{Transport: c.Transport(), answer: func(b []byte, _ func([]byte)) []byte {
+		if b[1] == 0x44 {
+			n++
+			return []byte{0x69, 0x82}
+		}
+		return nil
+	}})
+	got, err = r.SwitchOn(t.Context(), seen)
+	var status *openpgpapp.StatusError
+	if !errors.As(err, &status) || got.State != daycard.PartOff || !got.Part.Unread || !got.Sent || n != 1 {
+		t.Errorf("%v, %+v, sent %d times", err, got, n)
 	}
 }
 

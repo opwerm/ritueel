@@ -55,9 +55,9 @@ const (
 
 // resetList is the list of the commands that a [ResetSession] may ever send. It holds the reads that say which card it is
 // and what the application holds, and four commands that change the card. Each of the four is marked permanent, so
-// that send refuses it and sendPermanent alone sends it, and has one method: [ResetSession.SpendTry] for the first two and
-// [ResetSession.Renew] for the others. There is no row that takes a PIN of a person, uses a key or writes an object, and
-// none that names the key that attests.
+// that send refuses it and sendPermanent alone sends it: [ResetSession.SpendTry] sends the first two, [ResetSession.Renew]
+// the others, and [ResetSession.SwitchOn] the last one alone. There is no row that takes a PIN of a person, uses a key or
+// writes an object, and none that names the key that attests.
 var resetList = []commandSpec{
 	sameRow(nameSelectApplication),
 	{
@@ -105,10 +105,15 @@ func sameRow(name string) commandSpec {
 	panic("openpgpapp: no read with this name: " + name)
 }
 
-// saysOff reports whether the answer to the selection says that the application is switched off: 6285 (section 7.2.16),
-// and 6985, which the maker's library reads in the same way. An activation that is sent to an application in operation
-// changes nothing (section 7.2.17), so a card that means something else by 6985 loses nothing.
-func saysOff(st apdu.Status) bool { return st == 0x6285 || st == 0x6985 }
+// switchedOff is the one answer to the selection that says in words of the specification that the application is switched
+// off (section 7.2.16).
+const switchedOff apdu.Status = 0x6285
+
+// saysOff reports whether the answer to the selection is that of an application that is switched off: [switchedOff], and
+// 6985, which the maker's library reads in the same way. 6985 is "conditions of use not satisfied", a word with other
+// meanings too, so it counts as a guess ([ResetSession.OffByRead]). An activation that is sent to an application in
+// operation changes nothing (section 7.2.17), so a card that means something else by 6985 loses nothing.
+func saysOff(st apdu.Status) bool { return st == switchedOff || st == 0x6985 }
 
 // offAtFirstRead takes the answer 6985 to the first read after a selection that succeeded, that of the application
 // identifier, as "switched off": so the maker's open applet answers. No other word and no other read counts, and only the
@@ -135,6 +140,12 @@ var (
 	ErrNotBlocked = errors.New("openpgpapp: a PIN has tries left, and the application is switched off only when both have none")
 	// ErrSwitchedOff marks a read of an application that is switched off. Nothing was sent.
 	ErrSwitchedOff = errors.New("openpgpapp: the application is switched off")
+	// ErrNotOff marks a [ResetSession.SwitchOn] of an application that does not say that it is switched off. Nothing was
+	// sent.
+	ErrNotOff = errors.New("openpgpapp: the application does not say that it is switched off")
+	// ErrOffByRead marks a [ResetSession.Renew] of an application that only answers as if it is switched off. Nothing was
+	// sent: [ResetSession.SwitchOn] is the act for it.
+	ErrOffByRead = errors.New("openpgpapp: the application only answers as if it is switched off")
 )
 
 // ResetSession is a session that can empty the OpenPGP application of one card, and nothing else beyond the reads. Make it
@@ -199,9 +210,9 @@ func (r *ResetSession) Off() bool {
 	return r.s.off && r.s.usable() == nil
 }
 
-// OffByRead reports whether [ResetSession.Off] rests on a guess: the card took the selection and refused the first read after
-// it. So an older applet answers when it is switched off, and it is not proven that nothing else does: whether the keys are
-// still there could not be read.
+// OffByRead reports whether [ResetSession.Off] rests on a guess: the card answered 6985 to the selection, or took the
+// selection and answered 6985 to the first read after it. So older applets answer when they are switched off, and it is not
+// proven that nothing else does: whether the keys are still there could not be read.
 func (r *ResetSession) OffByRead() bool {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
@@ -364,11 +375,12 @@ func (r *ResetSession) TryAnswer() uint16 {
 	return r.answer
 }
 
-// Renew switches the application off and on again, which deletes every key and every object of it for ever. When it is
-// switched off already, it is only switched on. Nothing is sent between the two commands.
+// Renew switches the application off and on again, which deletes every key and every object of it for ever. When the card
+// says that it is switched off already, it is only switched on. Nothing is sent between the two commands.
 //
 // The two counters are read first, and with a try left the error is [ErrNotBlocked] and nothing is deleted. So a
-// verified Admin PIN, which the specification takes too, is no way in.
+// verified Admin PIN, which the specification takes too, is no way in. With [ResetSession.OffByRead] the error is
+// [ErrOffByRead].
 //
 // After an error that is a [*StatusError] the card answered, and [ResetSession.Off] says which of the two steps stopped.
 // After a [*LostError] nobody knows: the card is opened again. After success the session has nothing selected until
@@ -376,6 +388,9 @@ func (r *ResetSession) TryAnswer() uint16 {
 func (r *ResetSession) Renew() error {
 	r.s.op.Lock()
 	defer r.s.op.Unlock()
+	if r.OffByRead() {
+		return ErrOffByRead
+	}
 	if !r.Off() {
 		t, err := r.s.PINTries()
 		if err != nil {
@@ -390,6 +405,21 @@ func (r *ResetSession) Renew() error {
 	}
 	_, err := r.s.sendPermanent(apdu.Command{INS: 0x44})
 	return after(err, "the application is empty, or still switched off")
+}
+
+// SwitchOn switches an application on that is switched off, and does nothing else: it sends ACTIVATE FILE once, and no try of
+// a PIN and no termination. In operation that command changes nothing by the specification (section 7.2.17); that a YubiKey
+// holds to it is not proven. While [ResetSession.Off] is false the error is [ErrNotOff], and nothing is sent.
+//
+// After success the session has nothing selected until [ResetSession.Reopen], which says what the application holds.
+func (r *ResetSession) SwitchOn() error {
+	r.s.op.Lock()
+	defer r.s.op.Unlock()
+	if !r.Off() {
+		return ErrNotOff
+	}
+	_, err := r.s.sendPermanent(apdu.Command{INS: 0x44})
+	return after(err, "the application is on, or still switched off")
 }
 
 // Reopen takes the power from the card and opens it again on the same transport, which stays held: the application is

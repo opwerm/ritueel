@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/daycard"
@@ -19,12 +20,15 @@ type heldPart interface {
 	facts(c *cardview.Card) bool
 	// judge gives the refusals that only the part itself knows. It sends nothing.
 	judge() []cardview.Refusal
-	// show fills in the state of the part.
-	show(p *Page)
+	// deletes reports whether the act deletes anything. It is false for a part that is only switched on, and then no number
+	// in a card file goes up.
+	deletes() bool
+	// show fills in the act and the state of the part. files are the card files that are ahead of every locked PIN.
+	show(p *Page, files []ahead)
 	// read is everything that was read, for the digest.
 	read() any
-	// empty deletes the part, when it is still as it was read, and reads it again.
-	empty(ctx context.Context) ended
+	// act does the act of the page, when the part is still as it was read, and reads it again.
+	act(ctx context.Context) ended
 	close()
 }
 
@@ -32,8 +36,10 @@ type heldPart interface {
 type ended struct {
 	outcome Outcome
 	words   string
-	// refusal is nil when the part was emptied and nothing is wrong with it.
-	refusal *cardview.Refusal
+	// refusal is why, nil when the act was done and nothing is wrong with the part.
+	refusal []cardview.Refusal
+	// noKey is true when the part was read again after the last command and holds no key.
+	noKey bool
 }
 
 // built reports whether this version empties the part.
@@ -44,11 +50,7 @@ func (o Options) hold() (heldPart, *Error) {
 	if !built(o.Part) { // nothing else may come here; a part that is added needs its own way
 		return nil, refused(refuseNotBuilt)
 	}
-	open := o.OpenGPG
-	if open == nil {
-		open = openUSB
-	}
-	info, s, err := open(o.Port, o.Serial)
+	info, s, err := o.openGPG()
 	if err != nil {
 		switch {
 		case errors.Is(err, openpgpapp.ErrWrongSerial):
@@ -121,7 +123,8 @@ func said(yes, whole bool) cardview.Tri {
 }
 
 // places are the three key places. A part that said itself that it is switched off holds no key any more: the switching off
-// deleted them. One that only answers so gives three keys that it does not show, so that nobody calls them gone.
+// deleted them. One that only answers so gives three keys that it does not show, so that nobody calls them gone, and a key in
+// use that the records place on this card still refuses it.
 func (g *gpg) places() []cardview.Place {
 	var slots [3]openpgpapp.KeySlot
 	publics := map[openpgpapp.Slot]openpgpapp.PublicKey{}
@@ -163,42 +166,87 @@ func (g *gpg) judge() []cardview.Refusal {
 const (
 	deletesGPG = "Everything in the GPG part is deleted for ever: the keys, and every other entry, also those that ritueel does not show. " +
 		"The card gives no copy of a key. The PIV part and the passkeys stay."
-	switchesOn = "Only the last step is left: the GPG part is switched on again. The PIV part and the passkeys stay."
+	lastStep = "Only the last step is left: the GPG part is switched on again. The PIV part and the passkeys stay."
+
+	actEmpty    = "Empty the GPG part of this card."
+	actFinish   = "Finish the emptying of the GPG part of this card."
+	actSwitchOn = "Switch the GPG part on again."
+	onlyOn      = "This deletes nothing. ritueel could not read whether keys are there. The PIV part and the passkeys stay as they are."
+	makersPINs  = "After a reset its PINs are those of the maker; the card itself does not say so. "
 )
 
-func (g *gpg) show(p *Page) {
-	p.State, p.Deletes = sentence(g.seen.Words()), deletesGPG
-	if !g.seen.Off {
-		return
+// deletes: a part that only answers as if it is switched off gets another act, because nobody can say which keys a yes to
+// its deletion would be for.
+func (g *gpg) deletes() bool { return !g.seen.Unread }
+
+func (g *gpg) show(p *Page, files []ahead) {
+	p.State = sentence(g.seen.Words())
+	switch {
+	case g.seen.Unread:
+		p.Act, p.Deletes = actSwitchOn, onlyOn
+		// The verdict counted three unknown keys, and refused the card when a record places a key in use on it. What is left
+		// of it is about a deletion, and there is none.
+		p.Lines, p.Summary, p.Notes, p.Unknown, p.SecondLine = nil, "", nil, 0, ""
+	case g.seen.Off:
+		p.Act, p.Deletes, p.Summary = actFinish, lastStep, ""
+	default:
+		p.Act, p.Deletes = actEmpty, deletesGPG
 	}
-	// A part that does not answer is not called empty.
-	p.Deletes, p.Summary = switchesOn, ""
-	if g.seen.Unread {
-		for i := range p.Lines {
-			p.Lines[i].Answer = cardview.CouldNotSee
-			p.Lines[i].Text = "Place " + p.Lines[i].Place + ": ritueel could not read whether a key is there. It counts as a key that ritueel does not know."
+	// With an Admin PIN that still has tries the locked one can be the right one. After an emptying there is no such doubt: the
+	// part holds no key then.
+	if s := g.seen.State(); s == daycard.PartWorking || s == daycard.PartUserBlocked {
+		for _, f := range files {
+			p.Notes = append(slices.Clip(p.Notes), f.note())
 		}
 	}
 }
 
-func (g *gpg) empty(ctx context.Context) ended {
+func (g *gpg) act(ctx context.Context) ended {
+	if !g.deletes() {
+		return g.switchOn(ctx)
+	}
 	r, err := g.work.Empty(ctx, g.seen)
 	// Only the last reading counts, whatever the error says.
 	switch {
-	case !r.Sent && errors.Is(err, daycard.ErrPartChanged):
-		return ended{OutcomeNothingSent, "Nothing was deleted.", &refuseChanged}
 	case !r.Sent:
-		return ended{OutcomeNothingSent, "Nothing was deleted.", &refuseNotRead}
+		return notSent(err)
 	case r.State == daycard.PartEmpty:
-		out := ended{outcome: OutcomeEmpty, words: "The GPG part is empty. ritueel read it again: no place holds a key. " +
-			"After a reset its PINs are those of the maker; the card itself does not say so. " +
+		out := ended{outcome: OutcomeEmpty, noKey: true, words: "The GPG part is empty. ritueel read it again: no place holds a key. " + makersPINs +
 			"The PIV part and the passkeys of this card were not emptied."}
 		if r.Factory == daycard.FactoryChanged || !g.seen.Off && !bytes.Equal(g.seen.FactoryCertificate, r.Part.FactoryCertificate) {
-			out.refusal = &refuseMakerKey
+			out.refusal = []cardview.Refusal{refuseMakerKey}
 		}
 		return out
 	case r.State == daycard.PartUnknown:
-		return ended{OutcomeNotKnown, "ritueel does not know how far it came. The keys of the GPG part may be there, and may be gone.", &refuseUnfinished}
+		return ended{outcome: OutcomeNotKnown, words: "ritueel does not know how far it came. The keys of the GPG part may be there, and may be gone.",
+			refusal: []cardview.Refusal{refuseUnfinished}}
 	}
-	return ended{OutcomeUnfinished, "The GPG part is not emptied to the end. " + sentence(r.Part.Words()), &refuseUnfinished}
+	return ended{outcome: OutcomeUnfinished, words: "The GPG part is not emptied to the end. " + sentence(r.Part.Words()),
+		refusal: []cardview.Refusal{refuseUnfinished}}
+}
+
+// switchOn does the act that deletes nothing, by a method that has no other command down to the card.
+func (g *gpg) switchOn(ctx context.Context) ended {
+	r, err := g.work.SwitchOn(ctx, g.seen)
+	switch {
+	case !r.Sent:
+		return notSent(err)
+	case r.State == daycard.PartUnknown:
+		return ended{outcome: OutcomeNotKnown, words: "ritueel sent the command that switches the GPG part on, which deletes nothing, and could not read the card after it.",
+			refusal: []cardview.Refusal{refuseSwitchOn}}
+	case r.State == daycard.PartOff:
+		return ended{outcome: OutcomeUnfinished, words: "ritueel deleted nothing. " + sentence(r.Part.Words()), refusal: []cardview.Refusal{refuseSwitchOn}}
+	case r.State == daycard.PartEmpty:
+		return ended{outcome: OutcomeSwitchedOn, noKey: true, words: "The GPG part is on again. ritueel read it: no place holds a key. " + makersPINs + "ritueel deleted nothing now."}
+	}
+	return ended{outcome: OutcomeSwitchedOn, words: "The GPG part is on again, and ritueel deleted nothing. " + sentence(r.Part.Words()) +
+		" Look at this page again: it shows the places now."}
+}
+
+func notSent(err error) ended {
+	why := refuseNotRead
+	if errors.Is(err, daycard.ErrPartChanged) {
+		why = refuseChanged
+	}
+	return ended{outcome: OutcomeNothingSent, refusal: []cardview.Refusal{why}}
 }

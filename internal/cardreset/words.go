@@ -125,6 +125,11 @@ var (
 		Words:  "ritueel began to empty the GPG part and did not see the end.",
 		WayOut: "Take the card out, put it back in and look at this page again. It says where the card stands. Then finish with a new yes, or leave the card as it is.",
 	}
+	refuseSwitchOn = cardview.Refusal{
+		Reason: cardview.ReasonNotReadable,
+		Words:  "ritueel sent the command that switches the GPG part on, and still cannot read the part.",
+		WayOut: "Take the card out, put it back in and look at this page again. When it says the same, ritueel cannot read this card. The tool of the card maker may.",
+	}
 	refuseMakerKey = cardview.Refusal{
 		Reason: ReasonMakerKey,
 		Words:  "The GPG part is empty, and the card now shows another certificate of its maker than before.",

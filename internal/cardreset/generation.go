@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,68 +24,99 @@ import (
 // reset that PIN is wrong.
 type raise struct {
 	Owner, Folder, Name string
-	// Old and New are the whole file.
+	// Old and New are the whole file, and From and To the two numbers.
 	Old, New []byte
+	From, To int64
 }
 
-func (r raise) path() string { return wanted.CardsDir + "/" + r.Name + ".yaml" }
+func (r raise) path() string { return cardFileName(r.Name) }
 
-// raises finds the card files that have to change. It writes nothing. An error means that it is not known of some folder.
-func raises(ctx context.Context, folders []cardfacts.Place, serial uint32) ([]raise, error) {
-	var out []raise
+// cardFileName is the card file of a name in its folder.
+func cardFileName(name string) string { return wanted.CardsDir + "/" + name + ".yaml" }
+
+// ahead is a card file whose number is above every locked Admin PIN of the card already. A person raised it, or an earlier
+// run that was cut: nobody can tell which.
+type ahead struct {
+	Owner, Folder, Name string
+	// Number is what the file says, and Sealed the highest number of a locked file.
+	Number, Sealed int64
+}
+
+// found is what the card files of one card say.
+type found struct {
+	raises []raise
+	ahead  []ahead
+}
+
+// cardFilesOf finds the card files that have to change, and those that are ahead. It writes nothing. An error means that it
+// is not known of some folder.
+func cardFilesOf(ctx context.Context, folders []cardfacts.Place, serial uint32) (found, error) {
+	var out found
 	for _, f := range folders {
-		found, err := raisesIn(ctx, f, strconv.FormatUint(uint64(serial), 10))
-		if err != nil {
-			return nil, err
+		if err := out.in(ctx, f, strconv.FormatUint(uint64(serial), 10)); err != nil {
+			return found{}, err
 		}
-		out = append(out, found...)
 	}
 	return out, nil
 }
 
-func raisesIn(ctx context.Context, f cardfacts.Place, serial string) ([]raise, error) {
+// in adds what one folder has.
+func (out *found) in(ctx context.Context, f cardfacts.Place, serial string) error {
 	fsys, err := fsx.OpenFS(f.Path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = fsys.Close() }() // it was opened to read only
 	names, err := wanted.ListCardNames(fsys)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []raise
 	var facts *personalstate.Facts
 	for _, name := range names {
 		c, err := wanted.LoadCard(fsys, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if c.SerialKey() != serial || !holdsAdminPIN(c) {
 			continue
 		}
 		if facts == nil {
 			if facts, err = factsOf(ctx, fsys); err != nil {
-				// A folder whose history has no such facts, and that holds no locked file of the card, sends no PIN.
+				// A folder whose history has no such facts, and that holds no locked file of the card, sends no PIN. With
+				// such a file nobody comes this far: the check of the history calls a file that no record explains
+				// "sealed-unlisted", so the folder cannot be read and package cardview refused the card before. The
+				// question is asked all the same, because this package does not rest on that.
 				if sealed, listed := holdsSealed(fsys, c.Name); ctx.Err() == nil && listed && !sealed {
 					facts = nil
 					continue
 				}
-				return nil, err
+				return err
 			}
 		}
-		highest := highestSealed(facts.SealedOf(c.Name, c.Serial))
-		// With no set-up there is no PIN to give up. A number above every set-up asks for a new one already: a person wrote
-		// it, or an earlier run that was cut.
-		if highest == 0 || int64(c.AdminPINGeneration) > highest {
+		highest, now := highestSealed(facts.SealedOf(c.Name, c.Serial)), int64(c.AdminPINGeneration)
+		if highest == 0 {
+			continue // with no set-up there is no PIN to give up
+		}
+		if now > highest { // the file asks for a new PIN already
+			out.ahead = append(out.ahead, ahead{Owner: f.Owner, Folder: f.Path, Name: c.Name, Number: now, Sealed: highest})
 			continue
 		}
 		text, err := withGeneration(c, highest+1)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, raise{Owner: f.Owner, Folder: f.Path, Name: c.Name, Old: bytes.Clone(c.File.Data), New: text})
+		out.raises = append(out.raises, raise{Owner: f.Owner, Folder: f.Path, Name: c.Name,
+			Old: bytes.Clone(c.File.Data), New: text, From: now, To: highest + 1})
 	}
-	return out, nil
+	return nil
+}
+
+// note is for the page of a card whose Admin PIN is still the one of before, as far as the card says.
+func (a ahead) note() string {
+	file := CardFile{Owner: a.Owner, Folder: a.Folder, Card: a.Name}
+	return fmt.Sprintf("%s asks for a new Admin PIN: it says admin_pin_generation: %d, and the newest locked Admin PIN there has the number %d. "+
+		"If you did not write that, an emptying of this card was cut before it began. If you do not go on with it, write %d there again.",
+		file.where(), a.Number, a.Sealed, a.Sealed)
 }
 
 // holdsAdminPIN reports whether a set-up of the Admin PIN is for this kind of card. The member has another meaning for a
@@ -219,6 +251,49 @@ func (r raise) write(w *fsx.Writer) error {
 		return errGeneration
 	}
 	return nil
+}
+
+// takeBack writes the old file again, under the same lock. A file that has the old text already is left as it is, and one
+// that somebody changed since is an error.
+func (r raise) takeBack(w *fsx.Writer) error {
+	if now, err := fsx.ReadFile(w.FS, r.path()); err == nil && bytes.Equal(now, r.Old) {
+		return nil
+	}
+	r.Old, r.New = r.New, r.Old
+	return r.write(w)
+}
+
+// raised are the card files that were changed, each with the writer of its folder.
+type raised struct {
+	list []raise
+	in   []*fsx.Writer
+}
+
+// write changes one card file. The list can hold one folder under two paths, and its file is changed once. A file whose
+// change failed in the middle is kept too, because it can have the new text.
+func (d *raised) write(r raise, w *fsx.Writer) error {
+	if w == nil {
+		return errGeneration
+	}
+	for i, o := range d.list {
+		if d.in[i] == w && o.Name == r.Name {
+			return nil
+		}
+	}
+	d.list, d.in = append(d.list, r), append(d.in, w)
+	return r.write(w)
+}
+
+// takeBack writes every old file again, the last one first, and returns those for which that failed.
+func (d *raised) takeBack() []raise {
+	var left []raise
+	for i := len(d.list) - 1; i >= 0; i-- {
+		if d.list[i].takeBack(d.in[i]) != nil {
+			left = append(left, d.list[i])
+		}
+	}
+	slices.Reverse(left)
+	return left
 }
 
 // locks are the folders that are held.

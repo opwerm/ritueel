@@ -28,7 +28,9 @@
 //
 //   - [Read] takes no lock, so a ceremony can start after it. Just before a reset the page locks every folder
 //     ([fsx.OpenLocked]), calls [Read] and [cardview.Of] again with a new read of the card, and goes on only when the
-//     answer is the same. It holds the locks until the reset is done.
+//     answer is the same. It holds the locks until the reset is done. The lists have no lock, so it calls [Read] once more
+//     when everything else is done, just before the first command that changes the card. Package cardreset does all this.
+//   - [Result.NeverEmpty] is asked beside the verdict. It comes from the same reading of the list as the names.
 //   - The page shows [Result.NotRead], with the owner, the folder and the reason, beside a refusal. The words of the
 //     refusal name no folder.
 //   - To take a folder off the list is not enough when it lies in the default place: [Read] reads that place too, so a

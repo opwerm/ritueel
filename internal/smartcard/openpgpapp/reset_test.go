@@ -198,7 +198,7 @@ func TestAResetSessionSendsNothingElse(t *testing.T) {
 
 var applicationIDForTest = []byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01}
 
-// In the source, sendPermanent is used by three methods, and the table of the reset is given to a session in one place.
+// In the source, sendPermanent is used by four methods, and the table of the reset is given to a session in one place.
 func TestWhoUsesTheWayToTheReset(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -229,7 +229,7 @@ func TestWhoUsesTheWayToTheReset(t *testing.T) {
 		}
 	}
 	for name, want := range map[string][]string{
-		"sendPermanent": {"Renew", "SetTouch", "SpendTry"}, "resetList": {"OpenReset"}, "renews": {"OpenReset", "exchange", "offAtFirstRead"},
+		"sendPermanent": {"Renew", "SetTouch", "SpendTry", "SwitchOn"}, "resetList": {"OpenReset"}, "renews": {"OpenReset", "exchange", "offAtFirstRead"},
 	} {
 		slices.Sort(uses[name])
 		if !slices.Equal(uses[name], want) {
@@ -370,11 +370,32 @@ func TestASwitchedOffApplication(t *testing.T) {
 		if len(c.Log()) != n {
 			t.Errorf("sent: %v", tail(c, n))
 		}
-		if err := r.Renew(); err != nil || !slices.Equal(tail(c, n), []string{"00440000 Lc 0: 9000"}) {
+		// Only 6285 is the card's own word. After the two others a renewal is refused, because nobody read the keys, and the
+		// application can only be switched on.
+		guess := word != 0x6285
+		if r.OffByRead() != guess {
+			t.Errorf("%04X: a guess %v", word, r.OffByRead())
+		}
+		act := r.Renew
+		if guess {
+			if err := r.Renew(); !errors.Is(err, ErrOffByRead) || len(c.Log()) != n {
+				t.Errorf("%04X: %v, sent %v", word, err, tail(c, n))
+			}
+			act = r.SwitchOn
+		}
+		if err := act(); err != nil || !slices.Equal(tail(c, n), []string{"00440000 Lc 0: 9000"}) {
 			t.Errorf("%v: %v", err, tail(c, n))
+		}
+		if err := r.SwitchOn(); !errors.Is(err, ErrNotOff) || len(tail(c, n)) != 1 {
+			t.Errorf("a second time: %v, %v", err, tail(c, n))
 		}
 		if err := r.Reopen(); err != nil || r.Off() || r.Identity().Serial != 1 {
 			t.Error(err)
+		}
+		// The termination of this session is no guess, whatever the card answered before.
+		c.SetTries(0, 0, 0)
+		if err := r.s.terminateForTest(); err != nil || !r.Off() || r.OffByRead() {
+			t.Errorf("%04X: after a termination: %v, off %v, a guess %v", word, err, r.Off(), r.OffByRead())
 		}
 	}
 	// Another word is no switched-off application.
@@ -382,6 +403,38 @@ func TestASwitchedOffApplication(t *testing.T) {
 		q := &qaTransport{script: []qaStep{qaWord(word)}}
 		if r, err := OpenReset(q, 1, 1, Options{}); err == nil || r != nil || q.closed != 1 {
 			t.Errorf("%04X: %v", word, err)
+		}
+	}
+}
+
+// An application in operation is not switched on, in any state of its PINs, and one that is switched off gets that one
+// command: after the termination of the same session, and with the card's own word, too.
+func TestSwitchOnSendsOneCommandAndOnlyWhenItIsOff(t *testing.T) {
+	c := resetCard(openpgpcardtest.Options{})
+	r := openReset(t, c.Transport())
+	for _, tries := range [][3]byte{{3, 0, 3}, {3, 0, 0}, {0, 0, 0}} {
+		c.SetTries(tries[0], tries[1], tries[2])
+		n := len(c.Log())
+		if err := r.SwitchOn(); !errors.Is(err, ErrNotOff) || len(c.Log()) != n {
+			t.Errorf("%v: %v, sent %v", tries, err, tail(c, n))
+		}
+	}
+	if err := r.s.terminateForTest(); err != nil || r.OffByRead() {
+		t.Fatalf("%v, a guess %v", err, r.OffByRead())
+	}
+	n := len(c.Log())
+	if err := r.SwitchOn(); err != nil || !slices.Equal(tail(c, n), []string{"00440000 Lc 0: 9000"}) {
+		t.Errorf("%v, sent %v", err, tail(c, n))
+	}
+	// The card refuses it, or the answer is lost: an error each time, and nothing is sent again.
+	for name, last := range map[string]qaStep{"refused": qaWord(0x6982), "lost": {err: errors.New("lost")}} {
+		q := &qaTransport{script: []qaStep{qaWord(0x6985), last}}
+		r, err := OpenReset(q, 1, 1, Options{})
+		if err != nil || !r.OffByRead() {
+			t.Fatal(err)
+		}
+		if err := r.SwitchOn(); err == nil || q.calls() != 2 || r.Off() != (name == "refused") {
+			t.Errorf("%s: %v, %d commands, off %v", name, err, q.calls(), r.Off())
 		}
 	}
 }

@@ -593,9 +593,35 @@ func TestTheList(t *testing.T) {
 		r := cardfacts.Read(context.Background(), w.home, "", card(t, spare))
 		refused(t, name, cardview.Of(r.Input), cardview.ReasonRecords)
 		says(t, r, w.store.ListPath())
+		if r.NeverEmpty != cardview.Unknown {
+			t.Errorf("%s: the mark is %v, and nobody read it", name, r.NeverEmpty)
+		}
 	}
 	r := cardfacts.Read(context.Background(), "not-a-whole-path", "", card(t, spare))
 	refused(t, "no home folder", cardview.Of(r.Input), cardview.ReasonRecords)
+	if r.NeverEmpty != cardview.Unknown {
+		t.Errorf("no home folder: the mark is %v", r.NeverEmpty)
+	}
+}
+
+// The mark "never empty this card" is No only when the list of the person and that of the practice were read, and a practice
+// that never was has no mark.
+func TestTheMarkIsKnownOnlyFromListsThatWereRead(t *testing.T) {
+	w := newWorld(t)
+	w.ok(w.store.Save(w.list))
+	if r := cardfacts.Read(context.Background(), w.home, "", card(t, spare)); r.NeverEmpty != cardview.No {
+		t.Errorf("the mark is %v", r.NeverEmpty)
+	}
+	practice, err := owners.OpenPractice(w.home, "")
+	w.ok(err)
+	w.ok(practice.Save(&owners.List{}))
+	if r := cardfacts.Read(context.Background(), w.home, "", card(t, spare)); r.NeverEmpty != cardview.No {
+		t.Errorf("with a practice the mark is %v", r.NeverEmpty)
+	}
+	w.ok(os.WriteFile(practice.ListPath(), []byte("{"), 0o600))
+	if r := cardfacts.Read(context.Background(), w.home, "", card(t, spare)); r.NeverEmpty != cardview.Unknown {
+		t.Errorf("with a broken practice list the mark is %v", r.NeverEmpty)
+	}
 }
 
 // A folder in the default place that the list does not name is read too, and so are the keys of a practice.
