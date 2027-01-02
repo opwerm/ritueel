@@ -17,6 +17,10 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
 )
 
+// loadedFingerprint is the same for the key that the trial loads. That key is known by its public key, which is the same on
+// every card, and not by this.
+var loadedFingerprint = [20]byte([]byte("ritueel-test-dec-002"))
+
 // The first trial of the reset on a real card, up to the point where both PINs are blocked. It never switches the GPG part
 // off or on: no step of this file sends TERMINATE DF or ACTIVATE FILE. A person runs it by hand, one step at a time and in
 // this order, on a spare test card with nothing of value on it, and stops at the first surprise:

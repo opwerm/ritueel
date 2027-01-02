@@ -151,7 +151,7 @@ func TestByHandALostAnswerIsAlwaysUnknown(t *testing.T) {
 				wantError(t, err, ErrChangeUnknown, Unknown, true, -1)
 				noHandSecretInText(t, err)
 				for _, hint := range hints {
-					if errors.Is(err, hint) != (hint == tc.hint) {
+					if errors.Is(err, hint) != errors.Is(hint, tc.hint) {
 						t.Errorf("the hint %v: %v", hint, err)
 					}
 				}

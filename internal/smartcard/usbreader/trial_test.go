@@ -23,10 +23,6 @@ var testFingerprints = [3][20]byte{
 	[20]byte([]byte("ritueel-test-aut-001")),
 }
 
-// loadedFingerprint is the same for the key that the trial loads. That key is known by its public key, which is the same on
-// every card, and not by this.
-var loadedFingerprint = [20]byte([]byte("ritueel-test-dec-002"))
-
 // loadedKey is the X25519 private key that the trial loads into the decryption place. Everybody can compute it, so it
 // protects nothing.
 func loadedKey() [sha256.Size]byte {

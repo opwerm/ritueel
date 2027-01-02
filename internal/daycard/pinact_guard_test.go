@@ -293,7 +293,7 @@ func TestACardThatMayStayVerifiedIsSaidSo(t *testing.T) {
 		c = h.card(3)
 		d, _ = byHand(t, c, new(daycard.PINMemory), tamper(0xCA, 0xC4, 3, func(func() ([]byte, error)) ([]byte, error) { return nil, errCut }))
 		r, err = h.test(d, h.right)
-		if sign, _, admin := c.Verified(); err != nil || r.After != -1 || !r.TakeOut || !(sign || admin) {
+		if sign, _, admin := c.Verified(); err != nil || r.After != -1 || !r.TakeOut || !sign && !admin {
 			t.Errorf("%s, the last read: %+v, %v", h.name, r, err)
 		}
 	}

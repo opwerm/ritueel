@@ -15,7 +15,7 @@ func TestTheYesToADeletionSaysSoAndTakesNoPaste(t *testing.T) {
 	take(t, s.shown)
 	body := s.last()
 	cancel()
-	take(t, ended)
+	_ = take(t, ended)
 	for _, want := range []string{"Nothing is deleted yet.", `<li class="warn"><strong>Warning:</strong> It is lost.</li>`, "<li>Nothing else.</li>", "data-nopaste"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not have %q", want)

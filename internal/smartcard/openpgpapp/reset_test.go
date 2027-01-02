@@ -706,7 +706,7 @@ func TestARefusedStepOfTheReset(t *testing.T) {
 	}
 	// A lost answer: the session is dead and says nothing, not even that it is off.
 	for lost := 1; lost <= 2; lost++ {
-		script := append([]qaStep{blocked, qaOK()}[:lost:lost], qaStep{err: errors.New("lost")})
+		script := slices.Concat([]qaStep{blocked, qaOK()}[:lost], []qaStep{{err: errors.New("lost")}})
 		q := &qaTransport{script: script}
 		r := &ResetSession{s: qaSession(t, q, Options{}, resetList), want: 1}
 		err := r.Renew()
