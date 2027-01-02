@@ -43,6 +43,15 @@ describe('the page of one card', () => {
     expect(text).toContain('Never empty this card');
   });
 
+  it('asks for a name of a card without one, and of no other', async () => {
+    const { view, id } = await after('card-page');
+    expect(page(view, id)).not.toContain('Give it a name');
+    const shown = view.cardPage as CardPage;
+    const unnamed: View = { ...view, cards: view.cards.map((c) => (c.id === id ? { ...c, name: '' } : c)), cardPage: { ...shown, name: '', nameable: true } };
+    expect(page(unnamed, id)).toContain('Give it a name');
+    expect(drawn(unnamed, <OnCardPage rest={[id]} />)).toContain('<input');
+  });
+
   it('offers no emptying of a marked card', async () => {
     const { view, id } = await after('card-page', 'card-mark');
     const text = page(view, id);

@@ -14,7 +14,7 @@ const NO_DELETE = 'In ritueel you type the name of the card on the next page now
 const NO_PIN = 'In ritueel you type the PIN on a page of its own now. “Try it” asks for none.';
 
 function pageOf(card: MadeCard, marked: boolean): CardPage {
-  const page: CardPage = { id: card.id, name: card.name, number: card.number, why: [], about: [], parts: [], pins: [], ask: [], markable: true, marked };
+  const page: CardPage = { id: card.id, name: card.name, number: card.number, why: [], about: [], parts: [], pins: [], ask: [], markable: true, marked, nameable: !card.name };
   if (!card.plugged) return { ...page, why: ['Plug the card in to see what is on it.'] };
   const root = card.role === 'root';
   const pin = root ? ('piv' as const) : ('gpg' as const);
@@ -55,6 +55,11 @@ const said = (words: string) => ({ said: { words, why: [] } });
 export const cards: TryPart = {
   acts: {
     'card-page': (m, { card }) => show(m, card),
+    'card-name': (m, { card, name }) => {
+      const made = m.world.cards.find((c) => c.id === card);
+      if (made && !made.name && name && !m.world.cards.some((c) => c.name === name)) made.name = name;
+      show(m, card);
+    },
     'card-mark': (m, { card }) => {
       const state = m.world.areas.cards;
       if (!state.marked.includes(card)) state.marked.push(card);

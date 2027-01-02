@@ -77,7 +77,7 @@ type memory struct {
 func (m *memory) Read() (Book, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	b := Book{Cards: slices.Clone(m.book.Cards), Looks: maps.Clone(m.book.Looks), NeverEmpty: maps.Clone(m.book.NeverEmpty)}
+	b := Book{Cards: slices.Clone(m.book.Cards), Looks: maps.Clone(m.book.Looks), NeverEmpty: maps.Clone(m.book.NeverEmpty), BuiltAgain: m.book.BuiltAgain}
 	for _, o := range m.book.Owners {
 		o.Bundles = slices.Clone(o.Bundles)
 		b.Owners = append(b.Owners, o)
@@ -147,6 +147,16 @@ func (m *memory) KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role s
 		delete(marks, serial)
 	}
 	m.book.NeverEmpty = marks
+	return nil
+}
+
+func (m *memory) NameCard(serial openpgpapp.Serial, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.book.Cards, func(c KnownCard) bool { return c.Name == name || c.Serial == serial }) {
+		return ErrNameTaken
+	}
+	m.book.Cards = append(slices.Clone(m.book.Cards), KnownCard{Serial: serial, Name: name, Role: RoleNew})
 	return nil
 }
 
@@ -563,7 +573,7 @@ func (r *rig) readers() Readers {
 			}
 			return c, nil
 		},
-		HandPIV: func(ctx context.Context, serial uint32, job rootcard.Job) (HandPIV, error) {
+		HandPIV: func(ctx context.Context, serial uint32, job rootcard.Job) (ceremony.HandPINCard, error) {
 			c, err := r.root(ctx, serial, 0, job)
 			if err != nil {
 				return nil, err

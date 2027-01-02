@@ -256,7 +256,8 @@ func cardKinds(dir string, into map[string]wanted.CardKind) {
 // signingCards is the start of the name of a signing card of a software key, which is a day-to-day card.
 const signingCards = "sign-"
 
-// roleOf is the role of a card. The kind of a test card does not say it, so there the name does.
+// roleOf is the role of a card. The kind of a test card does not say it, so there the name does. A card that no folder
+// knows, with a name that is none of those that ritueel gives, has no role: the person named it.
 func roleOf(name string, kind wanted.CardKind) string {
 	switch {
 	case kind == wanted.CardDayToDay:
@@ -265,6 +266,8 @@ func roleOf(name string, kind wanted.CardKind) string {
 		return app.RoleRoot
 	case strings.HasPrefix(name, app.RoleDay), strings.HasPrefix(name, signingCards):
 		return app.RoleDay
+	case kind == "" && !strings.HasPrefix(name, app.RoleRoot):
+		return app.RoleNew
 	}
 	return app.RoleRoot
 }
@@ -387,6 +390,20 @@ func (k *keeper) KeepCard(c app.KnownCard) error {
 			}
 		}
 		return l.SetCard(serial, c.Name, c.Colour)
+	})
+}
+
+// NameCard implements [app.Keeper]. The list has no role of a card: see [roleOf] for one that no folder knows.
+func (k *keeper) NameCard(serial openpgpapp.Serial, name string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	key := wanted.SerialKey(serial.String())
+	return k.edit(func(l *owners.List) error {
+		c, _ := l.Card(key)
+		if c.Name != "" || slices.ContainsFunc(l.Cards, func(o owners.Card) bool { return o.Name == name }) {
+			return app.ErrNameTaken
+		}
+		return l.SetCard(key, name, c.Colour)
 	})
 }
 

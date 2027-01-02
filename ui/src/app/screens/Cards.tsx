@@ -13,6 +13,8 @@ const GROUPS: { role: Thing['role']; title: string; kind: string }[] = [
   { role: 'root', title: 'Root cards', kind: 'Root card' },
   { role: 'day', title: 'Day-to-day cards', kind: 'Day-to-day card' },
   { role: 'sign', title: 'Signing cards', kind: 'Signing card' },
+  // a card that the person named themselves has no role
+  { role: 'new', title: 'Other cards', kind: 'Card' },
 ];
 
 const CardPicture = ({ card, kind }: { card: Card; kind: string }) => (

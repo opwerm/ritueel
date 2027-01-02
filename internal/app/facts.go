@@ -35,6 +35,9 @@ type Keeper interface {
 	// KeepNeverEmpty sets the mark "never empty this card", or takes it away with the words that the person typed. The mark
 	// is always in the person's own list. See [owners.Lock.UnmarkNeverEmpty].
 	KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error
+	// NameCard gives a card without a name its name, in the person's own list, and no role. A name that the list has for a
+	// card, or a card that has one, is [ErrNameTaken].
+	NameCard(serial openpgpapp.Serial, name string) error
 	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
 	KeepPlan(p Plan) error
 	DropPlan() error
@@ -70,7 +73,7 @@ type Look struct {
 type KnownCard struct {
 	Serial       openpgpapp.Serial
 	Name, Colour string
-	// Role is RoleRoot or RoleDay.
+	// Role is RoleRoot or RoleDay, and RoleNew for a card that the person named and that no role is known of.
 	Role string
 }
 

@@ -5,7 +5,7 @@ import type { CardLine, CardPage } from '../../engine/cards';
 import { useEngine, useView } from '../../engine/context';
 import { to } from '../../lib/route';
 import { useLabel } from '../../lib/useLabel';
-import { Actions, Button, H1, Note, Quiet } from '../../ui/bits';
+import { Actions, Button, Field, H1, Note, Quiet } from '../../ui/bits';
 import { Fact, Facts, H2, Kicker } from '../../ui/layout';
 import { T } from '../../ui/T';
 import { BackTo } from '../../screens/BackTo';
@@ -79,6 +79,23 @@ export function OnCardPage({ rest }: { rest: string[] }) {
       {page?.why.map((line) => (
         <Quiet key={line}>{line}</Quiet>
       ))}
+      {page?.nameable && (
+        <form
+          className="mb-[1em]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = e.currentTarget.querySelector<HTMLInputElement>('#card-name')?.value.trim() ?? '';
+            void engine.act({ do: 'card-name', card: id, name });
+          }}
+        >
+          <Field id="card-name" label="Give it a name" hint="Lower-case letters, digits and hyphens. ritueel keeps it in your own list." />
+          <Actions close>
+            <Button small type="submit" disabled={busy}>
+              Give it this name
+            </Button>
+          </Actions>
+        </form>
+      )}
       {page && (
         <>
           {page.marked && <Quiet>Marked: never empty this card.</Quiet>}

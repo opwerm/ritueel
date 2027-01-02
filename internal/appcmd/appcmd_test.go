@@ -374,6 +374,29 @@ func TestAListOfALaterVersionIsLeftAlone(t *testing.T) {
 	}
 }
 
+func TestANameFromTheCardPageGivesNoRole(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	if err := k.NameCard(20000101, "travel"); err != nil {
+		t.Fatal(err)
+	}
+	// a name that is taken, and a second name for the same card
+	for serial, name := range map[openpgpapp.Serial]string{20000303: "travel", 20000101: "other"} {
+		if err := k.NameCard(serial, name); !errors.Is(err, app.ErrNameTaken) {
+			t.Errorf("%d %s: %v", serial, name, err)
+		}
+	}
+	want := []app.KnownCard{{Serial: 20000101, Name: "travel", Role: app.RoleNew}}
+	got := read(t, newKeeper(t, home)).Cards
+	for i := range got {
+		got[i].Colour = ""
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("cards %+v", got)
+	}
+}
+
 type oneDisk string
 
 func (oneDisk) Path(string, []string) (string, bool, error) { return "", false, places.ErrGone }

@@ -12,6 +12,7 @@ import (
 
 	"ritueel.id/ritueel/internal/cardreset"
 	"ritueel.id/ritueel/internal/cardview"
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
@@ -39,6 +40,7 @@ const (
 	actCardEmpty    = "card-empty"
 	actCardGPGOn    = "card-gpg-on"
 	actCardEmptyYes = "card-empty-yes"
+	actCardName     = "card-name"
 )
 
 // The PINs that the page knows, as an act names them.
@@ -48,24 +50,6 @@ const (
 	pinGPG   = "gpg"
 	pinAdmin = "gpg-admin"
 )
-
-// HandPIV is a root card that is open for one act by hand: a [rootcard.Card].
-type HandPIV interface {
-	Look(ctx context.Context) (rootcard.State, error)
-	TestPINByHand(ctx context.Context, memory *rootcard.PINMemory, alone rootcard.PINAlone, pin []byte) (rootcard.PINReport, error)
-	TestPUKByHand(ctx context.Context, memory *rootcard.PINMemory, alone rootcard.PINAlone, puk []byte) (rootcard.PINReport, error)
-	ChangePINByHand(ctx context.Context, memory *rootcard.PINMemory, alone rootcard.PINAlone, current, replacement []byte) (rootcard.PINReport, error)
-	ChangePUKByHand(ctx context.Context, memory *rootcard.PINMemory, alone rootcard.PINAlone, current, replacement []byte, said rootcard.NotKept) (rootcard.PINReport, error)
-	Close() error
-}
-
-func openHandPIV(ctx context.Context, serial uint32, job rootcard.Job) (HandPIV, error) {
-	c, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: wanted.FirstBundleRow, Job: job})
-	if err != nil {
-		return nil, err
-	}
-	return c, nil
-}
 
 // CardLine is one line of the card page. Warn marks a line that stands out.
 type CardLine struct {
@@ -116,8 +100,10 @@ type CardPage struct {
 	PINs  List[CardPINRow] `json:"pins"`
 	// Marked is the mark "Never empty this card", Markable is true when it can be set or taken away here, and MarkLost when
 	// the list was built again in this run, without its marks.
-	Marked   bool   `json:"marked,omitempty"`
-	Markable bool   `json:"markable,omitempty"`
+	Marked   bool `json:"marked,omitempty"`
+	Markable bool `json:"markable,omitempty"`
+	// Nameable is true for a card without a name that can be given one here.
+	Nameable bool   `json:"nameable,omitempty"`
 	MarkLost string `json:"markLost,omitempty"`
 	// Waiting is set while a stopped plan names the card: the page then offers no act.
 	Waiting string `json:"waiting,omitempty"`
@@ -216,6 +202,11 @@ func (s *Sitting) readCard(ctx context.Context, id string, serial openpgpapp.Ser
 	// from here until the end no card is asked which one it is
 	s.cards.use.Lock()
 	defer s.cards.use.Unlock()
+	return s.readCardHeld(ctx, id, serial)
+}
+
+// readCardHeld is [Sitting.readCard] for a caller that holds the cards already, and goes on with one of them.
+func (s *Sitting) readCardHeld(ctx context.Context, id string, serial openpgpapp.Serial) (*CardPage, *cardSeen) {
 	s.mu.Lock()
 	book := s.facts.Book
 	s.mu.Unlock()
@@ -275,6 +266,7 @@ func (s *Sitting) readCard(ctx context.Context, id string, serial openpgpapp.Ser
 	if inPlan {
 		page.Waiting, page.Markable = waitingWords, false
 	}
+	page.Nameable = page.Name == "" && !inPlan
 	page.About = aboutRows(got, page.Number, s.cfg.Now)
 	page.Parts = s.partRows(ctx, serial, page, got)
 	page.PINs = s.pinRows(ctx, serial, got, seen)
@@ -428,12 +420,7 @@ func (s *Sitting) pinRows(ctx context.Context, serial openpgpapp.Serial, got *ca
 
 func (s *Sitting) pivRows(ctx context.Context, serial openpgpapp.Serial, seen *cardSeen) []CardPINRow {
 	unread := []CardPINRow{{PIN: pinPIV, Name: "PIV PIN", Text: "ritueel could not read the PIV PIN of this card."}}
-	card, err := s.cfg.Readers.HandPIV(ctx, uint32(serial), rootcard.JobTestPIN)
-	if err != nil {
-		return unread
-	}
-	defer func() { _ = card.Close() }()
-	state, err := card.Look(ctx)
+	state, err := ceremony.LookHandPIN(ctx, s.cfg.Readers.HandPIV, uint32(serial))
 	if err != nil {
 		return unread
 	}
@@ -510,7 +497,7 @@ func (s *Sitting) showCard(ctx context.Context, id string, serial openpgpapp.Ser
 // cardAct serves the acts of the card page. handled is false for another act.
 func (s *Sitting) cardAct(a act) (handled bool, err error) {
 	switch a.word {
-	case actCardPage, actCardMark, actCardUnmark, actCardPIN, actCardEmpty, actCardGPGOn, actCardEmptyYes:
+	case actCardPage, actCardMark, actCardUnmark, actCardPIN, actCardEmpty, actCardGPGOn, actCardEmptyYes, actCardName:
 	default:
 		return false, nil
 	}
@@ -543,6 +530,26 @@ func (s *Sitting) cardAct(a act) (handled bool, err error) {
 			if err := keeper.KeepNeverEmpty(serial, true, "", ""); err != nil {
 				s.cfg.Fault(err)
 				said = &CardSaid{Words: "ritueel could not set the mark.", Why: List[string]{}}
+			}
+			s.showCard(ctx, a.card, serial, said)
+		}
+	case actCardName:
+		if !shown || !page.Nameable {
+			return true, window.ErrNotNow
+		}
+		keeper, name := s.ownKeeper(), a.name
+		if why := s.nameProblem(name); why != "" {
+			work = func(ctx context.Context) { s.showCard(ctx, a.card, serial, &CardSaid{Words: why, Why: List[string]{}}) }
+			break
+		}
+		work = func(ctx context.Context) {
+			var said *CardSaid
+			switch err := keeper.NameCard(serial, name); {
+			case errors.Is(err, ErrNameTaken):
+				said = &CardSaid{Words: nameTaken, Why: List[string]{}}
+			case err != nil:
+				s.cfg.Fault(err)
+				said = &CardSaid{Words: "ritueel could not keep the name.", Why: List[string]{}}
 			}
 			s.showCard(ctx, a.card, serial, said)
 		}
@@ -595,6 +602,31 @@ func (s *Sitting) cardAct(a act) (handled bool, err error) {
 	return true, nil
 }
 
+// ErrNameTaken is what [Keeper.NameCard] gives when the list has the name for a card, or a name for this card.
+var ErrNameTaken = errors.New("app: the name is taken, or the card has one")
+
+const nameTaken = "Another card has that name, or this card got one meanwhile. Nothing was changed."
+
+// nameProblem says in one sentence why a name cannot be given to a card here, or "". The caller holds the lock.
+func (s *Sitting) nameProblem(name string) string {
+	if wanted.ValidName(name) != nil {
+		return "A name has 1 to 63 lower-case letters, digits and hyphens, and starts with a letter or a digit. Nothing was changed."
+	}
+	// these begin the names that ritueel gives, and say the role of a card
+	if strings.HasPrefix(name, RoleRoot) || strings.HasPrefix(name, RoleDay) || strings.HasPrefix(name, "sign-") {
+		return "Names that begin with root, day or sign- are those of the cards that ritueel makes. Nothing was changed."
+	}
+	taken := slices.ContainsFunc(s.facts.Book.Cards, func(c KnownCard) bool { return c.Name == name })
+	for _, f := range s.bundles {
+		_, there := f.Cards[name]
+		taken = taken || there
+	}
+	if taken {
+		return nameTaken
+	}
+	return ""
+}
+
 // unmark asks for the typed word and takes the mark away.
 func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.Serial, name string) *CardSaid {
 	said := func(words string) *CardSaid { return &CardSaid{Words: words, Why: List[string]{}} }
@@ -605,6 +637,8 @@ func (s *Sitting) unmark(ctx context.Context, keeper Keeper, serial openpgpapp.S
 	words := []string{"ritueel takes the mark “Never empty this card” away from " + name + ".", "Nothing on the card changes now."}
 	err := s.confirm(ctx, "Take away the mark of "+name, name, words, nil, false)
 	switch {
+	case errors.Is(err, question.ErrWrongName):
+		return said("What you typed is not the name of the card, so the mark stays.")
 	case ctx.Err() != nil, errors.Is(err, question.ErrNo):
 		return said(stays)
 	case err != nil:
@@ -676,14 +710,18 @@ func (s *Sitting) empty(ctx context.Context, serial openpgpapp.Serial, ask *card
 	if page.Act == cardreset.ActSwitchOn {
 		title = "Switch the GPG part of " + page.Card + " on again?"
 	}
-	refused := func(err error) {
-		if !errors.Is(err, question.ErrNo) && ctx.Err() == nil {
+	refused := func(err error, wrong string) {
+		switch {
+		case errors.Is(err, question.ErrWrongName):
+			end(wrong, nil)
+			return
+		case !errors.Is(err, question.ErrNo) && ctx.Err() == nil:
 			s.cfg.Fault(err)
 		}
 		end(nothingDeleted, nil)
 	}
 	if err := s.confirm(ctx, title, page.Card, words, warn, true); err != nil {
-		refused(err)
+		refused(err, "What you typed is not the name of the card, so nothing was changed on it.")
 		return
 	}
 	named, err := ask.question.Name(page.Card)
@@ -693,7 +731,7 @@ func (s *Sitting) empty(ctx context.Context, serial openpgpapp.Serial, ask *card
 	}
 	if page.SecondLine != "" {
 		if err := s.confirm(ctx, title, page.SecondLine, words, warn, true); err != nil {
-			refused(err)
+			refused(err, "What you typed is not the second line that was asked for, so nothing was changed on the card.")
 			return
 		}
 	}

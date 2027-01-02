@@ -180,6 +180,15 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.card = in.Card
 		return a, err
+	case actCardName:
+		var in struct {
+			Do   string `json:"do"`
+			Card string `json:"card"`
+			Name string `json:"name"`
+		}
+		err := m.Read(&in)
+		a.card, a.name = in.Card, in.Name
+		return a, err
 	case actCardPIN:
 		var in struct {
 			Do     string `json:"do"`

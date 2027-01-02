@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
@@ -24,6 +25,7 @@ const (
 	saidRight     = "Right. The card has all its tries again."
 	saidChanged   = "Changed. The card has the new one."
 	saidNothing   = "Nothing was sent."
+	saidMoved     = "The card is not as it was when ritueel asked, so nothing was sent."
 	saidUnknown   = "The change was sent and the card did not answer, so it may have the old one or the new one. Read the tries on this page before you type anything, and send no value that you are not sure of."
 	saidTyped     = "A YubiKey typed this. Nothing was sent."
 	saidBefore    = "This value was sent before and was not accepted, so it is not sent again. Nothing was sent."
@@ -209,52 +211,50 @@ func (s *Sitting) runPIN(ctx context.Context, serial openpgpapp.Serial, seen *ca
 			return "", err
 		}
 		// What a YubiKey typed is not sent, and the new value is not asked for.
-		if row.PIN == pinGPG || row.PIN == pinAdmin {
-			secret := apdu.NewSecret(current)
-			touched := daycard.TypedByAYubiKey(secret)
-			secret.Wipe()
-			if touched {
-				return saidTyped, nil
-			}
+		if typedByAYubiKey(current) {
+			return saidTyped, nil
 		}
 	}
 	if change {
 		if next, err = s.newValue(ctx, row.PIN, what, card, title, lines); err != nil {
 			return "", err
 		}
+		if typedByAYubiKey(next) {
+			return saidTyped, nil
+		}
+	}
+	// A question can stand for long: the card can have been out, and its tries, a plan or the folders can have changed. It is
+	// read again, and the cards are held from that reading until the act is done.
+	if err := s.look(ctx); err != nil {
+		s.cfg.Fault(err)
+		return saidFailed + " " + saidNothing, nil
 	}
 	s.cards.use.Lock()
 	defer s.cards.use.Unlock()
+	page, now := s.readCardHeld(ctx, "", serial)
+	i := slices.IndexFunc(page.PINs, func(r CardPINRow) bool { return r.PIN == row.PIN })
+	if i < 0 || change && !page.PINs[i].Change || !change && !page.PINs[i].Test || factory != strings.Contains(page.PINs[i].Text, "Still the factory") {
+		return saidMoved, nil
+	}
 	if row.PIN == pinPIV || row.PIN == pinPUK {
-		return s.runPIV(ctx, serial, seen, row.PIN, current, next, change).words(), nil
+		return s.runPIV(ctx, serial, now, row.PIN, current, next, change).words(), nil
 	}
 	return s.runGPG(ctx, serial, row.PIN, current, next, change).words(), nil
 }
 
+func typedByAYubiKey(value []byte) bool {
+	secret := apdu.NewSecret(value)
+	defer secret.Wipe()
+	return daycard.TypedByAYubiKey(secret)
+}
+
 // runPIV does the act on the PIV part.
 func (s *Sitting) runPIV(ctx context.Context, serial openpgpapp.Serial, seen *cardSeen, pin string, current, next []byte, change bool) pinSaid {
-	job := map[[2]bool]rootcard.Job{{false, false}: rootcard.JobTestPIN, {false, true}: rootcard.JobChangePIN,
-		{true, false}: rootcard.JobTestPUK, {true, true}: rootcard.JobChangePUK}[[2]bool{pin == pinPUK, change}]
 	out := pinSaid{change: change, after: -1}
-	card, err := s.cfg.Readers.HandPIV(ctx, uint32(serial), job)
-	if err != nil {
-		out.err = err
-		return out
-	}
-	defer func() { _ = card.Close() }()
 	i := seen.info
-	alone := rootcard.PINAloneOf(uint32(serial), i.FormFactor, i.FIPSSeries, i.FIPSCapable)
-	var r rootcard.PINReport
-	switch {
-	case pin == pinPIV && change:
-		r, err = card.ChangePINByHand(ctx, s.rootPINMemory, alone, current, next)
-	case pin == pinPIV:
-		r, err = card.TestPINByHand(ctx, s.rootPINMemory, alone, current)
-	case change:
-		r, err = card.ChangePUKByHand(ctx, s.rootPINMemory, alone, current, next, rootcard.NotKeptByRitueel(uint32(serial)))
-	default:
-		r, err = card.TestPUKByHand(ctx, s.rootPINMemory, alone, current)
-	}
+	r, err := ceremony.HandPIN(ctx, ceremony.HandPINIn{Serial: uint32(serial), PUK: pin == pinPUK, Change: change,
+		Alone:  rootcard.PINAloneOf(uint32(serial), i.FormFactor, i.FIPSSeries, i.FIPSCapable),
+		Memory: s.rootPINMemory, Open: s.cfg.Readers.HandPIV, Current: current, New: next})
 	out.err, out.before, out.after, out.takeOut = err, r.Before, r.After, r.TakeOut
 	out.unknown = err != nil && change && r.Outcome == rootcard.Unknown
 	out.wrong = rootcard.WrongSecret(err)

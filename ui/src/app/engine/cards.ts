@@ -51,6 +51,8 @@ export interface CardPage {
   pins: CardPinRow[];
   marked?: boolean;
   markable?: boolean;
+  /** A card without a name that can be given one. */
+  nameable?: boolean;
   markLost?: string;
   /** A stopped plan names the card. */
   waiting?: string;
@@ -63,6 +65,7 @@ export interface CardPage {
 /** The acts of the page. Each names the card. The yes itself is typed on the page of ritueel, never here. */
 export type CardAct =
   | { do: 'card-page'; card: string }
+  | { do: 'card-name'; card: string; name: string }
   | { do: 'card-mark'; card: string }
   | { do: 'card-unmark'; card: string }
   | { do: 'card-pin'; card: string; pin: CardPinName; change: boolean }

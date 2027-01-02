@@ -159,9 +159,6 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 	if cfg.Fault == nil {
 		cfg.Fault = func(error) {}
 	}
-	if cfg.Readers.HandPIV == nil {
-		cfg.Readers.HandPIV = openHandPIV
-	}
 	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{},
 		dayPINMemory: new(daycard.PINMemory), rootPINMemory: new(rootcard.PINMemory)}
 	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
