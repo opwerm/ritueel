@@ -1,6 +1,6 @@
 # 0037 — ritueel shows one card, tests and changes its PINs, and empties a part of it
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0039
 **Date:** 2027-01-02
 
 ## Decision
