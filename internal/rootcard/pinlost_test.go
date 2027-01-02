@@ -205,6 +205,24 @@ func TestByHandARefusalThatCountedATry(t *testing.T) {
 	}
 }
 
+// The driver reads the tries again for some refusals only. The number that the act reads itself counts too.
+func TestByHandATryCountedWithAnyRefusal(t *testing.T) {
+	for _, h := range handChanges {
+		t.Run(h.name, func(t *testing.T) {
+			b, m := newBench(t, ready()), new(PINMemory)
+			c := b.open(h.job)
+			b.sim.Answer(yubikeytest.Point{Command: yubikeytest.ChangeReference, N: 1}, 0x6D00, true)
+			r, err := h.do(c, m, handWrong)
+			var e *Error
+			if !errors.Is(err, ErrChangeRefused) || !errors.As(err, &e) || !e.TryMayBeSpent || r.Before != 3 || r.After != 2 {
+				t.Fatalf("%+v, %v", r, err)
+			}
+			_, err = h.do(b.open(h.job), m, handWrong)
+			wantError(t, err, ErrDoubtful, Unchanged, false, 2)
+		})
+	}
+}
+
 // A new value that the card refused at a test is not free after a change to it that was not answered: it is doubtful,
 // and sent only after the person's own yes.
 func TestByHandALostAnswerNeverFreesARefusedValue(t *testing.T) {
@@ -258,12 +276,13 @@ func TestByHandTheAdviceWithFewerTries(t *testing.T) {
 				t.Fatalf("%+v, %v", r, err)
 			}
 			for _, words := range []string{"Only when all its tries are left, test the new value first", "When fewer are left",
-				"stop, read the paper", "use the PUK way"} {
+				"stop and read the paper", "Send no value that you are not certain of",
+				"only when the PIN has no try left", "There is no such way for a PUK"} {
 				if !strings.Contains(err.Error(), words) {
 					t.Errorf("the advice does not say %q: %v", words, err)
 				}
 			}
-			if strings.Contains(err.Error(), "only then the old one") {
+			if strings.Contains(err.Error(), "use the PUK way") {
 				t.Error(err)
 			}
 		})

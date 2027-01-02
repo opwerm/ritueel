@@ -48,9 +48,9 @@ var (
 	// value in step when a change is cut. Its text is the advice to the person, and holds without the number of tries.
 	ErrChangeUnknown = errors.New("rootcard: the change was sent and not answered: nothing shows whether the card has the " +
 		"old value or the new one. Read the tries that the card says now. Only when all its tries are left, test the new " +
-		"value first. When fewer are left, also after that test: stop, read the paper, and if you are not certain of the " +
-		"value, use the PUK way: a new PIN can be set with the PUK. Nothing else sets a PUK, so send only a PUK that you " +
-		"are certain of")
+		"value first. When fewer are left, also after that test: stop and read the paper. Send no value that you are not " +
+		"certain of. ritueel can set a new PIN with the PUK only when the PIN has no try left; do not use up tries to get " +
+		"there. There is no such way for a PUK")
 	// ErrOldMayBeWrong is a hint that goes with [ErrChangeUnknown]: the card says fewer tries than before.
 	ErrOldMayBeWrong = errors.New("rootcard: the card says fewer tries than before: most likely nothing changed, and " +
 		"the old value that was typed may be wrong")
@@ -419,7 +419,11 @@ func (c *Card) byHand(ctx context.Context, memory *PINMemory, a handAct) (report
 		e.Outcome, e.err = Unchanged, fmt.Errorf("%w: %w", ErrNotChecked, e.err)
 	default:
 		// The card said that it did not carry the change out. A try that it counted says that it may have judged the
-		// current value; that it did not is known only when no try was counted.
+		// current value; that it did not is known only when no try was counted. The driver reads the tries again for
+		// some refusals only, so the numbers of before and after count too, also when one of them could not be read.
+		if report.After != report.Before {
+			e.TryMayBeSpent = true
+		}
 		if !e.TryMayBeSpent {
 			unjudged()
 		}
