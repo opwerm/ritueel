@@ -634,6 +634,9 @@ const (
 	// leftPublishEnded says that the files after the end of a key are not published yet. Key is the way of the key, and Publish the
 	// page of a GPG key, when there is one.
 	leftPublishEnded = "publish-ended"
+	// leftEndReplaced is the end of the main keys that a new pair replaced: Card is the card of the old published key, Key and
+	// Name the labels of that key and of its standby, and Day the last day of the overlap.
+	leftEndReplaced = "end-replaced"
 )
 
 // begin leads the goal on a goroutine of its own. The caller holds the lock.
@@ -729,6 +732,15 @@ func (l *Leader) drop(ctx context.Context) error {
 			if look := s.look(ctx); look != nil { // the page then says what is there now
 				return look
 			}
+			return err
+		}
+	}
+	if r, ok := s.job.(restorer); ok && ctx.Err() == nil {
+		if err := s.look(ctx); err != nil {
+			return err
+		}
+		if err := r.restore(l.Facts()); err != nil {
+			_ = l.halt(ctx, err)
 			return err
 		}
 	}

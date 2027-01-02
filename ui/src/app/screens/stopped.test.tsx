@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { doChange } from '../areas/changes/testkit';
 import type { ChangesWant } from '../engine/changes';
 import { pinField } from '../engine/pin';
 import { drawn, wordsOf } from '../testkit';
@@ -110,7 +111,7 @@ describe('a stopped plan', () => {
     change({ goal: 'replace', key: 'me/main', place: 'cards' });
     expect(me.goal().open).toBe(true);
     expect(me.goal().title).not.toBe(first);
-    for (let i = 0; i < 60 && me.goal().open; i++) if (!doStep(me, wait)) break;
+    for (let i = 0; i < 60 && me.goal().open; i++) if (!doChange(me, wait)) break;
     expect(me.engine.view().goal?.title).toBe(first);
   });
 

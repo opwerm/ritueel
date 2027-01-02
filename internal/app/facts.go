@@ -133,6 +133,12 @@ type Facts struct {
 	Company *ceremony.CompanyState
 	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
 	Labels map[string]string
+	// MainLabels are the labels of every main key that the history holds: a label names one key for ever.
+	MainLabels []string
+	// Pair is set while a new pair of main keys took the place of a published key that is not ended yet.
+	Pair *ReplacedPair
+	// underEnds are the ends of the published key and of the keys that it binds, which a new pair must not outlive.
+	underEnds []time.Time
 	// Ended are the labels of the main keys and of the root keys that were ended, by the names of their cards.
 	Ended map[string]string
 	// HalfEnded is the end of a key that stopped between its new files and its record: nil when none did. Everything else in the
@@ -431,9 +437,48 @@ func (f *Facts) nameOf(serial openpgpapp.Serial) string {
 	return ""
 }
 
+// ReplacedPair is the published key that a new pair replaced, with its standby, until it is ended.
+type ReplacedPair struct {
+	// Label is the label of the replaced key and Card its root card. Standby is the label of the standby that stood behind it,
+	// "" for none. Day is the last day of the overlap.
+	Label, Card, Standby string
+	Day                  time.Time
+}
+
+// under takes over the ends of the published key k and of its keys that are not revoked. An encryption key that a newer one
+// replaced ends as it is.
+func (f *Facts) under(st *personalstate.State, k personalstate.MainKey) {
+	if k.HasEnd {
+		f.underEnds = append(f.underEnds, k.End)
+	}
+	current := ""
+	if e := st.Facts.Encryption.Current; e != nil {
+		current = e.Fingerprint
+	}
+	for _, s := range k.Subkeys {
+		old := slices.Contains(s.Capabilities, "encrypt") && !strings.EqualFold(s.Fingerprint, current)
+		if !s.Revoked && s.HasEnd && !old {
+			f.underEnds = append(f.underEnds, s.End)
+		}
+	}
+}
+
 // keys takes over the main keys and their subkeys.
 func (f *Facts) keys(st *personalstate.State) {
+	if p := st.Published(); p != nil {
+		f.under(st, *p)
+		if old := st.Replaced(); old != nil && old.Role == personalstate.RoleReplaced {
+			f.Pair = &ReplacedPair{Label: old.Label, Day: p.OverlapUntil}
+			if serial, err := openpgpapp.ParseSerial(old.CardSerial); err == nil {
+				f.Pair.Card = f.nameOf(serial)
+			}
+			if left := st.LeftStandbys(); len(left) > 0 {
+				f.Pair.Standby = left[0].Label
+			}
+		}
+	}
 	for _, k := range st.MainKeys {
+		f.MainLabels = append(f.MainLabels, k.Label)
 		if k.Active && k.HasEnd {
 			f.Until = k.End.UTC().Format("2 Jan 2006")
 		}

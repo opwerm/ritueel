@@ -100,6 +100,8 @@ func answersOf(p app.Plan) guide.Answers {
 		rootKeyAnswers(p, &a)
 	case goalEndBrought:
 		broughtAnswers(p, &a)
+	case goalNewPair:
+		pairAnswers(p, &a)
 	default:
 		a.Goal, a.OldKey, a.DailyCards, a.Names.Daily = guide.GoalMakeGPG, !p.NoOldKey, len(p.Days), p.Days
 	}
@@ -112,6 +114,9 @@ func planOf(a guide.Answers) (app.Plan, bool) {
 		return cloudPlanOf(a)
 	}
 	if p, ok := broughtPlanOf(a); ok {
+		return p, true
+	}
+	if p, ok := pairPlanOf(a); ok {
 		return p, true
 	}
 	p := app.Plan{Roots: a.Names.Root}

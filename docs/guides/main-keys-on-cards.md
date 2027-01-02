@@ -161,6 +161,8 @@ Result: `status` no longer says that a standby is due.
 
 Your published key `B` and its standby `C` can be replaced by a new pair, here `D` (published) and `E` (standby), in the same bundle. `B` certifies both, so people who trust `B` can move to `D`. `B` and `D` are both valid until the day that you choose.
 
+The window of ritueel does this too: choose to replace your GPG key, on cards, and it leads you through the new cards, the touches and the new day-to-day card. It shows the commands that end `B` and `C` once the day is over, the same as under "After the day" below. The steps below are the command line.
+
 Before you start:
 
 - `A` is [ended](#end-the-old-key), if you had an `A`, and `B` is not revoked. ritueel replaces one pair at a time. If `B` is lost or stolen, this is not the way: see [The published card is lost](#the-published-card-is-lost).

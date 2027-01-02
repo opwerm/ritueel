@@ -220,8 +220,11 @@ type KeyCard struct {
 	Others List[string] `json:"others"`
 }
 
-// ChangedPlace is a place where a new key can be made. This version has none.
-type ChangedPlace struct{}
+// ChangedPlace is a place where a new key can be made. This version has one: root cards, for the main keys of a GPG key.
+type ChangedPlace struct {
+	Place string `json:"place"`
+	Thing Thing  `json:"thing"`
+}
 
 // CardSheet are the facts of one card.
 type CardSheet struct {
@@ -328,6 +331,10 @@ func (s *Sitting) changesView() *ChangesView {
 			if ours(name) {
 				sheets[name] = bothSheets(sheet, sheets[name])
 			}
+		}
+		// a new pair of main keys, when no other replacement goes on
+		if f.Pair == nil && (f.Brought == nil || f.Brought.Ended) && f.Ended[f.Published] == "" {
+			main.Places = List[ChangedPlace]{{Place: placeCards, Thing: Thing{Name: freeRootName(f), Kind: KindCard, Role: RoleRoot, Colour: colourOf(RoleRoot, 0)}}}
 		}
 		v.Keys = append(v.Keys, main)
 		if b := f.Brought; b != nil && !b.Ended {

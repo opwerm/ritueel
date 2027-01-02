@@ -99,8 +99,8 @@ export type ChangesStep = StepBase &
     | { kind: 'card-back'; card: string; apartFrom?: string; useNotSaved?: string }
     /** A key on a lost root card is ended: choose the folder with the files that can end it. `sure`: what ends for ever. */
     | { kind: 'end-key'; card: string; sure: string[] }
-    /** The last day on which the root key on `card` signs beside the new one. */
-    | { kind: 'overlap-day'; card: string }
+    /** The last day on which the root key on `card` signs beside the new one, or with `gpg` the old main key of a GPG key. */
+    | { kind: 'overlap-day'; card: string; gpg?: boolean }
     /** Cards that hold no valid key any more. */
     | { kind: 'old-cards'; cards: string[] }
     /** ritueel does this by itself with a key that is no card. `working` and `ready` stand beside the drawing. */
@@ -139,6 +139,8 @@ export type ChangesLeft =
   | { kind: 'old-login'; card: string }
   /** A key was ended, and its files are not published yet. `key`: a GPG key or a certificate root. `publish`: the id of the Publish page of a GPG key. */
   | { kind: 'publish-ended'; key: 'gpg' | 'root'; publish?: string }
+  /** The end of the main keys that a new pair replaced: the card of the old published key, the labels of that key and of its standby, and the last day of the overlap. */
+  | { kind: 'end-replaced'; card: string; key: string; name?: string; day: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
   /** The end of a key stopped half way. `why`: the page that finishes it, of the card (`lost`) or of the key (`end`, `stolen`). `elsewhere`:
    *  this window cannot finish it. `key`: the id of the key. `card`: the name of its card, and `on` the id of that card. `either`: the files do

@@ -44,6 +44,8 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 			{Roots: []string{"root-b", "root-a", "root-c"}, Root: true},
 		},
 		"replace-root": {{Roots: []string{"root-a", "root-c"}, Root: true}},
+		// the old published key, the new one and its standby; then the day card and the last day of the overlap
+		"new-pair": {{Roots: []string{"root-a", "root-c", "root-d"}, Days: []string{"day-b"}}, {Roots: []string{"root-a", "root-c", "root-d"}, Days: []string{"day-b", "2028-06-30"}}},
 		"end-root": {
 			{Roots: []string{"root-a", "root-b"}, Root: true},
 			// an end that stopped half way, and the reason that the person chose for it

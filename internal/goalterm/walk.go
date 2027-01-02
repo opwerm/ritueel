@@ -563,6 +563,14 @@ func (w *walker) end(v app.View) Done {
 	return w.same(v.Just.Made == "")
 }
 
+// andStandby is the second command of the end of a replaced pair, "" without a standby.
+func andStandby(label string) string {
+	if label == "" {
+		return ""
+	}
+	return ", and the same for " + label + " with its own file"
+}
+
 // left says what is left to do.
 func (w *walker) left(all []app.Left) {
 	for _, l := range all {
@@ -584,6 +592,11 @@ func (w *walker) left(all []app.Left) {
 				which = "the new root certificate"
 			}
 			w.c.say("Left to do: install %s on your machines: “%s”.", which, l.Root)
+			continue
+		}
+		if l.Kind == "end-replaced" {
+			w.c.say("Left to do: after %s, end your old main keys, which %s keeps until then: ritueel --dir DIR revoke %s --reason superseded --material FILE%s, then ritueel --dir DIR keys publish.",
+				l.Day, l.Card, l.Key, andStandby(l.Name))
 			continue
 		}
 		if l.Kind == "release-workflow" {

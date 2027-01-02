@@ -27,7 +27,7 @@ func SignIntermediate(ctx context.Context, s Setup) (Done, error) {
 // change of keys that are there has the way of its keys, so its ID tells it apart.
 func wayOf(g *app.GoalView) string {
 	switch g.ID {
-	case goalAddCard, goalLostCard, goalRenew, goalLostRoot:
+	case goalAddCard, goalLostCard, goalRenew, goalLostRoot, goalNewPair:
 		return wayChange
 	}
 	if len(g.Steps) > 0 && base(g.Steps[0]).Kind == app.StepSignProgram {

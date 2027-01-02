@@ -185,7 +185,7 @@ func TestNotBuilt(t *testing.T) {
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
 		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
 		"a renewal of a software key, file":    {Goal: guide.GoalRenew, Key: soft, Place: file},
-		"a key that is replaced":               {Goal: guide.GoalReplace, Key: gpg, Place: cards},
+		"a GPG key that goes to the cloud":     {Goal: guide.GoalReplace, Key: gpg, Place: cards, NewPlace: cloud},
 		"a root key that goes to the cloud":    {Goal: guide.GoalReplace, Key: root, Place: cards, NewPlace: cloud},
 		"a root key in the cloud, replaced":    {Goal: guide.GoalReplace, Key: root, Place: cloud, NewPlace: cloud},
 		"a root in the cloud that is ended":    {Goal: guide.GoalEnd, Key: root, Place: cloud},

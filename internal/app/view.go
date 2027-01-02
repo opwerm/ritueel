@@ -274,10 +274,12 @@ type RootCertificate struct {
 // PlainStep is a step with one of the kinds above.
 type PlainStep struct{ Base }
 
-// OverlapDayStep asks the last day of the overlap of the root key on Card and its replacement.
+// OverlapDayStep asks the last day of the overlap of the key on Card and its replacement: a root key, or with Gpg the
+// published main key of a GPG key.
 type OverlapDayStep struct {
 	Base
 	Card string `json:"card"`
+	Gpg  bool   `json:"gpg,omitempty"`
 }
 
 // NewCardStep prepares a new card.

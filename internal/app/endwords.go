@@ -12,6 +12,9 @@ import (
 // What "End this plan" leaves behind, goal by goal. The page shows the steps by itself; these are the sentences that the titles of
 // the steps cannot say: what is true of the keys and the cards afterwards, and how the rest is done later.
 
+// restorer is a [Job] that puts a wanted file back once the files of the cards that got nothing are gone.
+type restorer interface{ restore(f *Facts) error }
+
 // ending is what one goal leaves when its plan is ended now.
 type ending struct {
 	// stays are sentences about what is there afterwards. later replaces the usual words about a new plan, when it is set.
@@ -66,6 +69,9 @@ func madeCards(job Job, f *Facts) []string {
 		return names
 	case *replaceRootJob:
 		return []string{j.name}
+	case *newPairJob:
+		j.settle(f)
+		return []string{j.pub, j.standby, j.day}
 	}
 	return nil
 }

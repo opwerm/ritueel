@@ -414,7 +414,7 @@ const changeSteps = {
   'card-back': { ...base, card: text, apartFrom: maybe(text), useNotSaved: maybe(text) },
   'end-key': { ...base, card: text, sure: texts },
   'old-cards': { ...base, cards: texts },
-  'overlap-day': { ...base, card: text },
+  'overlap-day': { ...base, card: text, gpg: maybe(flag) },
   'by-itself': { ...base, thing, lead: text, done: text, after: text, working: text, ready: text },
 };
 const placeSteps = {
@@ -644,6 +644,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'no-day-card': { key: text },
   'old-login': { card: text },
   'publish-ended': { key: word<'gpg' | 'root'>({ gpg: 1, root: 1 }), publish: maybe(text) },
+  'end-replaced': { card: text, key: text, name: maybe(text), day: text },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
   'end-stopped': {
     why: word<Extract<Changes.ChangesLeft, { kind: 'end-stopped' }>['why']>({ lost: 1, end: 1, stolen: 1, elsewhere: 1 }),

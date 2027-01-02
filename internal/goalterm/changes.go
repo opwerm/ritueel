@@ -24,6 +24,7 @@ const (
 	goalLostCard = "lost-card"
 	goalRenew    = "renew"
 	goalLostRoot = "lost-root"
+	goalNewPair  = "new-pair"
 	// goalSigningKey adds a signing key in AWS KMS to a software key that is there.
 	goalSigningKey = "signing-key"
 )
