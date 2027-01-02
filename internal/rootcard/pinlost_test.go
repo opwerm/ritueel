@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -518,21 +519,35 @@ func TestByHandFIPSCapableIsRefused(t *testing.T) {
 func TestByHandTheWordsPrintNoDigit(t *testing.T) {
 	const number = 7654321
 	said, word := NotKeptByRitueel(number), PINAloneOf(number, 3, false, 0)
-	holder := struct {
-		S NotKept
-		W PINAlone
-		s NotKept
-		w PINAlone
-	}{said, word, said, word}
-	for _, v := range []any{said, &said, word, &word, holder, &holder} {
-		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x"} {
-			text := fmt.Sprintf(verb, v)
-			for _, whole := range []string{"7654321", "765", "4321", "74cbb1", "74CBB1"} {
-				if strings.Contains(text, whole) {
-					t.Errorf("%s shows the number: %s", verb, text)
+	shown := func() map[string]bool { // the verbs that show the number of values made anew
+		said, word := NotKeptByRitueel(number), PINAloneOf(number, 3, false, 0)
+		holder := struct {
+			S NotKept
+			W PINAlone
+			s NotKept
+			w PINAlone
+		}{said, word, said, word}
+		found := map[string]bool{}
+		for i, v := range []any{said, &said, word, &word, holder, &holder} {
+			for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x"} {
+				text := fmt.Sprintf(verb, v)
+				for _, whole := range []string{"7654321", "765", "4321", "74cbb1", "74CBB1"} {
+					if strings.Contains(text, whole) {
+						found[fmt.Sprintf("%s of value %d shows %s", verb, i, whole)] = true
+					}
 				}
 			}
 		}
+		return found
+	}
+	// an address that is printed can hold the same digits by chance, but not each time
+	found := shown()
+	for range 20 {
+		again := shown()
+		maps.DeleteFunc(found, func(what string, _ bool) bool { return !again[what] })
+	}
+	for what := range found {
+		t.Error(what)
 	}
 	for _, v := range []any{said, word} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
