@@ -344,13 +344,14 @@ func (j *lostRootJob) abandon(*Facts) error {
 func (j *lostRootJob) ending(*Facts) ending {
 	var e ending
 	if g := j.gpg; g != nil {
-		if g.halfEndedCard() == j.card {
+		switch {
+		case g.halfEndedCard() == j.card:
 			e.stays = []string{"No record says yet that the main key on " + j.card + " is ended. " + halfDone}
 			e.later = "To finish it, start this again from the page of " + j.card + "."
-		} else if g.Ended[j.card] == "" {
+		case g.Ended[j.card] == "":
 			e.stays = []string{"No key is ended. " + j.card + " still holds valid keys."}
 			e.later = "If the card is lost, start this again from the page of " + j.card + "."
-		} else {
+		default:
 			e.stays = []string{"The main key on " + j.card + " is ended. That cannot be taken back. " + publishLater}
 			if g.Standby == "" || g.Standby == j.card {
 				e.stays = append(e.stays, "There is no new standby key yet. Keep "+g.Published+" safe.")
@@ -368,19 +369,20 @@ func (j *lostRootJob) ending(*Facts) ending {
 		}
 	}
 	if r := j.root; r != nil {
-		if r.halfEndedCard() == j.card {
+		switch {
+		case r.halfEndedCard() == j.card:
 			e.stays = append(e.stays, "No record says yet that the root key on "+j.card+" is ended. "+halfDone)
-			e.later = "To finish it, start this again from the page of " + j.card + "."
-		} else if !j.rootEnded() {
+			e.later = "To finish it later, take the line under “Left to do”."
+		case !j.rootEnded():
 			e.stays = append(e.stays, "The root key on "+j.card+" is still on the list of your root.")
 			if e.later == "" {
 				e.later = "If the card is lost, start this again from the page of " + j.card + "."
 			}
-		} else {
+		default:
 			e.stays = append(e.stays, "The root key on "+j.card+" is off the list of your root. That cannot be taken back. "+
 				"Give the new files of your root to every machine that trusts it.")
 			if !j.rootWhole() {
-				e.stays = append(e.stays, "Your root has one key now. Keep its card safe. The command ritueel apply makes a second one, when root_keys of ritueel.yaml names it.")
+				e.stays = append(e.stays, oneRootKey)
 			}
 			e.left = append(e.left, Left{Kind: leftPublishEnded, Key: wayRoot})
 			if e.later == "" {

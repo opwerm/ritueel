@@ -12,7 +12,7 @@ import { oldWords } from './words';
 
 type LeftOf<K extends ChangesLeft['kind']> = { left: Extract<ChangesLeft, { kind: K }> };
 
-const Line = ({ owner, to, button, children }: { owner?: string; to: string; button: string; children: ReactNode }) => (
+const Line = ({ owner, to, button, other, children }: { owner?: string; to: string; button: string; other?: ReactNode; children: ReactNode }) => (
   <>
     {owner && (
       <p className="mt-3.5 mb-1 text-label font-semibold tracking-[.02em] text-dim">
@@ -21,9 +21,12 @@ const Line = ({ owner, to, button, children }: { owner?: string; to: string; but
     )}
     <TaskBox
       button={
-        <GoTo tone="main" small to={to}>
-          {button}
-        </GoTo>
+        <>
+          <GoTo tone="main" small to={to}>
+            {button}
+          </GoTo>
+          {other}
+        </>
       }
     >
       {children}
@@ -116,13 +119,14 @@ export const PublishEndedLine = ({ left }: LeftOf<'publish-ended'>) => (
     }
   >
     {left.key === 'gpg'
-      ? 'Publish your new public key where others get it. Until then they still use the lost key.'
-      : 'Give the new root list to every machine that trusts your root. Until then it still trusts the lost key.'}
+      ? 'Publish your new public key where others get it. Until then they still use the key that ended.'
+      : 'Give the new root list to every machine that trusts your root. Until then it still trusts the key that ended.'}
   </TaskBox>
 );
 
-/** The end of a key that stopped half way comes before all other work with these keys. Only the same end finishes it, on its own page. */
-export function StoppedLine({ left: { why, key, card, owner } }: LeftOf<'end-stopped'>) {
+/** The end of a key that stopped half way comes before all other work with these keys. Only the same end finishes it, on its own page.
+ *  When the files do not say why the key ends, the person says it here: each of the two pages keeps its reason for ever. */
+export function StoppedLine({ left: { why, key, card, on = '', either, owner } }: LeftOf<'end-stopped'>) {
   const label = useLabel();
   const says = (
     <>
@@ -137,12 +141,25 @@ export function StoppedLine({ left: { why, key, card, owner } }: LeftOf<'end-sto
       )}
       {' stopped half way. Nothing else can be done with these keys until it is finished.'}
       {why === 'elsewhere' && ' This window cannot finish it: the command ritueel revoke does.'}
+      {either && (
+        <>
+          {' Its files do not say why the key ends, so you say it. The record keeps what you say for ever.'}
+          <span className="block">Lost or stolen: somebody else may have the key.</span>
+          <span className="block">Only replaced: another key took its place, and nothing was wrong with it.</span>
+        </>
+      )}
       <span className="block text-small text-dim">If another copy of this folder is newer, use that one instead.</span>
     </>
   );
-  if (!key || why === 'elsewhere') return <TaskBox button={null}>{says}</TaskBox>;
+  const page = why === 'lost' ? on && link.card(on, 'lost') : why !== 'elsewhere' && key && link.key(key, why, ...(on ? [on] : []));
+  if (!page) return <TaskBox button={null}>{says}</TaskBox>;
+  const replaced = either && key && (
+    <GoTo small to={link.key(key, 'end', on)}>
+      It was only replaced
+    </GoTo>
+  );
   return (
-    <Line owner={owner} to={why === 'lost' ? link.card(key, 'lost') : link.key(key, why)} button="Finish it">
+    <Line owner={owner} to={page} button={either ? 'It is lost or stolen' : 'Finish it'} other={replaced}>
       {says}
     </Line>
   );

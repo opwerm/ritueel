@@ -152,7 +152,7 @@ root_keys:
 	if err := os.MkdirAll(ends, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{"A", "B"} {
+	for _, label := range []string{"A", "B", "C"} {
 		name := b.Root(label).X509SPKISHA256 + ".removal.jws"
 		if err := os.WriteFile(filepath.Join(ends, name), b.Outside(name), 0o600); err != nil {
 			t.Fatal(err)
@@ -204,6 +204,9 @@ func TestALostRootCardWhileThreeKeysSign(t *testing.T) {
 		if v.Goal != nil && v.Goal.Open {
 			if step, ok := v.Goal.Steps[v.Goal.At].(*EndKeyStep); ok {
 				sure = strings.Join(step.Sure, " ")
+			}
+			if step, ok := v.Goal.Steps[v.Goal.At].(*CardBackStep); ok && (step.ApartFrom == "root-1" || step.ApartFrom == step.Card) {
+				t.Errorf("%s goes back apart from %s", step.Card, step.ApartFrom)
 			}
 			if v.Goal.Now.Phase == PhasePlug {
 				for _, name := range v.Goal.Now.Missing {

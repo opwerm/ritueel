@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/window"
 )
@@ -113,9 +114,9 @@ func rootSheet(f *Facts, owner string, at sight) (KeyFacts, map[string]*CardShee
 		sheets[k.Card] = &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: key.ID, Text: "Your certificate root"}},
 			Lost: &WouldEnd{Keys: 1, Cards: cardsAfterLoss(len(f.Company.Keys)), Root: true}}
 	}
-	// A root card whose key was taken off the list holds nothing that counts.
+	// A root card whose key was taken off the list holds nothing that counts. Only a key that ended as compromised says that it was lost.
 	for _, k := range f.Company.Revoked {
-		if c, ok := f.Cards[k.Card]; ok {
+		if c, ok := f.Cards[k.Card]; ok && k.Reason == openpgp.Compromised.Text {
 			sheets[k.Card] = &CardSheet{ID: at.cardID(c), Gone: &Gone{Why: "lost", Day: ""}}
 		}
 	}

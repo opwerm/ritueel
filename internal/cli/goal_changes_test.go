@@ -173,6 +173,64 @@ func TestCardsLostRootFromStartToEnd(t *testing.T) {
 	}
 }
 
+// The end of a root key stopped between its new files and its record, and the files do not say why the key ends. `ritueel keys end` asks
+// that, says what each answer means, and finishes the end without a card.
+func TestKeysEndFinishesAnEndThatStoppedHalfWay(t *testing.T) {
+	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
+	if made, _, _ := mgMakeRoot(t, m, nil); made.code != ExitOK {
+		t.Fatalf("keys make root: (%d)\n%s", int(made.code), made.stderr)
+	}
+	bundle, before := m.bundle(), filepath.Join(t.TempDir(), "before")
+	mgCopy(t, bundle, before)
+	m.plug(mgSerials["root-a"], false)
+	spare := mgSerials["root-c"]
+	m.mg[spare] = mgmtcardtest.New(mgmtcardtest.Options{Serial: spare})
+	m.roots[spare] = rootcardtest.New(t, rootcardtest.Options{Serial: spare})
+	if r, _ := mgGoal(t, m, mgRoot, "cards", "lost", "root-a"); r.code != ExitOK {
+		t.Fatalf("cards lost: (%d)\n%s", int(r.code), r.stderr)
+	}
+	// the folder as it was, with the files of that end alone: no record lists them
+	sets, err := filepath.Glob(filepath.Join(bundle, "trust", "2-*"))
+	if err != nil || len(sets) != 1 {
+		t.Fatalf("the new files of the end: %q, %v", sets, err)
+	}
+	mgCopy(t, sets[0], filepath.Join(before, "trust", filepath.Base(sets[0])))
+	if err := os.RemoveAll(bundle); err != nil {
+		t.Fatal(err)
+	}
+	mgCopy(t, before, bundle)
+	for _, name := range []string{"root-a", "root-b", "root-c"} {
+		m.plug(mgSerials[name], false)
+	}
+
+	r, term := mgGoal(t, m, func(news string) (string, bool) {
+		if strings.Contains(news, "Why does it end?") {
+			return "2", true
+		}
+		return "1", strings.Contains(news, "Which key do you want to end?")
+	}, "keys", "end")
+	t.Logf("standard error:\n%s\nstandard output:\n%s", r.stderr, r.stdout)
+	if r.code != ExitOK {
+		t.Fatalf("(%d)", int(r.code))
+	}
+	mgNoSecret(t, r, term)
+	for _, words := range []string{"its files do not say why it ends", "it is lost or stolen", "it was only replaced", "Nothing is signed.", "If another copy of this folder is newer", "Publish the new files now"} {
+		if !strings.Contains(r.stderr, words) {
+			t.Errorf("not said: %q", words)
+		}
+	}
+	if strings.Contains(term.written.String(), "PIN") {
+		t.Error("a PIN was asked for")
+	}
+	records, err := filepath.Glob(filepath.Join(bundle, "history", "*-revoke", "record.json"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("the records: %q, %v", records, err)
+	}
+	if data, err := os.ReadFile(records[0]); err != nil || !strings.Contains(string(data), "superseded") || strings.Contains(string(data), "compromised") {
+		t.Errorf("the record: %v\n%s", err, data)
+	}
+}
+
 func TestKeysAddFromStartToEnd(t *testing.T) {
 	m := mgMade(t)
 	mgChange(t, m, "keys", "add")

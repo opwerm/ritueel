@@ -20,6 +20,8 @@ const (
 const (
 	goalEndBrought = "end-brought"
 	endsStolen     = "stolen"
+	// endsReplaced stands in the same member, in the plan that finishes an end of a root key that stopped half way.
+	endsReplaced = "replaced"
 )
 
 func broughtAnswers(p app.Plan, a *guide.Answers) {
@@ -45,6 +47,13 @@ func rootKeyAnswers(p app.Plan, a *guide.Answers) {
 	a.Goal, a.Key = guide.GoalEnd, guide.KeyRoot
 	if p.Goal == goalReplaceRoot {
 		a.Goal, a.NewPlace = guide.GoalReplace, guide.PlaceCards
+		return
+	}
+	// an end that stopped half way is finished for the reason that the person chose, also after a new start of the program
+	for _, how := range []string{endsStolen, endsReplaced} {
+		if slices.Contains(p.Days, how) {
+			a.Lost = how
+		}
 	}
 }
 
@@ -53,5 +62,9 @@ func rootKeyPlan(a guide.Answers, p *app.Plan) {
 	p.Goal, p.Root = goalEndRoot, true
 	if a.Goal == guide.GoalReplace {
 		p.Goal = goalReplaceRoot
+		return
+	}
+	if a.Lost == endsStolen || a.Lost == endsReplaced {
+		p.Days = []string{a.Lost}
 	}
 }

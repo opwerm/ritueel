@@ -190,30 +190,41 @@ func (l *Leader) ChoosePassphrase(ctx context.Context) error {
 
 // lockedBundle are the facts of the bundle whose locked files the passphrase of the owner opens, for work in the bundle of f. That is
 // f itself, with one exception: a certificate root on the cards of the person's GPG key. Those cards were adopted by the bundle of the
-// key, and the root got their secrets in an answer that no passphrase opens. So the bundle of the key is found by these cards.
+// key, and the root got their secrets in an answer that no passphrase opens. So the bundle of the key is found by these cards. An older
+// copy of it, or a folder of somebody else, can hold the same cards: the one whose published and standby cards are those of the root
+// comes first, and of two such the one with more records.
 func lockedBundle(ctx context.Context, f *Facts) *Facts {
 	if len(f.Sealed) > 0 || f.Root == nil || f.Root.Cloud {
 		return f
 	}
-	shares := func(other *Facts) bool {
-		for _, c := range f.Cards {
-			if c.Serial != 0 && other.nameOf(c.Serial) != "" {
-				return true
-			}
-		}
-		return false
-	}
+	best, most, records := f, -1, 0
 	for _, o := range f.Book.Owners {
 		for _, dir := range o.Bundles {
 			if dir == f.Dir {
 				continue
 			}
-			if other, err := readFacts(ctx, f.Book, dir); err == nil && other.Root == nil && len(other.Sealed) > 0 && shares(other) {
-				return other
+			other, err := readFacts(ctx, f.Book, dir)
+			if err != nil || other.Root != nil || len(other.Sealed) == 0 {
+				continue
+			}
+			shared, main := false, 0
+			for name, c := range f.Cards {
+				there := other.nameOf(c.Serial)
+				if c.Serial == 0 || there == "" {
+					continue
+				}
+				shared = true
+				if f.endedKey(name) == "" && (there == other.Published || there == other.Standby) {
+					main++
+				}
+			}
+			past, _ := os.ReadDir(filepath.Join(dir, "history"))
+			if shared && (main > most || main == most && len(past) > records) {
+				best, most, records = other, main, len(past)
 			}
 		}
 	}
-	return f
+	return best
 }
 
 // open asks for the passphrase of the owner when a file is locked with it already, and tries it on that file. Which bundle holds
@@ -222,8 +233,13 @@ func (l *Leader) open(ctx context.Context, f *Facts) error {
 	if l.pass != nil {
 		return nil
 	}
+	lines := []string{"It opens the secrets of your cards. ritueel keeps it until this plan ends or stops."}
+	dir := f.Dir
 	if f = lockedBundle(ctx, f); len(f.Sealed) == 0 {
 		return nil
+	}
+	if f.Dir != dir {
+		lines = append(lines, "It is the passphrase of this folder: "+f.Dir)
 	}
 	sealed := f.Sealed[0]
 	data, err := os.ReadFile(filepath.Join(f.Dir, filepath.FromSlash(sealed.Path)))
@@ -236,8 +252,7 @@ func (l *Leader) open(ctx context.Context, f *Facts) error {
 	}
 	note := ""
 	for {
-		pass, err := l.s.cfg.Window.Secret(ctx, question.Secret{Title: "Type your passphrase for ritueel", Label: "Passphrase", Note: note,
-			Lines: []string{"It opens the secrets of your cards. ritueel keeps it until this plan ends or stops."}})
+		pass, err := l.s.cfg.Window.Secret(ctx, question.Secret{Title: "Type your passphrase for ritueel", Label: "Passphrase", Note: note, Lines: lines})
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

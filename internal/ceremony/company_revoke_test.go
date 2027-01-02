@@ -547,7 +547,9 @@ func cvStops(t *testing.T, k *cvKit) {
 			if record && !set {
 				t.Fatalf("a record with no set: %s", names)
 			}
-			if left := w.leftByRevoke(); (left != nil) != (set && !record) || left != nil && (left.Label != "A" || left.Reason != openpgp.Compromised) {
+			// the set of a key without a CRL is the same for both reasons, and nothing in it says which one it was
+			both := []openpgp.Reason{openpgp.Compromised, openpgp.Superseded}
+			if left := w.leftByRevoke(); (left != nil) != (set && !record) || left != nil && (left.Label != "A" || !slices.Equal(left.Reasons, both)) {
 				t.Errorf("read as %+v, with a set %v and a record %v", left, set, record)
 			}
 			at := w.born.AddDate(0, 2, 1)

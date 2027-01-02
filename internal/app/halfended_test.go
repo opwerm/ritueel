@@ -18,34 +18,46 @@ import (
 // that the end stands half done, so the pages must. The tests that end the program hear every writer, so they do not run beside
 // others.
 
-// halfEndedRoot are the facts of a root on two cards whose key A was to end as compromised.
-func halfEndedRoot() *Facts {
+// halfEndedRoot are the facts of a root on two cards, where the end of key A stopped. The files can be those of an end for each of
+// the reasons.
+func halfEndedRoot(reasons ...openpgp.Reason) *Facts {
 	return &Facts{Company: &ceremony.CompanyState{Keys: []ceremony.CompanyStateKey{{Label: "A", Card: "root-a"}, {Label: "B", Card: "root-b"}}},
-		HalfEnded: &ceremony.StoppedRevoke{Label: "A", Set: "trust/2-ab", Reason: openpgp.Compromised}}
+		HalfEnded: &ceremony.StoppedRevoke{Label: "A", Set: "trust/2-ab", Reasons: reasons}}
 }
 
 func TestThePageThatFinishesAnEnd(t *testing.T) {
 	t.Parallel()
-	brought := func(reason openpgp.Reason) *Facts {
-		return &Facts{Brought: &BroughtKey{Label: "A"}, HalfEnded: &ceremony.StoppedRevoke{Label: "A", Reason: reason}}
+	gone := func(reason openpgp.Reason) *ceremony.StoppedRevoke {
+		return &ceremony.StoppedRevoke{Label: "A", Reasons: []openpgp.Reason{reason}}
 	}
-	later := halfEndedRoot()
-	later.HalfEnded.Reason = openpgp.Superseded
+	either := halfEndedRoot(openpgp.Compromised, openpgp.Superseded)
 	for name, one := range map[string]struct {
-		f         *Facts
-		page, say string
+		f       *Facts
+		besides bool
+		page    string
+		say     []string
 	}{
-		"a lost root key":                   {halfEndedRoot(), finishLost, "from the page of root-a"},
-		"a root key that was replaced":      {later, finishElsewhere, "ritueel revoke A"},
-		"a stolen key from before":          {brought(openpgp.Compromised), finishStolen, "as stolen, from the page of your old key"},
-		"a key from before, in good order":  {brought(openpgp.Superseded), finishEnd, "from the page of your old key"},
-		"a key that is on no card any more": {&Facts{HalfEnded: &ceremony.StoppedRevoke{Label: "Q", Reason: openpgp.Compromised}}, finishElsewhere, "ritueel revoke Q"},
+		"a root key, for a reason that nobody knows": {either, false, finishLost, []string{"under “Left to do”", "do not say why", whatStolenMeans, whatReplacedMeans}},
+		"the same, beside a main key that signs":     {either, true, finishStolen, []string{"under “Left to do”", "do not say why", whatStolenMeans, whatReplacedMeans}},
+		"a lost root key":                            {halfEndedRoot(openpgp.Compromised), false, finishLost, []string{"It ends as lost or stolen."}},
+		"the same beside a main key that signs":      {halfEndedRoot(openpgp.Compromised), true, finishStolen, []string{"It ends as lost or stolen."}},
+		"a root key that was replaced":               {halfEndedRoot(openpgp.Superseded), true, finishEnd, []string{"because another key took its place"}},
+		"a stolen key from before":                   {&Facts{Brought: &BroughtKey{Label: "A"}, HalfEnded: gone(openpgp.Compromised)}, false, finishStolen, []string{"as stolen, from the page of your old key"}},
+		"a key from before, in good order":           {&Facts{Brought: &BroughtKey{Label: "A"}, HalfEnded: gone(openpgp.Superseded)}, false, finishEnd, []string{"from the page of your old key"}},
+		"a main key on a card":                       {&Facts{Labels: map[string]string{"A": "root-a"}, HalfEnded: gone(openpgp.Compromised)}, false, finishLost, []string{"from the page of root-a"}},
+		"a main key on a card that was replaced": {&Facts{Labels: map[string]string{"A": "root-a"}, HalfEnded: gone(openpgp.Superseded)}, false, finishElsewhere,
+			[]string{"ritueel revoke A --reason superseded --material FILE"}},
+		"a key that is on no card any more": {&Facts{HalfEnded: gone(openpgp.Compromised)}, false, finishElsewhere,
+			[]string{"ritueel revoke A --reason compromised --material FILE", "the folder of your keys as --dir"}},
 	} {
-		if got := one.f.finishesEnd(); got != one.page {
+		if got := one.f.finishesEnd(one.besides); got != one.page {
 			t.Errorf("%s: the page %q, not %q", name, got, one.page)
 		}
-		if why := one.f.endFirst(); !strings.Contains(why, one.say) {
-			t.Errorf("%s: %q does not say %q", name, why, one.say)
+		why := one.f.endFirst()
+		for _, say := range append(one.say, newerCopy) {
+			if !strings.Contains(why, say) {
+				t.Errorf("%s: %q does not say %q", name, why, say)
+			}
 		}
 	}
 	if (&Facts{}).endFirst() != "" {
@@ -108,7 +120,7 @@ func TestAnEndOfARootKeyThatStoppedIsShownAfterItsPlanIsEnded(t *testing.T) {
 
 	_, v := r.view(0)
 	line := stoppedLine(v)
-	if line == nil || line.Card != "root-a" || line.Why != finishLost || line.Key != r.idOf("root-a") {
+	if line == nil || line.Card != "root-a" || line.Why != finishLost || line.On != r.idOf("root-a") || !strings.HasSuffix(line.Key, rootKeyEnd) || !line.Either {
 		t.Fatalf("left to do: %+v", v.Left)
 	}
 	holdView(t, "root-end-stopped", v)
@@ -121,7 +133,7 @@ func TestAnEndOfARootKeyThatStoppedIsShownAfterItsPlanIsEnded(t *testing.T) {
 		t.Errorf("the root: %q, %q", g.State, g.About)
 	}
 	r.refusesAll(map[string]string{"the loss of the other card": r.lostRoot("root-b"), "a new key": r.rootWishOf("replace", "root-b"),
-		"the end of the other key": r.endOf("root-b")}, "The end of the key on root-a stopped half way", "from the page of root-a")
+		"the end of the other key": r.endOf("root-b")}, "The end of the key on root-a stopped half way", "under “Left to do”", whatStolenMeans, whatReplacedMeans)
 	if p := r.signPlan(wishToSign); p.CanStart || !strings.Contains(p.Why, "stopped half way") {
 		t.Errorf("the root signs: %+v", p)
 	}

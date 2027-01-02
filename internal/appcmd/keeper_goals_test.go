@@ -44,8 +44,13 @@ func TestTheKeeperReadsBackThePlanOfEveryGoal(t *testing.T) {
 			{Roots: []string{"root-b", "root-a", "root-c"}, Root: true},
 		},
 		"replace-root": {{Roots: []string{"root-a", "root-c"}, Root: true}},
-		"end-root":     {{Roots: []string{"root-a", "root-b"}, Root: true}},
-		"found-keys":   {{FoundKeys: []owners.FoundKeys{{Label: "B", End: []owners.FoundEnd{{Fingerprint: print, Reason: "superseded"}}, RootCard: "root-a"}}}},
+		"end-root": {
+			{Roots: []string{"root-a", "root-b"}, Root: true},
+			// an end that stopped half way, and the reason that the person chose for it
+			{Roots: []string{"root-a", "root-b"}, Root: true, Days: []string{"stolen"}},
+			{Roots: []string{"root-a", "root-b"}, Root: true, Days: []string{"replaced"}},
+		},
+		"found-keys": {{FoundKeys: []owners.FoundKeys{{Label: "B", End: []owners.FoundEnd{{Fingerprint: print, Reason: "superseded"}}, RootCard: "root-a"}}}},
 		"first-software": {
 			{Roots: roots, Days: []string{"sign-a"}, Below: guide.PlaceCards},
 			{Roots: roots, Below: guide.PlaceCloud},

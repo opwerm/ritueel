@@ -196,6 +196,26 @@ func (j *lostRootJob) gpgDone(f *Facts) bool {
 	})
 }
 
+// finishesRoot says whether the end of the root key on the lost card stopped half way, so that this goal finishes it. The other keys
+// signed already then.
+func (j *lostRootJob) finishesRoot() bool {
+	if j.root == nil {
+		return false
+	}
+	k := j.root.rootKey(j.card)
+	return k != nil && j.root.halfEnds(k.Label, openpgp.Compromised)
+}
+
+// endsMore is why this goal does not go on when the end of a root key stopped half way and a GPG main key on the lost card still
+// signs: the goal would end that key too, and nobody may have wanted that. The goal itself ends the GPG key first, so it did not
+// begin the end that stopped.
+func (j *lostRootJob) endsMore() string {
+	if j.gpg == nil || j.gpg.Ended[j.card] != "" || j.root == nil || j.root.HalfEnded == nil {
+		return ""
+	}
+	return j.root.endFirst() + " This goal would end your GPG main key on " + j.card + " too, and that key still signs. If the card is lost, come back here after that."
+}
+
 // Preview implements [Job].
 func (j *lostRootJob) Preview(f *Facts) (any, error) {
 	p := ChangesPreview{Guide: &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards},
@@ -245,9 +265,16 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		for _, k := range stay {
 			touches += revokeTouches(k)
 		}
-		rows = append(rows, ChangeRow{Title: "End the root key on " + j.card,
+		end := ChangeRow{Title: "End the root key on " + j.card,
 			Does: fmt.Sprintf("You need the folder with the files that can end a key, and %s with %s. %s. "+
-				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", cardsOf(stay), with, touchesText(touches))})
+				"Certificates that only this key signed stop being trusted on a machine once it has the new files.", cardsOf(stay), with, touchesText(touches))}
+		if j.finishesRoot() {
+			end = ChangeRow{Title: "Finish the end of the root key on " + j.card, Does: finishNeeds}
+			if r.eitherReason() {
+				p.Warn += " " + whatStolenMeans + " If the key was only replaced, go back and choose that under “Left to do”."
+			}
+		}
+		rows = append(rows, end)
 		if j.needsKey() { // two that stay are a whole set again
 			if !canWriteRootKeys(r.Dir) {
 				return p.cannot(handEditedKeys), nil
@@ -273,7 +300,9 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 		if j.gpg == nil {
 			ready = append(ready, "the files that can end a key")
 		}
-		ready = append(ready, cardsOf(stay)+" and "+with)
+		if !j.finishesRoot() || j.needsKey() {
+			ready = append(ready, cardsOf(stay)+" and "+with)
+		}
 		p.Guide = &Link{Page: "guide", Slug: lostCardGuide, Place: placeCards}
 	}
 	p.Rows = rows
@@ -291,9 +320,14 @@ func (j *lostRootJob) Preview(f *Facts) (any, error) {
 			return p.cannot(unfinished), nil
 		case why != "":
 			return p.cannot(why), nil
+		case j.endsMore() != "":
+			return p.cannot(j.endsMore()), nil
 		case b.Cards[j.card].Kind != testCard && !b.realRootCards:
 			return p.cannot(realRefused), nil
 		}
+	}
+	if j.gpg != nil && j.gpg.HalfEnded != nil || j.root != nil && j.root.HalfEnded != nil {
+		p.Warn += " " + newerCopy
 	}
 	if !f.Publishes && p.NotBuilt == "" {
 		p.NotBuilt = notPublished
@@ -486,20 +520,40 @@ func (j *lostRootJob) rootSteps(out *Outline, part int) {
 			"The root key on " + j.card + " is taken off the list of your root. This cannot be taken back.",
 			"You type the name of your root to say yes.",
 		}}
-	for _, k := range stay {
-		touches := "one touch"
-		if n := revokeTouches(k); n > 1 {
-			touches = touchesText(n)
+	finishes := j.finishesRoot()
+	if finishes {
+		end.Title, end.Needs = "Finish the end of the root key on "+j.card, "the files that can end a key"
+		end.Sure = List[string]{
+			"The end of the root key on " + j.card + " stopped half way, and you finish it here as lost or stolen. This cannot be taken back.",
+			"You type the name of your root to say yes. " + signedAlready,
 		}
-		end.Sure = append(end.Sure, k.Card+" signs the new list: its PIN once and "+touches+".")
+	} else {
+		for _, k := range stay {
+			touches := "one touch"
+			if n := revokeTouches(k); n > 1 {
+				touches = touchesText(n)
+			}
+			end.Sure = append(end.Sure, k.Card+" signs the new list: its PIN once and "+touches+".")
+		}
 	}
 	out.Steps = append(out.Steps, Work{View: end, Done: func(*Facts) bool { return j.rootEnded() }, Do: j.endRoot})
 	if j.needsKey() {
 		j.newKeySteps(out, part, stay)
 		return
 	}
+	if finishes { // no card was used, so none goes back to its place
+		last := &out.Steps[len(out.Steps)-1]
+		last.Do = func(ctx context.Context, l *Leader) error {
+			if err := j.endRoot(ctx, l); err != nil {
+				return err
+			}
+			l.left = append(l.left, Left{Kind: leftPublishEnded, Key: wayRoot})
+			return nil
+		}
+		return
+	}
 	for i, k := range stay {
-		back := cardBack(k.Card, j.card, part)
+		back := cardBack(k.Card, stay[(i+1)%len(stay)].Card, part) // two or more stay here, and the lost card has no place
 		if i == len(stay)-1 {
 			do := back.Do
 			back.Do = func(ctx context.Context, l *Leader) error {
@@ -643,7 +697,10 @@ func (j *lostRootJob) endMain(ctx context.Context, l *Leader) error {
 	if label == "" || print == "" {
 		return errors.New("app: the lost card has no main key")
 	}
-	if err := l.stopFor(ctx, f.otherEndFirst(label, openpgp.Compromised)); err != nil {
+	if err := l.stopFor(ctx, f.otherEndFirst(label, openpgp.Compromised), endPlanFirst); err != nil {
+		return err
+	}
+	if err := l.stopFor(ctx, j.endsMore(), endPlanFirst); err != nil {
 		return err
 	}
 	name := print + "." + openpgp.Compromised.Text + ".asc"
@@ -713,62 +770,62 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 	if key == nil {
 		return errors.New("app: the lost card has no root key")
 	}
-	if err := l.stopFor(ctx, f.otherEndFirst(key.Label, openpgp.Compromised)); err != nil {
+	if err := l.stopFor(ctx, f.otherEndFirst(key.Label, openpgp.Compromised), endPlanFirst); err != nil {
 		return err
 	}
-	stay := f.keysThatStay(j.card)
+	folder, done, err := l.endRootKey(ctx, *key, openpgp.Compromised)
+	if err != nil {
+		return err
+	}
+	j.root = l.Facts()
+	return l.publishEnded(ctx, folder, done, needRootKey, pinsOnly)
+}
+
+// Who needs the new files after the end of a root key.
+const (
+	needRootKey = "Every machine and person that trusts your root needs these at once. Until a machine has them, it still trusts the key that ended."
+	pinsOnly    = "A machine that has only the pins of your root, and no list yet, needs new pins."
+)
+
+// The words for the end of a root key that stopped half way: the other keys signed its files then, and nothing is signed again.
+const (
+	signedAlready = "The other keys signed already, so you need no card, no PIN and no touch."
+	finishNeeds   = "You need the folder with the files that can end a key, and you type the name of your root. " + signedAlready
+)
+
+// signedBefore is the Prompts of an end that was signed already: it never gives a PIN, so nothing can be signed with it.
+type signedBefore struct{}
+
+var errSignedBefore = errors.New("app: the end of this key was signed already, and a card is asked for all the same")
+
+// PIN implements [ceremony.RootSignerPrompts].
+func (signedBefore) PIN(context.Context, string, string) ([]byte, error) { return nil, errSignedBefore }
+
+// endRootKey asks for the folder with the files that can end a key, and ends the root key for the reason with the yes of the person. The
+// keys that stay sign. They do not for an end that stopped half way, which is finished: they signed already. After it the facts are new.
+func (l *Leader) endRootKey(ctx context.Context, key ceremony.CompanyStateKey, reason openpgp.Reason) (Spot, *ceremony.RevokeDone, error) {
 	names := []string{key.Pin + ".removal.jws"}
 	if key.Fingerprint != "" {
-		names = append(names, key.Fingerprint+"."+openpgp.Compromised.Text+".asc")
+		names = append(names, key.Fingerprint+"."+reason.Text+".asc")
 	}
 	for {
 		found, folder, err := l.endFiles(ctx, Now{Phase: PhaseForm}, names)
 		if err != nil {
-			return err
+			return Spot{}, nil, err
 		}
-		// The cards sign one after the other, in this order. A computer with one port has the others put in when they are asked for.
-		if err := l.back(ctx, stay[0].Card); err != nil {
-			return err
+		in := ceremony.CompanyRevokeIn{Label: key.Label, Reason: reason, Removal: found[names[0]]}
+		if len(names) > 1 {
+			in.Revocation = found[names[1]]
 		}
-		tries := pinFor{l: l, tries: map[string]int{}}
-		for _, k := range stay {
-			if l.s.cards.here(f.Cards[k.Card].Serial) {
-				if err := tries.read(ctx, k.Card); err != nil {
-					return err
-				}
-			}
+		if l.Facts().halfEnds(key.Label, reason) {
+			in.Prompts = signedBefore{}
+			in.Open = func(context.Context, uint32, int, string) (ceremony.RootSignCard, error) { return nil, errSignedBefore }
+			l.Show(Now{Phase: PhaseWork})
+		} else if err := l.rootSigners(ctx, key.Card, &in); err != nil {
+			return Spot{}, nil, err
 		}
-		l.Show(Now{Phase: PhaseTouch})
 		done, err := l.revoke(ctx, func(w *fsx.Writer, env ceremony.Env, window ceremony.Window) (*ceremony.RevokeDone, error) {
-			in := ceremony.CompanyRevokeIn{Writer: w, Env: env, Window: window, Label: key.Label, Reason: openpgp.Compromised,
-				Removal: found[names[0]], Prompts: tries, Swap: func(ctx context.Context, ask ceremony.CompanySwap) error {
-					// no card is open here, and the one that comes must be asked which one it is
-					if err := func() error {
-						l.s.cards.use.Unlock()
-						defer l.s.cards.use.Lock()
-						return l.back(ctx, ask.Card)
-					}(); err != nil {
-						return err
-					}
-					l.Show(Now{Phase: PhaseTouch})
-					return tries.read(ctx, ask.Card)
-				}}
-			if len(names) > 1 {
-				in.Revocation = found[names[1]]
-			}
-			if open := l.s.cfg.Readers.Cards.CompanySign; open != nil {
-				in.Open = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error) {
-					card, err := open(ctx, serial, row, purpose)
-					if err != nil {
-						return nil, err
-					}
-					whole, ok := card.(ceremony.RootSignCard)
-					if !ok {
-						return nil, errors.Join(errors.New("app: this card cannot be read"), card.Close())
-					}
-					return whole, nil
-				}
-			}
+			in.Writer, in.Env, in.Window = w, env, window
 			l.s.cards.use.Lock()
 			defer l.s.cards.use.Unlock()
 			return ceremony.RevokeCompany(ctx, in)
@@ -776,30 +833,61 @@ func (j *lostRootJob) endRoot(ctx context.Context, l *Leader) error {
 		if errors.Is(err, ceremony.ErrNotConfirmed) {
 			continue
 		}
+		if err == nil {
+			err = l.s.look(ctx)
+		}
 		if err != nil {
-			return err
+			return Spot{}, nil, err
 		}
-		if err := l.s.look(ctx); err != nil {
-			return err
-		}
-		for _, b := range l.s.bundlesNow() {
-			if b.Dir == j.root.Dir {
-				j.root = b
-			}
-		}
-		// a replacement of the lost key that was asked for and not made has nothing to replace any more
-		if k := pendingRootKey(j.root); k != nil && k.Replaces == key.Label {
-			if err := dropRootKey(j.root, k.Label); err != nil {
+		l.tidyAfterEnd(key.Label)
+		return folder, done, nil
+	}
+}
+
+// rootSigners gets the cards of the keys that stay ready to sign the end of the key on the card.
+func (l *Leader) rootSigners(ctx context.Context, card string, in *ceremony.CompanyRevokeIn) error {
+	f := l.Facts()
+	stay := f.keysThatStay(card)
+	// The cards sign one after the other, in this order. A computer with one port has the others put in when they are asked for.
+	if err := l.back(ctx, stay[0].Card); err != nil {
+		return err
+	}
+	tries := pinFor{l: l, tries: map[string]int{}}
+	for _, k := range stay {
+		if l.s.cards.here(f.Cards[k.Card].Serial) {
+			if err := tries.read(ctx, k.Card); err != nil {
 				return err
 			}
 		}
-		// and when the lost key was itself the new one, its entry replaces nothing any more
-		if err := tidyReplacements(j.root); err != nil {
+	}
+	l.Show(Now{Phase: PhaseTouch})
+	in.Prompts = tries
+	in.Swap = func(ctx context.Context, ask ceremony.CompanySwap) error {
+		// no card is open here, and the one that comes must be asked which one it is
+		if err := func() error {
+			l.s.cards.use.Unlock()
+			defer l.s.cards.use.Lock()
+			return l.back(ctx, ask.Card)
+		}(); err != nil {
 			return err
 		}
-		return l.publishEnded(ctx, folder, done, "Every machine and person that trusts your root needs these at once. Until a machine has them, it still trusts the lost key.",
-			"A machine that has only the pins of your root, and no list yet, needs new pins.")
+		l.Show(Now{Phase: PhaseTouch})
+		return tries.read(ctx, ask.Card)
 	}
+	if open := l.s.cfg.Readers.Cards.CompanySign; open != nil {
+		in.Open = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error) {
+			card, err := open(ctx, serial, row, purpose)
+			if err != nil {
+				return nil, err
+			}
+			whole, ok := card.(ceremony.RootSignCard)
+			if !ok {
+				return nil, errors.Join(errors.New("app: this card cannot be read"), card.Close())
+			}
+			return whole, nil
+		}
+	}
+	return nil
 }
 
 // revoke runs a revocation on the bundle of the goal, with the yes of the person in the window or at the terminal.

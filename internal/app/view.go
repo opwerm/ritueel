@@ -142,6 +142,9 @@ type Left struct {
 	Renewed bool   `json:"renewed,omitempty"`
 	// Publish is the page of the key, for the line that says its files are still to be published.
 	Publish string `json:"publish,omitempty"`
+	// On is the ID of the card of a key whose end stopped, and Either is true when its files do not say why it ends.
+	On     string `json:"on,omitempty"`
+	Either bool   `json:"either,omitempty"`
 	// Region and Role are for the line of a signing key in AWS KMS, whose Key is the ARN of the key.
 	Region string `json:"region,omitempty"`
 	Role   string `json:"role,omitempty"`

@@ -17,9 +17,9 @@ import (
 type StoppedRevoke struct {
 	// Label is the key that it ends, and Set the folder of the trust set that no record lists.
 	Label, Set string
-	// Reason is why the key ends. The set of a root key says it only when it has a CRL: without one it is the same for every
-	// reason, and Reason is then compromised.
-	Reason openpgp.Reason
+	// Reasons are the reasons for which the same set is made. The set of a root key says why the key ends only when it has a
+	// CRL: without one Reasons are both, and only the person knows the right one.
+	Reasons []openpgp.Reason
 }
 
 // LeftByRevoke is the bundle as a run of revoke that stopped before its record left it: judged without the trust set
@@ -41,7 +41,7 @@ func LeftByRevoke(ctx context.Context, fsys fsx.FS) (view fsx.FS, insp *history.
 		if !made {
 			return nil, nil, nil
 		}
-		return view, insp, &StoppedRevoke{Label: k.Label, Set: dir, Reason: reason}
+		return view, insp, &StoppedRevoke{Label: k.Label, Set: dir, Reasons: []openpgp.Reason{reason}}
 	}
 	if left = stoppedCompanyRevoke(ctx, fsys, dir); left == nil {
 		return nil, nil, nil
@@ -61,13 +61,18 @@ func stoppedCompanyRevoke(ctx context.Context, fsys fsx.FS, dir string) *Stopped
 		return nil
 	}
 	gone := list.Removals[0]
+	var left *StoppedRevoke
 	for _, reason := range []openpgp.Reason{openpgp.Compromised, openpgp.Superseded} {
 		// the judge reads only: nothing is written through this Writer, and nobody is asked
 		p, err := judgeCompanyRevoke(ctx, CompanyRevokeIn{Writer: &fsx.Writer{FS: fsys}, Env: Env{Out: NewConsole(io.Discard, io.Discard)},
 			Label: gone.Label, Reason: reason, Removal: []byte(gone.Authorisation), looks: true}, list.SignedAt)
-		if err == nil && p.stands != nil && p.draft.SetDir() == dir {
-			return &StoppedRevoke{Label: p.key.Label, Set: dir, Reason: reason}
+		if err != nil || p.stands == nil || p.draft.SetDir() != dir {
+			continue
 		}
+		if left == nil {
+			left = &StoppedRevoke{Label: p.key.Label, Set: dir}
+		}
+		left.Reasons = append(left.Reasons, reason)
 	}
-	return nil
+	return left
 }
