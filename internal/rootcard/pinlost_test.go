@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"atoom.id/key/yubikey"
 	"atoom.id/key/yubikey/yubikeytest"
 )
 
@@ -47,11 +48,11 @@ func TestByHandALostAnswerToAWrongValue(t *testing.T) {
 			t.Run(fmt.Sprintf("%s, pulled: %v", h.name, pulled), func(t *testing.T) {
 				b, m := newBench(t, ready()), new(PINMemory)
 				r, err := lost(b, h, m, handWrong, pulled)
+				after := 2
 				if pulled {
-					if !errors.Is(err, ErrChangeUnknown) || r.Outcome != Unknown || r.After != -1 {
-						t.Errorf("%+v, %v", r, err)
-					}
-				} else if !errors.Is(err, ErrOldMayBeWrong) || r.Outcome != Unchanged || r.After != 2 {
+					after = -1
+				}
+				if !errors.Is(err, ErrChangeUnknown) || errors.Is(err, ErrOldMayBeWrong) == pulled || r.Outcome != Unknown || r.After != after {
 					t.Errorf("%+v, %v", r, err)
 				}
 				noHandSecretInText(t, err)
@@ -115,23 +116,22 @@ func TestByHandALostAnswerToAWrongValue(t *testing.T) {
 	}
 }
 
-// What the tries after a lost answer settle.
-func TestByHandTheTriesAfterALostAnswer(t *testing.T) {
+// A lost answer is always unknown, whatever the tries say: they add a hint and no more.
+func TestByHandALostAnswerIsAlwaysUnknown(t *testing.T) {
+	hints := []error{ErrOldMayBeWrong, ErrChangeNotMade, ErrChangeLikely}
 	for _, h := range handChanges {
 		for name, tc := range map[string]struct {
 			tries   int
 			wrong   bool
 			carried bool
-			want    error
-			outcome Outcome
+			hint    error
 			after   int
-			spent   bool
 		}{
-			"two to three": {2, false, true, nil, Changed, 3, false},
-			"three to two": {3, true, true, ErrOldMayBeWrong, Unchanged, 2, true},
-			"two to one":   {2, true, true, ErrOldMayBeWrong, Unchanged, 1, true},
-			"three, three": {3, false, true, ErrChangeUnknown, Unknown, 3, true},
-			"two, two":     {2, false, false, ErrChangeNotMade, Unchanged, 2, false},
+			"two to three": {2, false, true, ErrChangeLikely, 3},
+			"three to two": {3, true, true, ErrOldMayBeWrong, 2},
+			"two to one":   {2, true, true, ErrOldMayBeWrong, 1},
+			"three, three": {3, false, true, nil, 3},
+			"two, two":     {2, false, false, ErrChangeNotMade, 2},
 		} {
 			t.Run(h.name+", "+name, func(t *testing.T) {
 				b, m := newBench(t, ready()), new(PINMemory)
@@ -143,22 +143,21 @@ func TestByHandTheTriesAfterALostAnswer(t *testing.T) {
 				c := b.open(h.job)
 				b.sim.Answer(yubikeytest.Point{Command: yubikeytest.ChangeReference, N: 1}, 0x6F00, tc.carried)
 				r, err := h.do(c, m, current)
-				if r.Before != tc.tries || r.After != tc.after || r.Outcome != tc.outcome {
+				if r.Before != tc.tries || r.After != tc.after || r.Outcome != Unknown {
 					t.Errorf("%+v, %v", r, err)
 				}
-				mark := markDoubtful
-				if tc.want == nil {
-					mark = markNone
-					if err != nil || !b.holds(h, h.newer) {
-						t.Error(err)
+				// The card said no number with this answer: the report has them.
+				wantError(t, err, ErrChangeUnknown, Unknown, true, -1)
+				noHandSecretInText(t, err)
+				for _, hint := range hints {
+					if errors.Is(err, hint) != (hint == tc.hint) {
+						t.Errorf("the hint %v: %v", hint, err)
 					}
-				} else {
-					// The card said no number with this answer: the report has them.
-					wantError(t, err, tc.want, tc.outcome, tc.spent, -1)
-					noHandSecretInText(t, err)
 				}
-				if got := m.mark(serial, kindOf(h), current); got != mark {
-					t.Errorf("remembered %d, want %d", got, mark)
+				for _, value := range [][]byte{current, h.newer} {
+					if got := m.mark(serial, kindOf(h), value); got != markDoubtful {
+						t.Errorf("remembered %d", got)
+					}
 				}
 			})
 		}
@@ -206,18 +205,160 @@ func TestByHandARefusalThatCountedATry(t *testing.T) {
 	}
 }
 
-// A new value that the card refused at a test is free again once a change to it was not answered: the person has to be
-// able to find out what the card has.
-func TestByHandTheNewValueAfterALostAnswer(t *testing.T) {
+// A new value that the card refused at a test is not free after a change to it that was not answered: it is doubtful,
+// and sent only after the person's own yes.
+func TestByHandALostAnswerNeverFreesARefusedValue(t *testing.T) {
 	b, m := newBench(t, ready()), new(PINMemory)
 	if _, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handPINNew); !WrongSecret(err) {
 		t.Fatal(err)
 	}
+	// The right PIN gives the tries back, so that a second send of the refused value would be possible.
+	if _, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, pin); err != nil {
+		t.Fatal(err)
+	}
+	// The old value is wrong, so nothing changes, and the card can still be read.
+	if _, err := lost(b, handCases[1], m, handWrong, false); !errors.Is(err, ErrOldMayBeWrong) {
+		t.Fatal(err)
+	}
+	before := b.sentOfAll()
+	tries := b.sim.State().PIN.TriesLeft
+	_, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handPINNew)
+	wantError(t, err, ErrDoubtful, Unchanged, false, tries)
+	b.onlyCommand(before, yubikeytest.Verify, 0, 1)
+	if b.sim.State().PIN.TriesLeft != tries {
+		t.Error("a try was spent")
+	}
+}
+
+// After a change that went through without an answer, the new value can be tested with a yes.
+func TestByHandTheNewValueAfterALostAnswer(t *testing.T) {
+	b, m := newBench(t, ready()), new(PINMemory)
 	if _, err := lost(b, handCases[1], m, pin, true); !errors.Is(err, ErrChangeUnknown) {
 		t.Fatal(err)
 	}
+	_, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handPINNew)
+	wantError(t, err, ErrDoubtful, Unchanged, false, 3)
+	m.PersonSaysSendAgain(serial, false, handPINNew)
 	if _, err := b.open(JobTestPIN).TestPINByHand(ctx, m, alone, handPINNew); err != nil {
 		t.Error("the new PIN cannot be tested:", err)
+	}
+}
+
+// The words of a lost answer advise no test of a value when a try is gone: the card may be unreadable then, and the
+// words are all that the person has.
+func TestByHandTheAdviceWithFewerTries(t *testing.T) {
+	for _, h := range handChanges {
+		t.Run(h.name, func(t *testing.T) {
+			b, m := newBench(t, ready()), new(PINMemory)
+			b.spend(h.puk, 2)
+			c := b.open(h.job)
+			b.sim.PullBefore(yubikeytest.Point{Command: yubikeytest.ChangeReference, N: 1})
+			r, err := h.do(c, m, h.right)
+			if !errors.Is(err, ErrChangeUnknown) || r.After != -1 {
+				t.Fatalf("%+v, %v", r, err)
+			}
+			for _, words := range []string{"Only when all its tries are left, test the new value first", "When fewer are left",
+				"stop, read the paper", "use the PUK way"} {
+				if !strings.Contains(err.Error(), words) {
+					t.Errorf("the advice does not say %q: %v", words, err)
+				}
+			}
+			if strings.Contains(err.Error(), "only then the old one") {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// A fault in the program is an error with a fixed text, and the report says what is safe to say.
+func TestByHandAPanicIsAnError(t *testing.T) {
+	for verb, h := range map[string]handCase{"ChangePin": handCases[1], "CheckPuk": handCases[2], "ChangePuk": handCases[3]} {
+		t.Run(h.name, func(t *testing.T) {
+			b, m := newBench(t, ready()), new(PINMemory)
+			c := b.open(h.job)
+			b.allow = func(_ context.Context, call yubikey.CardCall) error {
+				if call.Verb == verb {
+					panic("the reader " + string(h.right) + " " + string(h.newer))
+				}
+				return nil
+			}
+			r, err := h.do(c, m, h.right)
+			outcome, mark := Unchanged, markRefused
+			if h.newer != nil {
+				outcome, mark = Unknown, markDoubtful
+			}
+			wantError(t, err, ErrFault, outcome, true, -1)
+			noHandSecretInText(t, err)
+			if r.Outcome != outcome || r.After != -1 || !r.TakeOut || r.Before != 3 {
+				t.Errorf("%+v", r)
+			}
+			if got := m.mark(serial, kindOf(h), h.right); got != mark {
+				t.Errorf("remembered %d", got)
+			}
+			if h.newer != nil && m.mark(serial, kindOf(h), h.newer) != markDoubtful {
+				t.Error("the new value is free")
+			}
+		})
+	}
+}
+
+// doubtful leaves the right value of a change doubtful, on a card that did not change.
+func doubtful(b *bench, h handCase, m *PINMemory) {
+	b.t.Helper()
+	c := b.open(h.job)
+	b.sim.Answer(yubikeytest.Point{Command: yubikeytest.ChangeReference, N: 1}, 0x6F00, false)
+	if _, err := h.do(c, m, h.right); !errors.Is(err, ErrChangeUnknown) {
+		b.t.Fatal(err)
+	}
+}
+
+// A yes is good for one send, also when the card did not judge the value.
+func TestByHandAYesIsUsedUpByASendThatWasNotJudged(t *testing.T) {
+	for _, h := range handChanges {
+		t.Run(h.name, func(t *testing.T) {
+			b, m := newBench(t, ready()), new(PINMemory)
+			doubtful(b, h, m)
+			m.PersonSaysSendAgain(serial, h.puk, h.right)
+			c := b.open(h.job)
+			b.sim.Answer(yubikeytest.Point{Command: yubikeytest.ChangeReference, N: 1}, 0x6D00, false)
+			if _, err := h.do(c, m, h.right); !errors.Is(err, ErrChangeRefused) {
+				t.Fatal(err)
+			}
+			_, err := h.do(b.open(h.job), m, h.right)
+			wantError(t, err, ErrDoubtful, Unchanged, false, 3)
+		})
+	}
+}
+
+// A call that was not sent takes neither the yes nor the doubt.
+func TestByHandAYesAndADoubtOutliveACallThatWasNotSent(t *testing.T) {
+	for _, h := range handChanges {
+		t.Run(h.name, func(t *testing.T) {
+			b, m := newBench(t, ready()), new(PINMemory)
+			doubtful(b, h, m)
+			m.PersonSaysSendAgain(serial, h.puk, h.right)
+			c := b.open(h.job)
+			gone, cancel := context.WithCancel(ctx)
+			defer cancel()
+			b.allow = func(_ context.Context, call yubikey.CardCall) error {
+				if call.Verb == "ChangePin" || call.Verb == "ChangePuk" {
+					cancel()
+				}
+				return nil
+			}
+			var err error
+			if h.puk {
+				_, err = c.ChangePUKByHand(gone, m, alone, h.right, h.newer, notKept)
+			} else {
+				_, err = c.ChangePINByHand(gone, m, alone, h.right, h.newer)
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			if got := m.mark(serial, kindOf(h), h.right); got != markAllowed {
+				t.Errorf("remembered %d", got)
+			}
+		})
 	}
 }
 
@@ -304,14 +445,15 @@ func TestByHandThePINThatIsNotAlone(t *testing.T) {
 		want error
 	}{
 		"no word":              {PINAlone{}, ErrPINNotAlone},
-		"of another card":      {PINAloneOf(serial+1, 3, false), ErrPINNotAlone},
-		"of card 0":            {PINAloneOf(0, 3, false), ErrPINNotAlone},
-		"a form not known":     {PINAloneOf(serial, 0, false), ErrPINNotAlone},
-		"a Bio key, USB-A":     {PINAloneOf(serial, 6, false), ErrPINNotAlone},
-		"a Bio key, USB-C":     {PINAloneOf(serial, 7, false), ErrPINNotAlone},
-		"a later form":         {PINAloneOf(serial, 8, false), ErrPINNotAlone},
-		"FIPS":                 {PINAloneOf(serial, 3, true), ErrFIPS},
-		"FIPS of another card": {PINAloneOf(serial+1, 3, true), ErrPINNotAlone},
+		"of another card":      {PINAloneOf(serial+1, 3, false, 0), ErrPINNotAlone},
+		"of card 0":            {PINAloneOf(0, 3, false, 0), ErrPINNotAlone},
+		"a form not known":     {PINAloneOf(serial, 0, false, 0), ErrPINNotAlone},
+		"a Bio key, USB-A":     {PINAloneOf(serial, 6, false, 0), ErrPINNotAlone},
+		"a Bio key, USB-C":     {PINAloneOf(serial, 7, false, 0), ErrPINNotAlone},
+		"a later form":         {PINAloneOf(serial, 8, false, 0), ErrPINNotAlone},
+		"FIPS":                 {PINAloneOf(serial, 3, true, 0), ErrFIPS},
+		"FIPS capable":         {PINAloneOf(serial, 3, false, 2), ErrFIPS},
+		"FIPS of another card": {PINAloneOf(serial+1, 3, true, 0), ErrPINNotAlone},
 	}
 	for name, w := range words {
 		for _, h := range handCases {
@@ -338,16 +480,25 @@ func TestByHandThePINThatIsNotAlone(t *testing.T) {
 		}
 	}
 	for form := byte(1); form <= 5; form++ {
-		if err := PINAloneOf(serial, form, false).holds(serial); err != nil {
+		if err := PINAloneOf(serial, form, false, 0).holds(serial); err != nil {
 			t.Errorf("form %d: %v", form, err)
 		}
 	}
 }
 
-// The two words print the last four digits of the serial number only.
-func TestByHandTheWordsPrintFourDigits(t *testing.T) {
+// A key that can be made FIPS is refused like one of the FIPS series.
+func TestByHandFIPSCapableIsRefused(t *testing.T) {
+	for _, capable := range []uint16{1, 0x0200, 0x8000} {
+		if err := PINAloneOf(serial, 3, false, capable).holds(serial); !errors.Is(err, ErrFIPS) {
+			t.Errorf("%#x: %v", capable, err)
+		}
+	}
+}
+
+// The two words print no digit of the serial number.
+func TestByHandTheWordsPrintNoDigit(t *testing.T) {
 	const number = 7654321
-	said, word := NotKeptByRitueel(number), PINAloneOf(number, 3, false)
+	said, word := NotKeptByRitueel(number), PINAloneOf(number, 3, false, 0)
 	holder := struct {
 		S NotKept
 		W PINAlone
@@ -357,7 +508,7 @@ func TestByHandTheWordsPrintFourDigits(t *testing.T) {
 	for _, v := range []any{said, &said, word, &word, holder, &holder} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d", "%x"} {
 			text := fmt.Sprintf(verb, v)
-			for _, whole := range []string{"7654321", "765", "74cbb1", "74CBB1"} {
+			for _, whole := range []string{"7654321", "765", "4321", "74cbb1", "74CBB1"} {
 				if strings.Contains(text, whole) {
 					t.Errorf("%s shows the number: %s", verb, text)
 				}
@@ -366,13 +517,10 @@ func TestByHandTheWordsPrintFourDigits(t *testing.T) {
 	}
 	for _, v := range []any{said, word} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
-			if got := fmt.Sprintf(verb, v); got != "…4321" {
+			if got := fmt.Sprintf(verb, v); !strings.HasSuffix(got, "(not shown)") || strings.ContainsAny(got, "0123456789") {
 				t.Errorf("%s: %q", verb, got)
 			}
 		}
-	}
-	if got := fmt.Sprint(NotKept{}, PINAloneOf(12, 3, false)); got != "…none …0012" {
-		t.Errorf("%q", got)
 	}
 }
 

@@ -43,24 +43,31 @@ var (
 	// ErrChangeRefused marks a change that the card answered with a refusal that is not one of the value. Nothing
 	// changed.
 	ErrChangeRefused = errors.New("rootcard: the card refused the change")
-	// ErrChangeUnknown marks a change that was sent and not answered, after which the tries do not settle what the card
-	// has: the old value or the new one. A change that went through gives all tries back, so the tries that the card
-	// says, which cost nothing, may still settle it when the card can be read again.
-	ErrChangeUnknown = errors.New("rootcard: the change was sent and not answered: compare the tries that the card says now " +
-		"with the number before the change. Fewer: nothing changed, and the old value that was typed may be wrong, so look it up. " +
-		"All of them, when not all were left before: the new value is there. " +
-		"The same: test the new value first, which may cost one try that the right value gives back, and only then the old one")
-	// ErrOldMayBeWrong marks a change that was not answered and after which the card says fewer tries than before:
-	// nothing changed, and the card may have refused the old value that was typed.
-	ErrOldMayBeWrong = errors.New("rootcard: the change was not answered and the card has fewer tries than before: " +
-		"nothing changed, and the old value that was typed may be wrong: look it up before you type it again")
-	// ErrChangeNotMade marks a change that was not answered and after which the card says the same tries as before, and
-	// not all of them: a change that went through would have given all back.
-	ErrChangeNotMade = errors.New("rootcard: the change was not answered, and the tries of the card show that nothing changed")
-	// ErrDoubtful marks a value that was sent with a change that was not answered: the card may have refused it. It is
-	// sent again only after [PINMemory.PersonSaysSendAgain] for this value. Nothing was sent.
-	ErrDoubtful = errors.New("rootcard: this value was sent with a change that was not answered, and the card may have " +
-		"refused it: it is sent again only when the person says so for this value, and nothing was sent")
+	// ErrChangeUnknown marks a change that was sent and not answered. Nothing shows whether the card has the old value
+	// or the new one: the number of tries is a hint and no proof, because no card is known to keep its tries and its
+	// value in step when a change is cut. Its text is the advice to the person, and holds without the number of tries.
+	ErrChangeUnknown = errors.New("rootcard: the change was sent and not answered: nothing shows whether the card has the " +
+		"old value or the new one. Read the tries that the card says now. Only when all its tries are left, test the new " +
+		"value first. When fewer are left, also after that test: stop, read the paper, and if you are not certain of the " +
+		"value, use the PUK way: a new PIN can be set with the PUK. Nothing else sets a PUK, so send only a PUK that you " +
+		"are certain of")
+	// ErrOldMayBeWrong is a hint that goes with [ErrChangeUnknown]: the card says fewer tries than before.
+	ErrOldMayBeWrong = errors.New("rootcard: the card says fewer tries than before: most likely nothing changed, and " +
+		"the old value that was typed may be wrong")
+	// ErrChangeNotMade is a hint that goes with [ErrChangeUnknown]: the card says the same tries as before, and not all
+	// of them.
+	ErrChangeNotMade = errors.New("rootcard: the card says the same tries as before, and not all of them: most likely " +
+		"nothing changed")
+	// ErrChangeLikely is a hint that goes with [ErrChangeUnknown]: the card says all its tries, and had fewer before.
+	ErrChangeLikely = errors.New("rootcard: the card says all its tries, and had fewer before: most likely the new value " +
+		"is there")
+	// ErrDoubtful marks a value that was part of a change that was not answered: nothing shows whether the card takes
+	// it. It is sent again only after [PINMemory.PersonSaysSendAgain] for this value. Nothing was sent.
+	ErrDoubtful = errors.New("rootcard: this value was part of a change that was not answered, and nothing shows that the " +
+		"card takes it: it is sent again only when the person says so for this value, and nothing was sent")
+	// ErrFault marks an act that a fault of the program stopped. The text of the fault is not kept: it could hold a
+	// value.
+	ErrFault = errors.New("rootcard: a fault of the program stopped the act: take the card out")
 	// ErrSaysBlocked marks a value that was sent and that the card answered with "blocked".
 	ErrSaysBlocked = errors.New("rootcard: the card says that it is blocked")
 )
@@ -72,7 +79,7 @@ type PINReport struct {
 	// without the card reads none, and after a lost card none can be read.
 	Before, After, Total int
 	// Outcome is what became of the value on the card. A test leaves it [Unchanged]. A change that was sent and not
-	// answered is what the tries after it settle, and else [Unknown] ([ErrChangeUnknown]).
+	// answered is always [Unknown] ([ErrChangeUnknown]).
 	Outcome Outcome
 	// TakeOut is true when a value was sent and it could not be shown that the card forgot it: it may still hold the
 	// PIN as verified until it is taken out. It can be true with no error.
@@ -180,11 +187,10 @@ func testFits(s handSecret, value []byte) error {
 // A refusal of the current PIN is one that [WrongSecret] knows, and that value is not sent again in this run. A new
 // PIN that a rule of the card refuses is [ErrPINRule].
 //
-// A change that was sent and not answered is settled by the tries that the card says after it, where they can: fewer
-// than before is [Unchanged] with [ErrOldMayBeWrong]; all of them when not all were left before is [Changed] with no
-// error; the same and not all is [Unchanged] with [ErrChangeNotMade]; and else [Unknown] with [ErrChangeUnknown]. Unless
-// the change is shown to have gone through, the typed current value is doubtful from then on ([ErrDoubtful]). The new
-// PIN is not sent a second time to check it.
+// A change that was sent and not answered is always [Unknown] with [ErrChangeUnknown]. The tries that the card says
+// after it only add a hint: [ErrOldMayBeWrong], [ErrChangeNotMade] or [ErrChangeLikely]. Both typed values are doubtful
+// from then on ([ErrDoubtful]), also a new one that the card had refused before. The new PIN is not sent a second time
+// to check it.
 //
 // The call ends the work with the card and closes it. Both values are the caller's: the caller wipes them. Errors are
 // an [*Error].
@@ -269,6 +275,18 @@ func (c *Card) byHand(ctx context.Context, memory *PINMemory, a handAct) (report
 	var sent bool
 	var notEnded error // the verification of a test could not be ended
 	defer func() {
+		// A fault is turned into an error here, and its value is dropped: it could hold a secret.
+		if recover() != nil {
+			e := refused(a.op, ErrFault)
+			if sent {
+				e.TryMayBeSpent, report.After = true, -1
+				if a.change {
+					e.Outcome, e.err = Unknown, fmt.Errorf("%w: %w", ErrFault, ErrChangeUnknown)
+					memory.set(c.o.Serial, a.s.kind, a.replacement, markDoubtful)
+				}
+			}
+			report.Outcome, err = e.Outcome, e
+		}
 		closed := c.Close()
 		// After a success a failed close is told by TakeOut alone, so that every error is an [*Error].
 		if closed != nil && err != nil {
@@ -341,19 +359,18 @@ func (c *Card) byHand(ctx context.Context, memory *PINMemory, a handAct) (report
 		}
 		memory.set(serial, a.s.kind, current, prior)
 	}
-	sent = true
+	// From here on the number of before says nothing of the card.
+	sent, report.After = true, -1
 	failed := a.send(ctx, current)
 	if a.job == JobTestPIN {
 		if e := c.svc.Unlocker().Lock(context.WithoutCancel(ctx)); e != nil {
 			notEnded = e
 		}
 	}
-	report.After = -1
 	if d, e := c.describe(context.WithoutCancel(ctx)); e == nil {
 		report.After = a.s.state(d).TriesLeft
 	}
-	// done is the end of an act that did what it was for.
-	done := func() (PINReport, error) {
+	if failed == nil {
 		memory.set(serial, a.s.kind, current, markNone)
 		if a.change {
 			// The new value may have been refused at a test before. It is right now.
@@ -361,9 +378,6 @@ func (c *Card) byHand(ctx context.Context, memory *PINMemory, a handAct) (report
 			report.Outcome = Changed
 		}
 		return report, nil
-	}
-	if failed == nil {
-		return done()
 	}
 	e := fromCard(a.op, failed)
 	var ce *yubikey.CardError
@@ -378,21 +392,25 @@ func (c *Card) byHand(ctx context.Context, memory *PINMemory, a handAct) (report
 			e.Outcome, e.err = Unchanged, fmt.Errorf("%w: %w", ErrUnanswered, e.err)
 			break
 		}
-		// The person has to be able to find out which of the two the card has: the new value may be tested.
-		memory.set(serial, a.s.kind, a.replacement, markNone)
-		// The tries settle it where they can. A change that went through gives all of them back.
-		reason, outcome := ErrChangeUnknown, Unknown
+		// The new value is doubtful too, and never free: the card may have refused it before.
+		memory.set(serial, a.s.kind, a.replacement, markDoubtful)
+		// The tries give a hint for the words, and settle nothing.
+		var hint error
 		switch {
 		case report.After < 0:
 		case report.After < report.Before:
-			reason, outcome = ErrOldMayBeWrong, Unchanged
+			hint = ErrOldMayBeWrong
 		case report.Before < report.Total && report.After == report.Total:
-			return done()
+			hint = ErrChangeLikely
 		case report.After == report.Before && report.Before < report.Total:
-			reason, outcome = ErrChangeNotMade, Unchanged
-			e.TryMayBeSpent = false
+			hint = ErrChangeNotMade
 		}
-		e.Outcome, e.err = outcome, fmt.Errorf("%w: %w", reason, e.err)
+		e.Outcome = Unknown
+		if hint == nil {
+			e.err = fmt.Errorf("%w: %w", ErrChangeUnknown, e.err)
+		} else {
+			e.err = fmt.Errorf("%w: %w: %w", ErrChangeUnknown, hint, e.err)
+		}
 	case errors.Is(failed, yubikey.ErrCardWrongSecret):
 		memory.set(serial, a.s.kind, current, markRefused)
 	case errors.Is(failed, yubikey.ErrCardBlocked):

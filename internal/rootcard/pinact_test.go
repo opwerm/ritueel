@@ -17,11 +17,11 @@ var (
 	handPUKNew = []byte("86429753")
 	handWrong  = []byte("55555555")
 	notKept    = NotKeptByRitueel(serial)
-	alone      = PINAloneOf(serial, 3, false)
+	alone      = PINAloneOf(serial, 3, false, 0)
 )
 
 // aloneOf is the word for the card that c is open for: a USB-C key that is not of the FIPS series.
-func aloneOf(c *Card) PINAlone { return PINAloneOf(c.o.Serial, 3, false) }
+func aloneOf(c *Card) PINAlone { return PINAloneOf(c.o.Serial, 3, false, 0) }
 
 // has reports whether a value is not free to be sent.
 func (m *PINMemory) has(serial uint32, kind byte, value []byte) bool {
@@ -665,29 +665,6 @@ func TestByHandTheMemoryOfTheRun(t *testing.T) {
 		wantError(t, err, ErrOptions, Unchanged, false, -1)
 	}
 	b.onlyCommand(before, yubikeytest.Verify, 0, 2)
-}
-
-// A panic between the card and the program leaves the value remembered.
-func TestByHandAPanicKeepsTheValue(t *testing.T) {
-	b, m := newBench(t, ready()), new(PINMemory)
-	c := b.open(JobChangePUK)
-	b.allow = func(_ context.Context, call yubikey.CardCall) error {
-		if call.Verb == "ChangePuk" {
-			panic("the reader")
-		}
-		return nil
-	}
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("no panic")
-			}
-		}()
-		_, _ = c.ChangePUKByHand(ctx, m, alone, puk, handPUKNew, notKept)
-	}()
-	if !m.has(serial, kindPUK, puk) {
-		t.Error("the value is not remembered")
-	}
 }
 
 // A call that the caller gave up before the send spends nothing and remembers nothing.

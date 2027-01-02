@@ -44,8 +44,8 @@
 // says neither, so every act needs the word of the caller from the management application of the card ([PINAloneOf]),
 // read before the card is opened here.
 //
-// When a change is not answered, the tries after it settle what they can, and the typed current value is doubtful from
-// then on: it is sent again only after the yes of the person ([PINMemory.PersonSaysSendAgain]).
+// When a change is not answered, its outcome is unknown whatever the tries say, and both typed values are doubtful from
+// then on: each is sent again only after the yes of the person ([PINMemory.PersonSaysSendAgain]).
 //
 // # Outcomes
 //
