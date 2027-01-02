@@ -69,6 +69,20 @@ A card:
 
 `ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back. The marks "Never empty this card" do not come back either: ritueel says so once, and you set them again.
 
+## Taking a folder off the list
+
+`ritueel files forget DIR`, and "Take this folder off the list" at the foot of "Files and settings" in `ritueel app`, remove one folder from the list. **No file is deleted.** The names, looks and notes of cards stay, because the cards still exist. An owner stays in the list, also with no folder.
+
+**What it costs.** ritueel empties no card that a folder of the list needs ([record 0037](../decisions/0037-a-card-is-emptied-by-a-goal-of-its-own.md), rules 8 and 9). For a folder that is off the list, ritueel no longer knows its keys and no longer warns about them. Take a folder off only when you know that its keys are not needed, or when they can never be ended.
+
+**Before the yes** you see the owner, the folder, the names of its cards and how many keys in use it holds (test keys are not counted). A folder that is not there or cannot be read can be taken off too; ritueel then says that it cannot tell what it holds. The yes is the name of the owner. At a terminal you type it after the words. In the app you type it on the question page; when that page cannot show the name, it asks for the words `take it off`.
+
+**When it is refused.** While a plan that you did not finish, or a ceremony that stopped and is not closed, belongs to the folder: go on with it or end it first. This is checked only for a folder that can be read. Also when the list changed since you saw the facts.
+
+**A folder in the default place** is still read before a card is emptied, also after it is off the list. To end that too, move the folder out of the default place.
+
+**To add a folder again**, use "Use my keys on another computer" in `ritueel app`.
+
 ## The unfinished plan
 
 The file holds what you answered, so that you can go on another day. It is no approval: `apply` shows every plan and asks, as always.

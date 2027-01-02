@@ -1,6 +1,7 @@
 package appcmd
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/folderoff"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/owners"
@@ -487,4 +489,9 @@ func (k *keeper) DropPlan() error {
 		k.planOwner = ""
 	}
 	return err
+}
+
+// LookFolder reads what the person is told before a folder goes off the list: see package folderoff.
+func (k *keeper) LookFolder(ctx context.Context, dir string) (*folderoff.Facts, error) {
+	return folderoff.Look(ctx, k.store, dir)
 }

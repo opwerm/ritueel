@@ -122,7 +122,7 @@ export function FilesPage() {
         <Line>
           The list of your owners, the names of your cards and these settings: <Path>{settings}</Path>. No key is in it.
         </Line>
-        {folders.length > 0 && <Line>{`Backup in ${backups.join(' and ')}.`}</Line>}
+        {backups.length > 0 && <Line>{`Backup in ${backups.join(' and ')}.`}</Line>}
       </Lines>
       <Quiet>
         Do you have keys that ritueel made before, on another computer or in a backup? <TextLink to={link.open}>Use my keys on another computer</TextLink>
@@ -147,8 +147,59 @@ export function FilesPage() {
         ))}
         {!done.length && <Line>Nothing yet.</Line>}
       </Lines>
+      <OffEntries />
       <Actions>
         <BackTo to={to.keys} />
+      </Actions>
+    </section>
+  );
+}
+
+/** At the foot of the files, for each folder that can be taken off the list. */
+function OffEntries() {
+  const { changes } = useView();
+  const engine = useEngine();
+  const folders = changes?.folders.filter((folder) => folder.off) ?? [];
+  return folders.map(({ path }) => (
+    <p key={path} className="mb-2 wrap-anywhere">
+      <Button
+        small
+        onClick={() => {
+          void engine.act({ do: 'folder-off-look', path });
+          window.location.hash = link.folderOff;
+        }}
+      >
+        Take this folder off the list
+      </Button>{' '}
+      <Path>{path}</Path>
+    </p>
+  ));
+}
+
+/** "folder-off": what follows, then the way to the yes. The yes is given on the question page, never here. */
+export function FolderOffPage() {
+  const off = useView().changes?.off;
+  const engine = useEngine();
+  return (
+    <section>
+      <H1>{off?.done ? 'The folder is off the list.' : 'Take this folder off the list.'}</H1>
+      {!off && <Quiet>Choose the folder on the page of the files.</Quiet>}
+      {off && (
+        <Lines>
+          {(off.done ?? off.lines).map((line) => (
+            <Line key={line}>{line}</Line>
+          ))}
+        </Lines>
+      )}
+      {off?.why && <Quiet say>{off.why}</Quiet>}
+      {off && !off.why && !off.done && <Quiet>You say yes on the next page: you type a name there. Before that, nothing changes.</Quiet>}
+      <Actions>
+        {off && !off.why && !off.done && (
+          <Button tone="danger" onClick={() => void engine.act({ do: 'folder-off' })}>
+            Take this folder off the list
+          </Button>
+        )}
+        <BackTo to={link.files} />
       </Actions>
     </section>
   );

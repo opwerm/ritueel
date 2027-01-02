@@ -69,6 +69,9 @@ type Plan struct {
 	Again func(context.Context) (string, error)
 }
 
+// Typable reports whether a name can be the Name of a [Plan] that the person types: see canBeTyped.
+func Typable(name string) bool { return canBeTyped(name) }
+
 // canBeTyped reports whether a person can copy a name from the page letter by letter: printable ASCII with no backslash,
 // which the page shows as it is, and single spaces only between two words.
 func canBeTyped(name string) bool {

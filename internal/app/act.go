@@ -134,6 +134,8 @@ type act struct {
 	same          bool
 	// name and address are what the person typed for their keys.
 	name, address string
+	// folder is the folder of the list that is to be taken off it.
+	folder string
 	// yes is the answer of a "card-now" or a "card-is-back".
 	yes bool
 	// pub is an act of the Publish page.
@@ -163,10 +165,18 @@ func readAct(m window.Message) (act, error) {
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actStopPractising, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave, actEndChoose,
 		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
-		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther:
+		actOpenFolder, actOpenKeys, actKeyringPlace, actKeyringSave, actCloudYes, actCloudOther, actFolderOff:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actFolderOffLook:
+		var in struct {
+			Do   string `json:"do"`
+			Path string `json:"path"`
+		}
+		err := m.Read(&in)
+		a.folder = in.Path
+		return a, err
 	case actCloudSettings:
 		var in struct {
 			Do             string `json:"do"`

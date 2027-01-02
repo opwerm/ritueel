@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/folderoff"
 	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/window"
@@ -99,6 +100,11 @@ type Sitting struct {
 	// opened is the folder with keys that lies elsewhere and was chosen, and refusedFolder why one was not taken. See openkeys.go.
 	opened        *openedFolder
 	refusedFolder string
+	// off is the page of a folder that can be taken off the list, offFacts what was read for it, and unread is true while a
+	// folder of the list is not there or was not read. See folderoff.go.
+	off      *FolderOff
+	offFacts *folderoff.Facts
+	unread   bool
 	// job is the goal that is started, and lead ends it while it is led.
 	kind   Goal
 	job    Job
@@ -253,6 +259,8 @@ func (s *Sitting) lookOnce(ctx context.Context) (stale bool, _ error) {
 	if !practising {
 		practice = s.practiceSummary(ctx)
 	}
+	_, forgets := keeper.(forgetter)
+	unread := forgets && !practising && idle && folderNotRead(book, dirs)
 	nameOwners(owners)
 	tellApart(bundles)
 	s.update(func() {
@@ -426,6 +434,9 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		return s.link(a.to)
 	case actSaveCalendar:
 		return s.saveCalendar(ctx)
+	}
+	if handled, err := s.folderOffAct(ctx, a); handled {
+		return err
 	}
 	if handled, err := s.openAct(ctx, a); handled {
 		return err

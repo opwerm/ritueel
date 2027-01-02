@@ -39,7 +39,7 @@ var filesSpec = spec{
 	usage:   "show the folders of your keys, and where ritueel keeps its own files",
 	run:     runFiles,
 	secrets: opensNothing,
-	subs:    []spec{calendarSpec},
+	subs:    []spec{calendarSpec, filesForgetSpec},
 }
 
 // notBuiltGoal is the usage error of a goal that has a name and is not built (record 0022, rule 13); nil for other words.

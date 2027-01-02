@@ -351,6 +351,9 @@ func printable(fingerprint []byte) bool {
 	return len(fingerprint) == 20 && !bytes.Equal(fingerprint, make([]byte, 20))
 }
 
+// InUse reports whether the key is in use: not ended, made to the end, and no test key.
+func InUse(k Key) bool { return inUse(k) }
+
 func inUse(k Key) bool {
 	return k.State != KeyEnded && k.State != KeyNeverUsed && (!k.RecordTest || !k.WantedTest)
 }

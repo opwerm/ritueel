@@ -48,7 +48,10 @@ function Practice({ folders, cards }: PracticeView) {
 }
 
 function FirstDay() {
-  const ended = useView().just?.ended;
+  const { just, changes } = useView();
+  const ended = just?.ended;
+  // A folder that is not there shows no key, and the page of the files is the way to take it off the list.
+  const listed = changes?.folders.some((folder) => folder.off);
   return (
     <section className="grid items-center gap-10 sm:grid-cols-[minmax(0,1fr)_300px]">
       <div>
@@ -72,6 +75,11 @@ function FirstDay() {
         <Quiet>
           <TextLink to={to.area('practise')}>Practise with test cards</TextLink>
         </Quiet>
+        {listed && (
+          <Quiet>
+            <TextLink to={to.area('files')}>Folders on your list</TextLink>
+          </Quiet>
+        )}
       </div>
       <div className="-rotate-7 max-sm:hidden">
         <Art thing={{ name: '', kind: 'card', role: 'new' }} />

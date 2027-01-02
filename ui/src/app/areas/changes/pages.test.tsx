@@ -6,7 +6,7 @@ import { CardPage } from './CardPage';
 import { readDay } from './day';
 import { GoalPlan, KeyResult } from './Goal';
 import { KeyPage } from './KeyPage';
-import { AddPage, FilesPage, OpenPage, PractisePage } from './pages';
+import { AddPage, FilesPage, FolderOffPage, OpenPage, PractisePage } from './pages';
 import { at, begin, cardId, doChange, endFields } from './testkit';
 
 const JUMPS = ['made', 'owners', 'brought', 'beside', 'due', 'lost-after', 'no-day', 'in-file'];
@@ -149,5 +149,33 @@ describe('the day to end a key', () => {
     [{ day: '29', month: '12', year: '2026' }, 'day', 'Choose a day after today.'],
   ])('%o is refused', (typed, field, text) => {
     expect(readDay(typed, today)).toEqual({ field, text });
+  });
+});
+
+describe('taking a folder off the list', () => {
+  const made = viewAt('made');
+  const path = '/home/person/keys';
+  const withFolder = (off?: NonNullable<View['changes']>['off'], canGo = true): View => ({
+    ...made,
+    changes: { ...made.changes!, folders: [{ owner: 'Person Example', path, ...(canGo && { off: true }) }], off },
+  });
+  const page = (view: View, element: React.ReactElement) => wordsOf(drawn(view, element));
+  const facts = { owner: 'Person Example', path, lines: ['After this, ritueel no longer knows the keys in this folder.'] };
+
+  it('is offered on the page of the files, only for a folder that can go', () => {
+    expect(page(withFolder(), <FilesPage />)).toContain('Take this folder off the list');
+    expect(page(withFolder(undefined, false), <FilesPage />)).not.toContain('Take this folder off the list');
+  });
+  it('says what follows before the button', () => {
+    const text = page(withFolder(facts), <FolderOffPage />);
+    expect(text).toContain('no longer knows the keys');
+    expect(text).toContain('You say yes on the next page');
+  });
+  it('has no button when it cannot be done, and none after it was done', () => {
+    const refused = drawn(withFolder({ ...facts, why: 'A plan that you did not finish uses this folder.' }), <FolderOffPage />);
+    expect(refused).not.toContain('<button');
+    const done = drawn(withFolder({ ...facts, done: ['Nothing was deleted.'] }), <FolderOffPage />);
+    expect(done).toContain('The folder is off the list.');
+    expect(done).not.toContain('<button');
   });
 });
