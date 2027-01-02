@@ -293,11 +293,18 @@ func (s *Sitting) signingLeft() (out []Left) {
 // leftNow are the lines that the goals left, without what a release workflow needs of a key that is ended now. The caller
 // holds the lock.
 func (s *Sitting) leftNow() []Left {
-	return slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool {
+	left := slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool {
 		return l.Kind == leftWorkflow && slices.ContainsFunc(s.bundles, func(f *Facts) bool {
 			return f.Software != nil && slices.Contains(f.Software.EndedKeys, l.Key)
 		})
 	})
+	// the end of a replaced pair is weeks away: the line comes from the bundle, so it is there until the old key is ended
+	for _, f := range s.bundles {
+		if line, ok := f.replacedLeft(); ok {
+			left = append(left, line)
+		}
+	}
+	return left
 }
 
 // noteRefused keeps that AWS made no key in the run of the ceremony, until its close says it in the history.

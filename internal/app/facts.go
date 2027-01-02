@@ -194,6 +194,9 @@ type CardFacts struct {
 	// Ready is true when the card was adopted or set up, Keys when it has its day-to-day keys, and Loaded when it has the
 	// newest encryption key.
 	Ready, Keys, Loaded bool
+	// Old is true when the card holds keys under the published key that a new pair replaced: they work until that key ends.
+	// Keys stays false for them, so no goal takes them for keys of the new main key.
+	Old bool
 	// Lost is true when the keys of the card were ended.
 	Lost bool
 	// Day is true when the card file asks for the part of a day-to-day card, and Over when the keys on it were made under a main key
@@ -467,7 +470,7 @@ func (f *Facts) under(st *personalstate.State, k personalstate.MainKey) {
 func (f *Facts) keys(st *personalstate.State) {
 	if p := st.Published(); p != nil {
 		f.under(st, *p)
-		if old := st.Replaced(); old != nil && old.Role == personalstate.RoleReplaced {
+		if old := st.Replaced(); old != nil && old.Role == personalstate.RoleReplaced && !old.Revoked {
 			f.Pair = &ReplacedPair{Label: old.Label, Day: p.OverlapUntil}
 			if serial, err := openpgpapp.ParseSerial(old.CardSerial); err == nil {
 				f.Pair.Card = f.nameOf(serial)
@@ -515,6 +518,11 @@ func (f *Facts) keys(st *personalstate.State) {
 			}
 			if e := st.Facts.Encryption.Current; e != nil {
 				f.Encrypted = e.Under == k.Fingerprint
+			}
+		case personalstate.RoleReplaced:
+			for card, c := range f.Cards {
+				c.Old = slices.Contains(k.Delegations, "delegations/"+delegationOf(signing, card)) && !st.LostCard(c.Serial.String())
+				f.Cards[card] = c
 			}
 		case personalstate.RoleStandby:
 			if live := st.LiveStandby(); live != nil && live.Label == k.Label { // not the one behind a key that a new pair replaced

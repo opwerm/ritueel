@@ -138,6 +138,25 @@ func (f *Facts) dayCards() (out []string) {
 	return out
 }
 
+// oldDayCards are the day-to-day cards with keys under the main key that a new pair replaced, in the order of their names.
+func (f *Facts) oldDayCards() (out []string) {
+	for name, c := range f.Cards {
+		if c.Old && !c.Keys {
+			out = append(out, name)
+		}
+	}
+	slices.SortFunc(out, strings.Compare)
+	return out
+}
+
+// oldStandby is the card of the standby of the main key that a new pair replaced, "" for none.
+func (f *Facts) oldStandby() string {
+	if f.Pair == nil || f.Pair.Standby == "" {
+		return ""
+	}
+	return f.Labels[f.Pair.Standby]
+}
+
 /* ---- the sheets ---- */
 
 // ChangesView are the facts that the sheets of the keys and of the cards are written from.
@@ -357,6 +376,14 @@ func (s *Sitting) changesView() *ChangesView {
 				Until: f.dayUntil(), RenewBy: renewBy(f.dayUntil())})
 			if ours(name) {
 				sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
+			}
+		}
+		// A report of a loss says what to type: the window does not end the keys of these cards itself.
+		for _, name := range f.oldDayCards() {
+			id := owner + "/" + name
+			v.Keys = append(v.Keys, KeyFacts{ID: id, Kind: "day", Way: wayGPG, Place: placeCards, Names: List[string]{name}, Things: List[Thing]{f.thing(name)}})
+			if ours(name) {
+				sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys under your old main key, on " + name}}, Lost: &WouldEnd{Keys: 1}}
 			}
 		}
 	}

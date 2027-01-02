@@ -44,7 +44,7 @@ func (newPairGoal) Read(wish window.Message) (Job, error) {
 	if !main || owner == "" {
 		return nil, nil
 	}
-	return &newPairJob{owner: owner}, nil
+	return &newPairJob{owner: owner, software: strings.HasSuffix(w.Key, "/"+waySoftware)}, nil
 }
 
 // Resume implements [Goal]. Roots are the card of the present published key and the two new root cards, and the day is the new
@@ -63,6 +63,7 @@ func (newPairGoal) Resume(p Plan) (Job, error) {
 // newPairJob is the goal with the answers of the person.
 type newPairJob struct {
 	owner                  string
+	software               bool // the wish named the key for software of the owner
 	old, pub, standby, day string
 	// until is the last day of the overlap as the person gave it. Once the wanted file has it, that counts.
 	until string
@@ -71,9 +72,12 @@ type newPairJob struct {
 }
 
 func (j *newPairJob) find(s sight) (*Facts, error) {
-	for _, f := range s.bundles {
-		if s.owner(f.Dir) == j.owner && (f.Published != "" || f.Adopted || f.Software != nil) {
-			return f, nil
+	// an owner can have a folder of a key for software too: the folder that fits the wish comes first
+	for _, fits := range []bool{true, false} {
+		for _, f := range s.bundles {
+			if s.owner(f.Dir) == j.owner && (f.Published != "" || f.Adopted || f.Software != nil) && (!fits || (f.Software != nil) == j.software) {
+				return f, nil
+			}
 		}
 	}
 	return nil, window.ErrNotNow
@@ -103,8 +107,19 @@ func (j *newPairJob) settle(f *Facts) {
 	}
 }
 
-// born reports whether the new published key is made.
-func (j *newPairJob) born(f *Facts) bool { return f.Published == j.pub && j.pub != "" }
+// born reports whether the new published key is made: the history holds a main key on its card. It can be ended since, and
+// it was made all the same.
+func (j *newPairJob) born(f *Facts) bool { return j.pub != "" && f.labelOf(j.pub) != "" }
+
+// expired reports whether the wanted file asks for the new pair with a last day of the overlap that is not after today.
+func (j *newPairJob) expired(f *Facts) bool {
+	_, _, day, ok := askedPair(f, j.old)
+	if !ok || j.born(f) || f.now == nil {
+		return false
+	}
+	_, good := readDay(day, f.now())
+	return !good
+}
 
 // The refusals of the goal, each with its way out.
 const (
@@ -246,6 +261,11 @@ func (j *newPairJob) Outline(f *Facts) Outline {
 	}
 	add(Work{View: plain(StepEndPlaces, 2, "Choose two places for files", "two places for files, for example two USB sticks"),
 		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }})
+	if j.expired(f) {
+		// it has no Done: it is there only while the day is over, and stands before the birth alone
+		again := &OverlapDayStep{Base: Base{Kind: StepOverlapDay, Part: 2, Title: "Choose a new last day of the overlap", Needs: "a day"}, Card: j.old, Gpg: true}
+		add(Work{View: again, Do: j.askNewDay})
+	}
 	three := []string{j.old, j.pub, j.standby}
 	birth := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the two new main keys", Needs: fmt.Sprintf("%s, %s and %s, 5 minutes", j.old, j.pub, j.standby)},
 		Run: RunMainKeys, Cards: three, Only: true,
@@ -285,7 +305,6 @@ func (j *newPairJob) Outline(f *Facts) Outline {
 		add(useCard(j.day, last-1, &j.use))
 	}
 	away := rootsAway(last, three, func(l *Leader) {
-		l.left = append(l.left, j.endLeft(l.Facts()))
 		if j.use == actCardUseLater {
 			l.left = append(l.left, Left{Kind: leftUseCard, Card: j.day})
 		}
@@ -365,6 +384,60 @@ func (j *newPairJob) askDay(ctx context.Context, l *Leader) error {
 	}
 }
 
+// askNewDay asks the last day again, when the one that the wanted file has is over, and writes it there.
+func (j *newPairJob) askNewDay(ctx context.Context, l *Leader) error {
+	if !j.expired(l.Facts()) {
+		return nil
+	}
+	if err := j.due(ctx, l, next.MainKeys, next.Nothing); err != nil {
+		return err
+	}
+	// Where even the next day is too late, no day helps: it is said once, and the step stops.
+	if why := j.tooShort(l.Facts(), l.s.cfg.Now().AddDate(0, 0, 1)); why != "" {
+		return l.stopFor(ctx, why)
+	}
+	for {
+		a, err := l.Form(ctx, Now{Phase: PhaseForm}, actOverlapDay)
+		if err != nil {
+			return err
+		}
+		title, why := "Choose a later day", "The last day of the overlap that you chose is over. The new one is a day after today."
+		if day, ok := readDay(a.name, l.s.cfg.Now()); ok {
+			if why = j.tooShort(l.Facts(), day); why == "" {
+				if err := writeDay(l.Facts().Dir, j.pub, a.name); err != nil {
+					return err
+				}
+				j.until = a.name
+				if err := j.keep(l); err != nil {
+					return err
+				}
+				return l.s.look(ctx)
+			}
+			title = "Choose another day"
+		}
+		if err := l.Say(ctx, title, why); err != nil {
+			return err
+		}
+	}
+}
+
+// due stops the step while the files of the keys wait for something else than the step does, such as the yearly renewal.
+// A stopped ceremony is judged by the run itself.
+func (j *newPairJob) due(ctx context.Context, l *Leader, allowed ...next.Kind) error {
+	f := l.Facts()
+	if f.Open != "" {
+		return nil
+	}
+	kind, err := dueNow(f)
+	switch {
+	case err != nil:
+		return l.stopFor(ctx, sentence(err))
+	case !slices.Contains(allowed, kind):
+		return l.stopFor(ctx, otherDue)
+	}
+	return nil
+}
+
 // newRoot is the step that gives a new root card its name, its PIN and its card file. Its set-up is a step of its own.
 func (j *newPairJob) newRoot(i int, name string) Work {
 	colour := colourOf(RoleRoot, i)
@@ -406,10 +479,14 @@ func (j *newPairJob) setUp(i int, name string) Work {
 			return err
 		}
 		// it can have been put to use since it got its PIN
-		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, " Or end this plan, and start the goal again with another card."); err != nil {
+		after := " Or end this plan, and start the goal again with another card."
+		if err := l.keyless(ctx, l.Facts().Cards[name].Serial, after); err != nil {
 			return err
 		}
-		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true})
+		if err := j.due(ctx, l, next.RootCardAdoption); err != nil {
+			return err
+		}
+		return l.Ceremony(ctx, Ceremony{Kind: next.RootCardAdoption, Card: name, Phase: PhaseTouch, Now: true, After: after})
 	}}
 }
 
@@ -419,14 +496,9 @@ func (j *newPairJob) want(ctx context.Context, l *Leader) error {
 	if _, _, _, ok := askedPair(f, j.old); ok || j.born(f) {
 		return nil
 	}
+	// A day that is over by now is written all the same: the cards are set up, and the day is asked again before the birth.
 	if err := j.check(ctx, l); err != nil {
 		return err
-	}
-	if _, ok := readDay(j.until, l.s.cfg.Now()); !ok {
-		if err := l.Say(ctx, haltTitle, "The last day of the overlap that you chose is not after today. End this plan, and start the goal again."); err != nil {
-			return err
-		}
-		return errHalt
 	}
 	if err := writePair(l.Facts(), j.old, j.pub, j.standby, j.until); err != nil {
 		return err
@@ -442,7 +514,14 @@ func (j *newPairJob) birth(ctx context.Context, l *Leader, step *TouchStep) erro
 	if err := j.want(ctx, l); err != nil {
 		return err
 	}
+	// a ceremony that became due first is said as that; with a day that is over the engine has nothing to make
+	if err := j.due(ctx, l, next.MainKeys, next.Nothing); err != nil {
+		return err
+	}
 	f := l.Facts()
+	if j.expired(f) {
+		return errOtherSteps // the step that asks for a new day comes first
+	}
 	until, err := time.Parse(time.DateOnly, j.overlap(f))
 	if err != nil {
 		return err
@@ -456,26 +535,39 @@ func (j *newPairJob) birth(ctx context.Context, l *Leader, step *TouchStep) erro
 	return l.Ceremony(ctx, Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: f.Name, Only: true, Step: step, EndNotices: l.noticeFolder})
 }
 
-// endLeft is the line of "Left to do" for the end of the old pair.
-func (j *newPairJob) endLeft(f *Facts) Left {
-	left := Left{Kind: leftEndReplaced, Card: j.old, Day: dayName(j.overlap(f))}
-	if f.Pair != nil {
-		left.Key, left.Name = f.Pair.Label, f.Pair.Standby
+// replacedLeft is the line of "Left to do" for the end of the old pair, from what the bundle says now.
+func (f *Facts) replacedLeft() (Left, bool) {
+	if f.Pair == nil {
+		return Left{}, false
 	}
-	return left
+	return Left{Kind: leftEndReplaced, Card: f.Pair.Card, Key: f.Pair.Label, Name: f.Pair.Standby,
+		Day: dayName(f.Pair.Day.UTC().Format(time.DateOnly))}, true
 }
 
-// sayNext says how the old pair ends.
+// sayNext says how the old pair ends. An old key that was ended meanwhile, outside the window, has no commands to show.
 func (j *newPairJob) sayNext(ctx context.Context, l *Leader) error {
-	left := j.endLeft(l.Facts())
-	lines := []string{fmt.Sprintf("Your old and your new keys are both valid until %s. Keep %s until then: it still signs for your old day-to-day cards.", left.Day, j.old),
-		"After that day, end your old published key with this command. FILE is its “superseded” file, which you saved when it was made:",
+	f := l.Facts()
+	left, ok := f.replacedLeft()
+	if !ok {
+		return nil
+	}
+	lines := []string{fmt.Sprintf("Your old and your new keys are both valid. Keep %s until you end the old ones: with it you end the keys of an old day-to-day card that is lost.", j.old),
+		fmt.Sprintf("After %s you end the old keys. Until you do, they stay valid.", left.Day),
+		"End your old published key with this command. FILE is " + f.supersededFile(j.old) + ", which you saved when it was made:",
 		endCommand(left.Key)}
 	if left.Name != "" {
-		lines = append(lines, "End its standby the same way, with its own file:", endCommand(left.Name))
+		lines = append(lines, "End its standby the same way. FILE is "+f.supersededFile(f.Labels[left.Name])+":", endCommand(left.Name))
 	}
 	lines = append(lines, "Then send your public key again: ritueel --dir DIR keys publish", "DIR is the folder of your keys. This window does not end these keys.")
 	return l.Say(ctx, "What comes after the overlap", lines...)
+}
+
+// supersededFile names the file that ends the key on the card in good order, by the start of the fingerprint of the key.
+func (f *Facts) supersededFile(card string) string {
+	if p := f.Prints[card]; len(p) >= 8 {
+		return "the “superseded” file of the key whose fingerprint starts with " + strings.ToUpper(p[:8])
+	}
+	return "its “superseded” file"
 }
 
 func endCommand(label string) string {
@@ -486,19 +578,34 @@ func (j *newPairJob) ending(f *Facts) ending {
 	e := ending{later: "To replace your main keys later, start this again from the page of your key."}
 	if j.born(f) {
 		e.later = noMore
-		e.stays = []string{fmt.Sprintf("Your new main keys on %s and %s are made, and they stay. Your old key on %s is valid until %s, and you end it after that.",
-			j.pub, j.standby, j.old, dayName(j.overlap(f)))}
+		e.stays = []string{fmt.Sprintf("Your new main keys on %s and %s are made, and they stay. Look that the files that can end a key are in both of your places.", j.pub, j.standby)}
+		if f.Pair != nil {
+			e.stays = append(e.stays, fmt.Sprintf("Your old key on %s stays valid until you end it. You end it after %s.", j.old, dayName(j.overlap(f))))
+		}
 		e.stays = append(e.stays, newCardEnding(f, j.day)...)
 		if f.waits() {
 			e.stays = append(e.stays, filesWait)
 		}
-		e.left = []Left{j.endLeft(f), {Kind: leftCardPlace, Card: j.pub, ApartFrom: j.standby}}
+		e.left = []Left{{Kind: leftCardPlace, Card: j.pub, ApartFrom: j.standby}, {Kind: leftCardPlace, Card: j.standby, ApartFrom: j.pub},
+			{Kind: leftCardPlace, Card: j.old, ApartFrom: j.pub}}
 		if f.Window && f.Cards[j.day].Keys && j.use != actCardUsed {
 			e.notUsedYet(j.day)
 		}
 		return e
 	}
 	e.stays = []string{"No new main key is made, and your keys are as they were."}
+	for _, name := range []string{j.pub, j.standby} {
+		c, there := f.Cards[name]
+		if !there {
+			continue // it got nothing, and its files are taken back
+		}
+		state := name + " is set up and holds no new main key. A new try takes two other cards."
+		if !c.Ready {
+			state = name + " is not set up to its end, and until then this window does not add a card or renew."
+		}
+		e.stays = append(e.stays, fmt.Sprintf("%s To use it again, take %s out of the folder of your keys, then empty it with ykman piv reset. "+
+			"If the making of the keys was started, it can hold a key that was not finished. %s", state, cardPath(name), emptyCaution))
+	}
 	return e
 }
 

@@ -78,7 +78,8 @@ func pairText(f *Facts, old, pub, standby, until string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, label := string(data), f.labelOf(old)
+	// what is there of this pair already, after an end of the program in the middle of "End this plan", is undone first
+	text, label := undoPair(string(data), pub, standby), f.labelOf(old)
 	labels := newLabels(f, text)
 	if label == "" || len(labels) != 2 {
 		return "", errHandEdited
@@ -142,30 +143,51 @@ func dropPair(dir, pub, standby string) error {
 		return nil
 	}
 	return change(dir, func(w *fsx.Writer) error {
+		return editRoot(w, dir, func(text string) (string, error) { return undoPair(text, pub, standby), nil })
+	})
+}
+
+// undoPair is the text without the new pair on the cards pub and standby: the entries that it took out are back, and no
+// entry names one of its cards, also not one that was kept for it.
+func undoPair(text, pub, standby string) string {
+	tag := pairKept + pub + ": "
+	if !strings.Contains(text, tag) {
+		return text // there is nothing of this pair in it
+	}
+	var kept, out []string
+	for _, line := range strings.Split(text, "\n") {
+		if rest, ok := strings.CutPrefix(line, tag); ok {
+			line = strings.ReplaceAll(rest, "~ ", ": ")
+			if generationAt.MatchString(line) {
+				kept = append(kept, line)
+				continue
+			}
+		}
+		if card := submatch(entryCard, line); isEntry(line) && (card == pub || card == standby) {
+			continue
+		}
+		out = append(out, line)
+	}
+	for i, line := range out {
+		if len(kept) > 0 && generationAt.MatchString(line) {
+			out[i] = kept[0]
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// writeDay writes the last day of the overlap into the entry of the new published key on the card pub.
+func writeDay(dir, pub, day string) error {
+	return change(dir, func(w *fsx.Writer) error {
 		return editRoot(w, dir, func(text string) (string, error) {
-			tag := pairKept + pub + ": "
-			if !strings.Contains(text, tag) {
-				return text, nil // there is nothing of this pair in it
-			}
-			var kept, out []string
-			for _, line := range strings.Split(text, "\n") {
-				if rest, ok := strings.CutPrefix(line, tag); ok {
-					line = strings.ReplaceAll(rest, "~ ", ": ")
-					if generationAt.MatchString(line) {
-						kept = append(kept, line)
-						continue
-					}
-				} else if card := submatch(entryCard, line); isEntry(line) && (card == pub || card == standby) {
-					continue
-				}
-				out = append(out, line)
-			}
-			for i, line := range out {
-				if len(kept) > 0 && generationAt.MatchString(line) {
-					out[i] = kept[0]
+			lines := strings.Split(text, "\n")
+			for i, line := range lines {
+				if isEntry(line) && submatch(entryCard, line) == pub && entryOverlap.MatchString(line) {
+					lines[i] = entryOverlap.ReplaceAllLiteralString(line, "overlap_until: "+quoted(day))
+					return strings.Join(lines, "\n"), nil
 				}
 			}
-			return strings.Join(out, "\n"), nil
+			return "", errHandEdited
 		})
 	})
 }

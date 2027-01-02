@@ -80,7 +80,7 @@ func madeCards(job Job, f *Facts) []string {
 func holdsKey(bundles []*Facts, k KnownCard) bool {
 	return slices.ContainsFunc(bundles, func(f *Facts) bool {
 		for name, c := range f.Cards {
-			if c.Serial == k.Serial && (c.Keys || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil || f.softwareHolds(name) != "") {
+			if c.Serial == k.Serial && (c.Keys || c.Old || f.Pair != nil && name == f.Pair.Card || name != "" && name == f.oldStandby() || name == f.Published || name == f.Standby || f.Ended[name] != "" || f.rootKey(name) != nil || f.softwareHolds(name) != "") {
 				return true
 			}
 		}

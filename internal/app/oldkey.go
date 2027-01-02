@@ -315,13 +315,15 @@ func namesOf(places []Spot) (out []string) {
 	return out
 }
 
-// ChoosePlaces is the step "choose two places". After the old key was adopted, one of them must have its locked file.
+// ChoosePlaces is the step "choose two places". After the old key was adopted, one of them must have its locked file, until
+// that key is ended: it signs nothing then.
 func (l *Leader) ChoosePlaces(ctx context.Context) error {
 	for {
 		if err := l.askPlaces(ctx, actPlacesChosen, 0); err != nil {
 			return err
 		}
-		if !l.Facts().Adopted || l.lockedKeyIn(l.places[0]) != "" {
+		f := l.Facts()
+		if !f.Adopted || f.Brought != nil && f.Brought.Ended || l.lockedKeyIn(l.places[0]) != "" {
 			return nil
 		}
 		if err := l.Say(ctx, "Your old key is not there", "Put in the stick where ritueel locked your old key, and go on then. Your old key signs for the new ones."); err != nil {

@@ -594,7 +594,7 @@ func (j *lostRootJob) gpgSteps(out *Outline, f *Facts) {
 			return err
 		}
 		c := Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: keys, EndNotices: l.noticeFolder}
-		if l.Facts().Adopted {
+		if f := l.Facts(); f.Adopted && (f.Brought == nil || !f.Brought.Ended) { // an ended old key signs nothing
 			c.KeyDir = l.oldKeyFolder
 		}
 		return l.Ceremony(ctx, c)
