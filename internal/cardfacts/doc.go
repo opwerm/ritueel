@@ -9,14 +9,30 @@
 //
 //   - A folder that is missing, damaged, empty (the place of a USB stick that is not there) or of a later version is
 //     given with [cardview.Folder.Readable] false, with what could be read, and named in [Result.NotRead]. The open
-//     ceremonies of a folder that was not opened are not known, so [cardview.Input.PlansRead] is then false too.
+//     ceremonies of a folder that was not opened are not known, so [cardview.Input.PlansRead] is then false too. It is
+//     also false when a card file cannot be read: it can be that of a server card, and nobody knows of which one.
 //   - After the keys of the table below were given, every public key that stands in roots/, trust/ and requests/, and
 //     every line of a journal of births, is held against them. One that no row of the table explained is given as a key
 //     in use whose cards nobody knows, and a folder in whose completed files it stands is not readable.
 //   - Every word that a completed record says (a change, a key store, a type of a request, a purpose of a birth) must
 //     stand in the tables of this package. Another word makes the folder not readable.
 //   - A key has ended only when a completed record says so, and was never used only when the journal of births of a
-//     closed ceremony says that this ceremony made it and no completed record names it.
+//     closed ceremony says that this ceremony made it and no completed record names it. That is what this copy of the
+//     folder says. A copy that was taken while the ceremony ran, and closed later, says it of a key that the folder
+//     itself has in use. So package cardview asks the stronger yes, as for a key that ritueel does not know.
+//   - [cardview.CardRecord.OldMail] is No for a card that no ceremony wrote under an earlier main key. It does not say
+//     that the card opens no old mail. Package cardview refuses every card that shows an ended encryption key.
+//
+// # Rules for the page that asks
+//
+//   - [Read] takes no lock, so a ceremony can start after it. Just before a reset the page locks every folder
+//     ([fsx.OpenLocked]), calls [Read] and [cardview.Of] again with a new read of the card, and goes on only when the
+//     answer is the same. It holds the locks until the reset is done.
+//   - The page shows [Result.NotRead], with the owner, the folder and the reason, beside a refusal. The words of the
+//     refusal name no folder.
+//   - To take a folder off the list is not enough when it lies in the default place: [Read] reads that place too, so a
+//     folder that cannot be read there still refuses every card. What takes a folder off the list on purpose (issue 301)
+//     must also move it out of the default place, or mark it as left out on purpose, and [Read] must then heed the mark.
 //
 // # Where each kind of key is read
 //
@@ -42,6 +58,7 @@
 //	  a card may hold it besides     a load that stopped, or was replaced              No
 //	  never on a card                no load                                           NoCard
 //	  from before the take-over      no make of ritueel                                no card, No
+//	subkey that says no purpose      the binding in the certificate                    RoleEncryption
 //	subkey that ended                revoked itself, or below a revoked main key       KeyEnded
 //	intermediate of a company        requests of the completed records                 RoleOther, in use
 //	key of a request that waits      requests/                                         RoleOther, in use, No

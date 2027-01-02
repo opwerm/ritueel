@@ -321,7 +321,11 @@ func (b *bundle) giveSubkeys(st *personalstate.State) {
 	}
 }
 
+// roleOf is the role of a subkey. One whose binding does not say what it is for may have opened mail.
 func roleOf(capabilities []string) cardview.Role {
+	if len(capabilities) == 0 {
+		return cardview.RoleEncryption
+	}
 	for _, c := range []struct {
 		word string
 		role cardview.Role
@@ -554,9 +558,10 @@ func (b *bundle) rest() {
 	}
 }
 
-// oldMail says of every card file whether the card still opens old mail (record 0008, rules 19 and 26): a ceremony bound
-// a subkey for it, or loaded it, under a main key that is not the published one. Without a published key only a main key
-// that ended makes a card an old one. It stays unknown when the main keys cannot be read.
+// oldMail says of every card file whether the card is an old one (record 0008, rules 19 and 26): a ceremony bound a subkey
+// for it, or loaded it, under a main key that is not the published one. Without a published key only a main key that ended
+// makes a card an old one. It stays unknown when the main keys cannot be read. No does not say that the card opens no old
+// mail: no ceremony wrote a card from before ritueel. Package cardview refuses a card that shows such a key.
 func (b *bundle) oldMail(person *personalstate.State) {
 	old := func(string) cardview.Tri { return cardview.Unknown }
 	tri := func(yes bool) cardview.Tri {

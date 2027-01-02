@@ -313,10 +313,11 @@ func TestTheHomeOfAKeyInUseIsNeverReset(t *testing.T) {
 		{"a plan that names a card nothing knows", func(in *Input) {
 			in.Stops = []Stop{{CardsTold: Yes, Names: []string{"root-b"}}}
 		}, PartPIV, Refused, []string{ReasonInPlan}, ""},
-		{"after the plan is ended the half-made keys are never used", func(in *Input) {
+		// Once a normal yes. But in another copy of the folder the same step can have finished, and then the key is in use.
+		{"after the plan is ended the half-made keys count as unknown", func(in *Input) {
 			hold(in, "83", der)
 			folder(in, Key{Role: RoleRoot, State: KeyNeverUsed, PublicSHA256: sum(der), Part: PartPIV, Homes: []Home{here}})
-		}, PartPIV, NormalYes, nil, "a key of a step that did not finish. It was never used."},
+		}, PartPIV, StrongerYes, nil, "a key of a step that did not finish. Your records here say that it was never used. Do you have a newer copy"},
 		{"ended here, newer record elsewhere", func(in *Input) {
 			hold(in, "83", der)
 			folder(in, rootKey(other, there))

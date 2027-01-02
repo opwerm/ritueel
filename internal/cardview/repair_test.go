@@ -115,7 +115,14 @@ func TestTheOldMailOfACard(t *testing.T) {
 	everyPartIs(t, "an ended encryption key on the card, no card file", in, ReasonOldMail)
 
 	in.Folders[0].Cards = []CardRecord{{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: No}}
-	want(t, "a card file of the folder says no", Of(in).OpenPGP, NormalYes)
+	// Once a normal yes. But the card shows the key for the old mail, and "no" says only that no ceremony wrote the card
+	// under an earlier main key: that is true of every card from before ritueel.
+	everyPartIs(t, "a card file of the folder says no", in, ReasonOldMail)
+	hold(&in, "decryption", nil)
+	in.Folders[0].Keys[0].Homes = []Home{{Serial: thisCard}}
+	v := Of(in)
+	want(t, "the card hides a key, and its card file says no: PIV", v.PIV, NormalYes)
+	want(t, "the card hides a key, and its card file says no: GPG", v.OpenPGP, StrongerYes)
 
 	in.Folders[0].Cards[0].Serial = otherSerial
 	everyPartIs(t, "the card file of another card says no", in, ReasonOldMail)

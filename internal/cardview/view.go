@@ -28,8 +28,8 @@ type Verdict struct {
 	Kind Kind
 	// Refusals say why, for [Refused].
 	Refusals []Refusal
-	// Unknown is the number of keys in the part that ritueel does not know, and OldBackups the number of ended
-	// backup recovery keys in it.
+	// Unknown is the number of keys in the part that ritueel does not know or that its records call never used, and
+	// OldBackups the number of ended backup recovery keys in it.
 	Unknown, OldBackups int
 	// SecondLine is what the person types after the name of the card, for [StrongerYes]. It is never empty then,
 	// and empty for the other kinds.
@@ -357,12 +357,14 @@ func printable(fingerprint []byte) bool {
 }
 
 func inUse(k Key) bool {
-	return k.State != KeyEnded && k.State != KeyNeverUsed && !(k.RecordTest && k.WantedTest)
+	return k.State != KeyEnded && k.State != KeyNeverUsed && (!k.RecordTest || !k.WantedTest)
 }
 
 func (r record) oldBackup() bool {
 	return r.State == KeyEnded && r.Role == RoleBackupRecovery && !r.test()
 }
+
+func (r record) neverUsed() bool { return r.State == KeyNeverUsed && !r.test() }
 
 func (r record) names(serial string) bool {
 	return slices.ContainsFunc(r.Homes, func(h Home) bool { return wanted.SerialKey(h.Serial) == serial })
@@ -510,7 +512,10 @@ func (w *walk) part(part Part, ids []string, places []Place) PartView {
 		if answer == CouldNotSee && !w.old || p.Presence == PlaceHasKey && len(p.Public) == 0 {
 			w.hidden = true
 		}
-		if answer == UnknownKey && best >= 0 {
+		// "Never used" is what the records here say. Another copy of the folder can know better, so the key counts as an
+		// unknown one.
+		unfinished := best >= 0 && w.records[best].neverUsed()
+		if answer == UnknownKey && best >= 0 && !unfinished {
 			answer = KnownKey
 		}
 		line := Line{Place: id, Answer: answer}
@@ -537,14 +542,18 @@ func (w *walk) part(part Part, ids []string, places []Place) PartView {
 			others = append(others, line)
 		case UnknownKey:
 			view.Verdict.Unknown++
-			line.Text = w.unknownWords(id, p)
+			if unfinished {
+				line.Text = strings.TrimSpace("Place " + id + ": " + w.knownWords(w.records[best]) + " " + w.newerCopy())
+			} else {
+				line.Text = w.unknownWords(id, p)
+			}
 			if inUseByPrint {
 				line.Text += " " + wordsInUseByRecord
 			}
 			unknown = append(unknown, line)
 		}
 	}
-	view.Lines = append(unknown, others...)
+	view.Lines = slices.Concat(unknown, others)
 	view.Empty = w.understood && noKey == len(ids)
 	view.Summary = summary(w.understood && unseen == 0, noKey, certificates, len(ids))
 	return view
@@ -609,20 +618,20 @@ func (w *walk) unknownHomes() {
 	}
 }
 
-// oldMail refuses for an ended encryption key that is on this card, or that the records put on a card that may hide it,
-// unless the card file of the same folder says that the card opens no old mail: a forgotten card file must not free an
-// old card, and one owner's card file says nothing of another's.
+// oldMail refuses for an ended encryption key that a place of this card shows: it opens old mail, whatever a card file
+// says. It refuses too for one that the records put on a card that may hide it, unless the card file of the same folder
+// says [No]: one owner's card file says nothing of another's. The part that hides the key then still gets no normal yes.
 func (w *walk) oldMail() {
 	var here []int
 	for _, p := range slices.Concat(w.in.Card.PIV, w.in.Card.OpenPGP) {
 		here = append(append(here, w.matches(p)...), w.printed(p)...)
 	}
 	for i, r := range w.records {
-		if r.Role != RoleEncryption || r.State != KeyEnded || r.test() ||
-			!(w.hidden && r.names(w.serial) || slices.Contains(here, i)) {
+		shown := slices.Contains(here, i)
+		if r.Role != RoleEncryption || r.State != KeyEnded || r.test() || !shown && (!w.hidden || !r.names(w.serial)) {
 			continue
 		}
-		if !slices.ContainsFunc(w.in.Folders[r.folder].Cards, func(c CardRecord) bool {
+		if shown || !slices.ContainsFunc(w.in.Folders[r.folder].Cards, func(c CardRecord) bool {
 			return wanted.SerialKey(c.Serial) == w.serial && c.OldMail == No
 		}) {
 			w.j.refuse(everyPart, ReasonOldMail)
@@ -687,7 +696,7 @@ func (w *walk) knownWords(r record) string {
 	case r.test() && r.State != KeyNeverUsed:
 		return "a test key of " + owner + "."
 	case r.State == KeyNeverUsed:
-		return "a key of a step that did not finish. It was never used."
+		return "a key of a step that did not finish. Your records here say that it was never used."
 	case r.State == KeyEnded:
 		text := "the old " + roleWords(r.Role) + " of " + owner + ". Ended"
 		if !r.EndedOn.IsZero() {
@@ -748,6 +757,11 @@ func (w *walk) unknownWords(id string, p Place) string {
 		}
 		text += " " + wordsAnotherProgram
 	}
+	return strings.TrimSpace(text + " " + w.newerCopy())
+}
+
+// newerCopy asks for a newer copy of the folders of the owners of this card, "" when it has none with a name.
+func (w *walk) newerCopy() string {
 	var owners []string
 	for o := range w.owners {
 		if o = w.clean(o); o != "" {
@@ -755,8 +769,8 @@ func (w *walk) unknownWords(id string, p Place) string {
 		}
 	}
 	slices.Sort(owners)
-	if owners = slices.Compact(owners); len(owners) > 0 {
-		text += " " + fmt.Sprintf(wordsNewerCopy, strings.Join(owners, " or "))
+	if owners = slices.Compact(owners); len(owners) == 0 {
+		return ""
 	}
-	return text
+	return fmt.Sprintf(wordsNewerCopy, strings.Join(owners, " or "))
 }

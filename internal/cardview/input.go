@@ -97,7 +97,8 @@ type KeyState int
 const (
 	KeyInUse KeyState = iota + 1
 	KeyEnded
-	// KeyNeverUsed is a key of a step that did not finish.
+	// KeyNeverUsed is a key of a step that did not finish, as these records say. In another copy of the folder the step can
+	// have finished, so a card that shows the key needs the stronger yes.
 	KeyNeverUsed
 )
 
@@ -146,7 +147,8 @@ type CardRecord struct {
 	Name   string
 	Kind   wanted.CardKind
 	// OldMail says that the card is an old day-to-day card that still opens old mail (record 0008, rules 19 and 26).
-	// It must be [Yes] or [No].
+	// It must be [Yes] or [No]. [No] means only that no ceremony wrote the card under an earlier main key. It does not say
+	// that the card opens no old mail, so it frees no card that shows an ended encryption key.
 	OldMail Tri
 }
 

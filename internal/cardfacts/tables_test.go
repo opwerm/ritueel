@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"ritueel.id/ritueel/internal/cardview"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/keystore/port"
@@ -239,6 +240,21 @@ func TestTheTableKnowsEveryKind(t *testing.T) {
 
 // knownKinds is the number of the kinds of a record in package personalstate.
 const knownKinds = 15
+
+// A subkey that says no purpose, or that can encrypt beside another purpose, may be the key for old mail.
+func TestTheRoleOfASubkey(t *testing.T) {
+	for _, row := range []struct {
+		can  []string
+		want cardview.Role
+	}{
+		{nil, cardview.RoleEncryption}, {[]string{"sign", "encrypt"}, cardview.RoleEncryption}, {[]string{"sign"}, cardview.RoleSigning},
+		{[]string{"authenticate"}, cardview.RoleAuthentication}, {[]string{"certify"}, cardview.RoleOther},
+	} {
+		if got := roleOf(row.can); got != row.want {
+			t.Errorf("%q: role %d, want %d", row.can, got, row.want)
+		}
+	}
+}
 
 // A member that names a card and is not in the table leaves the cards of the plan untold.
 func TestThePlanOfAnUnknownCeremonyNamesNoCards(t *testing.T) {

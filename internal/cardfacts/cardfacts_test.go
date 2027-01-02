@@ -430,7 +430,8 @@ func TestAnOpenCeremony(t *testing.T) {
 	says(t, r, "does not say its cards")
 }
 
-// A birth that stopped made keys: they are in use while it is open, and were never used after it was closed.
+// A birth that stopped made keys: they are in use while it is open. After it was closed the records say that they were
+// never used.
 func TestTheKeysOfABirthThatStopped(t *testing.T) {
 	b := company(t)
 	c := b.Add("C", "A", replacesB)
@@ -458,7 +459,9 @@ func TestTheKeysOfABirthThatStopped(t *testing.T) {
 	if k := key(t, in, made); k.State != cardview.KeyNeverUsed || k.Role != cardview.RoleRoot {
 		t.Errorf("the key of the closed birth is %+v", k)
 	}
-	allowed(t, "the card of the closed birth", v, cardview.NormalYes, cardview.NormalYes)
+	// Once a normal yes for PIV. But only this copy of the folder says that the birth did not finish: see
+	// [TestTwoCopiesOfAFolder].
+	allowed(t, "the card of the closed birth", v, cardview.StrongerYes, cardview.NormalYes)
 }
 
 // A folder that is not there, cannot be opened, is empty or is of a later version is named, and hides no other folder.

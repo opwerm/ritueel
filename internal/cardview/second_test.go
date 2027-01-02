@@ -17,10 +17,11 @@ var elsewhere = []Home{{Serial: otherSerial}}
 var printOfAKey = []byte("01234567890123456789")
 
 func TestG1ACardFileFreesOnlyTheOldMailOfItsOwnFolder(t *testing.T) {
-	der, point := p384(t)
+	der, _ := p384(t)
 	in := empty()
-	hold(&in, "decryption", point)
-	folder(&in, Key{Role: RoleEncryption, State: KeyEnded, Public: der})
+	// The card hides the key: one that shows it is refused whatever a card file says.
+	hold(&in, "decryption", nil)
+	folder(&in, Key{Role: RoleEncryption, State: KeyEnded, Public: der, Homes: []Home{{Serial: thisCard}}})
 	folder(&in).Cards = []CardRecord{{Serial: thisCard, Kind: wanted.CardDayToDay, OldMail: No}}
 	everyPartIs(t, "the card file of another folder", in, ReasonOldMail)
 }

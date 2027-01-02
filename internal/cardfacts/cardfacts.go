@@ -116,8 +116,8 @@ func (r *reader) store(s *owners.Store, practice bool, key string) {
 			b := readBundle(r.ctx, o.Name, dir, names)
 			in.Folders = append(in.Folders, b.out)
 			in.Stops = append(in.Stops, b.stops...)
-			if !b.opened {
-				in.PlansRead = false
+			if !b.opened || b.cardsUnread {
+				in.PlansRead = false // refuses every card: what was not read can be about any of them
 			}
 			for _, why := range b.why {
 				r.notRead(o.Name, dir, why)

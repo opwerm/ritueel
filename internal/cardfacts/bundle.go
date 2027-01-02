@@ -45,6 +45,8 @@ type bundle struct {
 	stops []cardview.Stop
 	// opened is true when every open ceremony of the folder is in stops.
 	opened bool
+	// cardsUnread is true when a card file could not be read. Nobody then knows which card it is of: any card can be it.
+	cardsUnread bool
 	// names are the names that the list gives the cards, by serial number.
 	names map[string]string
 
@@ -105,12 +107,14 @@ func (b *bundle) fault(format string, args ...any) {
 func (b *bundle) cards() {
 	names, err := wanted.ListCardNames(b.fsys)
 	if err != nil {
+		b.cardsUnread = true
 		b.fault("the card files cannot be listed: %v", err)
 		return
 	}
 	for _, name := range names {
 		c, err := wanted.LoadCard(b.fsys, name)
 		if err != nil {
+			b.cardsUnread = true
 			b.fault("the card file %s cannot be read: %v", name, err)
 			continue
 		}
