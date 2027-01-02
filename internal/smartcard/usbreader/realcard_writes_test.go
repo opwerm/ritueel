@@ -25,14 +25,7 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
 )
 
-// testFingerprints and testCreated are what this test writes for its keys. They are no fingerprints of any key: they
-// are how the test knows the keys of its own earlier run.
-var testFingerprints = [3][20]byte{
-	[20]byte([]byte("ritueel-test-sig-001")),
-	[20]byte([]byte("ritueel-test-dec-001")),
-	[20]byte([]byte("ritueel-test-aut-001")),
-}
-
+// testCreated is the time that this test writes for its keys, beside testFingerprints (trial_test.go).
 var testCreated = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 var testSlots = [3]openpgpapp.Slot{openpgpapp.SlotSignature, openpgpapp.SlotDecryption, openpgpapp.SlotAuthentication}
@@ -149,6 +142,13 @@ func occupied(t *testing.T, s *openpgpapp.Session) (overwrite [3]*[20]byte) {
 	for i, k := range keys {
 		if k.Origin == openpgpapp.KeyAbsent {
 			continue
+		}
+		// The trial of the reset loads one key, which is known by its public key.
+		if k.Origin == openpgpapp.KeyImported && testSlots[i] == openpgpapp.SlotDecryption {
+			if public, err := s.PublicKey(testSlots[i]); err == nil && isLoadedKey(public) {
+				overwrite[i] = &k.Fingerprint
+				continue
+			}
 		}
 		// An own key without a fingerprint has no time, or the one of the key that it replaced. This test loads no key.
 		unfinished := k.Fingerprint == [20]byte{} && (k.Created.IsZero() || k.Created.Equal(testCreated))

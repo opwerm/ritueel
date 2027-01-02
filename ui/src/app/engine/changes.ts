@@ -123,7 +123,10 @@ export type ChangesAct =
   /** The person says that the login key of a lost card is off GitHub and off their servers. `card` is its name. */
   | { do: 'login-off'; card: string }
   | { do: 'open-folder' }
-  | { do: 'open-keys' };
+  | { do: 'open-keys' }
+  // "Take this folder off the list": look at it, and then ask for the yes on the question page.
+  | { do: 'folder-off-look'; path: string }
+  | { do: 'folder-off'; path: string };
 
 /** `owner` is set when there are several. */
 export type ChangesLeft =
@@ -245,7 +248,10 @@ export interface ChangesView {
   cards: CardFacts[];
   /** The name of the next day-to-day card, for its drawing. */
   nextDay: Thing;
-  folders: { owner: string; path: string }[];
+  /** The folders of the list. `off`: it can be taken off the list from here. */
+  folders: { owner: string; path: string; off?: boolean }[];
+  /** The folder that "Take this folder off the list" is about: the words before the yes, why it cannot go, and what follows. */
+  off?: { owner: string; path: string; lines: string[]; why?: string; done?: string[] };
   /** Where the list of owners, the names of the cards and the settings are. */
   settings: string;
   backups: string[];

@@ -21,7 +21,8 @@ import (
 // status word is final: it comes back as a [*StatusError]. There is no retry of any kind, and a 6Cxx
 // word is a status word like the others.
 //
-// Until select-application has succeeded, every other command is [ErrNotSelected]. Once an answer
+// Until select-application has succeeded, every other command is [ErrNotSelected]. The one exception is the activation
+// in a [ResetSession], when the card said that the application is switched off. Once an answer
 // began with 61xx the card has run the command, so no ending but success is a refusal of it; each is
 // a lost exchange, and the three differ only in what they name. A final error status to a GET RESPONSE
 // is a [*LostError] in the operation "get-response", whose cause is that [*StatusError]. Too many
@@ -42,8 +43,9 @@ import (
 // caller's, and is not changed.
 func (s *Session) send(cmd apdu.Command) ([]byte, error) { return s.exchange(cmd, false) }
 
-// sendPermanent is send that also sends the commands of the rows marked permanent. One method uses it,
-// and only when its caller asked for the permanent setting by name.
+// sendPermanent is send that also sends the commands of the rows marked permanent. [Session.SetTouch] uses it, and only
+// when its caller asked for the permanent setting by name, and the two methods of a [ResetSession] that change the
+// card, whose rows are in the table of that kind of session alone.
 func (s *Session) sendPermanent(cmd apdu.Command) ([]byte, error) { return s.exchange(cmd, true) }
 
 // exchange is the body of send.
@@ -66,7 +68,7 @@ func (s *Session) exchange(cmd apdu.Command, permanent bool) ([]byte, error) {
 	if s.readOnly && !spec.readOnly {
 		return nil, fmt.Errorf("%w: %s", ErrReadOnly, spec.name)
 	}
-	if !s.selected && spec.name != nameSelectApplication {
+	if !s.selected && spec.name != nameSelectApplication && (!s.off || spec.name != nameActivate) {
 		return nil, fmt.Errorf("%w: %s", ErrNotSelected, spec.name)
 	}
 	budget := s.budget
@@ -84,8 +86,13 @@ func (s *Session) exchange(cmd apdu.Command, permanent bool) ([]byte, error) {
 	continued := false
 	for rounds := 0; ; {
 		if st.IsSuccess() {
-			if spec.name == nameSelectApplication {
-				s.selected = true
+			switch spec.name {
+			case nameSelectApplication:
+				s.selected, s.off = true, false
+			case nameTerminate:
+				s.selected, s.off = false, true
+			case nameActivate:
+				s.selected, s.off = false, false // the card is selected and read again before anything else
 			}
 			return out, nil
 		}
@@ -98,6 +105,8 @@ func (s *Session) exchange(cmd apdu.Command, permanent bool) ([]byte, error) {
 			}
 			if spec.name == nameSelectApplication {
 				s.selected = false // what is selected on the card is no longer known
+				s.off = s.renews && saysOff(st)
+				s.offRead = s.off && st != switchedOff
 			}
 			return nil, &StatusError{Op: spec.name, SW: uint16(st)}
 		}

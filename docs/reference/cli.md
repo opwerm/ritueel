@@ -415,7 +415,9 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 - **`ritueel cards`** shows the cards and which keys each one holds. A card that holds keys of several owners is shown once. What a card holds is what the bundles say: no card is read. A card is shown by its name and how it looks. These words print no serial number: a card without a name is shown as one, and `ritueel cards --output json` has the member `serial` of each card.
 - **`ritueel files`** shows the folder of each owner, the list and the default place.
 
-One second word of `files` writes a file: **`ritueel files calendar [--out FILE]`** saves one calendar file of the dates to act on, of all owners ([record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md), rule 16). It opens no key and changes no folder of keys.
+Two second words of `files` change something. **`ritueel files forget DIR`** takes a folder of keys off the list of your owners, after you typed the name of its owner at a terminal. It deletes no file of the folder, opens no key and reads no card. It looks in the list of practising too. For a folder that is not there or cannot be read, the unfinished plan of that folder ends with it. It has no `--yes`, no `--dir` and no JSON output. It says first what follows ([taking a folder off the list](/reference/owners/#taking-a-folder-off-the-list)). The exit code is 0 when the folder is off the list, 2 for a usage error (also a folder that is not on the list, or no terminal), 3 when it is refused, 5 when the name was not typed, and 1 for a failure, such as a damaged list.
+
+The other one writes a file: **`ritueel files calendar [--out FILE]`** saves one calendar file of the dates to act on, of all owners ([record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md), rule 16). It opens no key and changes no folder of keys.
 
 - **Which folders.** Every folder in the list of your owners, also when you stand in one of them. With `--dir`, that folder alone. A folder that cannot be read or judged is named, and the others are still in the file.
 - **Which dates.** Those that `status` computes: the day from which a person's keys or a company's root are renewed, and the ends of the main keys, the day-to-day keys, a company's root certificates, its OpenPGP primaries and its root list, and the first day on which a root key that is to end, or a person's main key that a new pair replaced, can end. That day is the recorded one; a `retire_on` in the root file of a person does not move it. Of a company also the end of the [CRL](/reference/crl/) of each root key and of each intermediate whose wanted file stands, each with the day from which it is made again: 4 months before its end, and for a CRL not before the day of the next renewal of the root. An intermediate that only a revoked root key signed has no such day, since it is to be signed again at once. An end that has passed is left out.
@@ -432,6 +434,18 @@ Three other second words of `cards` are not words that only show. `ritueel cards
 
 - **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
 - **`ritueel cards unlock CARD`** gives a root card that is locked a new PIN. It asks for the passphrase of the sealed file of the card, the new PIN twice and the name of the card as the yes ([a locked PIN](/reference/cards/#a-locked-pin-of-a-root-card)).
+
+**One card in the computer.** *Tested on simulated cards only.* These words work on a plugged card and do what [its page in the app does](/reference/cards/#one-card-show-test-change-empty). They have no `--yes`, no `--dir` and no JSON output, and they print no serial number. Without `CARD` they take the only plugged card.
+
+- **`ritueel cards show [CARD]`** says what is on the card, what ritueel cannot see and what can be done. No PIN is sent. With several cards and no `CARD`, you pick one by its number. A line that begins with `NOT KNOWN:` is a key that ritueel does not know, or a place that it could not see.
+- **`ritueel cards test [CARD] pin|puk|gpg-pin|gpg-admin-pin`** sends the value that you type once, and says whether it is right.
+- **`ritueel cards change [CARD] pin|puk|gpg-pin|gpg-admin-pin`** asks the old value, then the new one twice.
+- **`ritueel cards reset [CARD] gpg`** empties the GPG part, after every line of what is lost, the name of the card and, when ritueel does not know a key on it, a second line. From the yes on, Ctrl-C does not stop it. `piv` and `passkeys` are not built: the code is `part-not-built`.
+- **`ritueel cards name NAME`** gives the plugged card that has no name this name, in your list. `test`, `change` and `reset` ask for a name first when the card has none.
+- **`ritueel cards keep [CARD]`** marks the card "Never empty this card": ritueel then empties no part of it.
+- **`ritueel cards keep [CARD] --off`** takes the mark away, after you typed the name of the card.
+
+`test`, `change`, `reset` and `keep --off` ask at a terminal only. The exit codes are 0 done; 2 a usage error, also no terminal; 3 refused; 4 the card, its tries or a PIN; 5 no yes, also an empty or wrong typed line; 70 swap appeared; 1 another fault. `show`, `test`, `change`, `reset`, `name`, and `keep` without `CARD`, [protect their memory](#protection-of-secrets) before they touch a card.
 
 **Which folder they read.** With `--dir`, that folder. Without it, the bundle in which you are. Outside a bundle, every folder in [the list of your owners](/reference/owners/). When the list is missing or damaged they show what is in the default place, say so, and write no new list.
 

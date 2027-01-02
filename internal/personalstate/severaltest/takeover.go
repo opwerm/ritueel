@@ -30,8 +30,13 @@ func (b *Bundle) RevocationFile(label string, reason openpgp.Reason) *openpgp.Ke
 	if label == "A" {
 		at = Adopted
 	}
-	pkt, err := openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{Key: k.signer, CreationTime: created, CeremonyTime: at}, reason)
-	pkt = must(b, pkt, err)
+	var pkt []byte
+	if k.foreign {
+		pkt = b.foreignRevocation(k, at, reason)
+	} else {
+		made, err := openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{Key: k.signer, CreationTime: created, CeremonyTime: at}, reason)
+		pkt = must(b, made, err)
+	}
 	var buf bytes.Buffer
 	w, err := armor.Encode(&buf, openpgp.RevocationArmourType, nil)
 	w = must(b, w, err)
@@ -46,6 +51,18 @@ func (b *Bundle) RevocationFile(label string, reason openpgp.Reason) *openpgp.Ke
 	}
 	k.atBirth[reason.Text], k.armoured[reason.Text] = r, armoured
 	return r
+}
+
+// foreignRevocation is the revocation packet of a key of [Bundle.Take], made as an adoption makes it.
+func (b *Bundle) foreignRevocation(k *mainKey, at time.Time, reason openpgp.Reason) []byte {
+	b.t.Helper()
+	key := b.read(k.own)
+	issuer, err := openpgp.NewAdoptedIssuer(key, k.signer)
+	issuer = must(b, issuer, err)
+	plan, err := openpgp.PlanKeyRevocation(key, at, reason)
+	plan = must(b, plan, err)
+	r, err := openpgp.RevokeAdoptedKey(rand.Reader, issuer, plan)
+	return must(b, r, err).Signature()
 }
 
 // RevocationArmour is the content of the file of [Bundle.RevocationFile].

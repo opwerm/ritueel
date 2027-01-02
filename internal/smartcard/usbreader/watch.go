@@ -63,6 +63,21 @@ func Watch(ctx context.Context, tell func(Change)) error {
 	return system{discover: usbccid.DiscoverHost}.watch(ctx, tell)
 }
 
+// Plugs are the devices that are plugged in now, as one look of [Watch] tells them: it opens nothing. It is for a command,
+// which looks once. A test never calls it.
+func Plugs() ([]Plug, error) {
+	return system{discover: usbccid.DiscoverHost}.plugs()
+}
+
+func (s system) plugs() ([]Plug, error) {
+	found, err := s.cards()
+	if err != nil {
+		return nil, err
+	}
+	now, _ := compare(nil, found)
+	return now, nil
+}
+
 func (s system) watch(ctx context.Context, tell func(Change)) error {
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()

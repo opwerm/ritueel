@@ -10,8 +10,8 @@
 // [Open] gives one [Card] for one card, one key of one row and one [Job]. The driver is told of that one key, so it
 // serves no other. It asks the rule of the job before every call that sets up the card, so an adoption can never
 // make or delete a key, and a birth can never change the PUK or the management key, or make, write or delete in
-// another slot. Only [JobSetPIN] changes the PIN and only [JobUnblockPIN] unblocks it, and neither changes anything
-// else. No job sends a PIN or a PUK on its last try. The caller defers [Card.Close].
+// another slot. Only [JobSetPIN] and [JobChangePIN] change the PIN, and only [JobUnblockPIN] unblocks it, and none of
+// them changes anything else. No job sends a PIN or a PUK on its last try. The caller defers [Card.Close].
 //
 // No job replaces or removes a certificate: the rule refuses such a write, so a placeholder is written only where
 // nothing is. The one removal is the delete of a half-born key ([Card.DeleteHalfBorn]).
@@ -29,6 +29,23 @@
 // A PIN with no try left is blocked, and the card takes no PIN, the right one too. [Card.UnblockPIN] of [JobUnblockPIN]
 // sends the PUK and a new PIN, once, and only to such a card. The PUK is the one that the adoption sealed: the caller
 // opens the sealed file. It needs three tries of the PUK, so a wrong PUK is sent once and no later run sends another.
+//
+// # The PIN and the PUK by hand
+//
+// The person who holds a card tests and changes its PIN and its PUK, also of a card that ritueel did not set up: [Card.TestPINByHand], [Card.ChangePINByHand], [Card.TestPUKByHand], [Card.ChangePUKByHand], each with
+// a job of its own and one open card. The value that the card judges is sent once, never on a last try, and a value that
+// the card refused is not sent again in the run ([PINMemory]). A PUK that ritueel keeps in a sealed file is not changed
+// by hand ([NotKept]). The management key and the keys are not touched.
+//
+// The text of a touched YubiKey has 44 characters, and no PIN or PUK of a card has more than 8, so the length refuses
+// it. A field of a caller must not cut a longer entry down to 8: the first 8 would then be sent.
+//
+// On a Bio Multi-protocol key the PIV PIN is the PIN for websites too, and a FIPS key is not supported yet. The driver
+// says neither, so every act needs the word of the caller from the management application of the card ([PINAloneOf]),
+// read before the card is opened here.
+//
+// When a change is not answered, its outcome is unknown whatever the tries say, and both typed values are doubtful from
+// then on: each is sent again only after the yes of the person ([PINMemory.PersonSaysSendAgain]).
 //
 // # Outcomes
 //

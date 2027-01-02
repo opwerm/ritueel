@@ -49,5 +49,5 @@ func practiceKeeper(home, settings string, now func() time.Time, fault func(erro
 	if err != nil {
 		return nil, errors.New("the home folder is not known, so ritueel cannot practise")
 	}
-	return &keeper{store: store, now: now, fault: fault}, nil
+	return &keeper{store: store, now: now, fault: fault, practice: true}, nil
 }

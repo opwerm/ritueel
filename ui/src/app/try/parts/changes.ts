@@ -193,6 +193,9 @@ export const changes: TryPart = {
         },
       });
     },
+    // The made-up folders carry no "off", so no page sends these.
+    'folder-off-look': () => {},
+    'folder-off': () => {},
     'open-keys': (m) => {
       openKeys(m.world);
       m.changed();

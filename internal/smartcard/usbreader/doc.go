@@ -2,14 +2,15 @@
 // application. It joins the direct USB transport of atoom (the module atoom.id/key/usbccid: pure Go, no cgo, no
 // PC/SC service) to the Transport that package openpgpapp asks for (records 0008, rule 13, and 0012).
 //
-// [OpenManagement] gives a session of package mgmtapp on a card that is chosen in the same way.
+// [OpenManagement] gives a session of package mgmtapp on a card that is chosen in the same way, and [OpenForReset] the
+// session that can empty the OpenPGP application of such a card.
 //
 // # Which card
 //
 // A card is chosen by two things together, and both are required: the USB port that it sits in and its serial
 // number. There is no "first card found". The system's USB tree holds no serial number of a card, so the port
 // chooses the device, and the serial number is then read from the card and compared before anything else is
-// asked. [Open] and [OpenManagement] are the only ways to a session, and they return one only after that check, so a
+// asked. [Open], [OpenManagement] and [OpenForReset] are the only ways to a session, and they return one only after that check, so a
 // program cannot use a card that it did not name. [List] names the ports that hold a reader of the maker, from the USB
 // tree alone; it opens no device and chooses none.
 //

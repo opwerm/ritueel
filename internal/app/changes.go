@@ -142,18 +142,20 @@ func (f *Facts) dayCards() (out []string) {
 
 // ChangesView are the facts that the sheets of the keys and of the cards are written from.
 type ChangesView struct {
-	Today     CalendarDay     `json:"today"`
-	TodayText string          `json:"todayText"`
-	Keys      List[KeyFacts]  `json:"keys"`
-	Cards     List[CardSheet] `json:"cards"`
-	NextDay   Thing           `json:"nextDay"`
-	Folders   List[Who]       `json:"folders"`
-	Settings  string          `json:"settings"`
-	Backups   List[string]    `json:"backups"`
-	Done      List[Who]       `json:"done"`
+	Today     CalendarDay        `json:"today"`
+	TodayText string             `json:"todayText"`
+	Keys      List[KeyFacts]     `json:"keys"`
+	Cards     List[CardSheet]    `json:"cards"`
+	NextDay   Thing              `json:"nextDay"`
+	Folders   List[ListedFolder] `json:"folders"`
+	Settings  string             `json:"settings"`
+	Backups   List[string]       `json:"backups"`
+	Done      List[Who]          `json:"done"`
 	// Found is the folder that "Use my keys on another computer" looks at, and Refused why one was not taken.
 	Found   *FoundKeys `json:"found,omitempty"`
 	Refused string     `json:"refused,omitempty"`
+	// Off is the folder that "Take this folder off the list" is about.
+	Off *FolderOff `json:"off,omitempty"`
 }
 
 // CalendarDay is a day in the calendar. The month counts from 1.
@@ -351,7 +353,7 @@ func (s *Sitting) changesView() *ChangesView {
 			}
 		}
 	}
-	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" {
+	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" && s.off == nil && !s.offered {
 		return nil
 	}
 	// in the order of the list of cards, so that the state is the same each time
@@ -369,6 +371,7 @@ func (s *Sitting) changesView() *ChangesView {
 		v.Found = &found
 	}
 	v.Refused = s.refusedFolder
+	v.Folders, v.Off = s.listedFolders(), s.off
 	return v
 }
 

@@ -101,6 +101,9 @@ func guarded(t testing.TB, env Env) (Env, *protection) {
 			return open(ctx, serial, row)
 		}
 	}
+	if list := env.Cards.Plugs; list != nil {
+		env.Cards.Plugs = func() ([]usbreader.Plug, error) { p.before("the cards were listed"); return list() }
+	}
 	return env, p
 }
 
@@ -150,7 +153,7 @@ func TestEveryWordSaysWhetherItOpensSecrets(t *testing.T) {
 		}
 	}
 	walk(append(slices.Clone(specs), revokeSpec), "")
-	if want := []string{"check restore", "check recovery-pair", "new", "apply", "keys make gpg", "keys make root", "keys make software", "keys sign intermediate", "keys add", "keys renew", "keys replace", "keys end", "cards check-pin", "cards lost", "cards unlock", "app", "practise", "revoke"}; !slices.Equal(opening, want) {
+	if want := []string{"check restore", "check recovery-pair", "new", "apply", "keys make gpg", "keys make root", "keys make software", "keys sign intermediate", "keys add", "keys renew", "keys replace", "keys end", "cards check-pin", "cards lost", "cards unlock", "cards show", "cards test", "cards change", "cards reset", "cards name", "cards keep", "app", "practise", "revoke"}; !slices.Equal(opening, want) {
 		t.Errorf("the words that open secrets are %q, want %q; give a new one a case in the tests of the protection", opening, want)
 	}
 }
@@ -194,6 +197,12 @@ func protectedRuns(t *testing.T) map[string][]string {
 		"apply plan with an import": {"--dir", ca, "apply", "--plan-only", "--import", root + "/no-file"},
 		"cards check-pin":           {"--dir", ca, "cards", "check-pin", "root-a"},
 		"cards unlock":              {"--dir", ca, "cards", "unlock", "root-a"},
+		"cards show":                {"cards", "show"},
+		"cards test":                {"cards", "test", "day-a", "pin"},
+		"cards change":              {"cards", "change", "day-a", "pin"},
+		"cards reset":               {"cards", "reset", "day-a", "gpg"},
+		"cards name":                {"cards", "name", "spare"},
+		"cards keep":                {"cards", "keep"},
 		"new recovery-pair":         {"new", "recovery-pair", "--out", keys},
 		"check recovery-pair":       {"check", "recovery-pair", root + "/no-file", "--public", root + "/no-file"},
 	}

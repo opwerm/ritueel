@@ -3,7 +3,8 @@
 // ([Attestation]) and the rule that leads that list to a pinned root ([Bundle.Verify]). It is check 7 of
 // "What the certifier checks" in docs/reference/hand-off-contract.md for the two stores that stand on an
 // attestation certificate; the packages piv and openpgpcard read the values of the key's certificate once
-// this package has verified the chain.
+// this package has verified the chain. [Bundle.VerifyToken] checks a card's own certificate alone, which
+// proves nothing about a key on the card.
 //
 // The package reads untrusted bytes only. It opens no file, makes no network call, starts no program and
 // no goroutine, and holds no state that a call changes: a [Bundle] is immutable and serves any number of

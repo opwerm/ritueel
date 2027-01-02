@@ -42,9 +42,32 @@ func TestParse(t *testing.T) {
 		Serial: 1, Firmware: [3]byte{5, 7, 4}, FormFactor: 3, FIPSSeries: true, SecurityKey: true,
 		USB:           Interface{Supported: 0x033B, Enabled: 0x3B},
 		NFCRestricted: true, PINComplexity: true, FIPSCapable: 2, FIPSApproved: 0x0104, DeviceFlags: 0x80,
+		HasFIPS: true,
 	}
 	if i != want {
 		t.Errorf("%+v", i)
+	}
+}
+
+// A zero that the card gave is told from an object that it left out.
+func TestWhatTheCardDidNotSay(t *testing.T) {
+	form, capable, approved, blocked := []byte{tagFormFactor, 1, 1}, []byte{tagFIPSCapable, 2, 0, 0}, []byte{tagFIPSApproved, 2, 0, 0}, []byte{tagResetBlocked, 2, 0, 0}
+	for name, tc := range map[string]struct {
+		objects       [][]byte
+		fips, blocked bool
+	}{
+		"all":                {[][]byte{form, capable, approved, blocked}, true, true},
+		"none":               {nil, false, false},
+		"no form factor":     {[][]byte{capable, approved, blocked}, false, true},
+		"no capable":         {[][]byte{form, approved, blocked}, false, true},
+		"no approved":        {[][]byte{form, capable, blocked}, false, true},
+		"no blocked":         {[][]byte{form, capable, approved}, true, false},
+		"only what is no no": {[][]byte{blocked}, false, true},
+	} {
+		i, err := parse(pageOf(tc.objects...))
+		if err != nil || i.HasFIPS != tc.fips || i.HasResetBlocked != tc.blocked || i.FIPSSeries || i.FIPSCapable != 0 || i.FIPSApproved != 0 || i.ResetBlocked != 0 {
+			t.Errorf("%s: %+v, %v", name, i, err)
+		}
 	}
 }
 

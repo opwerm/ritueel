@@ -1,6 +1,6 @@
 # 0020 — ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth
 
-**Status:** Accepted; amended by 0028, 0034, 0037, 0038
+**Status:** Accepted; amended by 0028, 0034, 0037, 0038, 0042
 **Date:** 2026-12-30
 
 ## Decision

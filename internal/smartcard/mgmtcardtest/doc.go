@@ -17,4 +17,6 @@
 //	A4  A write with the restart object is answered with 9000, and the card leaves the bus after the answer.
 //	A5  A write without the restart object takes effect at once.
 //	A6  A card without a serial number leaves the object 02 out.
+//	A7  A card that is not of the FIPS series and has no reset blocked gives the objects 14, 15 and 18 with zero.
+//	    Nobody has looked at it on a real card, so only [Options.SaysAll] makes such a card.
 package mgmtcardtest

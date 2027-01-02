@@ -44,13 +44,23 @@ const (
 	// JobUnblockPIN gives a card whose PIN has no try left a new PIN, with the PUK (record 0003, rule 21). It never
 	// changes the PUK or the management key, and never makes, uses or deletes a key.
 	JobUnblockPIN
+	// JobTestPIN sends the PIN that the person typed, once ([Card.TestPINByHand]). The rule of the job allows no call
+	// but the reads.
+	JobTestPIN
+	// JobChangePIN changes the PIN by hand ([Card.ChangePINByHand]), and nothing else.
+	JobChangePIN
+	// JobTestPUK has the card check a PUK ([Card.TestPUKByHand]). It changes no value.
+	JobTestPUK
+	// JobChangePUK changes the PUK by hand ([Card.ChangePUKByHand]), and nothing else.
+	JobChangePUK
 )
 
 // Options say which card is opened, and for what.
 type Options struct {
 	// Serial is the serial number of the card, from its card file. Required.
 	Serial uint32
-	// Row is the row of the bundle on the card, 2 to 6 (record 0003, rule 3). Required.
+	// Row is the row of the bundle on the card, 2 to 6 (record 0003, rule 3). Required. For an act by hand on a card
+	// that has no row, any of them does.
 	Row int
 	// Purpose is the key of the row, a purpose of [port.CardPurposeNamed]. Empty: [port.PurposeOpenPGPPrimary].
 	Purpose string
@@ -151,6 +161,13 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 			ok = call.Verb == "ChangePin"
 		case JobUnblockPIN:
 			ok = call.Verb == "UnblockPin"
+		// The acts by hand: each has its one call. JobTestPIN has none: a verification is no call of the card service.
+		case JobChangePIN:
+			ok = call.Verb == "ChangePin"
+		case JobTestPUK:
+			ok = call.Verb == "CheckPuk"
+		case JobChangePUK:
+			ok = call.Verb == "ChangePuk"
 		}
 		if !ok {
 			return ErrJob
@@ -164,14 +181,14 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // ([ErrNotReported]) and a factory PIN ([ErrFactory]). For a birth and a signature it also refuses a factory PUK or
 // management key (record 0003, rule 14). [JobCheckPIN] takes a card with a factory PUK or management key, because a
 // set-up that stopped leaves such a card with the PIN of its person. Only [JobSetPIN] takes a card with any factory
-// value, the PIN too. A secret is factory when its present value is the factory one, also after a change back to it.
+// value, the PIN too, and so do the four jobs of the acts by hand. A secret is factory when its present value is the factory one, also after a change back to it.
 // A card that is not found is [ErrNoCard]. It sends no secret. The caller closes the card.
 //
 // The card is opened for one key: that of the row and the purpose of the options. The driver is told of no other. A
 // purpose that is not built is [ErrOptions] with [port.ErrCardNotBuilt], and [JobSign] for a key that does not sign
 // is [ErrJob]. Both are refused before the driver starts.
 func Open(ctx context.Context, o Options) (*Card, error) {
-	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobUnblockPIN {
+	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobChangePUK {
 		return nil, ErrOptions
 	}
 	if o.Purpose == "" {
@@ -227,6 +244,16 @@ func Open(ctx context.Context, o Options) (*Card, error) {
 	return c, nil
 }
 
+// byHandJob reports whether the job is that of an act by hand. The jobs are named one by one: a job that is added later
+// is not by hand unless it is named here.
+func byHandJob(job Job) bool {
+	switch job {
+	case JobTestPIN, JobChangePIN, JobTestPUK, JobChangePUK:
+		return true
+	}
+	return false
+}
+
 // admit judges what a card says of itself for a job.
 func admit(d yubikey.CardDescription, job Job) error {
 	var major, minor, patch int
@@ -234,14 +261,16 @@ func admit(d yubikey.CardDescription, job Job) error {
 		slices.Compare([]int{major, minor, patch}, []int{5, 7, 4}) < 0 {
 		return ErrFirmware
 	}
+	// An act by hand takes a card that ritueel did not set up, and judges the value of its own secret itself.
+	byHand := byHandJob(job)
 	secrets := []struct {
 		name    string
 		factory yubikey.CardAnswer
 		refused bool // for this job
 	}{
-		{"PIN", d.PIN.Factory, job != JobSetPIN},
-		{"PUK", d.PUK.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN},
-		{"management key", d.ManagementKey.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN},
+		{"PIN", d.PIN.Factory, job != JobSetPIN && !byHand},
+		{"PUK", d.PUK.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN && !byHand},
+		{"management key", d.ManagementKey.Factory, job != JobSetPIN && job != JobAdopt && job != JobCheckPIN && !byHand},
 	}
 	for _, s := range secrets {
 		if s.factory != yubikey.CardYes && s.factory != yubikey.CardNo {

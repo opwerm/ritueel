@@ -29,6 +29,7 @@ func open(t testing.TB, c *openpgpcardtest.Card, o openpgpapp.Options) *openpgpa
 // everyRead calls every read of a session and returns the errors by name.
 func everyRead(s *openpgpapp.Session) map[string]error {
 	out := map[string]error{}
+	_, out["CardCertificate"] = s.CardCertificate()
 	_, out["Firmware"] = s.Firmware()
 	_, out["KeySlots"] = s.KeySlots()
 	_, out["PINTries"] = s.PINTries()

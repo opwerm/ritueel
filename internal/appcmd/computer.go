@@ -42,6 +42,13 @@ func ThisComputer(getenv func(string) string) *Computer {
 				}
 				return s, nil
 			},
+			DayHand: func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error) {
+				s, err := openDay(ctx, serial)
+				if err != nil {
+					return nil, err
+				}
+				return s, nil
+			},
 			// The root cards are opened by the drivers of the packages that use them, so those members stay nil.
 			Cards: next.Cards{
 				Ports: usbreader.List,

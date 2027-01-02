@@ -26,8 +26,14 @@ type Options struct {
 	NoNFC bool
 	// Locked sets a configuration lock.
 	Locked bool
-	// ResetBlocked is the value of the object 18; zero gives no object.
+	// ResetBlocked is the value of the object 18; zero gives no object, unless SaysAll is set.
 	ResetBlocked uint16
+	// SaysAll makes a card that gives the objects 14, 15 and 18 also when they are zero (A7), with the values FIPSCapable,
+	// FIPSApproved and ResetBlocked. Without it the objects 14 and 15 are not there.
+	SaysAll                   bool
+	FIPSCapable, FIPSApproved uint16
+	// Without are the tags, of 04, 14, 15 and 18, that the card leaves out all the same.
+	Without []byte
 	// Extra is added to the first page as it is: objects of the test's own.
 	Extra []byte
 	// TwoPages splits the device information into two pages.
@@ -151,21 +157,27 @@ func (c *Card) page(n int) []byte {
 	if o.FormFactor != 0 {
 		form = o.FormFactor
 	}
+	given := func(when bool, object []byte) []byte {
+		if !when || bytes.IndexByte(o.Without, object[0]) >= 0 {
+			return nil
+		}
+		return object
+	}
 	first := slices.Concat(
 		word(0x01, supported),
 		serial,
 		word(0x03, c.usb),
-		[]byte{0x04, 1, form},
+		given(true, []byte{0x04, 1, form}),
 		[]byte{0x05, 3, o.Firmware[0], o.Firmware[1], o.Firmware[2]},
+		given(o.SaysAll, word(0x14, o.FIPSCapable)),
+		given(o.SaysAll, word(0x15, o.FIPSApproved)),
 		o.Extra,
 	)
 	second := []byte{0x0A, 1, lock}
 	if !o.NoNFC {
 		second = append(second, slices.Concat(word(0x0D, Supported), word(0x0E, c.nfc))...)
 	}
-	if o.ResetBlocked != 0 {
-		second = append(second, word(0x18, o.ResetBlocked)...)
-	}
+	second = append(second, given(o.ResetBlocked != 0 || o.SaysAll, word(0x18, o.ResetBlocked))...)
 	pages := [][]byte{slices.Concat(first, second)}
 	if o.TwoPages {
 		pages = [][]byte{append(first, 0x10, 1, 1), append(second, 0x10, 1, 0)}

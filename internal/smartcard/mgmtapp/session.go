@@ -88,7 +88,7 @@ func (s *Session) begin(o Options) error {
 		return err
 	}
 	if info.Serial != s.serial {
-		return fmt.Errorf("%w: it is %s, not %s", openpgpapp.ErrWrongSerial, info.Serial, s.serial)
+		return openpgpapp.ErrWrongSerial // no number in the text of an error
 	}
 	s.opened = info
 	return nil

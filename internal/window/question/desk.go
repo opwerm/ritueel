@@ -292,12 +292,18 @@ func (d *Desk) Confirm(ctx context.Context, p Plan) error {
 		if out.err != nil {
 			return out.err
 		}
-		if strings.TrimSpace(out.name) == p.typed() {
+		if entry := strings.TrimSpace(out.name); entry == p.typed() {
 			if err := unchanged(ctx, p.Digest, p.Again); err != nil {
 				return err
 			}
 			// Reading the plan takes time. A window that was closed meanwhile is a no.
-			return d.over(ctx)
+			if err := d.over(ctx); err != nil {
+				return err
+			}
+			if p.Typed != nil {
+				p.Typed(entry)
+			}
+			return nil
 		}
 		note = "This is not what the page asks for. Type it as it is written here. Nothing has started."
 	}

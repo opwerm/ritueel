@@ -605,7 +605,12 @@ func TestAListThatCannotBeUsed(t *testing.T) {
 			}
 			before := ovTree(t, r.home)
 			for _, words := range ovWords {
-				mkWant(t, r.shows(words...), tc.says, "Keys in another place are not shown: name their folder with --dir.\n")
+				shown := r.shows(words...)
+				mkWant(t, shown, tc.says, "Keys in another place are not shown: name their folder with --dir.\n")
+				// a list that is built again has no marks; the one of a later version stays as it is
+				if gone := strings.Contains(shown, "\nIf you marked a card “Never empty this card”, ritueel does not know that now. Set the mark again after the list is built again.\n"); gone != (name != "newer") {
+					t.Errorf("%q: the marks are said to be gone: %v: %s", words, gone, shown)
+				}
 				if o := r.object(words...); !slices.Equal(o.Warnings, []string{tc.warning}) || o.Files.ListState != tc.state {
 					t.Errorf("%q: %+v", words, o)
 				}
@@ -691,7 +696,6 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"keys make":           "keys make needs a second word",
 		"keys sign":           "keys sign needs a second word",
 		"keys replace x":      "keys replace takes no argument",
-		"cards name day-a":    "cards name is not built",
 		"practise anything":   "practise takes no argument",
 		"practice":            "practice is not built",
 		"keys colour":         `keys: unknown command "colour"`,

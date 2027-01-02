@@ -89,8 +89,8 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 // is kept by its whole serial number, never by its port or its order.
 type cardChoice struct {
 	// refused says why a card is not taken, in a few words for its box in the list. unread are those of them that could not
-	// be read to the end, or that have a part switched off, each with how many times it was plugged in until then: such a card is
-	// looked at again once it was pulled out and put back.
+	// be read to the end, that have a part switched off, or that the person marked, each with how many times it was plugged in
+	// until then: such a card is looked at again once it was pulled out and put back.
 	refused map[uint32]string
 	unread  map[openpgpapp.Serial]int
 	// picked is the card that the person picked in the list, 0 for none. held is the card that the step is about before it
@@ -116,7 +116,7 @@ func (ch *cardChoice) drop() {
 func (ch *cardChoice) refuse(t *table, serial openpgpapp.Serial, err error) {
 	ch.refused[uint32(serial)] = greyWords(err)
 	delete(ch.unread, serial)
-	if isAny(err, errUnread, errPIVOff, errGPGOff) {
+	if isAny(err, errUnread, errPIVOff, errGPGOff, errMarked) {
 		ch.unread[serial] = t.times(serial)
 	}
 }
@@ -174,11 +174,14 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 					if p.tried {
 						item.Why = busyCard
 					}
-				case inBook:
+				case inBook && !l.s.onlyNamed(known):
 					now.Wrong = append(now.Wrong, known.Name)
 					item.InUse = known.Name
 				case assigned:
 					continue
+				// a marked card is never offered as a new one. The page shows it with the reason, also when it is the only card.
+				case f.Book.NeverEmpty[p.serial]:
+					item.Why, partless = greyMarked, true
 				case ch.refused[uint32(p.serial)] != "":
 					item.Why = ch.refused[uint32(p.serial)]
 				// a card without the part for this role is no new card of this step, and it is listed with the reason
@@ -312,6 +315,7 @@ func (ch *cardChoice) stop(name string) *StopView {
 
 // The few words on the box of a card of the list that cannot be taken.
 const (
+	greyMarked   = "It is marked “Never empty this card”. You can take the mark away on the page of this card."
 	greyFirmware = "Its firmware is too old."
 	busyCard     = "Another program uses this card, or it is not ready yet."
 	unreadCard   = "ritueel could not read this card. Take it out and put it in again."
@@ -319,6 +323,8 @@ const (
 
 func greyWords(err error) string {
 	switch {
+	case errors.Is(err, errMarked):
+		return greyMarked
 	case isAny(err, errCardInUse, errUsedPIV, errUsedGPG):
 		return "It is a card in use."
 	case isAny(err, errHoldsKey, errHoldsGPG, ceremony.ErrCardHoldsKeys):
@@ -364,6 +370,9 @@ const minTries = 3
 
 // lookAtNew reads a card that may be new. It sends no PIN and writes nothing.
 func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool) (tries int, err error) {
+	if err := l.unmarked(serial); err != nil { // before the card is opened
+		return 0, err
+	}
 	l.s.cards.use.Lock()
 	defer l.s.cards.use.Unlock()
 	switch {
@@ -420,13 +429,35 @@ var (
 	errPIVOff = errors.New("app: the PIV part of the card is switched off")
 	errGPGOff = errors.New("app: the OpenPGP part of the card is switched off")
 
+	// errMarked is a card that the person marked with "Never empty this card". A set-up changes the PINs of a card, and what
+	// another program keeps on this one may need them.
+	errMarked = errors.New("app: the card is marked as one that is never emptied")
+
 	// notEmpty are the reasons of unused, of noKeys and of spare against a card. Each is found before anything is sent.
-	notEmpty = []error{errCardInUse, errHoldsKey, errHoldsGPG, errUsedPIV, errUsedGPG, errUnread, errPIVOff, errGPGOff, ceremony.ErrCardHoldsKeys, ceremony.ErrCardUnseen}
+	notEmpty = []error{errMarked, errCardInUse, errHoldsKey, errHoldsGPG, errUsedPIV, errUsedGPG, errUnread, errPIVOff, errGPGOff, ceremony.ErrCardHoldsKeys, ceremony.ErrCardUnseen}
 )
 
-// parts asks both parts of a card, PIV first, each with its own question. A part that the card does not have is passed
-// over, and one that is switched off is an error: what it holds cannot be seen. The caller holds the cards.
+// unmarked holds a card that a step would set up against the person's own list, as it is now: a marked one is errMarked
+// (record 0042, rule 3). Practising asks the same list, because the mark is for every set-up. Each way to a first PIN and to
+// the first ceremony of a card comes by here: see lookAtNew and parts.
+func (l *Leader) unmarked(serial openpgpapp.Serial) error {
+	book, err := l.s.ownKeeper().Read()
+	if err != nil {
+		return err
+	}
+	if book.NeverEmpty[serial] {
+		return errMarked
+	}
+	return nil
+}
+
+// parts asks both parts of a card, PIV first, each with its own question, after the mark of the card. A part that the card
+// does not have is passed over, and one that is switched off is an error: what it holds cannot be seen. The caller holds
+// the cards.
 func (l *Leader) parts(role string, serial openpgpapp.Serial, piv, gpg func() error) error {
+	if err := l.unmarked(serial); err != nil {
+		return err
+	}
 	for _, p := range []struct {
 		app mgmtapp.Apps
 		off error
@@ -1009,13 +1040,16 @@ func isAny(err error, targets ...error) bool {
 	return slices.ContainsFunc(targets, func(t error) bool { return errors.Is(err, t) })
 }
 
-// EmptyACard says how a person empties a spare card. ritueel does not do it.
-const EmptyACard = "A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in " +
-	"that part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is " +
-	"plugged in, and look twice which card it is."
+// EmptyACard says how a person empties a spare card. No run of a goal does it.
+const EmptyACard = "ritueel empties the GPG part of a card itself: on the page of the card, or with “ritueel cards reset NAME gpg”. " +
+	"What ritueel does not empty, such as the PIV part, is emptied with the program ykman, by “ykman openpgp reset” and " +
+	"“ykman piv reset”: each erases every key in that part for ever. Do it with a spare card only. Before a reset with ykman, " +
+	"unplug every other YubiKey, so that only that card is plugged in, and look twice which card it is."
 
 // What a person reads about a card that is not empty.
 const (
+	cardMarked = "You marked this card “Never empty this card”. A set-up changes its PINs, so ritueel does not take it as a new card. Use another card. " +
+		"If the mark is wrong, take it away on the page of this card: type its name there, or its role when it has no name. Then put the card in again."
 	cardHoldsKeys = "This card already holds keys, which you or another program may need. ritueel takes a card only when it is empty. Use another card."
 	cardHoldsGPG  = "This card already holds a GPG key, which somebody may need. ritueel takes a card only when it is empty. Use another card."
 	cardUsedPIV   = "Somebody set up this card before: its part for root keys (PIV) has a PIN or a management key of its own. So it is not new. Use another card."
@@ -1043,6 +1077,8 @@ func refusedWords(err error) string {
 // newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
 func newCardSentence(err error) string {
 	switch {
+	case errors.Is(err, errMarked):
+		return cardMarked
 	case errors.Is(err, errCardInUse):
 		return "Your list knows this card as a card in use, so ritueel does not practise with it. Take a spare card."
 	case errors.Is(err, errHoldsKey):

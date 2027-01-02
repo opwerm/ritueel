@@ -32,6 +32,12 @@ type Keeper interface {
 	KeepCard(c KnownCard) error
 	// KeepLook keeps how a card looks, as the person said it. The card needs no name for that.
 	KeepLook(serial openpgpapp.Serial, look Look) error
+	// KeepNeverEmpty sets the mark "never empty this card", or takes it away with the words that the person typed. The mark
+	// is always in the person's own list. See [owners.Lock.UnmarkNeverEmpty].
+	KeepNeverEmpty(serial openpgpapp.Serial, on bool, typed, role string) error
+	// NameCard gives a card without a name its name, in the person's own list, and no role. A name that the list has for a
+	// card, or a card that has one, is [ErrNameTaken].
+	NameCard(serial openpgpapp.Serial, name string) error
 	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
 	KeepPlan(p Plan) error
 	DropPlan() error
@@ -43,6 +49,10 @@ type Book struct {
 	Cards  []KnownCard
 	// Looks is how cards look, also cards without a name.
 	Looks map[openpgpapp.Serial]Look
+	// NeverEmpty are the cards that the person marked with "Never empty this card" (record 0042), also cards without a name.
+	NeverEmpty map[openpgpapp.Serial]bool
+	// BuiltAgain is true when the list was not there or damaged in this run, so that it came back without its marks.
+	BuiltAgain bool
 	// Plan is nil when no goal waits.
 	Plan *Plan
 }
@@ -63,7 +73,7 @@ type Look struct {
 type KnownCard struct {
 	Serial       openpgpapp.Serial
 	Name, Colour string
-	// Role is RoleRoot or RoleDay.
+	// Role is RoleRoot or RoleDay, and RoleNew for a card that the person named and that no role is known of.
 	Role string
 }
 

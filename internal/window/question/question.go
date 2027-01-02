@@ -57,6 +57,10 @@ type Plan struct {
 	// Words is the plan in words, one line for each thing that it does. The names in it are as they are in the plan: the
 	// page itself escapes them.
 	Words []string
+	// Warn marks the words that stand out, by their place in Words. It may be shorter than Words.
+	Warn []bool
+	// Destroys is the yes to a deletion: the page says so in place of "signed", and the name cannot be pasted.
+	Destroys bool
 	// Signatures is how many signatures the plan makes with the root or the main key.
 	Signatures int
 	// Cards are the cards that the plan uses.
@@ -67,7 +71,13 @@ type Plan struct {
 	// for the bytes that Again hashed: the engine keeps them and runs exactly those. It must not read the plan a third
 	// time, because the file can change after Again.
 	Again func(context.Context) (string, error)
+	// Typed, when it is set, gets what the person typed, once and just before the yes: for an engine that compares it
+	// itself. It is a name and no secret, and the window keeps it nowhere.
+	Typed func(string)
 }
+
+// Typable reports whether a name can be the Name of a [Plan] that the person types: see canBeTyped.
+func Typable(name string) bool { return canBeTyped(name) }
 
 // canBeTyped reports whether a person can copy a name from the page letter by letter: printable ASCII with no backslash,
 // which the page shows as it is, and single spaces only between two words.
@@ -116,7 +126,7 @@ func (p Plan) parts() string {
 }
 
 func (p Plan) clone() Plan {
-	p.Words, p.Cards = slices.Clone(p.Words), slices.Clone(p.Cards)
+	p.Words, p.Cards, p.Warn = slices.Clone(p.Words), slices.Clone(p.Cards), slices.Clone(p.Warn)
 	return p
 }
 

@@ -4,6 +4,7 @@
 //
 // A View is JSON without null: a member that is not set is left out, and an empty list is a list.
 import type * as Aws from '../engine/aws';
+import type * as Cards from '../engine/cards';
 import type * as Changes from '../engine/changes';
 import type * as Choice from '../engine/choose';
 import type { TouchLine } from '../engine/lines';
@@ -49,6 +50,28 @@ const run = word<App.Run>({
   'renew-root': 1,
   'add-root-key': 1,
   'end-root-key': 1,
+});
+
+const cardPinName = word<Cards.CardPinName>({ piv: 1, puk: 1, management: 1, gpg: 1, 'gpg-admin': 1 });
+const cardEmptying = word<Cards.CardEmptying>({ empty: 1, 'gpg-on': 1 });
+const cardLine = members<Cards.CardLine>({ text, warn: maybe(flag) });
+const cardPage = members<Cards.CardPage>({
+  id: text,
+  name: text,
+  number: maybe(text),
+  busy: maybe(word<NonNullable<Cards.CardPage['busy']>>({ reading: 1, working: 1, emptying: 1 })),
+  why: list(text),
+  about: list(members<Cards.CardRow>({ name: text, text })),
+  parts: list(members<Cards.CardPart>({ name: text, lines: list(cardLine), summary: maybe(text), why: list(text), act: maybe(cardEmptying) })),
+  pins: list(members<Cards.CardPinRow>({ pin: cardPinName, name: text, text, test: maybe(flag), change: maybe(flag) })),
+  marked: maybe(flag),
+  markable: maybe(flag),
+  nameable: maybe(flag),
+  markLost: maybe(text),
+  waiting: maybe(text),
+  ask: list(cardLine),
+  askAct: maybe(cardEmptying),
+  said: maybe(members<Cards.CardSaid>({ words: text, why: list(text), warn: maybe(flag) })),
 });
 
 /* ---- cards and keys ---- */
@@ -235,6 +258,16 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'login-off': { card: text },
   'open-folder': {},
   'open-keys': {},
+  'folder-off-look': { path: text },
+  'folder-off': { path: text },
+  'card-page': { card: text },
+  'card-name': { card: text, name: text },
+  'card-mark': { card: text },
+  'card-unmark': { card: text },
+  'card-pin': { card: text, pin: cardPinName, change: flag },
+  'card-empty': { card: text },
+  'card-gpg-on': { card: text },
+  'card-empty-yes': { card: text },
   'root-name': { name: text },
   'root-certificate-place': {},
   'root-certificate-save': {},
@@ -668,7 +701,8 @@ const changes = members<Changes.ChangesView>({
     }),
   ),
   nextDay: thing,
-  folders: list(members<Changes.ChangesView['folders'][number]>({ owner: text, path: text })),
+  folders: list(members<Changes.ChangesView['folders'][number]>({ owner: text, path: text, off: maybe(flag) })),
+  off: maybe(members<NonNullable<Changes.ChangesView['off']>>({ owner: text, path: text, lines: texts, why: maybe(text), done: maybe(texts) })),
   settings: text,
   backups: texts,
   done: list(members<Changes.ChangesView['done'][number]>({ day: text, text })),
@@ -746,4 +780,5 @@ export const view: Check<App.View> = members<App.View>({
   publish: maybe(list(facts)),
   choose: maybe(chooseView),
   practice: maybe(members<App.PracticeView>({ folders: texts, cards: texts })),
+  cardPage: maybe(cardPage),
 });

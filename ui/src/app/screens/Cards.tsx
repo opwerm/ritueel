@@ -4,7 +4,7 @@ import { Mark } from '../draw/marks';
 import { useView } from '../engine/context';
 import type { Card, Thing } from '../engine/types';
 import { to } from '../lib/route';
-import { Badge, H1, Later, Lead, OutLink, Quiet } from '../ui/bits';
+import { Badge, H1, Lead, OutLink, Quiet, TextLink } from '../ui/bits';
 import { H2, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 import { Foot } from './Keys';
@@ -13,6 +13,8 @@ const GROUPS: { role: Thing['role']; title: string; kind: string }[] = [
   { role: 'root', title: 'Root cards', kind: 'Root card' },
   { role: 'day', title: 'Day-to-day cards', kind: 'Day-to-day card' },
   { role: 'sign', title: 'Signing cards', kind: 'Signing card' },
+  // a card that the person named themselves has no role
+  { role: 'new', title: 'Other cards', kind: 'Card' },
 ];
 
 const CardPicture = ({ card, kind }: { card: Card; kind: string }) => (
@@ -62,10 +64,14 @@ export function Cards() {
           </section>
         );
       })}
-      <Quiet>
-        Plug in a card that is not here, and ritueel shows it. A card that ritueel did not set up is only read.
-        <Later />
-      </Quiet>
+      {cards
+        .filter((c) => !c.name)
+        .map((card) => (
+          <p key={card.id} className="mb-2">
+            <TextLink to={to.area('on-card', card.id)}>See what is on the YubiKey without a name</TextLink>
+          </p>
+        ))}
+      <Quiet>Plug in a card that is not here, and ritueel shows it.</Quiet>
       <Quiet>
         ritueel does not see a card of another maker than YubiKey. The link to ask for yours opens in your normal browser, and ritueel itself sends nothing: <OutLink to={{ page: 'another-card' }} />
       </Quiet>

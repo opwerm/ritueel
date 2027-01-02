@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"ritueel.id/ritueel/internal/cardfacts"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/next"
@@ -35,6 +36,10 @@ type Readers struct {
 	RootCheck func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error)
 	// RootUnlock opens a root card that is locked for a new PIN: [ceremony.PINUnlockIn.Open]. A nil one is the driver of the computer.
 	RootUnlock func(ctx context.Context, serial uint32, row int) (ceremony.PINUnlockCard, error)
+	// HandPIV opens a card to test or change a PIN of its PIV part by hand. A nil one is the driver of the computer.
+	HandPIV ceremony.HandPINOpen
+	// DayHand opens the GPG part of a card to test or change a PIN of it by hand. A nil one offers neither.
+	DayHand func(ctx context.Context, serial openpgpapp.Serial) (daycard.PINActSession, error)
 }
 
 // RootPINCard is a root card that is open for its PIN and for no other work: a [rootcard.Card].
@@ -373,7 +378,7 @@ func noPart(who mgmtapp.Identity, role string) string {
 	case !who.HasUSB:
 		return ""
 	case who.USB.Supported&(mgmtapp.AppPIV|mgmtapp.AppOpenPGP) == 0 && who.USB.Supported&mgmtapp.AppFIDO2 != 0:
-		return "This YubiKey holds passkeys only. It has no place for a root key or a GPG key."
+		return cardfacts.PasskeysOnly
 	case who.USB.Supported&need == 0:
 		return "This card has no place for " + place + "."
 	case who.USB.Enabled&need == 0:
