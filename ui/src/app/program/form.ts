@@ -192,6 +192,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   ask: {
     kind: word<Exclude<App.Ask['kind'], 'open'>>({ 'new-passphrase': 1, 'old-key': 1, 'new-pin': 1, begin: 1, yes: 1, send: 1, end: 1, unlock: 1 }),
     id: maybe(text),
+    card: maybe(text),
   },
   link: { to: linkName },
   'old-key-from': { from: word<'gpg' | 'file'>({ gpg: 1, file: 1 }) },
@@ -204,7 +205,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'save-files': {},
   'card-placed': { card: text },
   pick: { card: text, change: maybe(flag) },
-  look: { look: text, note: text },
+  look: { card: text, look: text, note: text },
   unlock: { card: text },
   'save-calendar': {},
   'use-save': { card: text },

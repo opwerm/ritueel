@@ -164,7 +164,7 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 	}
 	sitting, err := app.New(ctx, app.Config{
 		Window: c, Keeper: keeper, Practice: practice, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env, Cloud: s.Cloud,
-		Typed: func() (io.Reader, *ceremony.Console) { return typed{c}, ceremony.NewConsole(s.Person, s.Out) },
+		Typed: func() (io.Reader, *ceremony.Console) { return &typed{c: c}, ceremony.NewConsole(s.Person, s.Out) },
 		Ran:   w.ran, Fault: fault,
 	})
 	if errors.Is(err, owners.ErrNewer) {

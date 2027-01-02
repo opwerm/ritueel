@@ -422,9 +422,9 @@ export type Act =
    * The person pressed the button of the question that is on the screen. Only the page of the program sends it, because ritueel asks
    * on a page of its own there: it holds no answer and is no yes. `kind` is the question that the person saw, so that a late
    * press opens no other one, and `id` is the key of a "send". For an "open" the page sends its `then`, and ritueel asks for the
-   * passphrase before it does that.
+   * passphrase before it does that. `card` is the new card that the page shows with a "new-pin": ritueel refuses another one.
    */
-  | { do: 'ask'; kind: Exclude<Ask['kind'], 'open'>; id?: string }
+  | { do: 'ask'; kind: Exclude<Ask['kind'], 'open'>; id?: string; card?: string }
   /** The person wants a page outside the app. Only the page of the program sends it: ritueel opens it in the normal browser. */
   | { do: 'link'; to: LinkName }
   | FirstAct

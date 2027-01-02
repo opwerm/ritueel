@@ -412,7 +412,7 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 
 - **`ritueel`** alone shows what is left to do: a plan that you did not finish, what ends soon or has ended, and what is wanted and not made. Each thing comes with the command that goes on. Then it says what ends first. A person with no keys yet sees what can be made.
 - **`ritueel keys`** shows the keys by owner: which key it is, on which card or in which kind of file, until when it is valid, and its fingerprint.
-- **`ritueel cards`** shows the cards and which keys each one holds. A card that holds keys of several owners is shown once. What a card holds is what the bundles say: no card is read.
+- **`ritueel cards`** shows the cards and which keys each one holds. A card that holds keys of several owners is shown once. What a card holds is what the bundles say: no card is read. A card is shown by its name and how it looks. These words print no serial number: a card without a name is shown as one, and `ritueel cards --output json` has the member `serial` of each card.
 - **`ritueel files`** shows the folder of each owner, the list and the default place.
 
 One second word of `files` writes a file: **`ritueel files calendar [--out FILE]`** saves one calendar file of the dates to act on, of all owners ([record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md), rule 16). It opens no key and changes no folder of keys.

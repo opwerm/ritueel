@@ -369,7 +369,7 @@ func (b *bundleLook) writeKeys(w *strings.Builder, now time.Time) {
 	}
 	for _, c := range b.cards {
 		if uses := usesWords(c.holds); uses != "" {
-			fmt.Fprintf(w, "    Keys %s, on the card %s.\n", uses, cardName(c.name, c.serial))
+			fmt.Fprintf(w, "    Keys %s, on the card %s.\n", uses, cardName(c.name))
 		}
 	}
 }
@@ -394,10 +394,10 @@ func (b *bundleLook) writeMainKey(w *strings.Builder, k personalstate.MainKey, n
 		what = "Earlier main key"
 	}
 	if k.CardSerial != "" {
-		where = "on the root card " + cardName("", k.CardSerial)
+		where = "on the root card " + cardName("")
 		serial := wanted.SerialKey(k.CardSerial)
 		if i := slices.IndexFunc(b.cards, func(c heldCard) bool { return c.serial == serial }); i >= 0 {
-			where = "on the root card " + cardName(b.cards[i].name, serial)
+			where = "on the root card " + cardName(b.cards[i].name)
 		}
 	}
 	valid := validWords(k.End, k.HasEnd, now)
@@ -417,10 +417,10 @@ func validWords(end time.Time, has bool, now time.Time) string {
 	return "Valid until " + day(end) + "."
 }
 
-// cardName names a card by its name, or by its serial number when it has none.
-func cardName(name, serial string) string {
+// cardName names a card by its name, or says that it has none. No serial number stands in the words for a person.
+func cardName(name string) string {
 	if name == "" {
-		return "with serial " + jsonset.EscapeExact(serial)
+		return "without a name"
 	}
 	return jsonset.EscapeExact(name)
 }
@@ -473,11 +473,9 @@ func (l *looked) cardsText(cards []oneCard) string {
 }
 
 func (l *looked) writeCard(w *strings.Builder, c oneCard) {
-	line := cardName(c.name, c.serial)
+	line := cardName(c.name)
 	if c.name == "" {
 		line = "Card " + line
-	} else if c.serial != "" {
-		line += ", serial " + c.serial
 	}
 	if c.colour != "" {
 		line += ", " + c.colour
@@ -489,6 +487,9 @@ func (l *looked) writeCard(w *strings.Builder, c oneCard) {
 		line += ", \u201c" + jsonset.EscapeExact(c.note) + "\u201d"
 	}
 	fmt.Fprintf(w, "  %s\n", line)
+	if c.name == "" && c.serial != "" {
+		w.WriteString("    Its serial number is shown by the same command with --output json.\n")
+	}
 	if len(c.held) == 0 {
 		w.WriteString("    It is only in the list. No folder of your keys names it.\n")
 	}

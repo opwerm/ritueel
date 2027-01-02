@@ -42,7 +42,8 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
     // The page takes the whole width, and draws the card itself.
     return (
       <div className="col-span-full">
-        <LookCard thing={{ name, kind: 'card', role: step.role, colour: step.colour }} now={now} />
+        {/* Another card starts with its own words, and not with those typed for the one before it. */}
+        <LookCard key={now.fresh} thing={{ name, kind: 'card', role: step.role, colour: step.colour }} now={now} />
       </div>
     );
   } else if (now.phase === 'pin') {

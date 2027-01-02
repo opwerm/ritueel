@@ -390,7 +390,7 @@ export function createTryEngine(): TryEngine {
         return seeNewCard();
       case 'look': {
         const card = world.cards.find((c) => c.id === goal?.now.fresh);
-        if (!card || goal?.now.phase !== 'look') return;
+        if (!card || card.id !== what.card || goal?.now.phase !== 'look') return;
         if (what.look || what.note) Object.assign(card, { look: what.look, note: what.note });
         choice.looked.add(card.id);
         choice.change = '';

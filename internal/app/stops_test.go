@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
@@ -96,6 +97,9 @@ func TestTheGoalGoesOnAfterAStopAtEachTouch(t *testing.T) {
 					return
 				}
 				root, day := r.roots[serials[name]], r.days[serials[name]]
+				if strings.HasPrefix(name, "day") { // the part that waits for the touch
+					root = nil
+				}
 				switch way {
 				case byButton:
 					r.s.lead(errStopped)

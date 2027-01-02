@@ -18,6 +18,9 @@
 {{- end}}
 <h1 tabindex="-1">{{.Title}}</h1>
 {{- if eq .Kind "form"}}
+{{- if .Digits}}
+<p id="digits">The number on the card ends with <strong>{{.Digits}}</strong>.</p>
+{{- end}}
 {{- range .Lines}}
 <p>{{.}}</p>
 {{- end}}

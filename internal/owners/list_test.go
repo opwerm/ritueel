@@ -3,6 +3,7 @@
 package owners_test
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -114,9 +115,31 @@ func TestTheLookOfACard(t *testing.T) {
 			t.Errorf("%q: %v", words, err)
 		}
 	}
-	for _, words := range []string{" a", "a ", "a  b", "a\nb", "a\u202eb", "card 123456", strings.Repeat("a", 31), "\xff"} {
+	for _, words := range []string{" a", "a ", "a  b", "a\nb", "a\u202eb", "card 123456", strings.Repeat("a", 31), "\xff",
+		"\u3164", "a\u115f", "a\u1160b", "\uffa0", "\u2800", "Red\u2800"} { // the last six print as nothing, or as less than they are
 		if owners.CheckWords(words) == nil || l.SetLook("42", words, "") == nil || l.SetLook("42", "", words) == nil {
 			t.Errorf("%q was taken", words)
+		}
+	}
+}
+
+// What is wrong with a card of the list is shown to a person: it says the place in the list, and no serial number.
+func TestAFaultInTheListSaysNoSerialNumber(t *testing.T) {
+	const serial = "31234567"
+	for what, card := range map[string]string{
+		"twice":         `{"serial":"` + serial + `"}`,
+		"name":          `{"serial":"41234567","name":"no name"}`,
+		"colour":        `{"serial":"41234567","colour":"pink"}`,
+		"look":          `{"serial":"41234567","look":" Red"}`,
+		"note":          `{"serial":"41234567","note":"\u3164"}`,
+		"serial number": `{"serial":"041234567"}`,
+	} {
+		s, _ := newStore(t)
+		ok(t, os.MkdirAll(filepath.Dir(s.ListPath()), 0o700))
+		ok(t, os.WriteFile(s.ListPath(), []byte(`{"version":1,"owners":[],"cards":[{"serial":"`+serial+`"},`+card+`]}`), 0o600))
+		_, err := s.Read()
+		if err == nil || !strings.Contains(err.Error(), what) || !strings.Contains(err.Error(), "card 2 of the list") || strings.Contains(err.Error(), "1234567") {
+			t.Errorf("%s: %v", what, err)
 		}
 	}
 }

@@ -61,7 +61,7 @@ const SIDES: Record<string, () => Promise<Side>> = {
       engine: () => (page as ProgramEngine).engine,
       made,
       answer: async (ask, fields) => {
-        await page?.engine.act(actOf(ask));
+        await page?.engine.act(actOf(ask, page.engine.view().goal?.now.fresh));
         // A question without a field is only the button.
         if (!play.asked()) return [];
         expect(play.asked()).toEqual(ask);
@@ -122,7 +122,8 @@ for (const [name, open] of Object.entries(SIDES)) {
       side.made.controls.plug(card.id);
       await side.settle();
       // A new card is asked how it looks before its PIN, and the person skips that here.
-      if (view().goal?.now.phase === 'look') await act({ do: 'look', look: '', note: '' });
+      const now = view().goal?.now;
+      if (now?.phase === 'look') await act({ do: 'look', card: now.fresh ?? '', look: '', note: '' });
     };
     const begin = () => answer('begin', (ask) => (ask.kind === 'begin' ? beginFields(ask) : {}));
 

@@ -178,7 +178,6 @@ func TestAnOldKeyThatIsNotTakenLeavesNothingBehind(t *testing.T) {
 func TestARefusalCostsNothingAndTheGoalGoesOn(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	delete(r.days, serials["strange"])
 	r.rootCard("strange", rootcardtest.Options{PIN: "hq4tz9"}) // the card of somebody else
 	r.start()
 	r.person.answers(map[string]string{

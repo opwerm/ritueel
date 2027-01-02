@@ -422,7 +422,14 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 	}
 	s.mu.Lock()
 	if w := s.wait; w != nil && slices.Contains(w.takes, a.word) {
+		if s.goal != nil && !a.ofCard(s.goal.Now) { // the page shows another card than the step is about now
+			s.mu.Unlock()
+			return window.ErrNotNow
+		}
 		s.wait = nil
+		if s.goal != nil {
+			s.goal.Now.Answered = true
+		}
 		w.got <- a
 		s.mu.Unlock()
 		return nil

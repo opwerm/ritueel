@@ -295,12 +295,20 @@ func TestTheWordsForAPersonShowTheKeysOfEveryOwner(t *testing.T) {
 
 	cards := r.shows("cards")
 	mkWant(t, cards,
-		"\nRoot cards\n  root-a, serial "+severaltest.Serial+"\n    The published main key of Eve Example.\n    It holds no valid key of Example Co.\n",
-		"  day-a, serial "+ovDay+", blue\n    Keys to sign of Eve Example.\n",
-		"  found-in-a-drawer, serial 99\n    It is only in the list. No folder of your keys names it.\n",
+		"\nRoot cards\n  root-a\n    The published main key of Eve Example.\n    It holds no valid key of Example Co.\n",
+		"  day-a, blue\n    Keys to sign of Eve Example.\n",
+		"  found-in-a-drawer\n    It is only in the list. No folder of your keys names it.\n",
 		"A card is lost or stolen?\n")
-	if n := strings.Count(cards, severaltest.Serial); n != 1 {
+	if n := strings.Count(cards, "  root-a\n"); n != 1 {
 		t.Errorf("the card of two owners stands %d times in the list:\n%s", n, cards)
+	}
+
+	// No serial number is for a person: it is in the object for scripts only.
+	for _, words := range ovWords {
+		ovLacks(t, r.shows(words...), "serial")
+	}
+	if o := r.object("cards"); o.Cards == nil || !slices.ContainsFunc(*o.Cards, func(c cli.CardRef) bool { return c.Name == "day-a" && c.Serial == ovDay }) {
+		t.Errorf("the object of the cards has no serial number: %+v", o.Cards)
 	}
 
 	mkWant(t, r.shows("files"), "  Eve Example: folder "+gpg.Dir+"\n", "  Example Co: folder "+co+"\n", r.store.ListPath()+". No key is in it.\n")
@@ -482,7 +490,7 @@ func TestANameFromTheListMakesNoStepDone(t *testing.T) {
 		r.ok(l.SetCard(severaltest.Serial, "day-b", ""))
 	})
 	r.plan("Eve Example", "gpg")
-	mkWant(t, r.shows("cards"), "  day-b, serial "+severaltest.Serial+"\n")
+	mkWant(t, r.shows("cards"), "  day-b\n")
 	p := (*r.object().Owners)[0].Plan
 	if p == nil || slices.Contains(p.Done, "day-b") || p.Next == "" {
 		t.Errorf("the plan is %+v", p)
@@ -516,7 +524,11 @@ func TestWhichFolderTheWordsLookAt(t *testing.T) {
 	r.home = ""
 	mkWant(t, r.shows("keys"), "Main key, on the root card root-a.")
 	t.Chdir(t.TempDir())
-	mkWant(t, r.shows("--dir", gpg.Dir, "cards"), "  Card with serial "+ovDay+"\n    Keys to sign.\n") // its name is in the list only
+	// its name is in the list only
+	out = r.shows("--dir", gpg.Dir, "cards")
+	mkWant(t, out, "  Card without a name\n    Its serial number is shown by the same command with --output json.\n    Keys to sign.\n")
+	ovLacks(t, out, ovDay)
+	mkWant(t, r.shows("--dir", gpg.Dir, "keys"), "    Keys to sign, on the card without a name.\n")
 	if ovTree(t, home) != listed {
 		t.Error("the list was changed")
 	}

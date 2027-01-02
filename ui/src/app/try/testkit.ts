@@ -57,7 +57,8 @@ export function person(made: TryEngine = createTryEngine()): Person {
     // A new card is asked how it looks before its PIN: a test that only wants the card skips that.
     plugNew: () => {
       plugOne((c) => !c.name && !c.plugged);
-      if (engine.view().goal?.now.phase === 'look') void engine.act({ do: 'look', look: '', note: '' });
+      const now = engine.view().goal?.now;
+      if (now?.phase === 'look') void engine.act({ do: 'look', card: now.fresh ?? '', look: '', note: '' });
     },
     plugCard: (name) => plugOne((c) => c.name === name),
   };
@@ -98,7 +99,7 @@ export function doStep(me: Person, wait: (milliseconds: number) => void): boolea
     case 'new-card':
       if (goal().now.phase === 'plug') me.plugNew();
       if (goal().now.phase === 'pick') void engine.act({ do: 'pick', card: goal().now.pick?.[0]?.id ?? '' });
-      if (goal().now.phase === 'look') void engine.act({ do: 'look', look: '', note: '' });
+      if (goal().now.phase === 'look') void engine.act({ do: 'look', card: goal().now.fresh ?? '', look: '', note: '' });
       answer(asks('new-pin'), { [pinField(step.card)]: pinFor(step.card) });
       controls.touch(goal().now.waits?.id ?? '');
       wait(1500);

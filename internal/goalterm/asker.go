@@ -40,15 +40,16 @@ type console struct {
 	done int
 	// halted is true once the goal said that it cannot go on.
 	halted bool
-	// pending is the read of a line that began and was not taken yet: the list of new cards waits for a line and for
-	// the cards at once.
-	pending chan entry
-}
+	// stopped is true once the person typed stop to a question of the goal: the walker stops the goal then.
+	stopped bool
 
-// entry is one line that the person typed, or the end of the input.
-type entry struct {
-	line string
-	err  error
+	// The console owns what is typed: one read at a time, and a line goes to one taker. A line can be wanted by two at
+	// once, because the list of new cards waits for a line and for the cards, and a question of the goal can open
+	// meanwhile. The question goes first. reading is true while a read runs, got is a line that nobody took yet, and ended
+	// is true after the end of the input. moved is closed and replaced when one of these or open changes.
+	reading, ended bool
+	got            *string
+	moved          chan struct{}
 }
 
 var _ window.Asker = (*console)(nil)
@@ -57,13 +58,30 @@ var _ window.Asker = (*console)(nil)
 func (c *console) ask() (over func()) {
 	c.mu.Lock()
 	c.open = true
+	c.tell()
 	c.mu.Unlock()
 	return func() {
 		c.mu.Lock()
 		c.open = false
 		c.done++
+		c.tell()
 		c.mu.Unlock()
 	}
+}
+
+// tell wakes everybody who waits for a line. The caller holds the lock.
+func (c *console) tell() {
+	if c.moved != nil {
+		close(c.moved)
+		c.moved = nil
+	}
+}
+
+// wantsStop reports whether the person typed stop to a question of the goal, or ended the input.
+func (c *console) wantsStop() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopped || c.ended
 }
 
 // state is whether a question is open, how many were asked, and whether the goal said that it cannot go on.
@@ -95,33 +113,79 @@ func printable(s string) string {
 // errEnd is the end of the input: the person typed Ctrl-D.
 var errEnd = errors.New("goalterm: the input ended")
 
-// line reads one line that is no secret.
-func (c *console) line() (string, error) {
-	t := <-c.reading()
-	c.taken()
-	return t.line, t.err
-}
+// line gives the walker one line that is no secret.
+func (c *console) line() (string, error) { return c.take(context.Background(), false) }
 
-// reading is the channel of the next line. It begins a read only when none is pending. After it gave the line, taken is
-// called.
-func (c *console) reading() <-chan entry {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pending == nil {
-		ch := make(chan entry, 1)
-		c.pending = ch
-		go func() {
-			line, err := c.read()
-			ch <- entry{line, err}
-		}()
+// take gives the next line that the person types. question is true for a question of the goal: while one is open, a line
+// goes to it and not to the walker. When ctx ends first, the line that is being typed stays for the next taker.
+func (c *console) take(ctx context.Context, question bool) (string, error) {
+	for {
+		c.mu.Lock()
+		if question || !c.open {
+			switch {
+			case c.stopped:
+				c.mu.Unlock()
+				return "stop", nil
+			case c.got != nil:
+				line := *c.got
+				c.got = nil
+				c.mu.Unlock()
+				return line, nil
+			case c.ended:
+				c.mu.Unlock()
+				return "", errEnd
+			case !c.reading:
+				c.reading = true
+				go c.fetch()
+			}
+		}
+		if c.moved == nil {
+			c.moved = make(chan struct{})
+		}
+		moved := c.moved
+		c.mu.Unlock()
+		select {
+		case <-moved:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
-	return c.pending
 }
 
-func (c *console) taken() {
+// fetch reads one line for take.
+func (c *console) fetch() {
+	line, err := c.read()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.pending = nil
+	c.reading = false
+	if err != nil {
+		c.ended = true
+	} else {
+		c.got = &line
+	}
+	c.tell()
+}
+
+// pending reports whether a line is being read, or was read and not taken.
+func (c *console) pending() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reading || c.got != nil
+}
+
+// answer is the line that the person types to a question of the goal. A stop is kept for the walker, which stops the goal.
+func (c *console) answer(ctx context.Context) (string, error) {
+	line, err := c.take(ctx, true)
+	if err == nil && line == "stop" {
+		c.mu.Lock()
+		c.stopped = true
+		c.mu.Unlock()
+		return "", question.ErrNo
+	}
+	if errors.Is(err, errEnd) {
+		return "", question.ErrNo
+	}
+	return line, err
 }
 
 // read takes one byte at a time, so that nothing of a line that comes later is taken from the typed yes of a ceremony,
@@ -267,21 +331,22 @@ func (c *console) PINs(ctx context.Context, q question.PINs) (out [][]byte, err 
 
 // Confirm implements [window.Asker]. The yes to a plan is typed to the ceremony itself, as on the command line. What is
 // left for this question is a yes in the middle of a run, such as to two new fingerprints.
-func (c *console) Confirm(_ context.Context, q question.Plan) error {
+func (c *console) Confirm(ctx context.Context, q question.Plan) error {
 	defer c.ask()()
 	c.say("\n%s", q.Title)
 	for _, l := range q.Words {
 		c.say("%s", l)
 	}
 	c.say("Type yes and press Enter. Any other answer is no.")
-	if line, err := c.line(); err != nil || line != "yes" {
+	line, err := c.answer(ctx)
+	if err == nil && line != "yes" {
 		return question.ErrNo
 	}
-	return nil
+	return err
 }
 
 // Begin implements [window.Asker]: something to read before the goal goes on.
-func (c *console) Begin(_ context.Context, s question.Step) error {
+func (c *console) Begin(ctx context.Context, s question.Step) error {
 	defer c.ask()()
 	c.mu.Lock()
 	c.halted = c.halted || s.Title == haltTitle
@@ -290,11 +355,9 @@ func (c *console) Begin(_ context.Context, s question.Step) error {
 	for _, l := range s.Lines {
 		c.say("%s", l)
 	}
-	c.say("Press Enter to go on.")
-	if _, err := c.line(); err != nil {
-		return question.ErrNo
-	}
-	return nil
+	c.say("Press Enter to go on, or type stop.")
+	_, err := c.answer(ctx)
+	return err
 }
 
 // haltTitle is the title under which package app says that a goal cannot go on.
@@ -309,10 +372,26 @@ func (c *console) Hold(ctx context.Context) (func(), error) {
 }
 
 // typed is the input of the typed yes. It counts as a question, so that the walker asks again when a step comes back.
-type typed struct{ c *console }
+// A line that the console is reading already is the answer, so it is given from there.
+type typed struct {
+	c    *console
+	rest []byte
+}
 
-func (t typed) Read(p []byte) (int, error) {
+func (t *typed) Read(p []byte) (int, error) {
 	over := t.c.ask()
 	defer over()
+	if len(t.rest) == 0 && t.c.pending() {
+		line, err := t.c.take(context.Background(), true)
+		if err != nil {
+			return 0, io.EOF
+		}
+		t.rest = []byte(line + "\n")
+	}
+	if len(t.rest) > 0 {
+		n := copy(p, t.rest)
+		t.rest = t.rest[n:]
+		return n, nil
+	}
 	return t.c.in.Read(p)
 }

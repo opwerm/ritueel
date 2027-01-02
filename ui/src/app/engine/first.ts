@@ -52,8 +52,8 @@ export type FirstAct =
   | { do: 'places-chosen' }
   /** The new card of this step, of the list. An empty card goes back to the list. */
   | { do: 'pick'; card: string; change?: boolean }
-  /** How the card of the step looks. With nothing said, the step goes on without it. */
-  | { do: 'look'; look: string; note: string }
+  /** How the card of the step looks. With nothing said, the step goes on without it. `card` is the one that the page shows. */
+  | { do: 'look'; card: string; look: string; note: string }
   | { do: 'save-files' }
   | { do: 'card-placed'; card: string }
   | { do: 'save-calendar' }

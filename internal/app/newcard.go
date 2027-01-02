@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony"
@@ -11,6 +12,7 @@ import (
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
+	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -43,7 +45,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		_, err := l.refused(ctx, errRealCard)
 		return err
 	}
-	ch := &cardChoice{refused: map[uint32]string{}, looked: map[openpgpapp.Serial]bool{}}
+	ch := &cardChoice{refused: map[uint32]string{}, unread: map[openpgpapp.Serial]bool{}, looked: map[openpgpapp.Serial]bool{}}
 	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
@@ -82,8 +84,10 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 // cardChoice is what the step of a new card keeps of which card it takes, from one look at the cards to the next. A card
 // is kept by its whole serial number, never by its port or its order.
 type cardChoice struct {
-	// refused says why a card is not taken, in a few words for its box in the list.
+	// refused says why a card is not taken, in a few words for its box in the list. unread are those of them that could not
+	// be read to the end: such a card is looked at again once it was pulled out and put back.
 	refused map[uint32]string
+	unread  map[openpgpapp.Serial]bool
 	// picked is the card that the person picked in the list, 0 for none. held is the card that the step is about before it
 	// has the name, picked or the only one: when it is pulled out, the step stops and goes back to the list.
 	picked, held openpgpapp.Serial
@@ -103,6 +107,21 @@ func (ch *cardChoice) drop() {
 	ch.picked, ch.held, ch.listed, ch.lost = 0, 0, true, true
 }
 
+// refuse keeps that the card is not taken.
+func (ch *cardChoice) refuse(serial openpgpapp.Serial, err error) {
+	ch.refused[uint32(serial)], ch.unread[serial] = greyWords(err), errors.Is(err, errUnread)
+}
+
+// again forgets the refusal of the cards that could not be read and were pulled out since.
+func (ch *cardChoice) again(t *table) {
+	for serial, unread := range ch.unread {
+		if unread && !t.here(serial) {
+			delete(ch.unread, serial)
+			delete(ch.refused, uint32(serial))
+		}
+	}
+}
+
 // takeCard waits for the card of the step: the only new card, the one that the person picks in the list when there are
 // several, or the card that has the name already because the step stopped before. It returns when the person pressed the
 // button for the PIN, or at once when the PIN is known. Nothing is written to a card before that press.
@@ -120,8 +139,10 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 			pickable, unread = nil, false
 			var fresh []seat
 			var list []PickCard
-			var untried, partless bool
+			// unknown is true when a card was asked which one it is and did not say: it may be the one that the person means
+			var untried, partless, unknown bool
 			now := Now{Phase: PhasePlug}
+			ch.again(l.s.cards)
 			if !assigned && ch.held != 0 && !l.s.cards.here(ch.held) {
 				delete(tries, ch.held) // it is looked at again when it comes back
 				ch.drop()
@@ -134,10 +155,15 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 				case assigned && p.serial == file.Serial:
 					fresh = append(fresh, p)
 					continue
+				case p.failed:
+					item.Why, item.Failed, unknown, partless = unreadCard, true, true, true
 				case p.serial == 0 && p.asked:
-					continue // a card that cannot say which it is
+					continue // a key that has no serial number, or a card that is gone
 				case p.serial == 0:
-					item.Reading, untried = true, untried || !p.tried
+					item.Reading, untried, unknown = true, untried || !p.tried, unknown || p.tried
+					if p.tried {
+						item.Why = busyCard
+					}
 				case inBook:
 					now.Wrong = append(now.Wrong, known.Name)
 					item.InUse = known.Name
@@ -161,7 +187,7 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 			if assigned {
 				pickable = fresh
 			} else {
-				ch.listed = ch.listed || len(fresh) > 1 || ch.other && len(fresh) == 1
+				ch.listed = ch.listed || len(fresh) > 1 || len(fresh) == 1 && (ch.other || unknown)
 			}
 			i := slices.IndexFunc(pickable, func(p seat) bool { return p.serial == ch.picked })
 			if i < 0 {
@@ -221,9 +247,9 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, ch *cardChoice) (seria
 				return 0, false, ctx.Err()
 			}
 			if l.s.cards.here(serial) { // else it was pulled out while it was read
-				ch.refused[uint32(serial)] = greyWords(err)
+				ch.refuse(serial, err)
 				ch.picked, ch.other = 0, ch.other || assigned
-				sentence := newCardSentence(err)
+				sentence := refusedWords(err)
 				if assigned && c.Role == RoleDay && errors.Is(err, rootcard.ErrTriesLow) {
 					sentence = oneTryWords
 				}
@@ -275,14 +301,20 @@ func (ch *cardChoice) stop(name string) *StopView {
 }
 
 // The few words on the box of a card of the list that cannot be taken.
-const greyFirmware = "Its firmware is too old."
+const (
+	greyFirmware = "Its firmware is too old."
+	busyCard     = "Another program uses this card, or it is not ready yet."
+	unreadCard   = "ritueel could not read this card. Take it out and put it in again."
+)
 
 func greyWords(err error) string {
 	switch {
-	case errors.Is(err, errCardInUse):
+	case isAny(err, errCardInUse, errUsedPIV, errUsedGPG):
 		return "It is a card in use."
-	case errors.Is(err, errHoldsKey):
+	case isAny(err, errHoldsKey, errHoldsGPG, ceremony.ErrCardHoldsKeys):
 		return "It holds a key."
+	case isAny(err, errUnread, ceremony.ErrCardUnseen):
+		return "ritueel could not read all of it."
 	case isAny(err, errOneTry, rootcard.ErrTriesLow, daycard.ErrTriesLow):
 		return "Too few tries left for its PIN."
 	case isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew, rootcard.ErrNeither, daycard.ErrNeitherUserPIN):
@@ -349,6 +381,9 @@ func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Ser
 	if err == nil && tries < least {
 		return 0, rootcard.ErrTriesLow
 	}
+	if err == nil && !assigned && !l.s.practising {
+		err = l.unused(ctx, c.Role, serial)
+	}
 	return tries, err
 }
 
@@ -357,6 +392,96 @@ var (
 	errCardInUse = errors.New("app: the list of the real keys knows this card")
 	errHoldsKey  = errors.New("app: the card holds a key")
 )
+
+// What unused finds on a card, beside [ceremony.ErrCardHoldsKeys] and [ceremony.ErrCardUnseen] of its PIV part.
+var (
+	errHoldsGPG = errors.New("app: the card holds a GPG key")
+	errUsedPIV  = errors.New("app: the PIV part of the card has a PIN, a PUK or a management key of its own")
+	errUsedGPG  = errors.New("app: the OpenPGP part of the card was used before")
+	// errUnread is a part that gave an error while it was read. It is never called empty.
+	errUnread = errors.New("app: a part of the card could not be read")
+
+	// notEmpty are the reasons of unused and of spare against a card.
+	notEmpty = []error{errCardInUse, errHoldsKey, errHoldsGPG, errUsedPIV, errUsedGPG, errUnread, ceremony.ErrCardHoldsKeys, ceremony.ErrCardUnseen}
+)
+
+// unused judges both parts of a card that gets its first PIN: neither holds a key, and nobody set up either of them. A
+// card of somebody else, or one that is in use for the other kind of key, is found here, before anything is written. A part
+// that the card does not have, or that is switched off, is no reason against it. It sends no PIN and writes nothing. The
+// caller holds the cards.
+func (l *Leader) unused(ctx context.Context, role string, serial openpgpapp.Serial) error {
+	if !l.s.cards.lacks(serial, mgmtapp.AppPIV) {
+		if err := l.unusedPIV(ctx, serial); err != nil {
+			return partError(role == RoleRoot, err)
+		}
+	}
+	if !l.s.cards.lacks(serial, mgmtapp.AppOpenPGP) {
+		if err := l.unusedGPG(ctx, serial, role == RoleDay); err != nil {
+			return partError(role == RoleDay, err)
+		}
+	}
+	return nil
+}
+
+// partError is the error of a part that was read for unused. What is not known of the part that the step does not need is
+// errUnread. The errors of the part of the step have words of their own.
+func partError(own bool, err error) error {
+	if own || isAny(err, notEmpty...) || isAny(err, rootcard.ErrFirmware, daycard.ErrFirmwareOld) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errUnread, err)
+}
+
+func (l *Leader) unusedPIV(ctx context.Context, serial openpgpapp.Serial) error {
+	state, err := l.rootState(ctx, uint32(serial))
+	if err != nil {
+		return err
+	}
+	if err := ceremony.RootCardEmpty(state); err != nil { // any of the 24 slots
+		return err
+	}
+	if state.PIN.Factory == rootcard.No || state.PUK.Factory == rootcard.No || state.ManagementKeyFactory == rootcard.No {
+		return errUsedPIV
+	}
+	return nil
+}
+
+// unusedGPG judges the OpenPGP part. The card does not say whether its PIN is the one of the factory. What it says is a
+// key, what is left of one, a reset code, and a number of tries that is not that of a new card. own is true for the part
+// of the step, whose spent tries have words of their own.
+func (l *Leader) unusedGPG(ctx context.Context, serial openpgpapp.Serial, own bool) error {
+	card, err := l.s.cfg.Readers.Cards.Day(ctx, serial)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = card.Close() }()
+	slots, err := card.KeySlots()
+	if err != nil {
+		return err
+	}
+	var left, unseen bool
+	for _, k := range slots {
+		switch k.Origin {
+		case openpgpapp.KeyGenerated, openpgpapp.KeyImported:
+			return errHoldsGPG
+		case openpgpapp.KeyAbsent:
+			left = left || k.Fingerprint != [20]byte{} || !k.Created.IsZero()
+		default:
+			unseen = true
+		}
+	}
+	if unseen {
+		return ceremony.ErrCardUnseen
+	}
+	tries, err := card.PINTries()
+	if err != nil {
+		return err
+	}
+	if left || tries.ResetCode != 0 || tries.Admin != minTries || tries.User > minTries || !own && tries.User < minTries {
+		return errUsedGPG
+	}
+	return nil
+}
 
 // spare judges a card for practising: it is not one of the real keys, and it holds no key in either of its two parts. A card
 // that cannot be read for that is not taken. It reads and writes nothing.
@@ -368,32 +493,20 @@ func (l *Leader) spare(ctx context.Context, serial openpgpapp.Serial) error {
 	if l.s.inUse(book, uint32(serial)) {
 		return errCardInUse // before it is opened
 	}
-	state, err := l.rootState(ctx, uint32(serial))
-	if err != nil {
-		return err
+	// a PIN of an earlier practice in the part that the step does not need is no reason against a spare card
+	if !l.s.cards.lacks(serial, mgmtapp.AppPIV) {
+		err = l.unusedPIV(ctx, serial)
 	}
-	// any of the 24 slots
-	switch err := ceremony.RootCardEmpty(state); {
-	case errors.Is(err, ceremony.ErrCardUnseen):
-		return err
-	case err != nil:
+	if (err == nil || errors.Is(err, errUsedPIV)) && !l.s.cards.lacks(serial, mgmtapp.AppOpenPGP) {
+		err = l.unusedGPG(ctx, serial, false)
+	}
+	switch {
+	case isAny(err, ceremony.ErrCardHoldsKeys, errHoldsGPG):
 		return errHoldsKey
+	case isAny(err, errUsedPIV, errUsedGPG):
+		return nil
 	}
-	card, err := l.s.cfg.Readers.Cards.Day(ctx, serial)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = card.Close() }()
-	slots, err := card.KeySlots()
-	if err != nil {
-		return err
-	}
-	if slices.ContainsFunc(slots[:], func(k openpgpapp.KeySlot) bool {
-		return k.Origin == openpgpapp.KeyGenerated || k.Origin == openpgpapp.KeyImported
-	}) {
-		return errHoldsKey
-	}
-	return nil
+	return err
 }
 
 func (l *Leader) rootState(ctx context.Context, serial uint32) (rootcard.State, error) {
@@ -438,6 +551,12 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	if c.Role == RoleDay {
 		q.What = question.GPGPIN
 	}
+	// the button of this question is the yes, so it says which card it is about
+	card := l.cardIn(serial)
+	if words := card.Words(); words != "" {
+		q.Lines = append([]string{"The card that is set up: " + words + "."}, q.Lines...)
+	}
+	q.Digits = card.Number
 	if assigned {
 		q.Lines = append(q.Lines, "If you chose a PIN for "+c.Name+" before the step stopped, type that one.")
 		if c.Role == RoleRoot {
@@ -497,13 +616,25 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 			before, pin = pin, nil
 			continue
 		}
-		if isAny(err, errHasPIN, errOneTry, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrTriesLow) {
-			ch.refused[uint32(serial)], ch.other = greyWords(err), ch.other || assigned
+		if isAny(err, errHasPIN, errOneTry, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrTriesLow) || isAny(err, notEmpty...) {
+			ch.refuse(serial, err)
+			ch.other = ch.other || assigned
 		}
-		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", newCardSentence(err))
+		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", refusedWords(err))
 	}
 	l.knows(c.Name)
 	return release, true, nil
+}
+
+// cardIn is what a person can know a plugged card by.
+func (l *Leader) cardIn(serial openpgpapp.Serial) Card {
+	look := l.Facts().Book.Looks[serial]
+	c := Card{Look: look.Name, Note: look.Note}
+	seats := l.s.cards.plugged()
+	if i := slices.IndexFunc(seats, func(p seat) bool { return p.serial == serial }); i >= 0 {
+		c.describe(seats[i], seats)
+	}
+	return c
 }
 
 // knows keeps that the card of the name has the PIN of the person.
@@ -614,9 +745,13 @@ func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	defer l.s.cards.use.Unlock()
 	if c.Role == RoleDay {
 		if !resume {
-			return l.setDayPIN(ctx, serial, pin, daySet)
+			return l.firstDayPIN(ctx, serial, pin)
 		}
 		return l.resumeDayPIN(ctx, serial, pin, before)
+	}
+	// the card was judged before the person typed the PIN, so it is looked at again right before the first write
+	if err := l.stillUnused(ctx, RoleRoot, serial); err != nil {
+		return err
 	}
 	card, err := l.s.cfg.Readers.RootPIN(ctx, uint32(serial))
 	if err != nil {
@@ -631,6 +766,22 @@ func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	return err
 }
 
+// stillUnused is unused right before the first write. Practising has its own rule: see spare.
+func (l *Leader) stillUnused(ctx context.Context, role string, serial openpgpapp.Serial) error {
+	if l.s.practising {
+		return l.spare(ctx, serial)
+	}
+	return l.unused(ctx, role, serial)
+}
+
+// firstDayPIN gives a day-to-day card its first PIN.
+func (l *Leader) firstDayPIN(ctx context.Context, serial openpgpapp.Serial, pin []byte) error {
+	if err := l.stillUnused(ctx, RoleDay, serial); err != nil {
+		return err
+	}
+	return l.setDayPIN(ctx, serial, pin, daySet)
+}
+
 // resumeDayPIN ends a set-up of a day-to-day card that stopped. The card does not say which PIN it has, so the typed one
 // is sent alone first. The factory PIN is sent only when the person types the same PIN once more: the card is new then.
 // Each of the two is sent with two tries or more, so the card keeps one, whatever it answers.
@@ -640,7 +791,7 @@ func (l *Leader) resumeDayPIN(ctx context.Context, serial openpgpapp.Serial, pin
 		return err
 	}
 	if before != nil && bytes.Equal(before, pin) {
-		err := l.setDayPIN(ctx, serial, pin, daySet)
+		err := l.firstDayPIN(ctx, serial, pin)
 		if errors.Is(err, daycard.ErrNotNew) {
 			return errOneTry
 		}
@@ -695,11 +846,25 @@ const EmptyACard = "A YubiKey is emptied with its program ykman, by “ykman ope
 	"that part for ever. Do it with a spare card only. Before a reset, unplug every other YubiKey, so that only that card is " +
 	"plugged in, and look twice which card it is."
 
-// What a person reads about a card that is not taken for root keys.
+// What a person reads about a card that is not empty.
 const (
-	cardHoldsKeys = "This card already holds keys, which you or another program may need. ritueel takes a card for root keys only when it is empty. Use another card."
+	cardHoldsKeys = "This card already holds keys, which you or another program may need. ritueel takes a card only when it is empty. Use another card."
+	cardHoldsGPG  = "This card already holds a GPG key, which somebody may need. ritueel takes a card only when it is empty. Use another card."
+	cardUsedPIV   = "Somebody set up this card before: its part for root keys (PIV) has a PIN or a management key of its own. So it is not new. Use another card."
+	cardUsedGPG   = "Somebody used the GPG part of this card before, so it is not new. Use another card."
 	cardUnseen    = "ritueel could not see whether this card is empty, so it does not use it. Use another card."
+	cardUnread    = "ritueel could not read all of this card, so it does not know whether it is empty. Take it out and put it in again, or use another card."
+	// nothingChanged is said of a card that was refused before its first write.
+	nothingChanged = " Nothing was changed on this card."
 )
+
+// refusedWords are newCardSentence, and that nothing was written when the card was refused for what is on it.
+func refusedWords(err error) string {
+	if isAny(err, notEmpty...) {
+		return newCardSentence(err) + nothingChanged
+	}
+	return newCardSentence(err)
+}
 
 // newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
 func newCardSentence(err error) string {
@@ -710,6 +875,14 @@ func newCardSentence(err error) string {
 		return "This card holds a key, so ritueel does not practise with it. " + EmptyACard
 	case errors.Is(err, ceremony.ErrCardHoldsKeys):
 		return cardHoldsKeys
+	case errors.Is(err, errHoldsGPG):
+		return cardHoldsGPG
+	case errors.Is(err, errUsedPIV):
+		return cardUsedPIV
+	case errors.Is(err, errUsedGPG):
+		return cardUsedGPG
+	case errors.Is(err, errUnread):
+		return cardUnread
 	case errors.Is(err, ceremony.ErrCardUnseen):
 		return cardUnseen
 	case errors.Is(err, errOneTry):

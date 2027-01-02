@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"ritueel.id/ritueel/internal/keystore/software"
@@ -43,6 +44,9 @@ type Choice struct {
 	What What
 	// Card is the name of the card that gets the PIN. A passphrase has none.
 	Card string
+	// Digits are the last digits of the number that is printed on the card, when it is known. They are for the page in the
+	// window only: an asker at a terminal does not print them.
+	Digits string
 	// Title is the question, as one line.
 	Title string
 	// Lines say what the secret is for, one sentence each.
@@ -162,7 +166,9 @@ type field struct {
 type form struct {
 	title, button string
 	lines         []string
-	fields        []field
+	// digits are the last digits of the number on the card that gets the secret, or nothing.
+	digits string
+	fields []field
 	// judge says for each field what is wrong with its entry. It is nil where the caller judges.
 	judge func(entries [][]byte) []string
 	// lost says it for an entry of which a key press was lost.
@@ -198,13 +204,15 @@ func (c Choice) form() (form, error) {
 		return form{}, fmt.Errorf("%w: a new secret needs a title, and what it is", ErrInvalid)
 	case c.What.isPIN() != (c.Card != "") || c.Card != "" && !canBeTyped(c.Card):
 		return form{}, fmt.Errorf("%w: a new PIN needs the name of its card, and a passphrase has none", ErrInvalid)
+	case c.Digits != "" && !c.What.isPIN() || strings.Trim(c.Digits, "0123456789") != "":
+		return form{}, fmt.Errorf("%w: the number of a card has digits only, and a passphrase has none", ErrInvalid)
 	}
 	label, again, none := r.name+" for "+c.Card, "The same PIN again", "Choose a PIN."
 	if !c.What.isPIN() {
 		label, again, none = r.name, "The same passphrase again", "Choose a passphrase."
 	}
 	return form{
-		title: c.Title, button: orGoOn(c.Button), lines: slices.Clone(c.Lines),
+		title: c.Title, button: orGoOn(c.Button), lines: slices.Clone(c.Lines), digits: c.Digits,
 		fields: []field{
 			{label: label, hint: r.fresh, problem: c.Note, none: none, short: r.short, long: r.long, least: r.least, most: r.most},
 			{label: again, none: "Type it here once more.", long: r.long},
