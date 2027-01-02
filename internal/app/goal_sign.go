@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -76,8 +78,26 @@ const (
 	refusedOtherProgram = "other-program"
 )
 
-// digitRow is what the name of a service may not hold.
+// digitRow is what the name of a service may not hold: it could be the serial number of a card.
 var digitRow = regexp.MustCompile(`[0-9]{6}`)
+
+// mayKeepName says whether the plan file may keep the name of the service of this request. A name with a [digitRow] is kept only when sluis
+// made it: it ends in the first digits of the SHA-256 of this very request, and what stands before them has no such row.
+func mayKeepName(program guide.RequestID, r *request) bool {
+	if !digitRow.MatchString(r.stem) {
+		return true
+	}
+	before, digits, ok := guide.CutSluisName(r.stem)
+	if program != guide.RequestSluis || !ok || digitRow.MatchString(before) {
+		return false
+	}
+	block, _ := pem.Decode(r.csr)
+	if block == nil {
+		return false
+	}
+	sum := sha256.Sum256(block.Bytes)
+	return strings.HasPrefix(hex.EncodeToString(sum[:]), digits)
+}
 
 // answerPause is how long the page shows that the answer is saved before the next step.
 var answerPause = 1500 * time.Millisecond
@@ -636,10 +656,13 @@ func (j *signJob) open(ctx context.Context, l *Leader) error {
 		j.opened++
 		j.chosen, j.refused = j.read(l, c)
 		// the plan file keeps the name of the service, and it keeps nothing that could be a serial number of a card
-		if j.chosen != nil && digitRow.MatchString(j.chosen.stem) {
+		if j.chosen != nil && !mayKeepName(j.program, j.chosen) {
 			j.chosen = nil
-			if err := l.Say(ctx, "Rename the request file",
-				"The name of the file is the name of the service, and it has six digits or more in a row. Give the file a name without them, such as mesh.csr.pem, and choose it again."); err != nil {
+			why := "The name of the file is the name of the service, and it has six digits or more in a row. Give the file a name without them, such as mesh.csr.pem, and choose it again."
+			if j.program == guide.RequestSluis {
+				why = "The name of the file has six digits or more in a row, and it is not a name that sluis gave this request. Bring the two files from sluis again, with their names as they are."
+			}
+			if err := l.Say(ctx, "Rename the request file", why); err != nil {
 				return err
 			}
 		}
@@ -688,7 +711,7 @@ func (j *signJob) read(l *Leader, c *choice) (_ *request, why string) {
 	case plain && proof != nil:
 		return &request{stem: stem}, refusedOtherProgram
 	case !plain && proof == nil:
-		return &request{stem: stem}, refusedNoProof
+		return &request{stem: stem, csr: data}, refusedNoProof
 	}
 	r, why := judged(stem, data, proof)
 	return r, why

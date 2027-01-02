@@ -70,7 +70,8 @@ func words(t *testing.T, what, text string) {
 			return
 		}
 	}
-	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return r < 'a' || r > 'z' }) {
+	// ca-bundle.pem is the name of a file that the person brings to another machine
+	for _, w := range strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(text, "ca-bundle.pem", "")), func(r rune) bool { return r < 'a' || r > 'z' }) {
 		if slices.Contains([]string{"red", "green", "blue", "yellow", "orange", "grey", "gray", "colour", "color"}, w) {
 			t.Errorf("%s names a colour: %q", what, text)
 		}

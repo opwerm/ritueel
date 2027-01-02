@@ -1,5 +1,7 @@
 package guide
 
+import "strings"
+
 // RequestID is the program that makes the request for an intermediate.
 type RequestID string
 
@@ -9,6 +11,20 @@ const (
 	RequestOpenBao     RequestID = "openbao"
 	RequestCertManager RequestID = "cert-manager"
 )
+
+// sluisDigits is how many digits of the SHA-256 of its request sluis ends the name of a request with.
+const sluisDigits = 8
+
+// CutSluisName cuts the name that sluis gives a request, <boundary>-<host name>-<digits>, at its last hyphen. The digits are the first 8 of the
+// SHA-256 of the DER of the request, and ok says whether the name ends in 8 lower-case hexadecimal digits. Whether they fit the request is for the
+// caller to see.
+func CutSluisName(name string) (before, digits string, ok bool) {
+	i := strings.LastIndexByte(name, '-')
+	if i < 0 || len(name)-i-1 != sluisDigits || strings.Trim(name[i+1:], "0123456789abcdef") != "" {
+		return "", "", false
+	}
+	return name[:i], name[i+1:], true
+}
 
 // NotTried is the mark of a way with a program that was not tried with the real program.
 const NotTried = "not tried yet"
@@ -93,7 +109,8 @@ func Requests() []Request {
 		{
 			ID: RequestSluis, Title: "sluis", Summary: "Two files, the request and its proof.",
 			Files: []string{"request.csr.pem", "request.proof.json"}, Answer: []string{"answer.cert.pem", "answer.result.json"},
-			// The options are those of its command line, read on 2026-12-30. The files are named after the boundary.
+			// The options are those of its command line, read on 2027-01-02. Each request has a name of its own, which ends in digits of its
+			// SHA-256 ([CutSluisName]), and the answer keeps that name.
 			Get: Instruction{
 				Text: "On the machine of the service, type this command. " +
 					"sluis makes the key when there is none yet, and keeps it. It writes two files into the folder requests: the request, and the proof of where the key lives. " +
@@ -103,11 +120,13 @@ func Requests() []Request {
 			},
 			Install: Instruction{
 				Text: "Bring the two answer files to the machine of the service, into a folder with the name answers. " +
-					"Bring your root certificate too, as the file root-certificate.pem. " +
+					"From the folder of your root, take the newest folder under trust, and bring its files ca-bundle.pem, root-list.json and root-list.jws too. " +
+					"ROOTKEY is the pin of a root key, the long value that root-list.json gives for each of its roots: give the option --root-pin once for each. " +
+					"The first pins must reach the machine by a way that you trust, not only together with these files. " +
 					"On that machine, type this command. " +
 					"sluis checks the answer and installs the certificate. See it with this command.",
 				Type: []string{
-					"sluis key install --boundary BOUNDARY --requests requests --ca-bundle root-certificate.pem answers",
+					"sluis key install --boundary BOUNDARY --requests requests --ca-bundle ca-bundle.pem --root-list root-list.json --root-pin ROOTKEY answers",
 					"sluis key status --boundary BOUNDARY",
 				},
 			},

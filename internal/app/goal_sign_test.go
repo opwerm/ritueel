@@ -4,7 +4,9 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/requesttest"
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -345,6 +348,78 @@ func TestARequestNamedLikeASerialNumberIsNotTaken(t *testing.T) {
 	r.sign = &signer{program: "openbao", file: "mesh-20261230.csr.pem"}
 	r.startSign()
 	r.walk(func(v View) bool { return len(r.person.said) > 0 })
+	if said := strings.Join(r.person.said, " "); !strings.Contains(said, "six digits") {
+		t.Errorf("said %q", r.person.said)
+	}
+	r.stop()
+}
+
+// sluisNamed is a request with a proof under the name that sluis gives it, with six digits in a row in the digits of its digest.
+func sluisNamed(t *testing.T) (*requesttest.Request, string) {
+	t.Helper()
+	for {
+		req := requesttest.New(t, "mail", "mail.example.org")
+		block, _ := pem.Decode(req.CSR)
+		sum := sha256.Sum256(block.Bytes)
+		if digits := hex.EncodeToString(sum[:4]); digitRow.MatchString(digits) {
+			return req, "dev-node-a-" + digits
+		}
+	}
+}
+
+// under are the files of a request under another name.
+func under(req *requesttest.Request, name string) map[string][]byte {
+	files := map[string][]byte{}
+	for path, data := range req.Files() {
+		files[strings.Replace(filepath.Base(path), "mail.", name+".", 1)] = data
+	}
+	return files
+}
+
+// sluis ends the name of a request in digits of its digest. Such a name is taken with six digits in a row, and the answer keeps it.
+func TestARequestNamedBySluisIsSigned(t *testing.T) {
+	r, _ := aRoot(t)
+	req, name := sluisNamed(t)
+	r.files(under(req, name))
+	r.sign = &signer{program: "sluis", file: name + ".csr.pem"}
+	r.startSign()
+	v := r.walk(func(v View) bool { return over(v) || len(r.person.said) > 0 })
+	if v.Just == nil {
+		t.Fatalf("the end %s; said %q; faults %v", asJSON(t, v), r.person.said, r.faults)
+	}
+	for _, file := range []string{name + ".cert.pem", name + ".result.json"} {
+		if !exists(filepath.Join(r.bundle(), "requests", name, file)) {
+			t.Errorf("no %s", file)
+		}
+	}
+}
+
+// The digits of a name count only for the request that they are of, and only at its end.
+func TestANameOfSluisThatDoesNotFitIsNotTaken(t *testing.T) {
+	req, name := sluisNamed(t)
+	other := requesttest.New(t, "mail", "mail.example.org")
+	digits := name[strings.LastIndexByte(name, '-')+1:]
+	for what, c := range map[string]struct {
+		program, name string
+		req           *requesttest.Request
+		mine          bool
+	}{
+		"its own":             {"sluis", name, req, true},
+		"another key":         {"sluis", name, other, false},
+		"a serial in front":   {"sluis", "node-31415926-" + digits, req, false},
+		"no hyphen before it": {"sluis", "node" + digits, req, false},
+		"another program":     {"openbao", name, req, false},
+	} {
+		r := &request{stem: c.name, csr: c.req.CSR}
+		if got := mayKeepName(guide.RequestID(c.program), r); got != c.mine {
+			t.Errorf("%s: taken %t", what, got)
+		}
+	}
+	r, _ := aRoot(t)
+	r.files(under(other, name))
+	r.sign = &signer{program: "sluis", file: name + ".csr.pem"}
+	r.startSign()
+	r.walk(func(v View) bool { return over(v) || len(r.person.said) > 0 })
 	if said := strings.Join(r.person.said, " "); !strings.Contains(said, "six digits") {
 		t.Errorf("said %q", r.person.said)
 	}
