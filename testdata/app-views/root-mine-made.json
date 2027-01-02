@@ -83,35 +83,37 @@
       "kind": "card",
       "role": "root",
       "colour": "blue",
-      "id": "card-2",
+      "id": "card-1",
       "plugged": true,
       "holds": [
         "A root key of Quokka Lab Root",
         "Your published main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0101"
     },
     {
       "name": "root-b",
       "kind": "card",
       "role": "root",
       "colour": "gold",
-      "id": "card-3",
+      "id": "card-2",
       "plugged": true,
       "holds": [
         "A root key of Quokka Lab Root",
         "Your standby main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0202"
     },
     {
       "name": "day-a",
       "kind": "card",
       "role": "day",
       "colour": "rose",
-      "id": "card-4",
+      "id": "card-3",
       "plugged": false,
       "holds": [
         "Your keys to sign, to log in and to open mail"
@@ -180,12 +182,12 @@
         "out": [],
         "cards": [
           {
-            "id": "card-2",
+            "id": "card-1",
             "name": "root-a",
             "others": []
           },
           {
-            "id": "card-3",
+            "id": "card-2",
             "name": "root-b",
             "others": []
           }
@@ -231,12 +233,12 @@
         "out": [],
         "cards": [
           {
-            "id": "card-2",
+            "id": "card-1",
             "name": "root-a",
             "others": []
           },
           {
-            "id": "card-3",
+            "id": "card-2",
             "name": "root-b",
             "others": []
           }
@@ -270,6 +272,25 @@
     ],
     "cards": [
       {
+        "id": "card-1",
+        "keys": [
+          {
+            "id": "owner-1/main",
+            "text": "Your GPG key"
+          },
+          {
+            "id": "owner-1/root-main",
+            "text": "Your certificate root"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 2,
+          "cards": "A new root card takes its place.",
+          "root": true
+        }
+      },
+      {
         "id": "card-2",
         "keys": [
           {
@@ -290,25 +311,6 @@
       },
       {
         "id": "card-3",
-        "keys": [
-          {
-            "id": "owner-1/main",
-            "text": "Your GPG key"
-          },
-          {
-            "id": "owner-1/root-main",
-            "text": "Your certificate root"
-          }
-        ],
-        "owners": [],
-        "lost": {
-          "keys": 2,
-          "cards": "A new root card takes its place.",
-          "root": true
-        }
-      },
-      {
-        "id": "card-4",
         "keys": [
           {
             "id": "owner-1/day-a",

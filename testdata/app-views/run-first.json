@@ -16,7 +16,8 @@
       "plugged": true,
       "holds": [],
       "state": "It holds no key yet.",
-      "good": false
+      "good": false,
+      "number": "0101"
     },
     {
       "name": "root-b",
@@ -27,7 +28,8 @@
       "plugged": true,
       "holds": [],
       "state": "It holds no key yet.",
-      "good": false
+      "good": false,
+      "number": "0202"
     }
   ],
   "left": [],

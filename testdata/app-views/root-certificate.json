@@ -47,7 +47,8 @@
         "A root key of Quokka Lab Root"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0101"
     },
     {
       "name": "root-b",
@@ -60,7 +61,8 @@
         "A root key of Quokka Lab Root"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0202"
     }
   ],
   "left": [],
@@ -80,7 +82,12 @@
         "kind": "root-name",
         "part": 0,
         "title": "Name your root",
-        "needs": "a name for it"
+        "needs": "a name for it",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "test": true
       },
       {
         "kind": "passphrase",

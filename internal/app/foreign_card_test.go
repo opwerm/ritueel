@@ -282,10 +282,10 @@ func TestAPressForAnotherCardIsRefused(t *testing.T) {
 // prints, and in no line.
 func TestTheQuestionForThePINSaysWhichCard(t *testing.T) {
 	t.Parallel()
-	r, v := choosingRootA(t, "root-a", "root-b")
+	r, _ := choosingRootA(t, "root-a", "root-b")
 	r.passkeysOnly("day-a", mgmtapp.AppPIV|mgmtapp.AppOpenPGP, mgmtapp.AppPIV|mgmtapp.AppOpenPGP)
 	r.plug("day-a")
-	v = r.wait(picks(3))
+	v := r.wait(picks(3))
 	id := idOf(t, v, "day-a")
 	r.press(`{"do":"pick","card":"`+id+`"}`, at("new-card", PhaseLook))
 	r.press(lookOf(id, "", "in the laptop"), picked(id))

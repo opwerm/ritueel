@@ -47,7 +47,8 @@
         "Your published main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0101"
     },
     {
       "name": "root-b",
@@ -60,7 +61,8 @@
         "Your standby main key"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0202"
     },
     {
       "name": "day-a",

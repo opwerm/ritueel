@@ -18,7 +18,12 @@
         "kind": "root-name",
         "part": 0,
         "title": "Name your root",
-        "needs": "a name for it"
+        "needs": "a name for it",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "test": true
       },
       {
         "kind": "passphrase",

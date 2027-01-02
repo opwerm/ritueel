@@ -62,7 +62,8 @@
         "The published main key of Quokka Tool"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0101"
     },
     {
       "name": "root-b",
@@ -75,7 +76,8 @@
         "The standby main key of Quokka Tool"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0202"
     },
     {
       "name": "sign-a",
@@ -88,7 +90,8 @@
         "A signing key of Quokka Tool"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "number": "0707"
     }
   ],
   "left": [
