@@ -136,7 +136,7 @@ func (p *Plan) check() error {
 	}
 	a, n := p.Answers, p.Answers.Names
 	// an answer that the goal does not ask for is read by nobody, so it is held to the form here
-	words := []string{string(a.Goal), string(a.Key), string(a.Place), string(a.Below), string(a.NewPlace), string(a.Request), a.Service, a.Lost, n.NewRoot}
+	words := []string{string(a.Goal), string(a.Key), string(a.Place), string(a.Below), string(a.NewPlace), string(a.Request), a.Lost, n.NewRoot}
 	for _, l := range [][]string{n.Root, n.Daily, n.NewDaily, n.NewPair, n.Signing} {
 		words = append(words, l...)
 	}
@@ -148,6 +148,19 @@ func (p *Plan) check() error {
 			return fmt.Errorf("%+q is not an answer that a plan can hold", w)
 		}
 		if looksLikeSerial(w) {
+			return errSerial
+		}
+	}
+	if a.Service != "" {
+		if wanted.ValidName(a.Service) != nil {
+			return fmt.Errorf("%+q is not an answer that a plan can hold", a.Service)
+		}
+		// the name that sluis gives a request ends in digits of its digest, which the goal held to the request before it wrote the plan
+		service := a.Service
+		if before, _, ok := guide.CutSluisName(service); ok && a.Request == guide.RequestSluis {
+			service = before
+		}
+		if looksLikeSerial(service) {
 			return errSerial
 		}
 	}

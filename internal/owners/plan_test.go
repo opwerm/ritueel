@@ -151,3 +151,30 @@ func TestWhatAPlanNeverHolds(t *testing.T) {
 		t.Errorf("a later version: %v", err)
 	}
 }
+
+// A plan keeps the name that sluis gives a request, which ends in digits of its digest, and no other name with a serial in it.
+func TestAPlanKeepsANameOfSluis(t *testing.T) {
+	s, _ := newStore(t)
+	o := owners.Owner{Name: "Ada", Folder: "ada"}
+	for name, c := range map[string]struct {
+		request guide.RequestID
+		kept    bool
+	}{
+		"dev-node-a-123456ab":          {guide.RequestSluis, true},
+		"node-31415926-123456ab":       {guide.RequestSluis, false},
+		"dev-node-a-123456abc":         {guide.RequestSluis, false},
+		"dev-node-a-1234567":           {guide.RequestSluis, false},
+		"dev-node-a123456ab":           {guide.RequestSluis, false},
+		"dev-node-a-123456ab-31415926": {guide.RequestSluis, false},
+		"mesh-123456ab":                {guide.RequestOpenBao, false},
+	} {
+		p := &owners.Plan{
+			AgreedAt: time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC), Bundle: "root",
+			Answers: guide.Answers{Goal: guide.GoalSignIntermediate, Key: guide.KeyRoot, Place: guide.PlaceCards, Request: c.request, Service: name, Names: guide.Names{Root: []string{"root-a", "root-b"}}},
+		}
+		ok(t, os.RemoveAll(s.OwnerPath(o)))
+		if err := s.SavePlan(o, p); (err == nil) != c.kept {
+			t.Errorf("%s of %s: %v", name, c.request, err)
+		}
+	}
+}

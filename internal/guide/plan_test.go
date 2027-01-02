@@ -151,6 +151,25 @@ func TestEveryPlaceHasAPlan(t *testing.T) {
 	}
 }
 
+// The answer of sluis is installed with the bundle, the root list and the first pins that ritueel wrote.
+func TestSluisInstallsWithTheRootList(t *testing.T) {
+	for _, r := range guide.Requests() {
+		if r.ID != guide.RequestSluis {
+			continue
+		}
+		for _, flag := range []string{"--ca-bundle ca-bundle.pem", "--root-list root-list.json", "--root-pin ROOTKEY"} {
+			if !strings.Contains(r.Install.Type[0], flag) {
+				t.Errorf("no %q in %q", flag, r.Install.Type[0])
+			}
+		}
+		for _, word := range []string{"root-list.jws", "--root-pin once for each", "first pins"} {
+			if !strings.Contains(r.Install.Text, word) {
+				t.Errorf("no %q in %q", word, r.Install.Text)
+			}
+		}
+	}
+}
+
 // The steps of signing an intermediate: for a plain request the person sets the limits in the place of the other wanted files.
 func TestSignAnIntermediate(t *testing.T) {
 	for _, r := range guide.Requests() {
